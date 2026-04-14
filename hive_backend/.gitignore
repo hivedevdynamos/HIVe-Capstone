@@ -1,0 +1,64 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+
+# Virtual environments
+venv/
+env/
+ENV/
+.venv/
+
+
+# Environment variables
+.env
+
+
+# Django stuff
+*.log
+*.pot
+*.pyc
+
+
+# SQLite 
+db.sqlite3
+db.sqlite3-journal
+
+
+# Static & media files
+staticfiles/
+media/
+
+
+# Build / packaging
+build/
+dist/
+*.egg-info/
+
+
+# Testing / coverage
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+
+# OS files
+.DS_Store
+Thumbs.db
+
+
+# Optional: local settings
+local_settings.py
+
+
+# Python dotenv
+.env.*
