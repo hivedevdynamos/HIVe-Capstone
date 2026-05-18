@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  {% load static %}
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Email Verified | HIVe</title>
+
+    <link
+      rel="icon"
+      href="{% static 'images/logo.png' %}?v=1"
+      type="image/png"
+    />
+
+    <link
+      href="https://unpkg.com/tailwindcss@^2/dist/tailwind.min.css"
+      rel="stylesheet"
+    />
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <style>
+      body {
+        font-family:
+          "Poppins",
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          "Helvetica Neue",
+          Arial;
+        background: linear-gradient(to bottom right, #ffe5e5, #ffb3b3, #ff8080);
+      }
+
+      h1 {
+        color: #8a1b1b;
+      }
+
+      p {
+        color: #8a1b1b;
+      }
+
+      .card-border {
+        border-color: #fca5a5;
+      }
+    </style>
+  </head>
+
+  <body class="min-h-screen flex items-center justify-center p-6">
+    <div
+      class="max-w-lg w-full bg-white rounded-2xl shadow-2xl p-8 text-center border card-border"
+    >
+      <!-- Success Icon -->
+      <div class="mb-4 flex items-center justify-center">
+        <div
+          class="rounded-full p-4 bg-red-100 border border-red-300 shadow-md"
+        >
+          <img
+            src="{% static 'images/success.png' %}"
+            alt="Success"
+            class="w-16 h-16 object-contain"
+          />
+        </div>
+      </div>
+
+      <!-- Title -->
+      <h1 class="text-3xl font-bold mb-3">Email Verified</h1>
+
+      <!-- Message -->
+      <p class="text-base leading-relaxed">
+        Thank you — your email address has been verified. You can now log in to
+        your HIVe account.
+      </p>
+    </div>
+  </body>
+</html>

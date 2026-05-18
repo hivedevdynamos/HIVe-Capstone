@@ -1,0 +1,226 @@
+import { useEffect, useState, useContext } from "react";
+import { getCookie, UserContext, API_BASE } from "../../UserContext.jsx";
+import { useNavigate } from "react-router-dom";
+import axios from "axios";
+import { useMutation } from "@tanstack/react-query";
+import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
+
+function Login() {
+  useEffect(() => {
+    document.title = "Admin Log-in | HIVe";
+  }, []);
+
+  const navigate = useNavigate();
+  const { executeRecaptcha } = useGoogleReCaptcha();
+  const { setUser } = useContext(UserContext);
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      if (!executeRecaptcha) {
+        throw new Error("reCAPTCHA not loaded. Please refresh the page.");
+      }
+
+      const recaptchaToken = await executeRecaptcha("login");
+
+      const res = await axios.post(
+        `${API_BASE}/auth_system/signin/`,
+        { email, password, recaptcha_token: recaptchaToken },
+        {
+          headers: { "X-CSRFToken": getCookie("csrftoken") },
+          withCredentials: true,
+        },
+      );
+      return res;
+    },
+    onSuccess: (res) => {
+      if (res.data && res.data.success) {
+        const loggedInUser = res.data.user;
+        setUser?.(loggedInUser);
+
+        const isAdmin =
+          Boolean(loggedInUser?.is_superuser) ||
+          Boolean(
+            loggedInUser?.roles?.some((role) =>
+              String(role).toLowerCase().includes("admin"),
+            ),
+          );
+
+        const destination = isAdmin ? "/admin/dashboard" : "/";
+        navigate(destination);
+      } else {
+        setError(res?.data?.detail || "Unexpected response from server.");
+      }
+    },
+    onError: (err) => {
+      console.error(err);
+      if (err.response) {
+        const data = err.response.data;
+        if (data.errors) {
+          const errorMessages = [];
+          for (const [field, messages] of Object.entries(data.errors)) {
+            if (Array.isArray(messages)) {
+              errorMessages.push(`${field}: ${messages.join(" ")}`);
+            } else {
+              errorMessages.push(`${field}: ${messages}`);
+            }
+          }
+          setError(errorMessages.join(" | "));
+        } else if (data.detail) {
+          setError(String(data.detail));
+        }
+      } else if (err.request && !err.response) {
+        setError("Please check your internet connection.");
+      } else {
+        setError("Server error. Please try again.");
+      }
+    },
+    onSettled: () => {
+      setLoading(false);
+    },
+  });
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+
+    if (!email) {
+      setError("Email is required");
+      setLoading(false);
+      return;
+    }
+    if (!password) {
+      setError("Password is required");
+      setLoading(false);
+      return;
+    }
+
+    mutation.mutate();
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F0E1E1] px-6 py-10 font-['Poppins'] flex items-center justify-center">
+      <div className="relative w-full max-w-[460px] rounded-[36px] bg-white/30 px-12 pb-16 pt-20 shadow-[0_16px_40px_rgba(95,38,48,0.08)]">
+        <div className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 flex h-16 w-16 items-center justify-center rounded-full bg-[#f5efef] shadow-sm">
+          <img
+            src="/hive_logo.png"
+            alt="HIVe logo"
+            className="h-8 w-auto object-contain"
+          />
+        </div>
+
+        <h1 className="mb-7 text-[24px] font-bold tracking-[-0.01em] text-[#8A1B1B]">
+          Login
+        </h1>
+
+        <form className="space-y-6">
+          <div>
+            <label
+              htmlFor="email"
+              className="mb-2 block text-sm font-medium text-[#8A1B1B]"
+            >
+              Email
+            </label>
+            <input
+              id="email"
+              type="email"
+              placeholder="you@example.com"
+              className="h-11 w-full rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 text-sm text-[#6a4a4e] placeholder:text-[#c6b9bb] focus:outline-none focus:ring-2 focus:ring-[#9e2127]/30"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setError("");
+              }}
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="password"
+              className="mb-2 block text-sm font-medium text-[#8A1B1B]"
+            >
+              Password
+            </label>
+            <div className="relative">
+              <input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                placeholder="Password"
+                className="h-12 w-full rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 pr-12 text-sm text-[#6a4a4e] placeholder:text-[#c6b9bb] focus:outline-none focus:ring-2 focus:ring-[#8A1B1B]/30"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setError("");
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((s) => !s)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center justify-center rounded p-1 text-[#7f6b6d] hover:text-[#8A1B1B]"
+              >
+                {showPassword ? (
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    className="h-5 w-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                  >
+                    <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                ) : (
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    className="h-5 w-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                  >
+                    <path d="M3 3l18 18" />
+                    <path d="M9.88 9.88A3 3 0 0114.12 14.12" />
+                    <path d="M10.66 6.28A9 9 0 0121 12c-2.5 4-7 6-9 6-1.06 0-2.06-.18-3-.5" />
+                  </svg>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="-mt-1 text-left text-xs font-medium text-[#8A1B1B] hover:underline"
+          >
+            Forgot Password?
+          </button>
+
+          {/* Error Message */}
+          {error && (
+            <div className="text-red-600 text-sm text-center bg-red-50 p-3 rounded-lg">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            onClick={handleLogin}
+            className="mt-1 h-12 w-full rounded-md bg-[#8A1B1B] text-[18px] font-bold leading-none text-white transition hover:bg-[#771717]"
+          >
+            {loading ? "Signing in..." : "Sign In"}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export default Login;
