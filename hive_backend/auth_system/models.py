@@ -1,7 +1,16 @@
 from django.db import models
 from django.contrib.auth.models import User, Group
+from django.utils import timezone
 
 class UserProfile(models.Model):
+    STATUS_CHOICES = [
+        ('pending', 'Pending Verification'),
+        ('active', 'Active'),
+        ('suspended', 'Temporarily Suspended'),
+        ('disabled', 'Disabled by Admin'),
+        ('deactivated', 'User Deactivated'),
+    ]
+
     up_id = models.AutoField(primary_key=True)
     user_fname = models.CharField(max_length=150, blank=True, null=True)
     user_mname = models.CharField(max_length=150, blank=True, null=True)
@@ -11,24 +20,90 @@ class UserProfile(models.Model):
     user_sex = models.CharField(max_length=10, blank=True, null=True)
     user_dob = models.DateField(blank=True, null=True)
     user_profile_pic = models.TextField(blank=True, null=True)
-    user_status = models.CharField(max_length=20, blank=True, null=True)
+    user_status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='pending',
+        help_text='Account status (pending, active, suspended, disabled, deactivated)'
+    )
     user_deactivated_at = models.DateTimeField(blank=True, null=True)
+    group_id = models.ManyToManyField(Group, blank=True)
 
     user_id = models.OneToOneField(
         User,
-        on_delete=models.CASCADE, 
+        on_delete=models.CASCADE,
+        related_name='userprofile',
         default=None,
         null=True
     )
     
+    class Meta:
+        verbose_name = 'User Profile'
+        verbose_name_plural = 'User Profiles'
+        ordering = ['-user_id__date_joined']
+    
     def get_roles(self):
         """Get all roles (groups) for this user"""
-        return list(self.user_id.groups.values_list('name', flat=True))
+        return list(self.group_id.values_list('name', flat=True))
 
     def get_primary_role(self):
         """Get the primary (first) role for this user"""
         roles = self.get_roles()
         return roles[0] if roles else None
+    
+    def is_admin(self):
+        """Check if user is in admin group"""
+        return 'admin' in self.get_roles()
+    
+    def is_clinic(self):
+        """Check if user is in clinic group"""
+        return 'clinic' in self.get_roles()
+    
+    def is_community(self):
+        """Check if user is in community group"""
+        return 'community' in self.get_roles()
+    
+    def disable_by_admin(self):
+        """Admin disables user account"""
+        self.user_id.is_active = False
+        self.user_id.save()
+        
+        self.user_status = 'disabled'
+        self.user_deactivated_at = timezone.now()
+        self.save()
+    
+    def enable_by_admin(self):
+        """Admin enables user account"""
+        self.user_id.is_active = True
+        self.user_id.save()
+
+        self.user_status = 'active'
+        self.user_deactivated_at = None
+        self.save()
+    
+    def deactivate_self(self):
+        """User self-deactivates"""
+        self.user_status = 'deactivated'
+        self.user_deactivated_at = timezone.now()
+        self.save()
+    
+    def reactivate_self(self):
+        """User reactivates their account"""
+        self.user_status = 'active'
+        self.user_deactivated_at = None
+        self.save()
+    
+    def suspend(self):
+        """Admin temporarily suspends user"""
+        self.user_status = 'suspended'
+        self.user_deactivated_at = timezone.now()
+        self.save()
+    
+    def unsuspend(self):
+        """Admin removes suspension"""
+        self.user_status = 'active'
+        self.user_deactivated_at = None
+        self.save()
 
     def __str__(self):
-        return f"{self.user_fname} {self.user_mname} {self.user_lname}"
+        return f"{self.user_fname} {self.user_mname} {self.user_lname}".strip()
