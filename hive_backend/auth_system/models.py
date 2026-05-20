@@ -27,7 +27,6 @@ class UserProfile(models.Model):
         help_text='Account status (pending, active, suspended, disabled, deactivated)'
     )
     user_deactivated_at = models.DateTimeField(blank=True, null=True)
-    group_id = models.ManyToManyField(Group, blank=True)
 
     user_id = models.OneToOneField(
         User,
@@ -44,7 +43,7 @@ class UserProfile(models.Model):
     
     def get_roles(self):
         """Get all roles (groups) for this user"""
-        return list(self.group_id.values_list('name', flat=True))
+        return list(self.user_id.groups.values_list('name', flat=True))
 
     def get_primary_role(self):
         """Get the primary (first) role for this user"""

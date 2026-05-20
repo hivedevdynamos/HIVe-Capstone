@@ -173,6 +173,7 @@ def signin(request):
                 profile_img = user_profile.user_profile_pic
                 address = user_profile.user_address
                 roles = user_profile.get_roles()
+                user_status = user_profile.user_status
             except UserProfile.DoesNotExist:
                 # Superuser without profile - use defaults
                 middle_name = None
@@ -182,6 +183,7 @@ def signin(request):
                 profile_img = None
                 address = None
                 roles = []
+                user_status = 'active'
         else:
             # NON-SUPERUSER: Must have UserProfile and pass status checks
             try:
@@ -194,6 +196,7 @@ def signin(request):
                 profile_img = user_profile.user_profile_pic
                 address = user_profile.user_address
                 roles = user_profile.get_roles()
+                user_status = profile_status
             except UserProfile.DoesNotExist:
                 return Response({
                     "success": False,
@@ -256,6 +259,7 @@ def signin(request):
                 "address": address,
                 "is_superuser": user.is_superuser,
                 "roles": roles,
+                "user_status": user_status,
             }
         })
 
