@@ -39,6 +39,7 @@ function Login() {
       return res;
     },
     onSuccess: (res) => {
+      console.log("Login response:", res.data);
       if (res.data && res.data.success) {
         const loggedInUser = res.data.user;
         setUser?.(loggedInUser);
@@ -54,6 +55,7 @@ function Login() {
         const destination = isAdmin ? "/admin/dashboard" : "/";
         navigate(destination);
       } else {
+        console.error("Login failed:", res.data);
         setError(res?.data?.detail || "Unexpected response from server.");
       }
     },
@@ -204,7 +206,7 @@ function Login() {
 
           {/* Error Message */}
           {error && (
-            <div className="text-red-600 text-sm text-center bg-red-50 p-3 rounded-lg">
+            <div className="text-red-600 text-sm text-center p-3 rounded-lg">
               {error}
             </div>
           )}

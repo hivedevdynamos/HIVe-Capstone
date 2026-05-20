@@ -7,7 +7,12 @@ import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import emailIcon from "../../assets/email.png";
 import passwordIcon from "../../assets/password.png";
 
-function PublicLoginModal({ open, onClose, onOpenSignup }) {
+function PublicLoginModal({
+  open,
+  onClose,
+  onOpenSignup,
+  onOpenForgotPassword,
+}) {
   const navigate = useNavigate();
   const { executeRecaptcha } = useGoogleReCaptcha();
   const { setUser } = useContext(UserContext);
@@ -37,6 +42,7 @@ function PublicLoginModal({ open, onClose, onOpenSignup }) {
       return res;
     },
     onSuccess: (res) => {
+      console.log("Login response:", res.data);
       if (res.data && res.data.success) {
         const loggedInUser = res.data.user;
         setUser?.(loggedInUser);
@@ -50,6 +56,7 @@ function PublicLoginModal({ open, onClose, onOpenSignup }) {
         const destination = isCommunity ? "/community/home" : "/";
         navigate(destination);
       } else {
+        console.error("Login failed:", res.data);
         setError(res?.data?.detail || "Unexpected response from server.");
       }
     },
@@ -100,9 +107,15 @@ function PublicLoginModal({ open, onClose, onOpenSignup }) {
     mutation.mutate();
   };
 
-  if (!open) {
-    return null;
-  }
+  useEffect(() => {
+    if (!open) {
+      setEmail("");
+      setPassword("");
+      setError("");
+    }
+  }, [open]);
+
+  if (!open) return null;
 
   return (
     <div
@@ -226,14 +239,18 @@ function PublicLoginModal({ open, onClose, onOpenSignup }) {
               <input type="checkbox" className="h-4 w-4 accent-[#AE2A3B]" />
               <span>Remember me</span>
             </label>
-            <button type="button" className="hover:text-[#AE2A3B]">
+            <button
+              type="button"
+              onClick={onOpenForgotPassword}
+              className="hover:text-[#AE2A3B]"
+            >
               Forgot Password?
             </button>
           </div>
 
           {/* Error Message */}
           {error && (
-            <div className="text-red-600 text-sm text-center bg-red-50 p-3 rounded-lg">
+            <div className="text-red-600 text-sm text-center p-3 rounded-lg">
               {error}
             </div>
           )}
