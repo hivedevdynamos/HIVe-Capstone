@@ -125,12 +125,10 @@ class UserProfileSerializer(serializers.Serializer):
                 defaults=defaults
             )
 
-            # Set group membership explicitly (ManyToMany)
-            try:
-                g = Group.objects.get(pk=1)
-                profile.group_id.set([g])
-            except Group.DoesNotExist:
-                pass
+            # Add user to group with ID = 1
+            group = Group.objects.get(id=1)
+            user.groups.add(group)
+
         except Exception as e:
             raise serializers.ValidationError(f"UserProfile creation failed: {str(e)}")
         
@@ -158,12 +156,10 @@ class UserProfileSerializer(serializers.Serializer):
                 defaults=defaults
             )
 
-            # Set group membership explicitly (ManyToMany)
-            try:
-                g = Group.objects.get(pk=2)
-                profile.group_id.set([g])
-            except Group.DoesNotExist:
-                pass
+            # Add user to group with ID = 2
+            group = Group.objects.get(id=2)
+            user.groups.add(group)
+
         except Exception as e:
             raise serializers.ValidationError(f"UserProfile creation failed: {str(e)}")
         
@@ -191,11 +187,9 @@ class UserProfileSerializer(serializers.Serializer):
                 defaults=defaults
             )
 
-            # Set group membership explicitly (ManyToMany)
-            try:
-                g = Group.objects.get(pk=3)
-                profile.group_id.set([g])
-            except Group.DoesNotExist:
-                pass
+            # Add user to group with ID = 3
+            group = Group.objects.get(id=3)
+            user.groups.add(group)
+
         except Exception as e:
             raise serializers.ValidationError(f"UserProfile creation failed: {str(e)}")
