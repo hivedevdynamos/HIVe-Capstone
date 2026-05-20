@@ -1,22 +1,34 @@
 from rest_framework.decorators import (
     api_view,
-    authentication_classes,
     permission_classes
 )
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from django.views.decorators.csrf import ensure_csrf_cookie
-from django.shortcuts import render
-from django.contrib.auth import authenticate
 from rest_framework import status
 from django.contrib.auth.models import User, Group
 from auth_system.models import UserProfile
 from .serializers import CommunityUserSerializer
 
+VALID_STATUSES = ['pending', 'active', 'suspended', 'disabled', 'deactivated']
+VALID_SORT_FIELDS = ['username', 'date_joined', 'userprofile__user_status']
+
+# Group IDs (consistent with auth_group table)
+ADMIN_GROUP_ID = 1
+COMMUNITY_GROUP_ID = 2
+CLINIC_GROUP_ID = 3
+
+
+class IsAdminUser(IsAuthenticated):
+    """Custom permission to check if user is admin (superuser or in admin group)"""
+    def has_permission(self, request, view):
+        if not super().has_permission(request, view):
+            return False
+        
+        return request.user.is_superuser or request.user.groups.filter(id=ADMIN_GROUP_ID).exists()
+
 
 @api_view(['GET'])
-@authentication_classes([])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAdminUser])
 def get_all_community_acc(request):
     """
     API endpoint to retrieve all community users with their information.
@@ -29,19 +41,18 @@ def get_all_community_acc(request):
         - 200: List of community users with their User and UserProfile information (no passwords)
         - 400: Bad request (e.g., invalid status filter)
         - 401: Unauthorized
+        - 404: Community group not found
         - 500: Internal server error
     """
     try:
-        # Get the community group
         try:
-            community_group = Group.objects.get(name='community')
+            community_group = Group.objects.get(id=COMMUNITY_GROUP_ID)
         except Group.DoesNotExist:
             return Response(
                 {'error': 'Community group not found in the system'},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                status=status.HTTP_404_NOT_FOUND
             )
         
-        # Get all community users
         community_users = User.objects.filter(
             groups=community_group
         ).select_related('userprofile').prefetch_related('groups')
@@ -49,20 +60,18 @@ def get_all_community_acc(request):
         # Apply status filter if provided
         status_filter = request.query_params.get('status', None)
         if status_filter:
-            valid_statuses = ['pending', 'active', 'suspended', 'disabled', 'deactivated']
-            if status_filter not in valid_statuses:
+            if status_filter not in VALID_STATUSES:
                 return Response(
-                    {'error': f'Invalid status. Must be one of: {", ".join(valid_statuses)}'},
+                    {'error': f'Invalid status. Must be one of: {", ".join(VALID_STATUSES)}'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
             community_users = community_users.filter(userprofile__user_status=status_filter)
         
         # Apply sorting if provided
         sort_by = request.query_params.get('sort', '-date_joined')
-        valid_sort_fields = ['username', 'date_joined', 'userprofile__user_status']
         sort_field = sort_by.lstrip('-')
         
-        if sort_field not in valid_sort_fields and sort_field != 'status':
+        if sort_field not in VALID_SORT_FIELDS and sort_field != 'status':
             return Response(
                 {'error': f'Invalid sort field. Must be one of: username, date_joined, status'},
                 status=status.HTTP_400_BAD_REQUEST
@@ -71,12 +80,10 @@ def get_all_community_acc(request):
         if sort_field == 'status':
             sort_field = 'userprofile__user_status'
         
-        if sort_by.startswith('-'):
-            community_users = community_users.order_by(f'-{sort_field}')
-        else:
-            community_users = community_users.order_by(sort_field)
+        community_users = community_users.order_by(
+            f'-{sort_field}' if sort_by.startswith('-') else sort_field
+        )
         
-        # Serialize the data (password is automatically excluded)
         serializer = CommunityUserSerializer(community_users, many=True)
         
         return Response(
@@ -96,7 +103,7 @@ def get_all_community_acc(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAdminUser])
 def get_community_user_detail(request, user_id):
     """
     API endpoint to retrieve a specific community user's details.
@@ -111,16 +118,14 @@ def get_community_user_detail(request, user_id):
         - 500: Internal server error
     """
     try:
-        # Get the community group
         try:
-            community_group = Group.objects.get(name='community')
+            community_group = Group.objects.get(id=COMMUNITY_GROUP_ID)
         except Group.DoesNotExist:
             return Response(
                 {'error': 'Community group not found in the system'},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                status=status.HTTP_404_NOT_FOUND
             )
         
-        # Get the user
         try:
             user = User.objects.get(id=user_id, groups=community_group)
         except User.DoesNotExist:
@@ -129,7 +134,6 @@ def get_community_user_detail(request, user_id):
                 status=status.HTTP_404_NOT_FOUND
             )
         
-        # Serialize the user data
         serializer = CommunityUserSerializer(user)
         
         return Response(
@@ -148,7 +152,7 @@ def get_community_user_detail(request, user_id):
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAdminUser])
 def disable_community_user(request, user_id):
     """
     API endpoint to disable a community user.
@@ -165,16 +169,14 @@ def disable_community_user(request, user_id):
         - 500: Internal server error
     """
     try:
-        # Get the community group
         try:
-            community_group = Group.objects.get(name='community')
+            community_group = Group.objects.get(id=COMMUNITY_GROUP_ID)
         except Group.DoesNotExist:
             return Response(
                 {'error': 'Community group not found in the system'},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                status=status.HTTP_404_NOT_FOUND
             )
         
-        # Get the user
         try:
             user = User.objects.get(id=user_id, groups=community_group)
         except User.DoesNotExist:
@@ -183,9 +185,14 @@ def disable_community_user(request, user_id):
                 status=status.HTTP_404_NOT_FOUND
             )
         
-        # Use the model method to disable the user
-        user_profile = user.userprofile
-        user_profile.disable_by_admin()
+        try:
+            user_profile = user.userprofile
+            user_profile.disable_by_admin()
+        except UserProfile.DoesNotExist:
+            return Response(
+                {'error': 'User profile not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
         
         serializer = CommunityUserSerializer(user)
         
@@ -206,7 +213,7 @@ def disable_community_user(request, user_id):
 
 
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAdminUser])
 def enable_community_user(request, user_id):
     """
     API endpoint to enable a disabled community user.
@@ -223,16 +230,14 @@ def enable_community_user(request, user_id):
         - 500: Internal server error
     """
     try:
-        # Get the community group
         try:
-            community_group = Group.objects.get(name='community')
+            community_group = Group.objects.get(id=COMMUNITY_GROUP_ID)
         except Group.DoesNotExist:
             return Response(
                 {'error': 'Community group not found in the system'},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                status=status.HTTP_404_NOT_FOUND
             )
         
-        # Get the user
         try:
             user = User.objects.get(id=user_id, groups=community_group)
         except User.DoesNotExist:
@@ -241,9 +246,14 @@ def enable_community_user(request, user_id):
                 status=status.HTTP_404_NOT_FOUND
             )
         
-        # Use the model method to enable the user
-        user_profile = user.userprofile
-        user_profile.enable_by_admin()
+        try:
+            user_profile = user.userprofile
+            user_profile.enable_by_admin()
+        except UserProfile.DoesNotExist:
+            return Response(
+                {'error': 'User profile not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
         
         serializer = CommunityUserSerializer(user)
         

@@ -5,10 +5,10 @@ function AdminCommunity() {
 	useEffect(() => {
 		document.title = "Account Community | HIVe";
 	}, []);
-	
+
 	return (
 		<div className="h-full">
-		<AdminCommunityUsers />
+			<AdminCommunityUsers />
 		</div>
 	);
 }

@@ -18,24 +18,27 @@ export const communityUserService = {
     getAllCommunityUsers: async (params = {}) => {
         try {
             const queryParams = new URLSearchParams();
-            
+
             if (params.status && params.status !== "all") {
                 queryParams.append("status", params.status.toLowerCase());
             }
-            
+
             if (params.sort) {
                 queryParams.append("sort", params.sort);
             }
-            
+
             const response = await axiosClient.get(
                 `${API_ENDPOINTS.GET_ALL_COMMUNITY_USERS}?${queryParams.toString()}`
             );
-            
+
             return response.data;
         } catch (error) {
+            const errorMsg = error.response?.status === 403
+                ? "You do not have admin permissions to access this resource"
+                : error.response?.data?.error || error.message;
             console.error(
                 "Error fetching community users:",
-                error.response?.data || error.message
+                errorMsg
             );
             throw error;
         }
@@ -53,9 +56,12 @@ export const communityUserService = {
             );
             return response.data;
         } catch (error) {
+            const errorMsg = error.response?.status === 403 
+                ? "You do not have admin permissions to view this user"
+                : error.response?.data?.error || error.message;
             console.error(
                 `Error fetching community user ${userId}:`,
-                error.response?.data || error.message
+                errorMsg
             );
             throw error;
         }
@@ -73,9 +79,12 @@ export const communityUserService = {
             );
             return response.data;
         } catch (error) {
+            const errorMsg = error.response?.status === 403 
+                ? "You do not have admin permissions to disable users"
+                : error.response?.data?.error || error.message;
             console.error(
                 `Error disabling community user ${userId}:`,
-                error.response?.data || error.message
+                errorMsg
             );
             throw error;
         }
@@ -93,9 +102,12 @@ export const communityUserService = {
             );
             return response.data;
         } catch (error) {
+            const errorMsg = error.response?.status === 403 
+                ? "You do not have admin permissions to enable users"
+                : error.response?.data?.error || error.message;
             console.error(
                 `Error enabling community user ${userId}:`,
-                error.response?.data || error.message
+                errorMsg
             );
             throw error;
         }

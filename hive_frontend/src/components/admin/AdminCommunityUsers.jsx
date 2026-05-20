@@ -7,7 +7,7 @@ import communityUserService from "../../services/admin/communityUserService.js";
 const STATUS_COLORS = {
 	active: "bg-[#2d5016] text-white",
 	pending: "bg-[#9d5d1a] text-white",
-	suspended: "bg-[#8A1B1B] text-white",
+	// suspended: "bg-[#8A1B1B] text-white",
 	disabled: "bg-[#555555] text-white",
 	deactivated: "bg-[#333333] text-white",
 };
@@ -15,7 +15,7 @@ const STATUS_COLORS = {
 const STATUS_DISPLAY = {
 	active: "Active",
 	pending: "Pending",
-	suspended: "Suspended",
+	// suspended: "Suspended",
 	disabled: "Disabled",
 	deactivated: "Deactivated",
 };
@@ -141,7 +141,7 @@ function AdminCommunityUsers() {
 								<option>All Status</option>
 								<option value="active">Active</option>
 								<option value="pending">Pending</option>
-								<option value="suspended">Suspended</option>
+								{/* <option value="suspended">Suspended</option> */}
 								<option value="disabled">Disabled</option>
 								<option value="deactivated">Deactivated</option>
 							</select>
