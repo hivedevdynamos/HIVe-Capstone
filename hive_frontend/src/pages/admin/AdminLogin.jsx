@@ -204,7 +204,7 @@ function Login() {
 
           {/* Error Message */}
           {error && (
-            <div className="text-red-600 text-sm text-center bg-red-50 p-3 rounded-lg">
+            <div className="text-red-600 text-sm text-center p-3 rounded-lg">
               {error}
             </div>
           )}

@@ -6,7 +6,7 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Verification Failed | SafeSpace</title>
+        <title>Verification Failed | HIVe</title>
         <link rel="icon" href="{% static 'images/logo.png' %}?v=1" type="image/png">
         <link href="https://unpkg.com/tailwindcss@^2/dist/tailwind.min.css" rel="stylesheet">
         <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap"
@@ -32,6 +32,13 @@
             <p class="text-gray-700 mb-2">We couldn't verify your email. The confirmation link may have expired or is
                 invalid.</p>
             <p class="text-gray-700 mb-6">If you believe this is an error, request a new verification email.</p>
+
+            <div class="mt-6 text-center">
+                <a href="{{ FRONTEND_URL }}/req-email-verification"
+                    style="display: inline-block; background: linear-gradient(to right, #22c55e, #10b981); color: white; padding: 0.75rem 1.5rem; border-radius: 0.75rem; font-weight: 600; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); text-decoration: none; transition: all 0.2s;"
+                    onmouseover="this.style.background='linear-gradient(to right, #16a34a, #059669)'; this.style.boxShadow='0 20px 25px -5px rgba(0, 0, 0, 0.1)'"
+                    onmouseout="this.style.background='linear-gradient(to right, #22c55e, #10b981)'; this.style.boxShadow='0 10px 15px -3px rgba(0, 0, 0, 0.1)'">Request Email Verification</a>
+            </div>
         </div>
     </body>
 

@@ -3,10 +3,13 @@ import { NavLink } from "react-router-dom";
 import logo from "../../assets/logo.png";
 import PublicLoginModal from "./PublicLoginModal";
 import PublicSignupModal from "./PublicSignupModal";
+import PublicForgotPasswordModal from "./PublicForgotPasswordModal";
 
 function PublicNavbar() {
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [isSignupModalOpen, setIsSignupModalOpen] = useState(false);
+  const [isForgotPasswordModalOpen, setIsForgotPasswordModalOpen] =
+    useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const handleOpenSignup = () => {
@@ -16,6 +19,11 @@ function PublicNavbar() {
   const handleOpenLogin = () => {
     setIsSignupModalOpen(false);
     setIsLoginModalOpen(true);
+  };
+
+  const handleOpenForgotPassword = () => {
+    setIsForgotPasswordModalOpen(true);
+    setIsLoginModalOpen(false);
   };
 
   return (
@@ -232,12 +240,18 @@ function PublicNavbar() {
         open={isLoginModalOpen}
         onClose={() => setIsLoginModalOpen(false)}
         onOpenSignup={handleOpenSignup}
+        onOpenForgotPassword={handleOpenForgotPassword}
       />
 
       <PublicSignupModal
         open={isSignupModalOpen}
         onClose={() => setIsSignupModalOpen(false)}
         onOpenLogin={handleOpenLogin}
+      />
+
+      <PublicForgotPasswordModal
+        open={isForgotPasswordModalOpen}
+        onClose={() => setIsForgotPasswordModalOpen(false)}
       />
     </>
   );

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { getCookie, API_BASE } from "../../UserContext.jsx";
 
@@ -25,6 +25,7 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
   const [showConfirm, setShowConfirm] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [isResending, setIsResending] = useState(false);
+  const queryClient = useQueryClient();
 
   // Cooldown timer effect
   useEffect(() => {
@@ -182,6 +183,21 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
 
     mutation.mutate();
   };
+
+  useEffect(() => {
+    if (!open) {
+      setFirstName("");
+      setMiddleName("");
+      setLastName("");
+      setContactNumber("");
+      setAddress("");
+      setSex("");
+      setDateOfBirth("");
+      setPassword("");
+      setConfirmPassword("");
+      setError("");
+    }
+  }, [open]);
 
   if (!open) return null;
 
@@ -483,7 +499,7 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
 
           {/* Error Message */}
           {error && (
-            <div className="text-red-600 text-sm text-center bg-red-50 p-3 rounded-lg">
+            <div className="text-red-600 text-sm text-center p-3 rounded-lg">
               {error}
             </div>
           )}
@@ -491,7 +507,7 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
           {/* Success Message */}
           {successMessage && (
             <div
-              className="text-green-700 text-sm text-center bg-green-50 p-3 rounded-lg"
+              className="text-green-700 text-sm text-center p-3 rounded-lg"
               role="status"
               aria-live="polite"
             >
