@@ -6,8 +6,8 @@ from auth_system.models import UserProfile
 class CommunityUserSerializer(serializers.Serializer):
     """Serializer for community users with User and UserProfile data (excluding password)"""
     user_id = serializers.IntegerField(source='id', read_only=True)
-    email = serializers.EmailField(source='email', read_only=True)
-    username = serializers.CharField(source='username', read_only=True)
+    email = serializers.EmailField(read_only=True)
+    username = serializers.CharField(read_only=True)
     is_active = serializers.BooleanField(read_only=True)
     date_joined = serializers.DateTimeField(read_only=True)
     last_login = serializers.DateTimeField(read_only=True, allow_null=True)
@@ -22,7 +22,7 @@ class CommunityUserSerializer(serializers.Serializer):
     sex = serializers.CharField(source='userprofile.user_sex', read_only=True, allow_null=True)
     dob = serializers.DateField(source='userprofile.user_dob', read_only=True, allow_null=True)
     profile_pic = serializers.CharField(source='userprofile.user_profile_pic', read_only=True, allow_null=True)
-    status = serializers.CharField(source='userprofile.user_status', read_only=True)
+    status = serializers.SerializerMethodField(read_only=True)
     deactivated_at = serializers.DateTimeField(source='userprofile.user_deactivated_at', read_only=True, allow_null=True)
     
     def get_full_name(self, obj):
@@ -30,3 +30,9 @@ class CommunityUserSerializer(serializers.Serializer):
         if hasattr(obj, 'userprofile') and obj.userprofile:
             return str(obj.userprofile)
         return f"{obj.first_name} {obj.last_name}".strip()
+    
+    def get_status(self, obj):
+        """Get status from UserProfile, default to 'active' if no profile"""
+        if hasattr(obj, 'userprofile') and obj.userprofile:
+            return obj.userprofile.user_status
+        return 'active'
