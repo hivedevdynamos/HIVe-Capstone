@@ -53,7 +53,7 @@ function Login() {
           );
 
         const destination = isAdmin ? "/admin/dashboard" : "/";
-                navigate(destination);
+        navigate(destination);
       } else {
         console.error("Login failed:", res.data);
         setError(res?.data?.detail || "Unexpected response from server.");

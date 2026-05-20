@@ -305,6 +305,7 @@ def current_user(request):
 
     # This includes both group and user-assigned permissions
     all_permissions = sorted(list(user.get_all_permissions()))
+    user_status = 'active' if user.is_superuser else None
 
     try:
         user_profile = UserProfile.objects.get(user_id=user)
@@ -315,6 +316,7 @@ def current_user(request):
         profile_img = user_profile.user_profile_pic  
         address = user_profile.user_address
         roles = user_profile.get_roles()
+        user_status = user_profile.user_status
     except UserProfile.DoesNotExist:
         middle_name = None
         dob = None
@@ -337,6 +339,7 @@ def current_user(request):
         "address": address,
         "roles": roles,
         "is_superuser": user.is_superuser,
+        "user_status": user_status,
         "permissions": all_permissions,
     })
 
