@@ -113,6 +113,16 @@ def confirm_email(request, key):
     try:
         confirmation.confirm(request)
         
+        # Update UserProfile status to 'active' after email verification
+        user = confirmation.email_address.user
+        try:
+            user_profile = UserProfile.objects.get(user_id=user)
+            user_profile.user_status = 'active'
+            user_profile.save()
+        except UserProfile.DoesNotExist:
+            # If user has no profile, just confirm the email (superuser case)
+            pass
+        
         return render(request, 'account/email_verification/verification_success.html')
     except Exception as e:
         return render(request, 'account/email_verification/verification_failed.html', status=500)
@@ -143,37 +153,92 @@ def signin(request):
         if user is None:
             return Response({"success": False, "errors": {"non_field_errors": ["Invalid email or password"]}}, status=status.HTTP_401_UNAUTHORIZED)
 
-        # Require verified email for non-superusers
-        if not user.is_superuser:
-            is_verified = EmailAddress.objects.filter(
-                user = user, 
-                email = user.email, 
-                verified = True
-            ).exists()
-            if not is_verified:
-                return Response({"success": False, "errors": {"non_field_errors": ["Email not verified"]}}, status=status.HTTP_401_UNAUTHORIZED)
+        # Check if account is disabled by admin (hard block - applies to everyone)
+        if not user.is_active:
+            return Response({
+                "success": False,
+                "errors": {"non_field_errors": ["Your account has been disabled. Contact support to re-enable it."]}
+            }, status=status.HTTP_401_UNAUTHORIZED)
+
+        # Handle different user types
+        # SUPERUSER: System-level admin, bypasses all checks, may not have UserProfile
+        if user.is_superuser:
+            # Superusers don't require a UserProfile
+            try:
+                user_profile = UserProfile.objects.get(user_id=user)
+                middle_name = user_profile.user_mname
+                dob = user_profile.user_dob
+                sex = user_profile.user_sex
+                phone = user_profile.user_contact_no
+                profile_img = user_profile.user_profile_pic
+                address = user_profile.user_address
+                roles = user_profile.get_roles()
+            except UserProfile.DoesNotExist:
+                # Superuser without profile - use defaults
+                middle_name = None
+                dob = None
+                sex = None
+                phone = None
+                profile_img = None
+                address = None
+                roles = []
+        else:
+            # NON-SUPERUSER: Must have UserProfile and pass status checks
+            try:
+                user_profile = UserProfile.objects.get(user_id=user)
+                profile_status = user_profile.user_status
+                middle_name = user_profile.user_mname
+                dob = user_profile.user_dob
+                sex = user_profile.user_sex
+                phone = user_profile.user_contact_no
+                profile_img = user_profile.user_profile_pic
+                address = user_profile.user_address
+                roles = user_profile.get_roles()
+            except UserProfile.DoesNotExist:
+                return Response({
+                    "success": False,
+                    "errors": {"non_field_errors": ["User profile not found. Please contact support."]}
+                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+            # Status-based checks for non-superusers (admins, clinic, community)
+            if profile_status == 'pending':
+                return Response({
+                    "success": False,
+                    "errors": {"non_field_errors": ["Please verify your email before logging in. Check your inbox for the verification link."]}
+                }, status=status.HTTP_401_UNAUTHORIZED)
+
+            if profile_status == 'disabled':
+                return Response({
+                    "success": False,
+                    "errors": {"non_field_errors": ["Your account has been disabled by an administrator. Contact support for assistance."]}
+                }, status=status.HTTP_401_UNAUTHORIZED)
+
+            if profile_status == 'suspended':
+                return Response({
+                    "success": False,
+                    "errors": {"non_field_errors": ["Your account is temporarily suspended. Please try again later or contact support."]}
+                }, status=status.HTTP_401_UNAUTHORIZED)
+
+            if profile_status == 'deactivated':
+                return Response({
+                    "success": False,
+                    "errors": {"non_field_errors": ["Your account has been deactivated. Reactivate your account to continue."]}
+                }, status=status.HTTP_401_UNAUTHORIZED)
+
+            # Email verification required for clinic and community users, but NOT for admin users
+            is_admin_user = user_profile.is_admin()
+            if not is_admin_user:
+                is_verified = EmailAddress.objects.filter(
+                    user = user, 
+                    email = user.email, 
+                    verified = True
+                ).exists()
+                if not is_verified:
+                    return Response({"success": False, "errors": {"non_field_errors": ["Email not verified."]}}, status=status.HTTP_401_UNAUTHORIZED)
             
         # Create JWT tokens (access + refresh). We'll store the access token in an HttpOnly cookie.
         refresh = RefreshToken.for_user(user)
         access_token = str(refresh.access_token)
-
-        try:
-            user_profile = UserProfile.objects.get(user_id=user)
-            middle_name = user_profile.user_mname
-            dob = user_profile.user_dob
-            sex = user_profile.user_sex
-            phone = user_profile.user_contact_no
-            profile_img = user_profile.user_profile_pic
-            address = user_profile.user_address
-            roles = user_profile.get_roles()
-        except UserProfile.DoesNotExist:
-            middle_name = None
-            dob = None
-            sex = None
-            phone = None
-            profile_img = None
-            address = None
-            roles = []
 
         response = Response({
             "success": True,

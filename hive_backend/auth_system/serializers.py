@@ -125,7 +125,7 @@ class UserProfileSerializer(serializers.Serializer):
                 defaults=defaults
             )
 
-            # Add user to group with ID = 1
+            # Add user to admin group - admins don't need email verification
             group = Group.objects.get(id=1)
             user.groups.add(group)
 
@@ -148,7 +148,7 @@ class UserProfileSerializer(serializers.Serializer):
                 'user_address': validated_data.get('address') or '',
                 'user_sex': validated_data.get('sex') or '',
                 'user_dob': validated_data.get('dob'),
-                'user_status': 'active',
+                'user_status': 'pending',
             }
 
             profile, created = UserProfile.objects.update_or_create(
@@ -156,7 +156,7 @@ class UserProfileSerializer(serializers.Serializer):
                 defaults=defaults
             )
 
-            # Add user to group with ID = 2
+            # Add user to community group - requires email verification
             group = Group.objects.get(id=2)
             user.groups.add(group)
 
@@ -179,7 +179,7 @@ class UserProfileSerializer(serializers.Serializer):
                 'user_address': validated_data.get('address') or '',
                 'user_sex': validated_data.get('sex') or '',
                 'user_dob': validated_data.get('dob'),
-                'user_status': 'active',
+                'user_status': 'pending',
             }
 
             profile, created = UserProfile.objects.update_or_create(
@@ -187,7 +187,7 @@ class UserProfileSerializer(serializers.Serializer):
                 defaults=defaults
             )
 
-            # Add user to group with ID = 3
+            # Add user to clinic group - requires email verification
             group = Group.objects.get(id=3)
             user.groups.add(group)
 
