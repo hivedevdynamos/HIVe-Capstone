@@ -24,7 +24,6 @@ import PublicPlayGame from "./pages/public/PublicPlayGame.jsx";
 import PublicLearnHIV from "./pages/public/PublicLearnHIV.jsx";
 import PublicClinicDirectory from "./pages/public/PublicClinicDirectory.jsx";
 import PublicReqEmailVerification from "./components/public/PublicReqEmailVerification.jsx";
-import PublicResetPassword from "./components/public/PublicResetPassword.jsx";
 
 // Community
 import CommunityHome from "./pages/community/CommunityHome.jsx";
@@ -59,8 +58,10 @@ function App() {
     <Router>
       <Routes>
         {/* Public routes without PublicLayout */}
-        <Route path="/req-email-verification" element={<PublicReqEmailVerification />} />
-        <Route path="/reset-password" element={<PublicResetPassword />} />
+        <Route
+          path="/req-email-verification"
+          element={<PublicReqEmailVerification />}
+        />
 
         {/* Login */}
         <Route path="/admin" element={<AdminLogin />} />

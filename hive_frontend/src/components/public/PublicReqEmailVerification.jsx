@@ -59,22 +59,11 @@ function PublicReqEmailVerification() {
       }
     },
     onError: (e) => {
-      console.error(e);
       if (e.response) {
         const data = e.response.data;
-        if (data.errors) {
-          const errorMessages = [];
-          for (const [field, messages] of Object.entries(data.errors)) {
-            if (Array.isArray(messages)) {
-              errorMessages.push(`${field}: ${messages.join(" ")}`);
-            } else {
-              errorMessages.push(`${field}: ${messages}`);
-            }
-          }
-          setError(errorMessages.join(" | "));
-        } else if (data.detail) {
-          setError(String(data.detail));
-        }
+        setError(
+          data.message || "Failed to resend verification. Please try again.",
+        );
       } else if (e.request && !e.response) {
         setError("Please check your internet connection.");
       } else {

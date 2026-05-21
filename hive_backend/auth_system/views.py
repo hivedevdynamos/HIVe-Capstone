@@ -1,31 +1,46 @@
-from rest_framework.decorators import (
-    api_view,
-    authentication_classes,
-    permission_classes
-)
-from rest_framework.permissions import AllowAny, IsAuthenticated
-from rest_framework.response import Response
-from django.views.decorators.csrf import ensure_csrf_cookie
-from .recaptcha import verify_recaptcha
-from django.contrib.auth import authenticate
-from rest_framework import status
-from allauth.account.models import EmailConfirmation, EmailAddress, EmailConfirmationHMAC
-from .models import User, UserProfile, Password_Reset
-from django.contrib.auth.tokens import default_token_generator
-from django.utils import timezone
-from datetime import timedelta
-from rest_framework_simplejwt.tokens import RefreshToken
 from django.conf import settings
-from .authentication import CookieJWTAuthentication
-from .serializers import SignupSerializer, UserProfileSerializer
+from django.contrib.auth import authenticate
+from django.contrib.auth.tokens import default_token_generator
 from django.db import transaction
 from django.shortcuts import render, redirect
 from django.template.loader import render_to_string
-from django.core.mail import send_mail
+from django.utils import timezone
+from datetime import timedelta
+
+from rest_framework import status
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    permission_classes,
+    throttle_classes,
+)
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+
+from rest_framework_simplejwt.tokens import RefreshToken
+from allauth.account.models import (
+    EmailAddress,
+    EmailConfirmation,
+    EmailConfirmationHMAC,
+)
+
+from .models import User, UserProfile, Password_Reset
+from .recaptcha import verify_recaptcha
+from .authentication import CookieJWTAuthentication
+from .serializers import SignupSerializer, UserProfileSerializer
+from .auth_throttles import (
+    SignupRateThrottle,
+    ResendVerificationThrottle,
+    LoginThrottle,
+    PasswordResetRateThrottle,
+)
+
+from django.views.decorators.csrf import ensure_csrf_cookie
 
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes([SignupRateThrottle])
 def signup_community(request):
     # Verify reCAPTCHA
     recaptcha_token = request.data.get('recaptcha_token')
@@ -34,14 +49,14 @@ def signup_community(request):
     if not recaptcha_result['success']:
         return Response({
             "success": False, 
-            "errors": {"recaptcha": ["reCAPTCHA verification failed. Please try again."]}
+            "message": "Verification failed. Please try again."
         }, status=status.HTTP_400_BAD_REQUEST)
 
     user_serializer = SignupSerializer(data=request.data)
     user_profile_serializer = UserProfileSerializer(data=request.data, context={'request': request})
 
     if not user_serializer.is_valid() or not user_profile_serializer.is_valid():
-        return Response({"success": False, "errors": {**user_serializer.errors, **user_profile_serializer.errors}}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"success": False, "message": "Invalid input data. Please check your entries and try again."}, status=status.HTTP_400_BAD_REQUEST)
 
     user_validated = user_serializer.validated_data
     user_profile_validated = user_profile_serializer.validated_data
@@ -53,21 +68,22 @@ def signup_community(request):
                 user_profile_serializer.community_user_profile(user, user_profile_validated)
                 
             except Exception as e:
-                return Response({"success": False, "errors": {"user": [str(e)]}}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+                return Response({"success": False, "message": "An error occurred during signup. Please try again."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
             try:
                 user_serializer.send_email_verification(user, request, user_validated)
             except Exception as e:
-                return Response({"success": False, "errors": {"email": [str(e)]}}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+                return Response({"success": False, "message": "Account created but email verification could not be sent. Please try again."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         return Response({"success": True, "message": "Thanks for signing up! Please check your email to verify your account. Please check your spam folder if you don't see it in your inbox."}, status=status.HTTP_201_CREATED)
 
     except Exception as e:
-        return Response({"success": False, "errors": {"non_field_errors": [str(e)]}}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response({"success": False, "message": "An unexpected error occurred. Please try again later."}, status=status.HTTP_400_BAD_REQUEST)
 
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes([ResendVerificationThrottle])
 def resend_verification(request):
     # Verify reCAPTCHA
     recaptcha_token = request.data.get('recaptcha_token')
@@ -76,13 +92,13 @@ def resend_verification(request):
     if not recaptcha_result['success']:
         return Response({
             "success": False, 
-            "errors": {"recaptcha": ["reCAPTCHA verification failed. Please try again."]}
+            "message": "Verification failed. Please try again."
         }, status=status.HTTP_400_BAD_REQUEST)
     
     email = request.data.get('email')
 
     if not email:
-        return Response({"success": False, "errors": {"email": ["Email is required."]}}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"success": False, "message": "Email is required."}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
         user = User.objects.get(email=email)
@@ -96,9 +112,9 @@ def resend_verification(request):
         return Response({"success": True, "message": "Verification email resent. Please check your spam folder if you don't see it in your inbox."}, status=status.HTTP_200_OK)
     
     except User.DoesNotExist:
-        return Response({"success": False, "errors": {"email": ["No user found with this email."]}}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"success": False, "message": "No user found with this email."}, status=status.HTTP_400_BAD_REQUEST)
     except Exception as e:
-        return Response({"success": False, "errors": {"non_field_errors": [str(e)]}}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response({"success": False, "message": "An error occurred. Please try again."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 def confirm_email(request, key):
     
@@ -135,6 +151,7 @@ def confirm_email(request, key):
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes([LoginThrottle])
 def signin(request):
     # Verify reCAPTCHA
     recaptcha_token = request.data.get('recaptcha_token')
@@ -143,7 +160,7 @@ def signin(request):
     if not recaptcha_result['success']:
         return Response({
             "success": False, 
-            "errors": {"recaptcha": ["reCAPTCHA verification failed. Please try again."]}
+            "message": "Verification failed. Please try again."
         }, status=status.HTTP_400_BAD_REQUEST)
 
     try:
@@ -151,18 +168,18 @@ def signin(request):
         password = request.data.get('password')
 
         if not email or not password:
-            return Response({"success": False, "errors": {"non_field_errors": ["Email and password are required"]}}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"success": False, "message": "Email and password are required"}, status=status.HTTP_400_BAD_REQUEST)
 
         user = authenticate(username=email, password=password)
 
         if user is None:
-            return Response({"success": False, "errors": {"non_field_errors": ["Invalid email or password"]}}, status=status.HTTP_401_UNAUTHORIZED)
+            return Response({"success": False, "message": "Invalid email or password"}, status=status.HTTP_401_UNAUTHORIZED)
 
         # Check if account is disabled by admin (hard block - applies to everyone)
         if not user.is_active:
             return Response({
                 "success": False,
-                "errors": {"non_field_errors": ["Your account has been disabled. Contact support to re-enable it."]}
+                "message": "Your account has been disabled. Contact support to re-enable it."
             }, status=status.HTTP_401_UNAUTHORIZED)
 
         # Handle different user types
@@ -205,32 +222,32 @@ def signin(request):
             except UserProfile.DoesNotExist:
                 return Response({
                     "success": False,
-                    "errors": {"non_field_errors": ["User profile not found. Please contact support."]}
+                    "message": "User profile not found. Please contact support."
                 }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
             # Status-based checks for non-superusers (admins, clinic, community)
             if profile_status == 'pending':
                 return Response({
                     "success": False,
-                    "errors": {"non_field_errors": ["Please verify your email before logging in. Check your inbox for the verification link."]}
+                    "message": "Please verify your email before logging in. Check your inbox for the verification link."
                 }, status=status.HTTP_401_UNAUTHORIZED)
 
             if profile_status == 'disabled':
                 return Response({
                     "success": False,
-                    "errors": {"non_field_errors": ["Your account has been disabled by an administrator. Contact support for assistance."]}
+                    "message": "Your account has been disabled by an administrator. Contact support for assistance."
                 }, status=status.HTTP_401_UNAUTHORIZED)
 
             if profile_status == 'suspended':
                 return Response({
                     "success": False,
-                    "errors": {"non_field_errors": ["Your account is temporarily suspended. Please try again later or contact support."]}
+                    "message": "Your account is temporarily suspended. Please try again later or contact support."
                 }, status=status.HTTP_401_UNAUTHORIZED)
 
             if profile_status == 'deactivated':
                 return Response({
                     "success": False,
-                    "errors": {"non_field_errors": ["Your account has been deactivated. Reactivate your account to continue."]}
+                    "message": "Your account has been deactivated. Reactivate your account to continue."
                 }, status=status.HTTP_401_UNAUTHORIZED)
 
             # Email verification required for clinic and community users, but NOT for admin users
@@ -242,7 +259,7 @@ def signin(request):
                     verified = True
                 ).exists()
                 if not is_verified:
-                    return Response({"success": False, "errors": {"non_field_errors": ["Email not verified."]}}, status=status.HTTP_401_UNAUTHORIZED)
+                    return Response({"success": False, "message": "Email not verified."}, status=status.HTTP_401_UNAUTHORIZED)
             
         # Create JWT tokens (access + refresh). We'll store the access token in an HttpOnly cookie.
         refresh = RefreshToken.for_user(user)
@@ -295,7 +312,7 @@ def signin(request):
 
         return response
     except Exception as e:
-        return Response({"success": False, "errors": {"non_field_errors": [str(e)]}}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response({"success": False, "message": "An unexpected error occurred. Please try again later."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 @api_view(['GET'])
 @authentication_classes([CookieJWTAuthentication])
@@ -381,6 +398,7 @@ def get_csrf(request):
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes([PasswordResetRateThrottle])
 def forgot_password(request):
     # Verify reCAPTCHA
     recaptcha_token = request.data.get('recaptcha_token')
@@ -389,19 +407,19 @@ def forgot_password(request):
     if not recaptcha_result['success']:
         return Response({
             "success": False, 
-            "errors": {"recaptcha": ["reCAPTCHA verification failed. Please try again."]}
+            "message": "Verification failed. Please try again."
         }, status=status.HTTP_400_BAD_REQUEST)
 
     email = request.data.get('email')
 
     if not email:
-        return Response({"success": False, "errors": {"email": ["Email is required."]}}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"success": False, "message": "Email is required."}, status=status.HTTP_400_BAD_REQUEST)
     
     try:
         user = User.objects.filter(email=email).first()
 
         if not user:
-            return Response({"success": False, "errors": {"email": ["Email does not exist."]}}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"success": False, "message": "Email does not exist."}, status=status.HTTP_400_BAD_REQUEST)
 
         email_address = EmailAddress.objects.filter(
             user=user,
@@ -411,7 +429,7 @@ def forgot_password(request):
         ).first()
 
         if not email_address:
-            return Response({"success": False, "errors": {"email": ["User email not verified."]}}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"success": False, "message": "User email not verified."}, status=status.HTTP_400_BAD_REQUEST)
 
         # Generate unique token
         token = default_token_generator.make_token(user)
@@ -445,12 +463,12 @@ def forgot_password(request):
                 fail_silently=False,
             )
         except Exception as e:
-            return Response({"success": False, "errors": {"email": [f"Failed to send email: {str(e)}"]}}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return Response({"success": False, "message": "Failed to send email"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         return Response({"success": True, "message": "Password reset link has been sent to your email. Please check your spam folder if you don't see it in your inbox."}, status=status.HTTP_200_OK)
 
     except Exception as e:
-        return Response({"success": False, "errors": {"non_field_errors": [str(e)]}}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response({"success": False, "message": "An error occurred while processing your request."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 @api_view(['GET'])
 @authentication_classes([])
@@ -507,40 +525,40 @@ def reset_password(request):
     if not recaptcha_result['success']:
         return Response({
             "success": False, 
-            "errors": {"recaptcha": ["reCAPTCHA verification failed. Please try again."]}
+            "message": "Verification failed. Please try again."
         }, status=status.HTTP_400_BAD_REQUEST)
 
     token = request.data.get('token')
     new_password = request.data.get('password')
 
     if not token:
-        return Response({"success": False, "errors": {"token": ["Reset token is required."]}}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"success": False, "message": "Reset token is required."}, status=status.HTTP_400_BAD_REQUEST)
     
     if not new_password:
-        return Response({"success": False, "errors": {"password": ["New password is required."]}}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"success": False, "message": "New password is required."}, status=status.HTTP_400_BAD_REQUEST)
     
     if len(new_password) < 8:
-        return Response({"success": False, "errors": {"password": ["Password must be at least 8 characters long."]}}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"success": False, "message": "Password must be at least 8 characters long."}, status=status.HTTP_400_BAD_REQUEST)
     
     try:
         # Find the reset token
         reset_record = Password_Reset.objects.filter(token=token, is_used=False).first()
 
         if not reset_record:
-            return Response({"success": False, "errors": {"token": ["Invalid or expired reset token."]}}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"success": False, "message": "Invalid or expired reset token."}, status=status.HTTP_400_BAD_REQUEST)
         
         # Check if token is expired
         if timezone.now() > reset_record.expires_at:
-            return Response({"success": False, "errors": {"token": ["Reset token has expired. Please request a new one."]}}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"success": False, "message": "Reset token has expired. Please request a new one."}, status=status.HTTP_400_BAD_REQUEST)
         
         # Find the user
         user = User.objects.filter(email=reset_record.email).first()
         if not user:
-            return Response({"success": False, "errors": {"user": ["User not found."]}}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"success": False, "message": "User not found."}, status=status.HTTP_400_BAD_REQUEST)
         
         # Verify the token is valid for this user
         if not default_token_generator.check_token(user, token):
-            return Response({"success": False, "errors": {"token": ["Invalid reset token."]}}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"success": False, "message": "Invalid reset token."}, status=status.HTTP_400_BAD_REQUEST)
         
         # Update password
         user.set_password(new_password)
@@ -553,4 +571,4 @@ def reset_password(request):
         return Response({"success": True, "message": "Password has been reset successfully. You can now login with your new password."}, status=status.HTTP_200_OK)
     
     except Exception as e:
-        return Response({"success": False, "errors": {"non_field_errors": [str(e)]}}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response({"success": False, "message": "An error occurred while resetting the password."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

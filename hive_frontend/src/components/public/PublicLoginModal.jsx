@@ -47,36 +47,25 @@ function PublicLoginModal({
         const loggedInUser = res.data.user;
         setUser?.(loggedInUser);
 
-        const isCommunity = Boolean(
-          loggedInUser?.roles?.some((role) =>
-            String(role).toLowerCase().includes("community"),
-          ),
-        );
+        const isCommunity = Array.isArray(loggedInUser?.roles)
+          ? loggedInUser.roles.some((role) =>
+              String(role).toLowerCase().includes("community"),
+            )
+          : false;
 
         const destination = isCommunity ? "/community/home" : "/";
+        onClose?.();
         navigate(destination);
       } else {
-        console.error("Login failed:", res.data);
-        setError(res?.data?.detail || "Unexpected response from server.");
+        setError(res?.data?.message || "Unexpected response from server.");
       }
     },
     onError: (err) => {
-      console.error(err);
       if (err.response) {
         const data = err.response.data;
-        if (data.errors) {
-          const errorMessages = [];
-          for (const [field, messages] of Object.entries(data.errors)) {
-            if (Array.isArray(messages)) {
-              errorMessages.push(`${field}: ${messages.join(" ")}`);
-            } else {
-              errorMessages.push(`${field}: ${messages}`);
-            }
-          }
-          setError(errorMessages.join(" | "));
-        } else if (data.detail) {
-          setError(String(data.detail));
-        }
+        setError(
+          data.message || "Login failed. Please check your credentials.",
+        );
       } else if (err.request && !err.response) {
         setError("Please check your internet connection.");
       } else {

@@ -1,11 +1,18 @@
 import AdminNavbar from "../components/admin/AdminNavbar";
 import AdminSidebar from "../components/admin/AdminSidebar";
-import { Outlet } from "react-router-dom";
-import { useState } from "react";
+import { Navigate, Outlet } from "react-router-dom";
+import { useContext, useState } from "react";
+import { UserContext } from "../UserContext.jsx";
 
 function AdminLayout() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  const { user } = useContext(UserContext);
+
+  if (!user) {
+    return <Navigate to="/admin" replace />;
+  }
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#FFF9F9]">

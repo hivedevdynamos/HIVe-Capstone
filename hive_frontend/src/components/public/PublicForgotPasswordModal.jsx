@@ -40,22 +40,11 @@ function PublicForgotPasswordModal({ open, onClose }) {
     },
     onError: (err) => {
       // Backend returned an error response
-      console.error(err);
       if (err.response) {
         const data = err.response.data;
-        if (data.errors) {
-          const errorMessages = [];
-          for (const [field, messages] of Object.entries(data.errors)) {
-            if (Array.isArray(messages)) {
-              errorMessages.push(`${field}: ${messages.join(" ")}`);
-            } else {
-              errorMessages.push(`${field}: ${messages}`);
-            }
-          }
-          setError(errorMessages.join(" | "));
-        } else if (data.detail) {
-          setError(String(data.detail));
-        }
+        setError(
+          data.message || "Forgot password request failed. Please try again.",
+        );
       } else if (err.request && !err.response) {
         setError("Please check your internet connection.");
       } else {

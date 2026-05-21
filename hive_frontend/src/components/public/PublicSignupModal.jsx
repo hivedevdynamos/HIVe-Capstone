@@ -77,31 +77,18 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
         setShowConfirm(false);
         setError("");
       } else {
-        setError(resp?.data?.detail || "Unexpected response from server.");
+        setError(resp?.data?.message || "Unexpected response from server.");
       }
     },
     // Backend returned an error response
     onError: (err) => {
-      console.error(err);
       if (err.response) {
         const data = err.response.data;
-        if (data.errors) {
-          const errorMessages = [];
-          for (const [field, messages] of Object.entries(data.errors)) {
-            if (Array.isArray(messages)) {
-              errorMessages.push(`${field}: ${messages.join(" ")}`);
-            } else {
-              errorMessages.push(`${field}: ${messages}`);
-            }
-          }
-          setError(errorMessages.join(" | "));
-        } else if (data.detail) {
-          setError(String(data.detail));
-        }
+        setError(data.message || "Signup failed. Please try again.");
       } else if (err.request && !err.response) {
-        setError("Please check your internet connection.");
+        setError("Network error. Please check your connection.");
       } else {
-        setError("Server error. Please try again.");
+        setError("An error occurred. Please try again.");
       }
     },
     onSettled: () => {
@@ -135,30 +122,17 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
         setError("");
         queryClient.invalidateQueries(["user"]);
       } else {
-        setError("Failed to resend verification.");
+        setError(r.data.message || "Failed to resend verification.");
       }
     },
     onError: (e) => {
-      console.error(e);
       if (e.response) {
         const data = e.response.data;
-        if (data.errors) {
-          const errorMessages = [];
-          for (const [field, messages] of Object.entries(data.errors)) {
-            if (Array.isArray(messages)) {
-              errorMessages.push(`${field}: ${messages.join(" ")}`);
-            } else {
-              errorMessages.push(`${field}: ${messages}`);
-            }
-          }
-          setError(errorMessages.join(" | "));
-        } else if (data.detail) {
-          setError(String(data.detail));
-        }
+        setError(data.message || "Failed to resend verification.");
       } else if (e.request && !e.response) {
-        setError("Please check your internet connection.");
+        setError("Network error. Please check your connection.");
       } else {
-        setError("Server error. Please try again.");
+        setError("An error occurred. Please try again.");
       }
     },
     onSettled: () => {

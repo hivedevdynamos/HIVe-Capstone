@@ -51,7 +51,6 @@ export const UserProvider = ({ children }) => {
       queryClient.setQueryData(["current_user"], null);
     },
     onError: (res) => {
-      console.error("Logout error:", res);
       queryClient.setQueryData(["current_user"], null);
     },
   });
