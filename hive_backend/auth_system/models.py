@@ -117,3 +117,14 @@ class Password_Reset(models.Model):
 
     def __str__(self):
         return f"Password Reset for {self.email} - Used: {self.is_used}"
+    
+class Proof(models.Model):
+    proof_id = models.AutoField(primary_key=True)
+    proof_name = models.CharField(max_length=255)
+    proof_document = models.FileField(upload_to='proofs/')
+    proof_created_at = models.DateTimeField(auto_now_add=True)
+
+    up_id = models.ForeignKey(UserProfile, on_delete=models.CASCADE, related_name='proofs', default=None, null=True)
+    
+    def __str__(self):
+        return f"Proof {self.proof_id} for User {self.up_id.user_id.email}"

@@ -1,16 +1,19 @@
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
+from allauth.core.exceptions import ImmediateHttpResponse
 from django.core.mail import EmailMultiAlternatives, send_mail
 from django.template.loader import render_to_string
 from django.template import TemplateDoesNotExist
 from django.conf import settings
+from django.shortcuts import redirect
 from .models import UserProfile
 import threading
 import logging
-from django.contrib.auth.models import User
+from django.contrib.auth.models import User, Group
 import requests
 from supabase import create_client
 import mimetypes
+from urllib.parse import quote
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +55,7 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
     """Custom adapter for OAuth signup/login with Google and Supabase image sync."""
 
     def get_login_redirect_url(self, request):
-        return '/accounts/oauth/callback/'
+        return '/auth_system/oauth/callback/'
     
     def is_auto_signup_allowed(self, request, sociallogin):
         return True
@@ -60,7 +63,6 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
     def save_user(self, request, sociallogin, form=None):
         """Save user from Google OAuth and sync profile picture."""
 
-        is_new_user = not sociallogin.is_existing
         user = super().save_user(request, sociallogin, form)
 
         extra = sociallogin.account.extra_data
@@ -71,22 +73,26 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
         user.first_name = given_name
         user.last_name = family_name
         user.username = user.email
+
+        community_group = Group.objects.get(id=2)
+        user.groups.add(community_group)
         user.save()
 
-        # Create or get profile
-        user_profile, created = UserProfile.objects.get_or_create(user_id=user.id)
-        user_profile.fname = user.first_name
-        user_profile.lname = user.last_name
+        # Create or get profile (use the User object for the OneToOneField)
+        user_profile, created = UserProfile.objects.get_or_create(user_id=user)
+        user_profile.user_fname = user.first_name
+        user_profile.user_lname = user.last_name
+        user_profile.user_status = "active"
 
         # Check if we should update the profile image from Google
-        google_pic_changed = picture_url and picture_url != user_profile.profile_img
-        is_custom_uploaded = user_profile.profile_img and "googleusercontent.com" not in user_profile.profile_img
+        google_pic_changed = picture_url and picture_url != user_profile.user_profile_pic
+        is_custom_uploaded = user_profile.user_profile_pic and "googleusercontent.com" not in user_profile.user_profile_pic
 
         if google_pic_changed and not is_custom_uploaded:
             # Only update if Google picture changed and the user didn't upload a custom image
-            user_profile.profile_img = picture_url
+            user_profile.user_profile_pic = picture_url
             self.save_user_profile(request, sociallogin, user_profile)
-        elif not picture_url and not user_profile.profile_img:
+        elif not picture_url and not user_profile.user_profile_pic:
             # User has no Google picture and no profile image → leave it as null
             self.save_user_profile(request, sociallogin, user_profile, no_picture=True)
 
@@ -98,17 +104,27 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
     def save_user_profile(self, request, sociallogin, user_profile, no_picture=False):
         """Upload Google picture or default image to Supabase Storage."""
 
+        def _folder_exists(supabase, bucket, folder):
+            try:
+                return bool(supabase.storage.from_(bucket).list(folder))
+            except Exception:
+                return False
+
         def _upload(up, url, no_pic=False):
             try:
                 supabase_url = settings.SUPABASE_URL
                 supabase_key = settings.SUPABASE_SERVICE_ROLE_KEY
                 bucket = "images"
+                # `UserProfile.user_id` is the OneToOneField to the User model
+                folder = f"user_{up.user_id.id}"
 
                 supabase = create_client(supabase_url, supabase_key)
+                folder_exists = _folder_exists(supabase, bucket, folder)
+                logger.debug("Images bucket folder %s exists for user %s: %s", folder, up.user_id.id, folder_exists)
 
                 # If no Google picture → leave it as null.
                 if no_pic or not url:
-                    up.profile_img = None
+                    up.user_profile_pic = None
                     up.save()
                     return
                 else:
@@ -135,11 +151,11 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
                     if not ext:
                         ext = '.jpg'
 
-                path = f"profile-pictures/user_{up.user.id}{ext}"
+                path = f"{folder}/profile_picture{ext}"
 
                 # --- Delete old image if it exists ---
                 try:
-                    old_url = up.profile_img
+                    old_url = up.user_profile_pic
                     if old_url:
                         old_path = old_url.split(f"{bucket}/")[-1]
                         supabase.storage.from_(bucket).remove([old_path])
@@ -157,11 +173,16 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
                 else:
                     public_url = public
 
-                up.profile_img = public_url
+                up.user_profile_pic = public_url
                 up.save()
 
             except Exception as e:
-                logger.exception(f"Failed to upload avatar for user {up.user_id}: {e}")
+                # Log numeric user id for clarity
+                try:
+                    uid = up.user_id.id
+                except Exception:
+                    uid = getattr(up, 'up_id', 'unknown')
+                logger.exception(f"Failed to upload avatar for user {uid}: {e}")
 
         # Run upload in background
         image_url = None if no_picture else sociallogin.account.extra_data.get("picture")
@@ -180,9 +201,19 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
             return
 
         try:
-            # Check if a user with this email already exists
             user = User.objects.get(email=email)
-            # Link this social login to the existing user
+
+            # Only link the social account if the existing user belongs to the community group.
+            if not user.groups.filter(id=2).exists():
+                frontend_url = (settings.FRONTEND_URL or '').rstrip('/')
+                message = quote(
+                    "This email is already associated with another account type. Please log in using your existing credentials first before linking a social account."
+                )
+                error_url = (
+                    f"{frontend_url}/auth/google/callback?error={message}"
+                ) if frontend_url else f"/?error={message}"
+                raise ImmediateHttpResponse(redirect(error_url))
+
             sociallogin.connect(request, user)
         except User.DoesNotExist:
             pass

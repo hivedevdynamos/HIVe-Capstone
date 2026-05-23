@@ -225,7 +225,7 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
                       setEmail(e.target.value);
                       setError("");
                     }}
-                    placeholder="Enter your email"
+                    placeholder="hive@example.com"
                     className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
                   />
                 </div>
@@ -251,7 +251,7 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
 
               <div className="space-y-1.5">
                 <label className="block text-[0.8rem] font-semibold text-[#AE2A3B]">
-                  Middle name
+                  Middle name (optional)
                 </label>
                 <div className="flex h-11 items-center rounded-[22px] border border-[#C44646] bg-[#FFEDF2] px-4 text-[#6F5D5F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]">
                   <input
@@ -299,7 +299,7 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
                       setContactNumber(e.target.value);
                       setError("");
                     }}
-                    placeholder="Enter contact number"
+                    placeholder="09XXXXXXXXX"
                     className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
                   />
                 </div>
@@ -427,7 +427,7 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
                     setConfirmPassword(e.target.value);
                     setError("");
                   }}
-                  placeholder="Confirm password"
+                  placeholder="Re-enter password"
                   className="min-w-0 flex-1 bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
                 />
                 <button

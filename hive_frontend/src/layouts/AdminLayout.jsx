@@ -7,10 +7,17 @@ import { UserContext } from "../UserContext.jsx";
 function AdminLayout() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const { user, loading } = useContext(UserContext);
 
-  const { user } = useContext(UserContext);
+  if (loading) {
+    return <div className="flex h-screen overflow-hidden bg-[#FFF9F9]" />;
+  }
 
-  if (!user) {
+  const hasAdminRole = user?.roles?.some((role) =>
+    String(role).toLowerCase().includes("admin"),
+  );
+
+  if (!user || (!Boolean(user.is_superuser) && !hasAdminRole)) {
     return <Navigate to="/admin" replace />;
   }
 

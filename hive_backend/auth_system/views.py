@@ -5,15 +5,21 @@ from django.db import transaction
 from django.shortcuts import render, redirect
 from django.template.loader import render_to_string
 from django.utils import timezone
+from django.core.mail import send_mail
 from datetime import timedelta
+from pathlib import Path
+import mimetypes
+from uuid import uuid4
 
 from rest_framework import status
 from rest_framework.decorators import (
     api_view,
     authentication_classes,
     permission_classes,
+    parser_classes,
     throttle_classes,
 )
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
@@ -28,13 +34,14 @@ from .models import User, UserProfile, Password_Reset
 from .recaptcha import verify_recaptcha
 from .authentication import CookieJWTAuthentication
 from .serializers import SignupSerializer, UserProfileSerializer
+from .models import Proof
 from .auth_throttles import (
     SignupRateThrottle,
     ResendVerificationThrottle,
     LoginThrottle,
     PasswordResetRateThrottle,
 )
-
+from supabase import create_client
 from django.views.decorators.csrf import ensure_csrf_cookie
 
 @api_view(['POST'])
@@ -51,6 +58,9 @@ def signup_community(request):
             "success": False, 
             "message": "Verification failed. Please try again."
         }, status=status.HTTP_400_BAD_REQUEST)
+    
+    if EmailAddress.objects.filter(email__iexact=request.data.get('email')).exists():
+        return Response({"success": False, "message": "This email is already taken."}, status=status.HTTP_400_BAD_REQUEST)
 
     user_serializer = SignupSerializer(data=request.data)
     user_profile_serializer = UserProfileSerializer(data=request.data, context={'request': request})
@@ -79,6 +89,188 @@ def signup_community(request):
 
     except Exception as e:
         return Response({"success": False, "message": "An unexpected error occurred. Please try again later."}, status=status.HTTP_400_BAD_REQUEST)
+
+def oauth_callback_exchange(request):
+
+    try:
+        # Check if user is authenticated via Django session (set by OAuth callback)
+        if not request.user or not request.user.is_authenticated:
+            frontend_url = settings.FRONTEND_URL.rstrip('/')
+            return redirect(f"{frontend_url}/auth/google/callback?error=not_authenticated")
+        
+        user = request.user
+        
+        # Create JWT tokens
+        refresh = RefreshToken.for_user(user)
+        access_token = str(refresh.access_token)
+        
+        # Build redirect URL to frontend with success parameter
+        frontend_url = settings.FRONTEND_URL.rstrip('/')
+        redirect_url = f"{frontend_url}/auth/google/callback?success=true"
+        
+        response = redirect(redirect_url)
+        
+        # Set HttpOnly cookies with JWT tokens
+        # In development, set domain to 'localhost' so cookies work across different ports
+        cookie_domain = 'localhost' if settings.DEBUG else None
+        
+        response.set_cookie(
+            key='authToken',
+            value=access_token,
+            domain=cookie_domain,
+            httponly=True,
+            secure=(not settings.DEBUG),
+            samesite='Lax' if settings.DEBUG else 'Strict',
+            max_age=60*60,  # 1 hour
+        )
+
+        response.set_cookie(
+            key='refreshToken',
+            value=str(refresh),
+            domain=cookie_domain,
+            httponly=True,
+            secure=(not settings.DEBUG),
+            samesite='Lax' if settings.DEBUG else 'Strict',
+            max_age=60*60*24*7,  # 7 days
+        )
+        
+        return response
+    
+    except Exception as e:
+        # Redirect to frontend with error
+        frontend_url = settings.FRONTEND_URL.rstrip('/')
+        return redirect(f"{frontend_url}/auth/google/callback?error=authentication_failed")
+    
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@parser_classes([MultiPartParser, FormParser])
+@throttle_classes([SignupRateThrottle])
+def register_clinic(request):
+    # Verify reCAPTCHA
+    recaptcha_token = request.data.get('recaptcha_token')
+    recaptcha_result = verify_recaptcha(recaptcha_token, action='register_clinic')
+    
+    if not recaptcha_result['success']:
+        return Response({
+            "success": False, 
+            "message": "Verification failed. Please try again."
+        }, status=status.HTTP_400_BAD_REQUEST)
+    
+    if EmailAddress.objects.filter(email__iexact=request.data.get('email')).exists():
+        return Response({"success": False, "message": "This email is already taken."}, status=status.HTTP_400_BAD_REQUEST)
+
+    user_serializer = SignupSerializer(data=request.data)
+    user_profile_serializer = UserProfileSerializer(data=request.data, context={'request': request})
+    proof_files = request.FILES.getlist('proof_files')
+
+    if not proof_files:
+        return Response({"success": False, "message": "Please attach at least one proof document."}, status=status.HTTP_400_BAD_REQUEST)
+
+    if not user_serializer.is_valid() or not user_profile_serializer.is_valid():
+        return Response({"success": False, "message": "Invalid input data. Please check your entries and try again."}, status=status.HTTP_400_BAD_REQUEST)
+
+    user_validated = user_serializer.validated_data
+    user_profile_validated = user_profile_serializer.validated_data
+
+    try:
+        uploaded_paths = []
+        with transaction.atomic():
+            try:
+                MAX_FILE_SIZE = 20 * 1024 * 1024  # 20MB
+
+                for uploaded_file in proof_files:
+                    if uploaded_file.size > MAX_FILE_SIZE:
+                        return Response({"success": False, "message": f"{uploaded_file.name} exceeds 20MB limit."}, status=status.HTTP_400_BAD_REQUEST)
+
+                user = user_serializer.create_user(user_validated)
+                user_profile = user_profile_serializer.clinic_user_profile(user, user_profile_validated)
+                supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
+
+                created_proofs = []
+                
+                for uploaded_file in proof_files:
+
+                    bucket, storage_path = _upload_proof_file(supabase, user_profile, uploaded_file)
+                    
+                    uploaded_paths.append((bucket, storage_path))
+
+                    proof = Proof.objects.create(
+                        proof_name=uploaded_file.name,
+                        proof_document=f"{bucket}/{storage_path}",
+                        up_id=user_profile,
+                    )
+                    created_proofs.append(proof)
+                
+            except Exception as e:
+                for bucket, storage_path in uploaded_paths:
+                    try:
+                        supabase.storage.from_(bucket).remove([storage_path])
+                    except Exception:
+                        pass
+                return Response({"success": False, "message": "An error occurred during clinic registration. Please try again."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        return Response({"success": True, "message": "Thanks for registering your clinic! We’ll send an email once your clinic account has been approved. If you don’t see the email in your inbox, please check your spam folder."}, status=status.HTTP_201_CREATED)
+
+    except Exception as e:
+        return Response({"success": False, "message": "An unexpected error occurred. Please try again later."}, status=status.HTTP_400_BAD_REQUEST)
+
+def _safe_upload_name(filename):
+    suffix = Path(filename).suffix.lower()
+    if not suffix:
+        suffix = ".bin"
+    return f"{uuid4().hex}{suffix}"
+
+def _upload_proof_file(supabase, user_profile, uploaded_file):
+    content_type = getattr(uploaded_file, "content_type", None) or mimetypes.guess_type(uploaded_file.name)[0]
+    content_type = content_type or "application/octet-stream"
+
+    ALLOWED_EXTENSIONS = {
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".webp",
+        ".pdf",
+        ".doc",
+        ".docx",
+    }
+
+    ALLOWED_MIME_TYPES = {
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "application/pdf",
+        "application/msword",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    }
+
+    extension = Path(uploaded_file.name).suffix.lower()
+
+    if extension not in ALLOWED_EXTENSIONS or content_type not in ALLOWED_MIME_TYPES:
+        raise RuntimeError("Unsupported file extension.")
+
+    is_image = (content_type or "").startswith("image/")
+    bucket = "images" if is_image else "clinic_documents"
+    folder = f"user_{user_profile.user_id_id}"
+    safe_name = _safe_upload_name(uploaded_file.name)
+    storage_path = f"{folder}/{safe_name}"
+
+    uploaded_file.seek(0)
+    file_bytes = uploaded_file.read()
+
+    try:
+        supabase.storage.from_(bucket).upload(
+            storage_path,
+            file_bytes,
+            {
+                "upsert": "true",
+                "content-type": content_type,
+            },
+        )
+    except Exception as e:
+        raise RuntimeError(f"Failed to upload proof file to {bucket}: {e}")
+
+    return bucket, storage_path
 
 @api_view(['POST'])
 @authentication_classes([])
@@ -226,10 +418,10 @@ def signin(request):
                 }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
             # Status-based checks for non-superusers (admins, clinic, community)
-            if profile_status == 'pending':
+            if profile_status == 'pending' and user_profile.is_clinic():
                 return Response({
                     "success": False,
-                    "message": "Please verify your email before logging in. Check your inbox for the verification link."
+                    "message": "Wait for the administrator to approve your clinic account via email."
                 }, status=status.HTTP_401_UNAUTHORIZED)
 
             if profile_status == 'disabled':
@@ -252,6 +444,7 @@ def signin(request):
 
             # Email verification required for clinic and community users, but NOT for admin users
             is_admin_user = user_profile.is_admin()
+            
             if not is_admin_user:
                 is_verified = EmailAddress.objects.filter(
                     user = user, 
@@ -259,7 +452,7 @@ def signin(request):
                     verified = True
                 ).exists()
                 if not is_verified:
-                    return Response({"success": False, "message": "Email not verified."}, status=status.HTTP_401_UNAUTHORIZED)
+                    return Response({"success": False, "message": "Email not verified. Please check your inbox for the verification."}, status=status.HTTP_401_UNAUTHORIZED)
             
         # Create JWT tokens (access + refresh). We'll store the access token in an HttpOnly cookie.
         refresh = RefreshToken.for_user(user)
@@ -330,7 +523,7 @@ def current_user(request):
         dob = user_profile.user_dob
         sex = user_profile.user_sex
         phone = user_profile.user_contact_no
-        profile_img = user_profile.user_profile_pic  
+        profile_img = user_profile.user_profile_pic
         address = user_profile.user_address
         roles = user_profile.get_roles()
         user_status = user_profile.user_status
@@ -433,7 +626,7 @@ def forgot_password(request):
 
         # Generate unique token
         token = default_token_generator.make_token(user)
-        expires_at = timezone.now() + timedelta(minutes=30)
+        expires_at = timezone.now() + timedelta(minutes=10)
 
         # Save token to database
         Password_Reset.objects.create(
@@ -456,7 +649,7 @@ def forgot_password(request):
             # Send password reset email
             send_mail(
                 subject='HIVe Password Reset',
-                message=f'Click here to reset your password: {reset_url} This link will expire in 30 minutes.', # Plain text fallback
+                message=f'Click here to reset your password: {reset_url} This link will expire in 10 minutes.', # Plain text fallback
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[email],
                 html_message=html_message,

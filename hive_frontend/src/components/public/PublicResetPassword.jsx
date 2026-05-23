@@ -180,7 +180,7 @@ function PublicResetPassword() {
                     setConfirmPassword(e.target.value);
                     setError("");
                   }}
-                  placeholder="Confirm password"
+                  placeholder="Re-enter password"
                   className="min-w-0 flex-1 bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
                 />
                 <button

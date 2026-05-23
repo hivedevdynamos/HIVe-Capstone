@@ -65,7 +65,7 @@ function AdminSidebar({
                   <img
                     src={logo}
                     alt="HIVe logo"
-                    className="h-7 w-7 object-contain"
+                    className="h-7 w-7 object-contain scale-350"
                   />
                 </div>
                 <h1 className="truncate text-xl font-semibold">HIVe Admin</h1>

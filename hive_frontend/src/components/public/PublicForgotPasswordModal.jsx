@@ -118,7 +118,7 @@ function PublicForgotPasswordModal({ open, onClose }) {
               <div className="flex h-11 items-center gap-3 rounded-[22px] border border-[#C44646] bg-[#FFEDF2] px-4 text-[#6F5D5F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]">
                 <input
                   type="email"
-                  placeholder="Enter your email"
+                  placeholder="hive@example.com"
                   className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
                   value={email}
                   onChange={(e) => {

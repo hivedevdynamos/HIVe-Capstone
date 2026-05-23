@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { useMutation } from "@tanstack/react-query";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
+import logo from "../../assets/logo.png";
 
 function Login() {
   useEffect(() => {
@@ -39,7 +40,6 @@ function Login() {
       return res;
     },
     onSuccess: (res) => {
-      console.log("Login response:", res.data);
       if (res.data && res.data.success) {
         const loggedInUser = res.data.user;
         setUser?.(loggedInUser);
@@ -55,7 +55,6 @@ function Login() {
         const destination = isAdmin ? "/admin/dashboard" : "/";
         navigate(destination);
       } else {
-        console.error("Login failed:", res.data);
         setError(res?.data?.message || "Unexpected response from server.");
       }
     },
@@ -98,11 +97,11 @@ function Login() {
   return (
     <div className="min-h-screen bg-[#F0E1E1] px-6 py-10 font-['Poppins'] flex items-center justify-center">
       <div className="relative w-full max-w-[460px] rounded-[36px] bg-white/30 px-12 pb-16 pt-20 shadow-[0_16px_40px_rgba(95,38,48,0.08)]">
-        <div className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 flex h-16 w-16 items-center justify-center rounded-full bg-[#f5efef] shadow-sm">
+        <div className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 flex h-16 w-16 items-center justify-center rounded-full bg-[#f5efef] shadow-sm overflow-hidden">
           <img
-            src="/hive_logo.png"
+            src={logo}
             alt="HIVe logo"
-            className="h-8 w-auto object-contain"
+            className="h-full w-full object-cover scale-150"
           />
         </div>
 
@@ -121,7 +120,7 @@ function Login() {
             <input
               id="email"
               type="email"
-              placeholder="you@example.com"
+              placeholder="hive@example.com"
               className="h-11 w-full rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 text-sm text-[#6a4a4e] placeholder:text-[#c6b9bb] focus:outline-none focus:ring-2 focus:ring-[#9e2127]/30"
               value={email}
               onChange={(e) => {
@@ -188,6 +187,7 @@ function Login() {
 
           <button
             type="button"
+            onClick={() => navigate("/admin/forgot-password")}
             className="-mt-1 text-left text-xs font-medium text-[#8A1B1B] hover:underline"
           >
             Forgot Password?
