@@ -59,22 +59,11 @@ function PublicReqEmailVerification() {
       }
     },
     onError: (e) => {
-      console.error(e);
       if (e.response) {
         const data = e.response.data;
-        if (data.errors) {
-          const errorMessages = [];
-          for (const [field, messages] of Object.entries(data.errors)) {
-            if (Array.isArray(messages)) {
-              errorMessages.push(`${field}: ${messages.join(" ")}`);
-            } else {
-              errorMessages.push(`${field}: ${messages}`);
-            }
-          }
-          setError(errorMessages.join(" | "));
-        } else if (data.detail) {
-          setError(String(data.detail));
-        }
+        setError(
+          data.message || "Failed to resend verification. Please try again.",
+        );
       } else if (e.request && !e.response) {
         setError("Please check your internet connection.");
       } else {
@@ -127,7 +116,7 @@ function PublicReqEmailVerification() {
               <div className="flex h-11 items-center gap-3 rounded-[22px] border border-[#C44646] bg-[#FFEDF2] px-4 text-[#6F5D5F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]">
                 <input
                   type="email"
-                  placeholder="Enter your email"
+                  placeholder="hive@example.com"
                   className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
                   value={email}
                   onChange={(e) => {

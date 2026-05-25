@@ -16,6 +16,7 @@ import ClinicLogin from "./pages/clinic/ClinicLogin.jsx";
 import AdminLayout from "./layouts/AdminLayout";
 import CommunityLayout from "./layouts/CommunityLayout.jsx";
 import PublicLayout from "./layouts/PublicLayout.jsx";
+import ClinicLayout from "./layouts/ClinicLayout.jsx";
 
 // Public
 import PublicHome from "./pages/public/PublicHome.jsx";
@@ -25,6 +26,7 @@ import PublicLearnHIV from "./pages/public/PublicLearnHIV.jsx";
 import PublicClinicDirectory from "./pages/public/PublicClinicDirectory.jsx";
 import PublicReqEmailVerification from "./components/public/PublicReqEmailVerification.jsx";
 import PublicResetPassword from "./components/public/PublicResetPassword.jsx";
+import GoogleOAuthCallback from "./pages/public/GoogleOAuthCallback.jsx";
 
 // Community
 import CommunityHome from "./pages/community/CommunityHome.jsx";
@@ -44,6 +46,16 @@ import AdminCommunity from "./pages/admin/accounts/AdminCommunity";
 import AdminSubmission from "./pages/admin/AdminSubmission";
 import AdminOfficialPost from "./pages/admin/AdminOfficialPost";
 import AdminSettings from "./pages/admin/AdminSettings";
+import AdminForgotPassword from "./pages/admin/AdminForgotPassword.jsx";
+
+// Clinic
+import ClinicSignup from "./pages/clinic/ClinicSignup.jsx";
+import ClinicForgotPassword from "./pages/clinic/ClinicForgotPassword.jsx";
+import ClinicDashboard from "./pages/clinic/ClinicDashboard.jsx";
+import ClinicAppointments from "./pages/clinic/ClinicAppointments.jsx";
+import ClinicServices from "./pages/clinic/ClinicServices.jsx";
+import ClinicProfile from "./pages/clinic/ClinicProfile.jsx";
+import ClinicAccount from "./pages/clinic/ClinicAccount.jsx";
 
 function App() {
   // Ensure csrftoken cookie is set for SPA requests. This is a one-time call when routes mount.
@@ -59,8 +71,25 @@ function App() {
     <Router>
       <Routes>
         {/* Public routes without PublicLayout */}
-        <Route path="/req-email-verification" element={<PublicReqEmailVerification />} />
+        <Route
+          path="/req-email-verification"
+          element={<PublicReqEmailVerification />}
+        />
+        <Route path="/auth/google/callback" element={<GoogleOAuthCallback />} />
         <Route path="/reset-password" element={<PublicResetPassword />} />
+
+        {/* Public routes without PublicLayout Password Reset */}
+        <Route
+          path="/admin/forgot-password"
+          element={<AdminForgotPassword />}
+        />
+        <Route
+          path="/clinic/forgot-password"
+          element={<ClinicForgotPassword />}
+        />
+
+        {/* Signup */}
+        <Route path="/clinic/signup" element={<ClinicSignup />} />
 
         {/* Login */}
         <Route path="/admin" element={<AdminLogin />} />
@@ -109,6 +138,15 @@ function App() {
           <Route path="/admin/submission" element={<AdminSubmission />} />
           <Route path="/admin/post" element={<AdminOfficialPost />} />
           <Route path="/admin/settings" element={<AdminSettings />} />
+        </Route>
+
+        {/* Protected Clinic routes wrapped with ClinicLayout */}
+        <Route element={<ClinicLayout />}>
+          <Route path="/clinic/dashboard" element={<ClinicDashboard />} />
+          <Route path="/clinic/appointments" element={<ClinicAppointments />} />
+          <Route path="/clinic/services" element={<ClinicServices />} />
+          <Route path="/clinic/profile" element={<ClinicProfile />} />
+          <Route path="/clinic/account" element={<ClinicAccount />} />
         </Route>
 
         {/* Catch-all */}

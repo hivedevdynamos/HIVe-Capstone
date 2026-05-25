@@ -59,25 +59,14 @@ function PublicResetPassword() {
       console.error(err);
       if (err.response) {
         const data = err.response.data;
-        if (data.errors) {
-          const errorMessages = [];
-          for (const [field, messages] of Object.entries(data.errors)) {
-            if (Array.isArray(messages)) {
-              errorMessages.push(`${field}: ${messages.join(" ")}`);
-            } else {
-              errorMessages.push(`${field}: ${messages}`);
-            }
-          }
-          const errorText = errorMessages.join(" | ");
-          setError(errorText);
-          if (
-            errorText.toLowerCase().includes("expired") ||
-            errorText.toLowerCase().includes("invalid")
-          ) {
-            setIsTokenExpired(true);
-          }
-        } else if (data.detail) {
-          setError(String(data.detail));
+        const errorMessage =
+          data.message || "Password reset failed. Please try again.";
+        setError(errorMessage);
+        if (
+          errorMessage.toLowerCase().includes("expired") ||
+          errorMessage.toLowerCase().includes("invalid")
+        ) {
+          setIsTokenExpired(true);
         }
       } else if (err.request && !err.response) {
         setError("Please check your internet connection.");
@@ -191,7 +180,7 @@ function PublicResetPassword() {
                     setConfirmPassword(e.target.value);
                     setError("");
                   }}
-                  placeholder="Confirm password"
+                  placeholder="Re-enter password"
                   className="min-w-0 flex-1 bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
                 />
                 <button

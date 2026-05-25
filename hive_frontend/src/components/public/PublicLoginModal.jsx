@@ -1,6 +1,6 @@
 import { useEffect, useState, useContext } from "react";
 import { getCookie, UserContext, API_BASE } from "../../UserContext.jsx";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
 import { useMutation } from "@tanstack/react-query";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
@@ -12,8 +12,11 @@ function PublicLoginModal({
   onClose,
   onOpenSignup,
   onOpenForgotPassword,
+  initialError = "",
 }) {
   const navigate = useNavigate();
+  const location = useLocation();
+
   const { executeRecaptcha } = useGoogleReCaptcha();
   const { setUser } = useContext(UserContext);
 
@@ -42,41 +45,31 @@ function PublicLoginModal({
       return res;
     },
     onSuccess: (res) => {
-      console.log("Login response:", res.data);
       if (res.data && res.data.success) {
         const loggedInUser = res.data.user;
         setUser?.(loggedInUser);
 
-        const isCommunity = Boolean(
-          loggedInUser?.roles?.some((role) =>
-            String(role).toLowerCase().includes("community"),
-          ),
-        );
+        const isCommunity =
+          Boolean(loggedInUser?.is_superuser) ||
+          (Array.isArray(loggedInUser?.roles)
+            ? loggedInUser.roles.some((role) =>
+                String(role).toLowerCase().includes("community"),
+              )
+            : false);
 
         const destination = isCommunity ? "/community/home" : "/";
+        onClose?.();
         navigate(destination);
       } else {
-        console.error("Login failed:", res.data);
-        setError(res?.data?.detail || "Unexpected response from server.");
+        setError(res?.data?.message || "Unexpected response from server.");
       }
     },
     onError: (err) => {
-      console.error(err);
       if (err.response) {
         const data = err.response.data;
-        if (data.errors) {
-          const errorMessages = [];
-          for (const [field, messages] of Object.entries(data.errors)) {
-            if (Array.isArray(messages)) {
-              errorMessages.push(`${field}: ${messages.join(" ")}`);
-            } else {
-              errorMessages.push(`${field}: ${messages}`);
-            }
-          }
-          setError(errorMessages.join(" | "));
-        } else if (data.detail) {
-          setError(String(data.detail));
-        }
+        setError(
+          data.message || "Login failed. Please check your credentials.",
+        );
       } else if (err.request && !err.response) {
         setError("Please check your internet connection.");
       } else {
@@ -105,6 +98,23 @@ function PublicLoginModal({
     }
 
     mutation.mutate();
+  };
+
+  // Check for error from OAuth callback
+  useEffect(() => {
+    if (initialError) {
+      setError(initialError);
+      return;
+    }
+
+    if (location.state?.error) {
+      setError(location.state.error);
+    }
+  }, [initialError, location]);
+
+  const handleGoogleLogin = () => {
+    // Redirect to Django's Google OAuth URL
+    window.location.href = `${API_BASE}/auth_system/google/login/`;
   };
 
   useEffect(() => {
@@ -166,7 +176,7 @@ function PublicLoginModal({
                 />
                 <input
                   type="email"
-                  placeholder="Enter your email"
+                  placeholder="hive@example.com"
                   className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
                   value={email}
                   onChange={(e) => {
@@ -273,6 +283,7 @@ function PublicLoginModal({
             <button
               type="button"
               className="w-full rounded-full border border-[#e6e6e6] bg-white py-2.5 text-[0.95rem] font-semibold text-[#444040] shadow-sm flex items-center justify-center gap-3"
+              onClick={handleGoogleLogin}
             >
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white">
                 <svg

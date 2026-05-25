@@ -10,11 +10,6 @@ class SignupSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, allow_blank=False)
 
     #Validation Methods
-    def validate_email(self, value):
-        if EmailAddress.objects.filter(email__iexact=value).exists():
-            raise serializers.ValidationError("This email is already registered.")
-        return value
-    
     def validate_password(self, value):
         if len(value) < 8:
             raise serializers.ValidationError("Password must be at least 8 characters long.")
@@ -190,6 +185,8 @@ class UserProfileSerializer(serializers.Serializer):
             # Add user to clinic group (ID=3) - requires email verification
             clinic_group = Group.objects.get(id=3)
             user.groups.add(clinic_group)
+
+            return profile
 
         except Exception as e:
             raise serializers.ValidationError(f"UserProfile creation failed: {str(e)}")

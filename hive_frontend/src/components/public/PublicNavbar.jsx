@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { NavLink } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, useLocation } from "react-router-dom";
 import logo from "../../assets/logo.png";
 import PublicLoginModal from "./PublicLoginModal";
 import PublicSignupModal from "./PublicSignupModal";
@@ -7,10 +7,29 @@ import PublicForgotPasswordModal from "./PublicForgotPasswordModal";
 
 function PublicNavbar() {
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [loginModalError, setLoginModalError] = useState("");
   const [isSignupModalOpen, setIsSignupModalOpen] = useState(false);
   const [isForgotPasswordModalOpen, setIsForgotPasswordModalOpen] =
     useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const location = useLocation();
+
+  useEffect(() => {
+    const oauthError = sessionStorage.getItem("oauthLoginError");
+    if (oauthError) {
+      setLoginModalError(oauthError);
+      sessionStorage.removeItem("oauthLoginError");
+      setIsLoginModalOpen(true);
+      return;
+    }
+
+    if (location.state?.openLoginModal || location.state?.error) {
+      if (location.state?.error) {
+        setLoginModalError(location.state.error);
+      }
+      setIsLoginModalOpen(true);
+    }
+  }, [location.state]);
 
   const handleOpenSignup = () => {
     setIsLoginModalOpen(false);
@@ -18,6 +37,7 @@ function PublicNavbar() {
   };
   const handleOpenLogin = () => {
     setIsSignupModalOpen(false);
+    setLoginModalError("");
     setIsLoginModalOpen(true);
   };
 
@@ -34,11 +54,11 @@ function PublicNavbar() {
       >
         <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-4 py-3 md:px-8">
           <div className="flex items-center gap-3 shrink-0">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/65 shadow-[0_8px_24px_rgba(0,0,0,0.12)] ring-1 ring-white/60 backdrop-blur-sm">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white shadow-[0_8px_24px_rgba(0,0,0,0.12)] ring-1 ring-white/80 backdrop-blur-sm overflow-hidden">
               <img
                 src={logo}
                 alt="HIVe logo"
-                className="h-8 w-8 object-contain"
+                className="h-8 w-8 object-contain scale-350"
               />
             </div>
           </div>
@@ -238,9 +258,13 @@ function PublicNavbar() {
 
       <PublicLoginModal
         open={isLoginModalOpen}
-        onClose={() => setIsLoginModalOpen(false)}
+        onClose={() => {
+          setIsLoginModalOpen(false);
+          setLoginModalError("");
+        }}
         onOpenSignup={handleOpenSignup}
         onOpenForgotPassword={handleOpenForgotPassword}
+        initialError={loginModalError}
       />
 
       <PublicSignupModal

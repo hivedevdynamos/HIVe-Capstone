@@ -43,11 +43,11 @@ function CommunityNavbar() {
     >
       <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-4 py-3 md:px-8">
         <div className="flex items-center gap-3 shrink-0">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/70 shadow-[0_8px_24px_rgba(0,0,0,0.12)] ring-1 ring-white/60 backdrop-blur-sm">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white shadow-[0_8px_24px_rgba(0,0,0,0.12)] ring-1 ring-white/80 backdrop-blur-sm overflow-hidden">
             <img
               src={logo}
               alt="HIVe logo"
-              className="h-8 w-8 object-contain"
+              className="h-8 w-8 object-contain scale-350"
             />
           </div>
         </div>

@@ -3,6 +3,8 @@ from . import views
 
 urlpatterns = [
     path('signup_community/', views.signup_community, name='signup_community'),
+    path('oauth/callback/', views.oauth_callback_exchange, name='oauth_callback_exchange'),
+    path('register_clinic/', views.register_clinic, name='register_clinic'),
     path('signin/', views.signin, name='signin'),
     path('logout_view/', views.logout_view, name='logout_view'),
 
