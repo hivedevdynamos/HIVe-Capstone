@@ -99,7 +99,8 @@ function AdminCommUserDetail({ userId, onBack }) {
 
     return (
         <>
-            <div className="h-full bg-[#FFF9F9] p-4 md:p-6">
+            {/* <div className="h-full bg-[#FFF9F9] p-4 md:p-6 pb-32"> */}
+            <div className="min-h-full bg-[#FFF9F9] p-4 md:p-6">
                 <div className="max-w-7xl mx-auto">
                     {/* Header with Back Button */}
                     <div className="mb-6 flex items-center justify-between">
@@ -110,19 +111,19 @@ function AdminCommUserDetail({ userId, onBack }) {
                             <ArrowLeft className="w-5 h-5" />
                             Back
                         </button>
-                        <h1 className="text-3xl font-bold text-[#8A1B1B]">Community User Details</h1>
-                        <div className="w-24"></div>
+                        <h1 className="text-lg font-semibold text-white bg-[#8A1B1B] px-6 py-2 rounded-full">Community User</h1>
                     </div>
 
                     {/* Content */}
-                    <div className="bg-white rounded-lg overflow-hidden shadow-md border border-[#ead8d8]">
+                    {/* <div className="bg-white rounded-lg overflow-hidden shadow-md border border-[#ead8d8] mb-6"> */}
+                    <div className="bg-white rounded-lg shadow-md border border-[#ead8d8] mb-6">
                         {isLoading ? (
-                            <div className="p-12 flex items-center justify-center h-64">
-                                <p className="text-[#666] text-lg">Loading user details...</p>
+                            <div className="p-6 flex items-center justify-center h-48">
+                                <p className="text-[#666]">Loading user details...</p>
                             </div>
                         ) : error ? (
-                            <div className="p-12">
-                                <p className="text-red-600 text-lg mb-4">{error}</p>
+                            <div className="p-6">
+                                <p className="text-red-600 mb-4">{error}</p>
                                 <button
                                     onClick={fetchUserDetail}
                                     className="px-4 py-2 bg-[#8A1B1B] text-white rounded-lg hover:bg-[#6d1515] transition"
@@ -131,11 +132,11 @@ function AdminCommUserDetail({ userId, onBack }) {
                                 </button>
                             </div>
                         ) : userData ? (
-                            <div className="p-8">
-                                <div className="space-y-8">
+                            <div className="p-6">
+                                <div className="space-y-6">
                                     {/* Profile Header */}
-                                    <div className="flex items-start gap-6 pb-8 border-b border-[#ead8d8]">
-                                        <div className="w-32 h-32 rounded-full bg-[#f3d3d3] flex items-center justify-center flex-shrink-0">
+                                    <div className="flex items-start gap-4 pb-6 border-b border-[#ead8d8]">
+                                        <div className="w-24 h-24 rounded-full bg-[#f3d3d3] flex items-center justify-center flex-shrink-0">
                                             {userData.profile_pic ? (
                                                 <img
                                                     src={userData.profile_pic}
@@ -143,18 +144,18 @@ function AdminCommUserDetail({ userId, onBack }) {
                                                     className="w-full h-full rounded-full object-cover"
                                                 />
                                             ) : (
-                                                <User className="w-16 h-16 text-[#8A1B1B]" />
+                                                <User className="w-12 h-12 text-[#8A1B1B]" />
                                             )}
                                         </div>
                                         <div className="flex-1">
-                                            <h2 className="text-4xl font-bold text-[#333]">
+                                            <h2 className="text-2xl font-bold text-[#333]">
                                                 {userData.full_name || userData.username}
                                             </h2>
-                                            <p className="text-lg text-[#666] mt-2">
+                                            <p className="text-sm text-[#666] mt-1">
                                                 @{userData.username}
                                             </p>
                                             <span
-                                                className={`inline-block mt-3 px-4 py-2 rounded-full text-sm font-semibold ${STATUS_COLORS[userData.status] || "bg-gray-200 text-gray-800"
+                                                className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-semibold ${STATUS_COLORS[userData.status] || "bg-gray-200 text-gray-800"
                                                     }`}
                                             >
                                                 {STATUS_DISPLAY[userData.status] || userData.status}
@@ -164,16 +165,16 @@ function AdminCommUserDetail({ userId, onBack }) {
 
                                     {/* Personal Information */}
                                     <div>
-                                        <h3 className="font-semibold text-[#8A1B1B] mb-4 text-2xl">
+                                        <h3 className="font-semibold text-[#8A1B1B] mb-3 text-lg">
                                             Personal Information
                                         </h3>
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             {userData.fname && (
                                                 <div className="flex items-start gap-3">
                                                     <User className="w-6 h-6 text-[#8A1B1B] mt-1 flex-shrink-0" />
                                                     <div>
                                                         <p className="text-sm text-[#666]">First Name</p>
-                                                        <p className="font-semibold text-[#333] text-lg">
+                                                        <p className="font-semibold text-[#333]">
                                                             {userData.fname}
                                                         </p>
                                                     </div>
@@ -184,7 +185,7 @@ function AdminCommUserDetail({ userId, onBack }) {
                                                     <User className="w-6 h-6 text-[#8A1B1B] mt-1 flex-shrink-0" />
                                                     <div>
                                                         <p className="text-sm text-[#666]">Middle Name</p>
-                                                        <p className="font-semibold text-[#333] text-lg">
+                                                        <p className="font-semibold text-[#333]">
                                                             {userData.mname}
                                                         </p>
                                                     </div>
@@ -195,7 +196,7 @@ function AdminCommUserDetail({ userId, onBack }) {
                                                     <User className="w-6 h-6 text-[#8A1B1B] mt-1 flex-shrink-0" />
                                                     <div>
                                                         <p className="text-sm text-[#666]">Last Name</p>
-                                                        <p className="font-semibold text-[#333] text-lg">
+                                                        <p className="font-semibold text-[#333]">
                                                             {userData.lname}
                                                         </p>
                                                     </div>
@@ -206,7 +207,7 @@ function AdminCommUserDetail({ userId, onBack }) {
                                                     <Calendar className="w-6 h-6 text-[#8A1B1B] mt-1 flex-shrink-0" />
                                                     <div>
                                                         <p className="text-sm text-[#666]">Date of Birth</p>
-                                                        <p className="font-semibold text-[#333] text-lg">{userData.dob}</p>
+                                                        <p className="font-semibold text-[#333]">{userData.dob}</p>
                                                     </div>
                                                 </div>
                                             )}
@@ -215,7 +216,7 @@ function AdminCommUserDetail({ userId, onBack }) {
                                                     <User className="w-6 h-6 text-[#8A1B1B] mt-1 flex-shrink-0" />
                                                     <div>
                                                         <p className="text-sm text-[#666]">Sex</p>
-                                                        <p className="font-semibold text-[#333] text-lg">
+                                                        <p className="font-semibold text-[#333]">
                                                             {userData.sex}
                                                         </p>
                                                     </div>
@@ -226,16 +227,16 @@ function AdminCommUserDetail({ userId, onBack }) {
 
                                     {/* Contact Information */}
                                     <div>
-                                        <h3 className="font-semibold text-[#8A1B1B] mb-4 text-2xl">
+                                        <h3 className="font-semibold text-[#8A1B1B] mb-3 text-lg">
                                             Contact Information
                                         </h3>
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             {userData.email && (
                                                 <div className="flex items-start gap-3">
                                                     <Mail className="w-6 h-6 text-[#8A1B1B] mt-1 flex-shrink-0" />
                                                     <div>
                                                         <p className="text-sm text-[#666]">Email</p>
-                                                        <p className="font-semibold text-[#333] text-lg">{userData.email}</p>
+                                                        <p className="font-semibold text-[#333]">{userData.email}</p>
                                                     </div>
                                                 </div>
                                             )}
@@ -244,7 +245,7 @@ function AdminCommUserDetail({ userId, onBack }) {
                                                     <Phone className="w-6 h-6 text-[#8A1B1B] mt-1 flex-shrink-0" />
                                                     <div>
                                                         <p className="text-sm text-[#666]">Phone Number</p>
-                                                        <p className="font-semibold text-[#333] text-lg">
+                                                        <p className="font-semibold text-[#333]">
                                                             {userData.contact_no}
                                                         </p>
                                                     </div>
@@ -255,7 +256,7 @@ function AdminCommUserDetail({ userId, onBack }) {
                                                     <MapPin className="w-6 h-6 text-[#8A1B1B] mt-1 flex-shrink-0" />
                                                     <div>
                                                         <p className="text-sm text-[#666]">Address</p>
-                                                        <p className="font-semibold text-[#333] text-lg">
+                                                        <p className="font-semibold text-[#333]">
                                                             {userData.address}
                                                         </p>
                                                     </div>
@@ -265,17 +266,17 @@ function AdminCommUserDetail({ userId, onBack }) {
                                     </div>
 
                                     {/* Account Timeline */}
-                                    <div className="pt-8 border-t border-[#ead8d8]">
-                                        <h3 className="font-semibold text-[#8A1B1B] mb-4 text-2xl">
+                                    <div className="pt-6 border-t border-[#ead8d8]">
+                                        <h3 className="font-semibold text-[#8A1B1B] mb-3 text-lg">
                                             Account Timeline
                                         </h3>
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             {userData.date_joined && (
                                                 <div className="flex items-start gap-3">
                                                     <Calendar className="w-6 h-6 text-[#8A1B1B] mt-1 flex-shrink-0" />
                                                     <div>
                                                         <p className="text-sm text-[#666]">Date Joined</p>
-                                                        <p className="font-semibold text-[#333] text-lg">
+                                                        <p className="font-semibold text-[#333]">
                                                             {formatDate(userData.date_joined)}
                                                         </p>
                                                     </div>
@@ -286,7 +287,7 @@ function AdminCommUserDetail({ userId, onBack }) {
                                                     <Calendar className="w-6 h-6 text-[#8A1B1B] mt-1 flex-shrink-0" />
                                                     <div>
                                                         <p className="text-sm text-[#666]">Last Login</p>
-                                                        <p className="font-semibold text-[#333] text-lg">
+                                                        <p className="font-semibold text-[#333]">
                                                             {formatDate(userData.last_login)}
                                                         </p>
                                                     </div>
@@ -295,39 +296,30 @@ function AdminCommUserDetail({ userId, onBack }) {
                                         </div>
                                     </div>
                                 </div>
+                                {/* Action Buttons */}
+                                {userData && (
+                                    <div className="mt-6 pt-4 border-t border-[#ead8d8] flex justify-end gap-3">
+                                        {userData.status === "active" ? (
+                                            <button
+                                                onClick={() => setShowDisableModal(true)}
+                                                disabled={isUpdating}
+                                                className="px-6 py-2 bg-[#8A1B1B] text-white rounded-lg hover:bg-[#6d1515] transition disabled:opacity-50 font-semibold"
+                                            >
+                                                {isUpdating ? "Disabling..." : "Disable"}
+                                            </button>
+                                        ) : userData.status === "disabled" ? (
+                                            <button
+                                                onClick={handleEnable}
+                                                disabled={isUpdating}
+                                                className="px-6 py-2 bg-[#2d5016] text-white rounded-lg hover:bg-[#1f3510] transition disabled:opacity-50 font-semibold"
+                                            >
+                                                {isUpdating ? "Enabling..." : "Enable"}
+                                            </button>
+                                        ) : null}
+                                    </div>
+                                )}
                             </div>
                         ) : null}
-
-                        {/* Footer / Action Buttons */}
-                        {userData && (
-                            <div className="bg-[#FFF9F9] px-8 py-6 border-t border-[#ead8d8] flex justify-between items-center gap-4">
-                                <button
-                                    onClick={onBack}
-                                    className="px-6 py-2 rounded-lg border border-[#ead8d8] text-[#8A1B1B] hover:bg-[#f3d3d3] transition font-semibold"
-                                >
-                                    Back to List
-                                </button>
-                                <div className="flex gap-3">
-                                    {userData.status === "active" ? (
-                                        <button
-                                            onClick={() => setShowDisableModal(true)}
-                                            disabled={isUpdating}
-                                            className="px-6 py-2 bg-[#8A1B1B] text-white rounded-lg hover:bg-[#6d1515] transition disabled:opacity-50 font-semibold"
-                                        >
-                                            {isUpdating ? "Disabling..." : "Disable"}
-                                        </button>
-                                    ) : userData.status === "disabled" ? (
-                                        <button
-                                            onClick={handleEnable}
-                                            disabled={isUpdating}
-                                            className="px-6 py-2 bg-[#2d5016] text-white rounded-lg hover:bg-[#1f3510] transition disabled:opacity-50 font-semibold"
-                                        >
-                                            {isUpdating ? "Enabling..." : "Enable"}
-                                        </button>
-                                    ) : null}
-                                </div>
-                            </div>
-                        )}
                     </div>
                 </div>
             </div>
