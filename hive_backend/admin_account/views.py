@@ -9,8 +9,12 @@ from django.contrib.auth.models import User, Group
 from auth_system.models import UserProfile
 from .serializers import CommunityUserSerializer
 
-VALID_STATUSES = ['pending', 'active', 'suspended', 'disabled', 'deactivated']
-VALID_SORT_FIELDS = ['username', 'date_joined', 'userprofile__user_status']
+VALID_STATUSES = ['pending', 'active', 'disabled', 'deactivated']
+SORT_FIELD_MAP = {
+    'username': 'username',
+    'date_joined': 'date_joined',
+    'status': 'userprofile__user_status',
+}
 
 # Group IDs (consistent with auth_group table)
 ADMIN_GROUP_ID = 1
@@ -34,15 +38,9 @@ def get_all_community_acc(request):
     API endpoint to retrieve all community users with their information.
     
     Query Parameters:
-        - status: Filter by user status (active, pending, suspended, disabled, deactivated)
+        - status: Filter by user status (active, pending, disabled, deactivated)
         - sort: Sort by field (username, date_joined, status) - prefix with '-' for descending
-    
-    Returns:
-        - 200: List of community users with their User and UserProfile information (no passwords)
-        - 400: Bad request (e.g., invalid status filter)
-        - 401: Unauthorized
-        - 404: Community group not found
-        - 500: Internal server error
+        
     """
     try:
         try:
@@ -55,7 +53,7 @@ def get_all_community_acc(request):
         
         community_users = User.objects.filter(
             groups=community_group
-        ).select_related('userprofile').prefetch_related('groups')
+        ).select_related('userprofile')
         
         # Apply status filter if provided
         status_filter = request.query_params.get('status', None)
@@ -71,29 +69,25 @@ def get_all_community_acc(request):
         sort_by = request.query_params.get('sort', '-date_joined')
         sort_field = sort_by.lstrip('-')
         
-        if sort_field not in VALID_SORT_FIELDS and sort_field != 'status':
+        if sort_field not in SORT_FIELD_MAP:
             return Response(
-                {'error': f'Invalid sort field. Must be one of: username, date_joined, status'},
+                {'error': f'Invalid sort field. Must be one of: {", ".join(SORT_FIELD_MAP)}'},
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        if sort_field == 'status':
-            sort_field = 'userprofile__user_status'
-        
+        db_sort_field = SORT_FIELD_MAP[sort_field]
         community_users = community_users.order_by(
-            f'-{sort_field}' if sort_by.startswith('-') else sort_field
+            f'-{db_sort_field}' if sort_by.startswith('-') else db_sort_field
         )
-        
+
         serializer = CommunityUserSerializer(community_users, many=True)
-        
+        results = serializer.data
         return Response(
-            {
-                'count': community_users.count(),
-                'results': serializer.data,
-                'success': True
-            },
-            status=status.HTTP_200_OK
-        )
+            {'count': len(results), 
+            'results': results, 
+            'success': True}, 
+            status=status.HTTP_200_OK)
+        
     
     except Exception as e:
         return Response(

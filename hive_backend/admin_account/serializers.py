@@ -26,9 +26,17 @@ class CommunityUserSerializer(serializers.Serializer):
     deactivated_at = serializers.DateTimeField(source='userprofile.user_deactivated_at', read_only=True, allow_null=True)
     
     def get_full_name(self, obj):
-        """Get the full name from UserProfile"""
+        """Get the full name from UserProfile attributes"""
         if hasattr(obj, 'userprofile') and obj.userprofile:
-            return str(obj.userprofile)
+            profile = obj.userprofile
+            fname = profile.user_fname or ''
+            mname = profile.user_mname or ''
+            lname = profile.user_lname or ''
+            
+            # Only include mname if it's not null/empty
+            if mname:
+                return f"{fname} {mname} {lname}".strip()
+            return f"{fname} {lname}".strip()
         return f"{obj.first_name} {obj.last_name}".strip()
     
     def get_status(self, obj):

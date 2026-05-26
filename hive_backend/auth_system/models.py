@@ -6,7 +6,6 @@ class UserProfile(models.Model):
     STATUS_CHOICES = [
         ('pending', 'Pending Verification'),
         ('active', 'Active'),
-        ('suspended', 'Temporarily Suspended'),
         ('disabled', 'Disabled by Admin'),
         ('deactivated', 'User Deactivated'),
     ]
@@ -91,21 +90,7 @@ class UserProfile(models.Model):
         self.user_status = 'active'
         self.user_deactivated_at = None
         self.save()
-    
-    def suspend(self):
-        """Admin temporarily suspends user"""
-        self.user_status = 'suspended'
-        self.user_deactivated_at = timezone.now()
-        self.save()
-    
-    def unsuspend(self):
-        """Admin removes suspension"""
-        self.user_status = 'active'
-        self.user_deactivated_at = None
-        self.save()
 
-    def __str__(self):
-        return f"{self.user_fname} {self.user_mname} {self.user_lname}".strip()
 
 class Password_Reset(models.Model):
     pr_id = models.AutoField(primary_key=True)
