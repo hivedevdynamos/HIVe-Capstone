@@ -22,8 +22,8 @@ const STATUS_DISPLAY = {
 const SORT_OPTIONS = [
 	{ value: "-date_joined", label: "Newest First" },
 	{ value: "date_joined", label: "Oldest First" },
-	{ value: "username", label: "Name (A-Z)" },
-	{ value: "-username", label: "Name (Z-A)" },
+	{ value: "full_name", label: "Name (A-Z)" },
+	{ value: "-full_name", label: "Name (Z-A)" },
 ];
 
 function AdminCommunityUsers() {
@@ -32,12 +32,15 @@ function AdminCommunityUsers() {
 	const [sortBy, setSortBy] = useState("-date_joined");
 	const [currentPage, setCurrentPage] = useState(1);
 	const [selectedUserId, setSelectedUserId] = useState(null);
-	const [isModalOpen, setIsModalOpen] = useState(false);
+	const [showDetailView, setShowDetailView] = useState(false);
 	const itemsPerPage = 10;
 
 	const queryParams = {
 		status: statusFilter !== "All Status" ? statusFilter : undefined,
 		sort: sortBy,
+		search: searchTerm,
+		page: currentPage,
+		page_size: itemsPerPage,
 	};
 
 	const {
@@ -53,22 +56,10 @@ function AdminCommunityUsers() {
 		retry: 1,
 	});
 
-	const users = response?.results || [];
-
-	const filteredUsers = users.filter((user) => {
-		const searchLower = searchTerm.toLowerCase();
-		return (
-			user.username.toLowerCase().includes(searchLower) ||
-			user.email.toLowerCase().includes(searchLower) ||
-			user.full_name.toLowerCase().includes(searchLower) ||
-			user.contact_no?.toLowerCase().includes(searchLower)
-		);
-	});
-
+	const paginatedUsers = response?.results || [];
+	const totalPages = response?.total_pages || 1;
+	const totalCount = response?.count || 0;
 	const startIndex = (currentPage - 1) * itemsPerPage;
-	const endIndex = startIndex + itemsPerPage;
-	const paginatedUsers = filteredUsers.slice(startIndex, endIndex);
-	const totalPages = Math.ceil(filteredUsers.length / itemsPerPage);
 
 	const handleReset = () => {
 		setSearchTerm("");
@@ -80,7 +71,12 @@ function AdminCommunityUsers() {
 
 	const handleViewUser = (user) => {
 		setSelectedUserId(user.user_id);
-		setIsModalOpen(true);
+		setShowDetailView(true);
+	};
+
+	const handleBackToList = () => {
+		setShowDetailView(false);
+		setSelectedUserId(null);
 	};
 
 	const formatDate = (dateString) => {
@@ -94,6 +90,16 @@ function AdminCommunityUsers() {
 
 	// Shared select className to avoid repetition
 	const selectClassName = "px-4 py-2 rounded-lg border border-[#ead8d8] bg-white text-[#333] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#8A1B1B]";
+
+	// If detail view is open, render the detail component
+	if (showDetailView) {
+		return (
+			<AdminCommUserDetail
+				userId={selectedUserId}
+				onBack={handleBackToList}
+			/>
+		);
+	}
 
 	return (
 		<>
@@ -118,13 +124,13 @@ function AdminCommunityUsers() {
 
 						{/* Controls Row */}
 						<div className="flex flex-wrap gap-3 items-center">
-							<Filter className="text-[#8A1B1B] w-5 h-5" />
+							<Filter className="text-[#8A1B1B] w-5 h-5 mr-2" />
 
 							{/* Total Count */}
 							<div className="bg-[#f3d3d3] border border-[#ead8d8] px-4 py-2 rounded-lg">
 								<span className="text-[#8A1B1B] font-semibold">
 									Total Community Accounts:{" "}
-									<span className="font-bold">{response?.count || 0}</span>
+									<span className="font-bold">{totalCount}</span>
 								</span>
 							</div>
 
@@ -240,8 +246,8 @@ function AdminCommunityUsers() {
 								{/* Pagination */}
 								<div className="bg-[#FFF9F9] px-4 py-3 border-t border-[#ead8d8] flex items-center justify-between">
 									<span className="text-[#666] text-sm">
-										Showing {startIndex + 1}–{Math.min(endIndex, filteredUsers.length)} of{" "}
-										{filteredUsers.length}
+										Showing {startIndex + 1}–{Math.min(startIndex + itemsPerPage, totalCount)} of{" "}
+										{totalCount}
 									</span>
 									<div className="flex gap-2">
 										<button
@@ -266,14 +272,7 @@ function AdminCommunityUsers() {
 				</div>
 			</div>
 
-			<AdminCommUserDetail
-				userId={selectedUserId}
-				isOpen={isModalOpen}
-				onClose={() => {
-					setIsModalOpen(false);
-					setSelectedUserId(null);
-				}}
-			/>
+			{/* No longer rendering modal - detail view is full page */}
 		</>
 	);
 }

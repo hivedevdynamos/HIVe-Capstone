@@ -1,3 +1,5 @@
+import math
+from django.db.models import Q
 from rest_framework.decorators import (
     api_view,
     permission_classes
@@ -11,8 +13,8 @@ from .serializers import CommunityUserSerializer
 
 VALID_STATUSES = ['pending', 'active', 'disabled', 'deactivated']
 SORT_FIELD_MAP = {
-    'username': 'username',
     'date_joined': 'date_joined',
+    'full_name':   'userprofile__user_fname',   # sorts by first name
 }
 
 # Group IDs (consistent with auth_group table)
@@ -35,11 +37,13 @@ class IsAdminUser(IsAuthenticated):
 def get_all_community_acc(request):
     """
     API endpoint to retrieve all community users with their information.
-    
+
     Query Parameters:
-        - status: Filter by user status (active, pending, disabled, deactivated)
-        - sort: Sort by field (username, date_joined) - prefix with '-' for descending
-        
+        - status:     Filter by user status (active, pending, disabled, deactivated)
+        - sort:       Sort by field (full_name, date_joined) — prefix with '-' for descending
+        - search:     Search by email or first/middle/last name (case-insensitive, partial match)
+        - page:       Page number (default: 1)
+        - page_size:  Number of results per page (default: 10, max: 100)
     """
     try:
         try:
@@ -49,12 +53,30 @@ def get_all_community_acc(request):
                 {'error': 'Community group not found in the system'},
                 status=status.HTTP_404_NOT_FOUND
             )
-        
+
         community_users = User.objects.filter(
             groups=community_group
         ).select_related('userprofile')
-        
-        # Apply status filter if provided
+
+        # --- Search ---
+        # Searches email (User) and first/middle/last name (UserProfile).
+        # Multi-word input (e.g. "Juan dela Cruz") is split into tokens so each
+        # token is matched independently — this lets partial full-name queries
+        # work without a stored concatenated column.
+        search_query = request.query_params.get('search', '').strip()
+        if search_query:
+            tokens = search_query.split()
+            name_filter = Q()
+            for token in tokens:
+                name_filter &= (
+                    Q(email__icontains=token) |
+                    Q(userprofile__user_fname__icontains=token) |
+                    Q(userprofile__user_mname__icontains=token) |
+                    Q(userprofile__user_lname__icontains=token)
+                )
+            community_users = community_users.filter(name_filter)
+
+        # --- Status filter ---
         status_filter = request.query_params.get('status', None)
         if status_filter:
             if status_filter not in VALID_STATUSES:
@@ -63,31 +85,53 @@ def get_all_community_acc(request):
                     status=status.HTTP_400_BAD_REQUEST
                 )
             community_users = community_users.filter(userprofile__user_status=status_filter)
-        
-        # Apply sorting if provided
+
+        # --- Sorting ---
         sort_by = request.query_params.get('sort', '-date_joined')
         sort_field = sort_by.lstrip('-')
-        
+
         if sort_field not in SORT_FIELD_MAP:
             return Response(
                 {'error': f'Invalid sort field. Must be one of: {", ".join(SORT_FIELD_MAP)}'},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        
+
         db_sort_field = SORT_FIELD_MAP[sort_field]
         community_users = community_users.order_by(
             f'-{db_sort_field}' if sort_by.startswith('-') else db_sort_field
         )
 
-        serializer = CommunityUserSerializer(community_users, many=True)
-        results = serializer.data
+        # --- Pagination ---
+        try:
+            page = max(1, int(request.query_params.get('page', 1)))
+            page_size = min(100, max(1, int(request.query_params.get('page_size', 10))))
+        except (ValueError, TypeError):
+            return Response(
+                {'error': 'page and page_size must be valid integers'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        total_count = community_users.count()
+        total_pages = math.ceil(total_count / page_size) if total_count > 0 else 1
+        page = min(page, total_pages)  # clamp to valid range
+
+        offset = (page - 1) * page_size
+        paginated_users = community_users[offset: offset + page_size]
+
+        serializer = CommunityUserSerializer(paginated_users, many=True)
+
         return Response(
-            {'count': len(results), 
-            'results': results, 
-            'success': True}, 
-            status=status.HTTP_200_OK)
-        
-    
+            {
+                'count': total_count,
+                'total_pages': total_pages,
+                'current_page': page,
+                'page_size': page_size,
+                'results': serializer.data,
+                'success': True,
+            },
+            status=status.HTTP_200_OK
+        )
+
     except Exception as e:
         return Response(
             {'error': f'An error occurred while retrieving community users: {str(e)}'},
