@@ -13,7 +13,6 @@ VALID_STATUSES = ['pending', 'active', 'disabled', 'deactivated']
 SORT_FIELD_MAP = {
     'username': 'username',
     'date_joined': 'date_joined',
-    'status': 'userprofile__user_status',
 }
 
 # Group IDs (consistent with auth_group table)
@@ -39,7 +38,7 @@ def get_all_community_acc(request):
     
     Query Parameters:
         - status: Filter by user status (active, pending, disabled, deactivated)
-        - sort: Sort by field (username, date_joined, status) - prefix with '-' for descending
+        - sort: Sort by field (username, date_joined) - prefix with '-' for descending
         
     """
     try:
