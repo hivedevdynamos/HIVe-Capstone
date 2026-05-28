@@ -3,7 +3,7 @@ from django.contrib.auth.models import User
 from auth_system.models import UserProfile
 
 
-class CommunityUserSerializer(serializers.Serializer):
+class UserProfileSerializer(serializers.Serializer):
     """Serializer for community users with User and UserProfile data (excluding password)"""
     user_id = serializers.IntegerField(source='id', read_only=True)
     email = serializers.EmailField(read_only=True)

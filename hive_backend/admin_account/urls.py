@@ -2,8 +2,9 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
-    path('all_community/', views.get_all_community_acc, name='all_community'),
-    path('community/<int:user_id>/', views.get_community_user_detail, name='community_user_detail'),
-    path('community/<int:user_id>/disable/', views.disable_community_user, name='disable_community_user'),
-    path('community/<int:user_id>/enable/', views.enable_community_user, name='enable_community_user'),
+    # Generic endpoints (support both community and clinic)
+    path('users/', views.get_all_users, name='all_users'),
+    path('users/<int:user_id>/', views.get_user_detail, name='user_detail'),
+    path('users/<int:user_id>/disable/', views.disable_user, name='disable_user'),
+    path('users/<int:user_id>/enable/', views.enable_user, name='enable_user'),
 ]

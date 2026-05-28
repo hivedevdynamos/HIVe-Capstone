@@ -430,12 +430,6 @@ def signin(request):
                     "message": "Your account has been disabled by an administrator. Contact support for assistance."
                 }, status=status.HTTP_401_UNAUTHORIZED)
 
-            if profile_status == 'suspended':
-                return Response({
-                    "success": False,
-                    "message": "Your account is temporarily suspended. Please try again later or contact support."
-                }, status=status.HTTP_401_UNAUTHORIZED)
-
             if profile_status == 'deactivated':
                 return Response({
                     "success": False,

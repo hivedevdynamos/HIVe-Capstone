@@ -1,13 +1,12 @@
 import React, { useState } from "react";
 import { ArrowLeft, Mail, Phone, MapPin, Calendar, User } from "lucide-react";
-import communityUserService from "../../services/admin/communityUserService.js";
+import userManagementService from "../../services/admin/userManagementService.js";
 import { useQueryClient } from "@tanstack/react-query";
 import DisableConfirmModal from "./DisableConfirmModal.jsx";
 
 const STATUS_COLORS = {
     active: "bg-[#2d5016] text-white",
     pending: "bg-[#9d5d1a] text-white",
-    suspended: "bg-[#8A1B1B] text-white",
     disabled: "bg-[#555555] text-white",
     deactivated: "bg-[#333333] text-white",
 };
@@ -15,7 +14,6 @@ const STATUS_COLORS = {
 const STATUS_DISPLAY = {
     active: "Active",
     pending: "Pending",
-    suspended: "Suspended",
     disabled: "Disabled",
     deactivated: "Deactivated",
 };
@@ -38,7 +36,7 @@ function AdminCommUserDetail({ userId, onBack }) {
         setIsLoading(true);
         setError(null);
         try {
-            const response = await communityUserService.getCommunityUserDetail(userId);
+            const response = await userManagementService.getUserDetail(userId, 'community');
             setUserData(response.data);
         } catch (err) {
             setError("Failed to load user details");
@@ -53,7 +51,7 @@ function AdminCommUserDetail({ userId, onBack }) {
 
         setIsUpdating(true);
         try {
-            await communityUserService.disableCommunityUser(userId);
+            await userManagementService.disableUser(userId, 'community');
             setShowDisableModal(false);
             // Refresh the user data
             await fetchUserDetail();
@@ -72,7 +70,7 @@ function AdminCommUserDetail({ userId, onBack }) {
 
         setIsUpdating(true);
         try {
-            await communityUserService.enableCommunityUser(userId);
+            await userManagementService.enableUser(userId, 'community');
             // Refresh the user data
             await fetchUserDetail();
             // Invalidate the community users list query

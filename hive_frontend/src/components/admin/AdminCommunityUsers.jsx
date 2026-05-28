@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search, ChevronLeft, ChevronRight, RotateCcw, Filter } from "lucide-react";
 import AdminCommUserDetail from "./AdminCommUserDetail.jsx";
-import communityUserService from "../../services/admin/communityUserService.js";
+import userManagementService from "../../services/admin/userManagementService.js";
 
 const STATUS_COLORS = {
 	active: "bg-[#317C40] text-white",
@@ -51,7 +51,7 @@ function AdminCommunityUsers() {
 	} = useQuery({
 		queryKey: ["communityUsers", statusFilter, sortBy, searchTerm, currentPage],
 		queryFn: async () => {
-			return await communityUserService.getAllCommunityUsers(queryParams);
+			return await userManagementService.getAllUsers('community', queryParams);
 		},
 		retry: 1,
 	});
@@ -271,8 +271,6 @@ function AdminCommunityUsers() {
 					</div>
 				</div>
 			</div>
-
-			{/* No longer rendering modal - detail view is full page */}
 		</>
 	);
 }

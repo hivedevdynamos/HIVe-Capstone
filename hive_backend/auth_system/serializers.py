@@ -151,6 +151,10 @@ class UserProfileSerializer(serializers.Serializer):
                 'user_status': 'pending',
             }
 
+            # Deactivate clinic user until admin approval
+            user.is_active = False
+            user.save()
+
             profile, created = UserProfile.objects.update_or_create(
                 user_id=user,
                 defaults=defaults
