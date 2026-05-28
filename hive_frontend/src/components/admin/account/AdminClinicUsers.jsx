@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search, ChevronLeft, ChevronRight, RotateCcw, Filter } from "lucide-react";
-import AdminCommUserDetail from "./AdminCommUserDetail.jsx";
+import AdminClinicUserDetail from "./AdminClinicUserDetail.jsx";
+import AdminClinicDetail from "./AdminClinicDetail.jsx";
 import userManagementService from "../../../services/admin/userManagementService.js";
 
 const STATUS_COLORS = {
@@ -33,6 +34,8 @@ function AdminClinicUsers() {
     const [currentPage, setCurrentPage] = useState(1);
     const [selectedUserId, setSelectedUserId] = useState(null);
     const [showDetailView, setShowDetailView] = useState(false);
+    const [selectedClinicId, setSelectedClinicId] = useState(null);
+    const [showClinicDetail, setShowClinicDetail] = useState(false);
     const itemsPerPage = 10;
 
     const queryParams = {
@@ -79,6 +82,16 @@ function AdminClinicUsers() {
         setSelectedUserId(null);
     };
 
+    const handleViewClinic = (clinicId) => {
+        setSelectedClinicId(clinicId);
+        setShowClinicDetail(true);
+    };
+
+    const handleBackToUserDetail = () => {
+        setShowClinicDetail(false);
+        setSelectedClinicId(null);
+    };
+
     const formatDate = (dateString) => {
         if (!dateString) return "-";
         return new Date(dateString).toLocaleDateString("en-US", {
@@ -91,12 +104,23 @@ function AdminClinicUsers() {
     // Shared select className to avoid repetition
     const selectClassName = "px-4 py-2 rounded-lg border border-[#ead8d8] bg-white text-[#333] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#8A1B1B]";
 
+    // If clinic detail view is open, render the clinic detail component
+    if (showClinicDetail) {
+        return (
+            <AdminClinicDetail
+                clinicId={selectedClinicId}
+                onBack={handleBackToUserDetail}
+            />
+        );
+    }
+
     // If detail view is open, render the detail component
     if (showDetailView) {
         return (
-            <AdminCommUserDetail
+            <AdminClinicUserDetail
                 userId={selectedUserId}
                 onBack={handleBackToList}
+                onViewClinic={handleViewClinic}
             />
         );
     }
