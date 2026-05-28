@@ -31,6 +31,7 @@ function ClinicSignup() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [validationErrors, setValidationErrors] = useState([]);
   const [successMessage, setSuccessMessage] = useState("");
   const [proofFiles, setProofFiles] = useState([]);
   const fileInputRef = useRef(null);
@@ -112,6 +113,7 @@ function ClinicSignup() {
         setShowPassword(false);
         setShowConfirmPassword(false);
         setError("");
+        setValidationErrors([]);
       } else {
         setError(resp?.data?.message || "Unexpected response from server.");
       }
@@ -136,17 +138,38 @@ function ClinicSignup() {
     e.preventDefault();
     setError("");
     setSuccessMessage("");
-    if (!email) return setError("Email is required");
-    if (!firstName) return setError("First name is required");
-    if (!lastName) return setError("Last name is required");
-    if (!contactNumber) return setError("Contact number is required");
-    if (!address) return setError("Address is required");
-    if (!sex) return setError("Sex is required");
-    if (!dateOfBirth) return setError("Date of birth is required");
-    if (!password) return setError("Password is required");
-    if (password !== confirmPassword) return setError("Passwords do not match");
-    if (proofFiles.length === 0)
-      return setError("Please attach at least one proof document.");
+    const errors = [];
+
+    if (!email) errors.push("Email is required");
+    if (!firstName) errors.push("First name is required");
+    if (!lastName) errors.push("Last name is required");
+    if (!contactNumber) errors.push("Contact number is required");
+    if (!address) errors.push("Address is required");
+    if (!sex) errors.push("Sex is required");
+    if (!dateOfBirth) errors.push("Date of birth is required");
+    if (!password) errors.push("Password is required");
+    if (password && password.length < 8) {
+      errors.push("Password must be at least 8 characters long");
+    }
+    if (password && confirmPassword && password !== confirmPassword) {
+      errors.push("Passwords do not match");
+    }
+    if (proofFiles.length === 0) {
+      errors.push("Please attach at least one proof document.");
+    }
+    if (middleName.length > 0 && middleName.length < 2) {
+      errors.push("Middle name must be at least 2 characters long if provided");
+    }
+    if (contactNumber && !/^\d{12}$/.test(contactNumber)) {
+      errors.push("Contact number must be 12 digits long");
+    }
+
+    if (errors.length > 0) {
+      setValidationErrors(errors);
+      return;
+    }
+
+    setValidationErrors([]);
 
     setLoading(true);
 
@@ -174,6 +197,34 @@ function ClinicSignup() {
               Join us for expert support and care.
             </p>
           </div>
+
+          {validationErrors.length > 0 && (
+            <div className="fixed right-4 top-4 z-[60] w-[min(92vw,360px)] rounded-2xl border border-[#b9e3c4] bg-white p-4 shadow-[0_18px_45px_rgba(44,71,62,0.18)]">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-[#2C473E]">
+                    There are a few issues that need attention
+                  </p>
+                  <ul className="mt-2 space-y-1 text-sm text-[#6F5D5F]">
+                    {validationErrors.map((message) => (
+                      <li key={message} className="flex gap-2">
+                        <span className="mt-[0.35rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[#4EBD6E]" />
+                        <span>{message}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setValidationErrors([])}
+                  aria-label="Dismiss validation errors"
+                  className="text-lg leading-none text-[#2C473E] transition-colors hover:text-[#4EBD6E]"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          )}
 
           <form className="space-y-5">
             {/* Email Field */}

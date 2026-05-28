@@ -61,6 +61,9 @@ def signup_community(request):
     
     if EmailAddress.objects.filter(email__iexact=request.data.get('email')).exists():
         return Response({"success": False, "message": "This email is already taken."}, status=status.HTTP_400_BAD_REQUEST)
+    
+    if UserProfile.objects.filter(user_contact_no=request.data.get('phone')).exists():
+        return Response({"success": False, "message": "This phone number is already taken."}, status=status.HTTP_400_BAD_REQUEST)
 
     user_serializer = SignupSerializer(data=request.data)
     user_profile_serializer = UserProfileSerializer(data=request.data, context={'request': request})
@@ -159,13 +162,13 @@ def register_clinic(request):
     
     if EmailAddress.objects.filter(email__iexact=request.data.get('email')).exists():
         return Response({"success": False, "message": "This email is already taken."}, status=status.HTTP_400_BAD_REQUEST)
+    
+    if UserProfile.objects.filter(user_contact_no=request.data.get('phone')).exists():
+        return Response({"success": False, "message": "This phone number is already taken."}, status=status.HTTP_400_BAD_REQUEST)
 
     user_serializer = SignupSerializer(data=request.data)
     user_profile_serializer = UserProfileSerializer(data=request.data, context={'request': request})
     proof_files = request.FILES.getlist('proof_files')
-
-    if not proof_files:
-        return Response({"success": False, "message": "Please attach at least one proof document."}, status=status.HTTP_400_BAD_REQUEST)
 
     if not user_serializer.is_valid() or not user_profile_serializer.is_valid():
         return Response({"success": False, "message": "Invalid input data. Please check your entries and try again."}, status=status.HTTP_400_BAD_REQUEST)
@@ -328,13 +331,10 @@ def confirm_email(request, key):
         
         # Update UserProfile status to 'active' after email verification
         user = confirmation.email_address.user
-        try:
-            user_profile = UserProfile.objects.get(user_id=user)
+        user_profile = UserProfile.objects.filter(user_id=user).first()
+        if user_profile:
             user_profile.user_status = 'active'
             user_profile.save()
-        except UserProfile.DoesNotExist:
-            # If user has no profile, just confirm the email (superuser case)
-            pass
         
         return render(request, 'account/email_verification/verification_success.html')
     except Exception as e:

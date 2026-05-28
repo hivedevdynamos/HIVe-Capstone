@@ -8,9 +8,9 @@ def home(request):
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('auth_system/', include('allauth.urls')),
     path('auth_system/', include('auth_system.urls')),
     path('admin_account/', include('admin_account.urls')),
+    path('auth_system/', include('allauth.urls')),
 
     path('', home, name='home'),
 ]

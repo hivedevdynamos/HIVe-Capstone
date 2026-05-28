@@ -20,6 +20,7 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [validationErrors, setValidationErrors] = useState([]);
   const [successMessage, setSuccessMessage] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -76,6 +77,7 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
         setShowPassword(false);
         setShowConfirm(false);
         setError("");
+        setValidationErrors([]);
       } else {
         setError(resp?.data?.message || "Unexpected response from server.");
       }
@@ -120,6 +122,7 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
         setSuccessMessage(r.data.message);
         setResendCooldown(60);
         setError("");
+        setValidationErrors([]);
         queryClient.invalidateQueries(["user"]);
       } else {
         setError(r.data.message || "Failed to resend verification.");
@@ -143,16 +146,35 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
   const handleSubmit = (e) => {
     e.preventDefault();
     setError("");
-    if (!email) return setError("Email is required");
-    if (!firstName) return setError("First name is required");
-    if (!lastName) return setError("Last name is required");
-    if (!contactNumber) return setError("Contact number is required");
-    if (!address) return setError("Address is required");
-    if (!sex) return setError("Sex is required");
-    if (!dateOfBirth) return setError("Date of birth is required");
-    if (!password) return setError("Password is required");
-    if (password !== confirmPassword) return setError("Passwords do not match");
+    const errors = [];
 
+    if (!email) errors.push("Email is required");
+    if (!firstName) errors.push("First name is required");
+    if (!lastName) errors.push("Last name is required");
+    if (!contactNumber) errors.push("Contact number is required");
+    if (!address) errors.push("Address is required");
+    if (!sex) errors.push("Sex is required");
+    if (!dateOfBirth) errors.push("Date of birth is required");
+    if (!password) errors.push("Password is required");
+    if (password && password.length < 8) {
+      errors.push("Password must be at least 8 characters long");
+    }
+    if (password && confirmPassword && password !== confirmPassword) {
+      errors.push("Passwords do not match");
+    }
+    if (middleName.length > 0 && middleName.length < 2) {
+      errors.push("Middle name must be at least 2 characters long if provided");
+    }
+    if (contactNumber && !/^\d{12}$/.test(contactNumber)) {
+      errors.push("Contact number must be 12 digits long");
+    }
+
+    if (errors.length > 0) {
+      setValidationErrors(errors);
+      return;
+    }
+
+    setValidationErrors([]);
     setLoading(true);
 
     mutation.mutate();
@@ -170,6 +192,7 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
       setPassword("");
       setConfirmPassword("");
       setError("");
+      setValidationErrors([]);
     }
   }, [open]);
 
@@ -209,6 +232,34 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
             Create Account
           </h3>
         </div>
+
+        {validationErrors.length > 0 && (
+          <div className="fixed right-4 top-4 z-[60] w-[min(92vw,360px)] rounded-2xl border border-[#f1b5bb] bg-white p-4 shadow-[0_18px_45px_rgba(229,36,36,0.18)]">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-[#AE2A3B]">
+                  There are a few issues that need attention
+                </p>
+                <ul className="mt-2 space-y-1 text-sm text-[#6F5D5F]">
+                  {validationErrors.map((message) => (
+                    <li key={message} className="flex gap-2">
+                      <span className="mt-[0.35rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[#FF667A]" />
+                      <span>{message}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <button
+                type="button"
+                onClick={() => setValidationErrors([])}
+                aria-label="Dismiss validation errors"
+                className="text-lg leading-none text-[#8a3b40] transition-colors hover:text-[#AE2A3B]"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        )}
 
         <form className="mt-4 px-1">
           <div className="grid gap-3 md:grid-cols-2 md:gap-x-6 md:gap-y-4">

@@ -9,12 +9,6 @@ class SignupSerializer(serializers.Serializer):
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True, allow_blank=False)
 
-    #Validation Methods
-    def validate_password(self, value):
-        if len(value) < 8:
-            raise serializers.ValidationError("Password must be at least 8 characters long.")
-        return value
-
     #Models Creation Methods
     def create_user(self, validated_data):
 
@@ -54,23 +48,6 @@ class UserProfileSerializer(serializers.Serializer):
     sex = serializers.CharField(max_length=50, required=False, allow_blank=True, allow_null=True)
     dob = serializers.DateField(required=False, allow_null=True)
 
-    #Validation Methods
-    def validate_phone(self, value):
-        # Allow blank/null phones
-        if value in (None, ""):
-            return value
-
-        # If we have a request in context, allow the user's own phone number
-        request = self.context.get('request') if hasattr(self, 'context') else None
-        if request and getattr(request, 'user', None) and request.user.is_authenticated:
-            qs = User.objects.filter(userprofile__user_contact_no=value).exclude(id=request.user.id)
-        else:
-            qs = User.objects.filter(userprofile__user_contact_no=value)
-
-        if qs.exists():
-            raise serializers.ValidationError("Phone number is already in use.")
-        return value
-    
     def validate_first_name(self, value):
         if value in [None, ""]:
             return ""
@@ -79,9 +56,6 @@ class UserProfileSerializer(serializers.Serializer):
     def validate_middle_name(self, value):
         if value in [None, ""]:
             return ""
-        
-        if len(value) == 1:
-            raise serializers.ValidationError("Middle name must be more than one letter.")
         
         return value.strip().title()
     
