@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search, ChevronLeft, ChevronRight, RotateCcw, Filter } from "lucide-react";
 import AdminCommUserDetail from "./AdminCommUserDetail.jsx";
-import userManagementService from "../../services/admin/userManagementService.js";
+import userManagementService from "../../../services/admin/userManagementService.js";
 
 const STATUS_COLORS = {
 	active: "bg-[#317C40] text-white",
@@ -209,9 +209,8 @@ function AdminCommunityUsers() {
 											{paginatedUsers.map((user, index) => (
 												<tr
 													key={user.user_id}
-													className={`border-t border-[#ead8d8] ${
-														index % 2 === 0 ? "bg-[#E8F5E9]/50" : "bg-white"
-													} hover:bg-[#E8F5E9]/70 transition`}
+													className={`border-t border-[#ead8d8] ${index % 2 === 0 ? "bg-[#E8F5E9]/50" : "bg-white"
+														} hover:bg-[#E8F5E9]/70 transition`}
 												>
 													<td className="px-4 py-3 text-[#333]">{startIndex + index + 1}</td>
 													{/* <td className="px-4 py-3 text-[#333]">{user.user_id}</td> */}
@@ -222,9 +221,8 @@ function AdminCommunityUsers() {
 													<td className="px-4 py-3 text-[#666]">{formatDate(user.date_joined)}</td>
 													<td className="px-4 py-3">
 														<span
-															className={`px-3 py-1 rounded-full text-xs font-semibold ${
-																STATUS_COLORS[user.status] || "bg-gray-200 text-gray-800"
-															}`}
+															className={`px-3 py-1 rounded-full text-xs font-semibold ${STATUS_COLORS[user.status] || "bg-gray-200 text-gray-800"
+																}`}
 														>
 															{STATUS_DISPLAY[user.status] || user.status}
 														</span>

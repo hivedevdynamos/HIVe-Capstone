@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { ArrowLeft, Mail, Phone, MapPin, Calendar, User } from "lucide-react";
-import userManagementService from "../../services/admin/userManagementService.js";
+import userManagementService from "../../../services/admin/userManagementService.js";
 import { useQueryClient } from "@tanstack/react-query";
 import DisableConfirmModal from "./DisableConfirmModal.jsx";
 

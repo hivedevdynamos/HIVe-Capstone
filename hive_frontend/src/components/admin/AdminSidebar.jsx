@@ -52,9 +52,8 @@ function AdminSidebar({
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col border-r border-[#ead8d8] bg-[#F0E1E1] text-[#8A1B1B] transition-transform duration-300 lg:sticky lg:translate-x-0 ${
-          isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
-        } ${isCollapsed ? "w-20 lg:w-20" : "w-72 lg:w-64"}`}
+        className={`fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col border-r border-[#ead8d8] bg-[#F0E1E1] text-[#8A1B1B] transition-transform duration-300 lg:sticky lg:translate-x-0 ${isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          } ${isCollapsed ? "w-20 lg:w-20" : "w-72 lg:w-64"}`}
         style={{ fontFamily: "Poppins, sans-serif" }}
       >
         <div className="flex items-center justify-between gap-3 px-3 py-4">
@@ -214,14 +213,12 @@ function AdminSidebar({
 
             <li>
               <div
-                className={`rounded-lg px-4 py-3 transition-colors hover:bg-white/70 ${
-                  isCollapsed ? "px-0" : ""
-                }`}
+                className={`rounded-lg px-4 py-3 transition-colors hover:bg-white/70 ${isCollapsed ? "px-0" : ""
+                  }`}
               >
                 <div
-                  className={`group flex items-center ${
-                    isCollapsed ? "justify-center" : "gap-3"
-                  }`}
+                  className={`group flex items-center ${isCollapsed ? "justify-center" : "gap-3"
+                    }`}
                 >
                   <img
                     src={accountsIcon}
@@ -333,9 +330,8 @@ function AdminSidebar({
           <button
             type="button"
             onClick={handleLogout}
-            className={`group mt-3 flex w-full items-center rounded-lg px-4 py-3 transition-colors hover:bg-white/70 ${
-              isCollapsed ? "justify-center" : "gap-3"
-            }`}
+            className={`group mt-3 flex w-full items-center rounded-lg px-4 py-3 transition-colors hover:bg-white/70 ${isCollapsed ? "justify-center" : "gap-3"
+              }`}
           >
             <img
               src={logoutIcon}

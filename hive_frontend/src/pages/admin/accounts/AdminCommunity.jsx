@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import AdminCommunityUsers from "../../../components/admin/AdminCommunityUsers.jsx";
+import AdminCommunityUsers from "../../../components/admin/account/AdminCommunityUsers.jsx";
 
 function AdminCommunity() {
 	useEffect(() => {
