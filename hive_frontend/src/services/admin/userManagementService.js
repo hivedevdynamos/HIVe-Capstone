@@ -1,10 +1,20 @@
 import axiosClient from "../apiClient.js";
 
 const API_ENDPOINTS = {
+    // User management
     GET_ALL_USERS: "/admin_account/users/",
     GET_USER_DETAIL: (userId) => `/admin_account/users/${userId}/`,
     DISABLE_USER: (userId) => `/admin_account/users/${userId}/disable/`,
     ENABLE_USER: (userId) => `/admin_account/users/${userId}/enable/`,
+    
+    // Clinic management
+    GET_ALL_CLINICS: "/admin_account/clinics/",
+    GET_CLINIC_DETAIL: (clinicId) => `/admin_account/clinics/${clinicId}/`,
+    DEACTIVATE_CLINIC: (clinicId) => `/admin_account/clinics/${clinicId}/deactivate/`,
+    
+    // Clinic updates
+    APPROVE_CLINIC_UPDATE: (updateId) => `/admin_account/clinic-updates/${updateId}/approve/`,
+    REJECT_CLINIC_UPDATE: (updateId) => `/admin_account/clinic-updates/${updateId}/reject/`,
 };
 
 /**
@@ -129,6 +139,143 @@ export const userManagementService = {
                     ? "You do not have admin permissions to enable users"
                     : error.response?.data?.error || error.message;
             console.error(`Error enabling ${userType} user ${userId}:`, errorMsg);
+            throw error;
+        }
+    },
+
+    // ============================================================================
+    // CLINIC MANAGEMENT METHODS
+    // ============================================================================
+
+    /**
+     * Get all clinics with optional filters, search, sorting, and pagination.
+     * @param {Object} params - Query parameters
+     * @param {string} [params.status]    - Filter by status (pending, active, deactivated)
+     * @param {string} [params.sort]      - Sort field (clinic_name, date_created) — prefix with '-' for descending
+     * @param {string} [params.search]    - Search by clinic name or address (partial match)
+     * @param {number} [params.page]      - Page number (default: 1)
+     * @param {number} [params.page_size] - Results per page (default: 10, max: 100)
+     * @returns {Promise<{ count: number, total_pages: number, current_page: number, page_size: number, results: Array }>}
+     */
+    getAllClinics: async (params = {}) => {
+        try {
+            const queryParams = new URLSearchParams();
+
+            if (params.status && params.status !== "all") {
+                queryParams.append("status", params.status.toLowerCase());
+            }
+
+            if (params.sort) {
+                queryParams.append("sort", params.sort);
+            }
+
+            if (params.search && params.search.trim() !== "") {
+                queryParams.append("search", params.search.trim());
+            }
+
+            if (params.page) {
+                queryParams.append("page", params.page);
+            }
+
+            if (params.page_size) {
+                queryParams.append("page_size", params.page_size);
+            }
+
+            const response = await axiosClient.get(
+                `${API_ENDPOINTS.GET_ALL_CLINICS}?${queryParams.toString()}`
+            );
+
+            return response.data;
+        } catch (error) {
+            const errorMsg =
+                error.response?.status === 403
+                    ? "You do not have admin permissions to access this resource"
+                    : error.response?.data?.error || error.message;
+            console.error("Error fetching clinics:", errorMsg);
+            throw error;
+        }
+    },
+
+    /**
+     * Get a specific clinic's details.
+     * @param {number} clinicId - The ID of the clinic
+     * @returns {Promise} Response with clinic data
+     */
+    getClinicDetail: async (clinicId) => {
+        try {
+            const response = await axiosClient.get(
+                API_ENDPOINTS.GET_CLINIC_DETAIL(clinicId)
+            );
+            return response.data;
+        } catch (error) {
+            const errorMsg =
+                error.response?.status === 403
+                    ? "You do not have admin permissions to view this clinic"
+                    : error.response?.data?.error || error.message;
+            console.error(`Error fetching clinic ${clinicId}:`, errorMsg);
+            throw error;
+        }
+    },
+
+    /**
+     * Approve a pending clinic update.
+     * @param {number} updateId - The ID of the clinic update to approve
+     * @returns {Promise} Response with updated clinic update data
+     */
+    approveClinicUpdate: async (updateId) => {
+        try {
+            const response = await axiosClient.post(
+                API_ENDPOINTS.APPROVE_CLINIC_UPDATE(updateId)
+            );
+            return response.data;
+        } catch (error) {
+            const errorMsg =
+                error.response?.status === 403
+                    ? "You do not have admin permissions to approve updates"
+                    : error.response?.data?.error || error.message;
+            console.error(`Error approving clinic update ${updateId}:`, errorMsg);
+            throw error;
+        }
+    },
+
+    /**
+     * Reject a pending clinic update.
+     * @param {number} updateId - The ID of the clinic update to reject
+     * @returns {Promise} Response with updated clinic update data
+     */
+    rejectClinicUpdate: async (updateId) => {
+        try {
+            const response = await axiosClient.post(
+                API_ENDPOINTS.REJECT_CLINIC_UPDATE(updateId)
+            );
+            return response.data;
+        } catch (error) {
+            const errorMsg =
+                error.response?.status === 403
+                    ? "You do not have admin permissions to reject updates"
+                    : error.response?.data?.error || error.message;
+            console.error(`Error rejecting clinic update ${updateId}:`, errorMsg);
+            throw error;
+        }
+    },
+
+    /**
+     * Deactivate a clinic.
+     * @param {number} clinicId - The ID of the clinic to deactivate
+     * @returns {Promise} Response with updated clinic data
+     */
+    deactivateClinic: async (clinicId) => {
+        try {
+            const response = await axiosClient.post(
+                API_ENDPOINTS.DEACTIVATE_CLINIC(clinicId)
+            );
+            return response.data;
+        } catch (error) {
+            const errorMsg =
+                error.response?.status === 403
+                    ? "You do not have admin permissions to deactivate clinics"
+                    : error.response?.data?.error || error.message;
+            console.error(`Error deactivating clinic ${clinicId}:`, errorMsg);
             throw error;
         }
     },

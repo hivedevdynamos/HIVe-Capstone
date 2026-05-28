@@ -44,31 +44,40 @@ class UserProfile(models.Model):
         """Get all roles (groups) for this user"""
         return list(self.user_id.groups.values_list('name', flat=True))
 
+    def get_role_ids(self):
+        """Get all role IDs (group IDs) for this user"""
+        return list(self.user_id.groups.values_list('id', flat=True))
+
     def get_primary_role(self):
         """Get the primary (first) role for this user"""
         roles = self.get_roles()
         return roles[0] if roles else None
     
     def is_admin(self):
-        """Check if user is in admin group"""
-        return 'admin' in self.get_roles()
+        """Check if user is in admin group (ID=1)"""
+        return 1 in self.get_role_ids()
     
     def is_clinic(self):
-        """Check if user is in clinic group"""
-        return 'clinic' in self.get_roles()
+        """Check if user is in clinic group (ID=3)"""
+        return 3 in self.get_role_ids()
     
     def is_community(self):
-        """Check if user is in community group"""
-        return 'community' in self.get_roles()
+        """Check if user is in community group (ID=2)"""
+        return 2 in self.get_role_ids()
     
     def disable_by_admin(self):
-        """Admin disables user account"""
+        """Admin disables user account and deactivates all associated clinics"""
         self.user_id.is_active = False
         self.user_id.save()
         
         self.user_status = 'disabled'
         self.user_deactivated_at = timezone.now()
         self.save()
+        
+        # Cascade deactivate all clinics associated with this user
+        if self.is_clinic():
+            for clinic in self.clinics.filter(clinic_status='active'):
+                clinic.deactivate_by_admin()
     
     def enable_by_admin(self):
         """Admin enables user account"""
@@ -80,7 +89,16 @@ class UserProfile(models.Model):
         self.save()
     
     def deactivate_self(self):
-        """User self-deactivates"""
+        """User self-deactivates (only if no active clinics)"""
+        # Clinic users cannot self-deactivate if they have active clinics
+        if self.is_clinic():
+            active_clinics = self.clinics.filter(clinic_status='active').count()
+            if active_clinics > 0:
+                raise ValueError(
+                    f"Cannot deactivate account while {active_clinics} clinic(s) are active. "
+                    "Please deactivate all clinics first."
+                )
+        
         self.user_status = 'deactivated'
         self.user_deactivated_at = timezone.now()
         self.save()
@@ -113,3 +131,90 @@ class Proof(models.Model):
     
     def __str__(self):
         return f"Proof {self.proof_id} for User {self.up_id.user_id.email}"
+
+class Clinic(models.Model):
+    STATUS_CHOICES = [
+        ('pending', 'Pending Approval'),
+        ('active', 'Active'),
+        ('deactivated', 'Deactivated by Admin'),
+    ]
+    
+    clinic_id = models.AutoField(primary_key=True)
+    clinic_name = models.CharField(max_length=255)
+    clinic_desc = models.TextField(blank=True, null=True)
+    clinic_address = models.TextField(blank=True, null=True)
+    clinic_contact_info = models.CharField(max_length=20, blank=True, null=True)
+    clinic_status = models.CharField(
+        max_length=20, 
+        choices=STATUS_CHOICES,
+        default='pending'
+    )
+    clinic_created_at = models.DateTimeField(auto_now_add=True)
+    clinic_deactivated_at = models.DateTimeField(blank=True, null=True)
+    user_profile = models.ForeignKey(UserProfile, on_delete=models.CASCADE, related_name='clinics', null=True, blank=True)
+    
+    class Meta:
+        verbose_name = 'Clinic'
+        verbose_name_plural = 'Clinics'
+        ordering = ['-clinic_created_at']
+    
+    def __str__(self):
+        return f"{self.clinic_name}"
+    
+    def approve(self):
+        """Admin approves pending clinic"""
+        self.clinic_status = 'active'
+        self.clinic_deactivated_at = None
+        self.save()
+    
+    def deactivate_by_admin(self):
+        """Admin deactivates clinic"""
+        self.clinic_status = 'deactivated'
+        self.clinic_deactivated_at = timezone.now()
+        self.save()
+    
+    def has_pending_updates(self):
+        """Check if clinic has pending updates awaiting approval"""
+        return self.updates.filter(update_status='pending').exists()
+    
+class ClinicUpdates(models.Model):
+    STATUS_CHOICES = [
+        ('pending', 'Pending Review'),
+        ('approved', 'Approved'),
+        ('rejected', 'Rejected'),
+    ]
+    
+    update_id = models.AutoField(primary_key=True)
+    update_desc = models.TextField()
+    update_status = models.CharField(
+        max_length=20, 
+        choices=STATUS_CHOICES, 
+        default='pending'
+    )
+    update_reviewed_at = models.DateTimeField(blank=True, null=True)
+    update_created_at = models.DateTimeField(auto_now_add=True)
+    
+    proof_id = models.ForeignKey(Proof, on_delete=models.SET_NULL, null=True, blank=True, related_name='clinic_updates')
+    clinic_id = models.ForeignKey(Clinic, on_delete=models.CASCADE, related_name='updates')
+    
+    class Meta:
+        verbose_name = 'Clinic Update'
+        verbose_name_plural = 'Clinic Updates'
+        ordering = ['-update_created_at']
+    
+    def approve(self):
+        """Admin approves clinic update"""
+        self.update_status = 'approved'
+        self.update_reviewed_at = timezone.now()
+        self.save()
+        
+        # If this is a pending clinic, activate it upon first approval
+        if self.clinic_id.clinic_status == 'pending':
+            self.clinic_id.approve()
+    
+    def reject(self):
+        """Admin rejects clinic update"""
+        self.update_status = 'rejected'
+        self.update_reviewed_at = timezone.now()
+        self.save()
+
