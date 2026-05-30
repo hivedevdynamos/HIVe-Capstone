@@ -165,8 +165,8 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
     if (middleName.length > 0 && middleName.length < 2) {
       errors.push("Middle name must be at least 2 characters long if provided");
     }
-    if (contactNumber && !/^\d{12}$/.test(contactNumber)) {
-      errors.push("Contact number must be 12 digits long");
+    if (contactNumber && !/^\d{11}$/.test(contactNumber)) {
+      errors.push("Contact number must be 11 digits long");
     }
 
     if (errors.length > 0) {
