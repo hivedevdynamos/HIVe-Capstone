@@ -157,8 +157,11 @@ function ClinicSignup() {
     if (proofFiles.length === 0) {
       errors.push("Please attach at least one proof document.");
     }
-    if (middleName.length > 0 && middleName.length < 2) {
-      errors.push("Middle name must be at least 2 characters long if provided");
+    const cleanedMiddleName = middleName.trim().replace(".", "");
+    if (cleanedMiddleName.length > 0 && cleanedMiddleName.length < 2) {
+      errors.push(
+        "Please enter your full middle name, not just a middle initial.",
+      );
     }
     if (contactNumber && !/^\d{11}$/.test(contactNumber)) {
       errors.push("Contact number must be 11 digits long");
