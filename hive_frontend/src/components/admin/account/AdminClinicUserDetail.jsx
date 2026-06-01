@@ -50,7 +50,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
     const [searchTerm, setSearchTerm] = useState("");
     const [showProofModal, setShowProofModal] = useState(false);
     const [selectedProof, setSelectedProof] = useState(null);
-    const [isApprovingProof, setIsApprovingProof] = useState(false);
+    const [isApproving, setIsApproving] = useState(false);
     const [isDisapproving, setIsDisapproving] = useState(false);
     const queryClient = useQueryClient();
 
@@ -106,18 +106,17 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
     };
 
     const handleApproveProof = async (proofId) => {
-        setIsApprovingProof(true);
+        setIsApproving(true);
         try {
             await userManagementService.approveClinicUser(userId);
             setShowProofModal(false);
-            setSelectedProof(null);
             await fetchUserDetail();
             queryClient.invalidateQueries({ queryKey: ["clinicUsers"] });
         } catch (err) {
             console.error("Error approving user:", err);
             setError("Failed to approve user");
         } finally {
-            setIsApprovingProof(false);
+            setIsApproving(false);
         }
     };
 
@@ -126,14 +125,13 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
         try {
             await userManagementService.disapproveClinicUser(userId);
             setShowProofModal(false);
-            setSelectedProof(null);
             await fetchUserDetail();
             queryClient.invalidateQueries({ queryKey: ["clinicUsers"] });
         } catch (err) {
             console.error("Error disapproving user:", err);
             setError("Failed to disapprove user");
         } finally {
-            setIsApprovingProof(false);
+            setIsDisapproving(false);
         }
     };
 
@@ -349,7 +347,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                                     disabled={isUpdating}
                                     className="px-4 py-2 bg-[#8A1B1B] text-white rounded-lg hover:bg-[#6d1515] transition disabled:opacity-50 font-semibold text-sm"
                                 >
-                                    {isUpdating ? "Disabling..." : "Deactivate"}
+                                    {isUpdating ? "Disabling..." : "Disable"}
                                 </button>
                             ) : userData.status === "disabled" ? (
                                 <button

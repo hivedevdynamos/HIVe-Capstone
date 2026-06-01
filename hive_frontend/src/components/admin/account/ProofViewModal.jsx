@@ -31,6 +31,27 @@ function ProofViewModal({ isOpen, onClose, proofs, onApprove, onDisapprove, isAp
         });
     };
 
+    const handleDownload = async (path) => {
+        const url = getMediaUrl(path);
+        if (!url) return;
+
+        try {
+            const response = await fetch(url);
+            const blob = await response.blob();
+            const blobUrl = window.URL.createObjectURL(blob);
+
+            const link = document.createElement('a');
+            link.href = blobUrl;
+            link.download = proof.proof_name || 'proof_document';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(blobUrl);
+        } catch (err) {
+            console.error('Download failed:', err);
+        }
+    };
+
     const renderPreview = () => {
         const url = getMediaUrl(proof.proof_document);  
 
@@ -143,7 +164,7 @@ function ProofViewModal({ isOpen, onClose, proofs, onApprove, onDisapprove, isAp
                         <p className="text-[#333] text-sm">
                             {userStatus === 'pending' && "Pending — review the proof to approve or disapprove this account."}
                             {userStatus === 'approved' && "Approved — waiting for clinic user to verify their email."}
-                            {isAlreadyActioned && userStatus !== 'approved' && `✓ Account has already been actioned (${userStatus}).`}
+                            {isAlreadyActioned && userStatus !== 'approved' && `Account has already been actioned (${userStatus}).`}
                         </p>
                     </div>
 
@@ -167,32 +188,31 @@ function ProofViewModal({ isOpen, onClose, proofs, onApprove, onDisapprove, isAp
                             disabled={isApproving || isDisapproving || !isPending}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-[#317C40] text-white rounded-lg hover:bg-[#265a32] transition disabled:opacity-50 disabled:cursor-not-allowed font-semibold"
                         >
-                            <Check className="w-4 h-4" />
-                            {isLoading ? "Approving..." : "Approve"}
+                            {/* <Check className="w-4 h-4" /> */}
+                            {isApproving ? "Approving..." : "Approve"}
                         </button>
                         <button
                             onClick={() => onDisapprove && onDisapprove(proof.proof_id)}
                             disabled={isApproving || isDisapproving || !isPending}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-[#8A1B1B] text-white rounded-lg hover:bg-[#6d1515] transition disabled:opacity-50 disabled:cursor-not-allowed font-semibold"
                         >
-                            <XCircle className="w-4 h-4" />
-                            {isLoading ? "Disapproving..." : "Disapprove"}
+                            {/* <XCircle className="w-4 h-4" /> */}
+                            {isDisapproving ? "Disapproving..." : "Disapprove"}
                         </button>
                     </div>
                     <div className="flex gap-2">
                         {proof.proof_document && (
-                            <a
-                                href={getMediaUrl(proof.proof_document)}
-                                download
+                            <button
+                                onClick={() => handleDownload(proof.proof_document)}
                                 className="inline-flex items-center gap-2 px-4 py-2 bg-[#FF6B6B] text-white rounded-lg hover:bg-[#ff5252] transition font-semibold"
                             >
                                 <Download className="w-4 h-4" />
                                 Download
-                            </a>
+                            </button>
                         )}
                         <button
                             onClick={onClose}
-                            disabled={isLoading}
+                            disabled={isApproving || isDisapproving}
                             className="px-4 py-2 bg-gray-300 text-[#333] rounded-lg hover:bg-gray-400 transition font-semibold disabled:opacity-50"
                         >
                             Close
