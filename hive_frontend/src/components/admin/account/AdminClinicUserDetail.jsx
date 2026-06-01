@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowLeft, Search, RotateCcw, Filter, User, Eye, X, Check } from "lucide-react";
+import { ArrowLeft, Search, RotateCcw, Filter, User, Eye, X, Check, Mail, Phone, MapPin, Calendar } from "lucide-react";
 import userManagementService from "../../../services/admin/userManagementService.js";
 import { useQueryClient } from "@tanstack/react-query";
 import DisableConfirmModal from "./DisableConfirmModal.jsx";
@@ -208,92 +208,136 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
 
                     {/* User Details Card */}
                     <div className="bg-white rounded-lg shadow-md border border-[#dae8dd] mb-6 p-6">
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                            {/* Left: User Avatar & Basic Info */}
-                            <div className="flex flex-col items-center md:items-start">
-                                <div className="w-32 h-32 rounded-full bg-[#f3d3d3] flex items-center justify-center mb-4 flex-shrink-0">
-                                    <User className="w-16 h-16 text-[#8A1B1B]" />
-                                </div>
-                                <p className="text-sm text-[#333]">@{userData.username}</p>
+                        {/* Profile Header */}
+                        <div className="flex items-start gap-4 pb-6 border-b border-[#dae8dd]">
+                            <div className="w-24 h-24 rounded-full bg-[#f3d3d3] flex items-center justify-center flex-shrink-0">
+                                <User className="w-12 h-12 text-[#8A1B1B]" />
+                            </div>
+                            <div className="flex-1">
+                                <h2 className="text-2xl font-bold text-[#333]">
+                                    {userData.full_name || userData.username}
+                                </h2>
+                                <p className="text-sm text-[#666] mt-1">
+                                    @{userData.username}
+                                </p>
                                 <span className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-semibold ${STATUS_COLORS[userData.status]}`}>
                                     {STATUS_DISPLAY[userData.status]}
                                 </span>
-                                {/* Dynamic approval text based on clinic updates */}
-                                {getApprovalInfo() ? (
-                                    <p className="text-xs text-[#666] mt-2 text-center md:text-left">
-                                        Approved by <strong>{getApprovalInfo().reviewedBy}</strong><br />
-                                        on {getApprovalInfo().reviewedAt}
-                                    </p>
-                                ) : (
-                                    <p className="text-xs text-[#666] mt-2 text-center md:text-left">
-                                        Account created on {formatDate(userData.date_joined)}
-                                    </p>
-                                )}
                             </div>
+                        </div>
 
-                            {/* Right: User Details */}
-                            <div className="md:col-span-2">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="text-sm font-semibold text-[#8A1B1B]">First Name</label>
-                                        <input type="text" value={userData.fname || ""} readOnly className="w-full px-3 py-2 border border-[#dae8dd] rounded-lg bg-gray-50 text-[#333]" />
-                                    </div>
-                                    <div>
-                                        <label className="text-sm font-semibold text-[#8A1B1B]">Sex</label>
-                                        <input type="text" value={userData.sex || ""} readOnly className="w-full px-3 py-2 border border-[#dae8dd] rounded-lg bg-gray-50 text-[#333]" />
-                                    </div>
-                                    <div>
-                                        <label className="text-sm font-semibold text-[#8A1B1B]">Middle Name</label>
-                                        <input type="text" value={userData.mname || ""} readOnly className="w-full px-3 py-2 border border-[#dae8dd] rounded-lg bg-gray-50 text-[#333]" />
-                                    </div>
-                                    <div>
-                                        <label className="text-sm font-semibold text-[#8A1B1B]">Date of Birth</label>
-                                        <input type="date" value={userData.dob || ""} readOnly className="w-full px-3 py-2 border border-[#dae8dd] rounded-lg bg-gray-50 text-[#333]" />
-                                    </div>
-                                    <div>
-                                        <label className="text-sm font-semibold text-[#8A1B1B]">Last Name</label>
-                                        <input type="text" value={userData.lname || ""} readOnly className="w-full px-3 py-2 border border-[#dae8dd] rounded-lg bg-gray-50 text-[#333]" />
-                                    </div>
-                                    <div>
-                                        <label className="text-sm font-semibold text-[#8A1B1B]">Email</label>
-                                        <input type="email" value={userData.email || ""} readOnly className="w-full px-3 py-2 border border-[#dae8dd] rounded-lg bg-gray-50 text-[#333]" />
-                                    </div>
-                                    <div className="md:col-span-2">
-                                        <label className="text-sm font-semibold text-[#8A1B1B]">Address</label>
-                                        <input type="text" value={userData.address || ""} readOnly className="w-full px-3 py-2 border border-[#dae8dd] rounded-lg bg-gray-50 text-[#333]" />
+                        {/* Information Grid - Compact */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
+                            {/* Personal Information */}
+                            {userData.fname && (
+                                <div className="flex items-start gap-3">
+                                    <User className="w-5 h-5 text-[#8A1B1B] mt-0.5 flex-shrink-0" />
+                                    <div className="min-w-0">
+                                        <p className="text-xs text-[#666]">First Name</p>
+                                        <p className="font-semibold text-[#333] truncate">{userData.fname}</p>
                                     </div>
                                 </div>
-                                {userData.status === "active" ? (
-                                    <button
-                                        onClick={() => setShowDisableModal(true)}
-                                        disabled={isUpdating}
-                                        className="mt-4 px-6 py-2 bg-[#8A1B1B] text-white rounded-lg hover:bg-[#6d1515] transition disabled:opacity-50 font-semibold"
-                                    >
-                                        {isUpdating ? "Disabling..." : "Deactivate"}
-                                    </button>
-                                ) : userData.status === "disabled" ? (
-                                    <button
-                                        onClick={handleEnable}
-                                        disabled={isUpdating}
-                                        className="mt-4 px-6 py-2 bg-[#317C40] text-white rounded-lg hover:bg-[#265a32] transition disabled:opacity-50 font-semibold"
-                                    >
-                                        {isUpdating ? "Enabling..." : "Enable"}
-                                    </button>
-                                ) : null}
+                            )}
+                            {userData.lname && (
+                                <div className="flex items-start gap-3">
+                                    <User className="w-5 h-5 text-[#8A1B1B] mt-0.5 flex-shrink-0" />
+                                    <div className="min-w-0">
+                                        <p className="text-xs text-[#666]">Last Name</p>
+                                        <p className="font-semibold text-[#333] truncate">{userData.lname}</p>
+                                    </div>
+                                </div>
+                            )}
+                            {userData.mname && (
+                                <div className="flex items-start gap-3">
+                                    <User className="w-5 h-5 text-[#8A1B1B] mt-0.5 flex-shrink-0" />
+                                    <div className="min-w-0">
+                                        <p className="text-xs text-[#666]">Middle Name</p>
+                                        <p className="font-semibold text-[#333] truncate">{userData.mname}</p>
+                                    </div>
+                                </div>
+                            )}
+                            {userData.dob && (
+                                <div className="flex items-start gap-3">
+                                    <Calendar className="w-5 h-5 text-[#8A1B1B] mt-0.5 flex-shrink-0" />
+                                    <div className="min-w-0">
+                                        <p className="text-xs text-[#666]">Date of Birth</p>
+                                        <p className="font-semibold text-[#333] truncate">{userData.dob}</p>
+                                    </div>
+                                </div>
+                            )}
+                            {userData.sex && (
+                                <div className="flex items-start gap-3">
+                                    <User className="w-5 h-5 text-[#8A1B1B] mt-0.5 flex-shrink-0" />
+                                    <div className="min-w-0">
+                                        <p className="text-xs text-[#666]">Sex</p>
+                                        <p className="font-semibold text-[#333] truncate">{userData.sex}</p>
+                                    </div>
+                                </div>
+                            )}
+                            {userData.email && (
+                                <div className="flex items-start gap-3">
+                                    <Mail className="w-5 h-5 text-[#8A1B1B] mt-0.5 flex-shrink-0" />
+                                    <div className="min-w-0">
+                                        <p className="text-xs text-[#666]">Email</p>
+                                        <p className="font-semibold text-[#333] truncate">{userData.email}</p>
+                                    </div>
+                                </div>
+                            )}
+                            {userData.address && (
+                                <div className="flex items-start gap-3">
+                                    <MapPin className="w-5 h-5 text-[#8A1B1B] mt-0.5 flex-shrink-0" />
+                                    <div className="min-w-0">
+                                        <p className="text-xs text-[#666]">Address</p>
+                                        <p className="font-semibold text-[#333] truncate">{userData.address}</p>
+                                    </div>
+                                </div>
+                            )}
+                            {/* Dynamic Approval Status */}
+                            {getApprovalInfo() && (
+                                <div className="flex items-start gap-3">
+                                    <Calendar className="w-5 h-5 text-[#8A1B1B] mt-0.5 flex-shrink-0" />
+                                    <div className="min-w-0">
+                                        <p className="text-xs text-[#666]">Approved</p>
+                                        <p className="font-semibold text-[#333] text-xs">
+                                            {getApprovalInfo().reviewedBy} on {getApprovalInfo().reviewedAt}
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Action Buttons */}
+                        <div className="pt-4 border-t border-[#dae8dd] flex flex-wrap gap-2">
+                            {userData.status === "active" ? (
                                 <button
-                                    onClick={() => {
-                                        if (userData.proofs && userData.proofs.length > 0) {
-                                            setSelectedProof(userData.proofs[0]);
-                                            setShowProofModal(true);
-                                        }
-                                    }}
-                                    disabled={!userData.proofs || userData.proofs.length === 0}
-                                    className="mt-2 px-6 py-2 bg-[#8A1B1B] text-white rounded-lg hover:bg-[#6d1515] transition disabled:opacity-50 disabled:cursor-not-allowed font-semibold w-full flex items-center justify-center gap-2"
+                                    onClick={() => setShowDisableModal(true)}
+                                    disabled={isUpdating}
+                                    className="px-4 py-2 bg-[#8A1B1B] text-white rounded-lg hover:bg-[#6d1515] transition disabled:opacity-50 font-semibold text-sm"
                                 >
-                                    <Eye className="w-4 h-4" />
-                                    View Sign-up Proof
+                                    {isUpdating ? "Disabling..." : "Deactivate"}
                                 </button>
-                            </div>
+                            ) : userData.status === "disabled" ? (
+                                <button
+                                    onClick={handleEnable}
+                                    disabled={isUpdating}
+                                    className="px-4 py-2 bg-[#317C40] text-white rounded-lg hover:bg-[#265a32] transition disabled:opacity-50 font-semibold text-sm"
+                                >
+                                    {isUpdating ? "Enabling..." : "Enable"}
+                                </button>
+                            ) : null}
+                            <button
+                                onClick={() => {
+                                    if (userData.proofs && userData.proofs.length > 0) {
+                                        setSelectedProof(userData.proofs[0]);
+                                        setShowProofModal(true);
+                                    }
+                                }}
+                                disabled={!userData.proofs || userData.proofs.length === 0}
+                                className="px-4 py-2 bg-[#8A1B1B] text-white rounded-lg hover:bg-[#6d1515] transition disabled:opacity-50 disabled:cursor-not-allowed font-semibold text-sm flex items-center gap-2"
+                            >
+                                <Eye className="w-4 h-4" />
+                                View Proof
+                            </button>
                         </div>
                     </div>
                 </div>
