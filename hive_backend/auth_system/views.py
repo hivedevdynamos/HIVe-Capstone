@@ -202,6 +202,7 @@ def register_clinic(request):
                         proof_name=uploaded_file.name,
                         proof_document=f"{bucket}/{storage_path}",
                         up_id=user_profile,
+                        proof_is_signup=True,
                     )
                     created_proofs.append(proof)
                 

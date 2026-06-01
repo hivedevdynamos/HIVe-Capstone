@@ -125,6 +125,7 @@ class Proof(models.Model):
     proof_id = models.AutoField(primary_key=True)
     proof_name = models.CharField(max_length=255)
     proof_document = models.FileField(upload_to='proofs/')
+    proof_is_signup = models.BooleanField(default=False)  # True if uploaded during sign-up, False if for clinic updates
     proof_created_at = models.DateTimeField(auto_now_add=True)
 
     up_id = models.ForeignKey(UserProfile, on_delete=models.CASCADE, related_name='proofs', default=None, null=True)
