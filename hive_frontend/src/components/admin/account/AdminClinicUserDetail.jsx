@@ -49,6 +49,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
     // State for proof viewing modal
     const [showProofModal, setShowProofModal] = useState(false);
     const [selectedProof, setSelectedProof] = useState(null);
+    const [isApprovingProof, setIsApprovingProof] = useState(false);
     const queryClient = useQueryClient();
 
     React.useEffect(() => {
@@ -99,6 +100,38 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
             setError("Failed to enable user");
         } finally {
             setIsUpdating(false);
+        }
+    };
+
+    const handleApproveProof = async (proofId) => {
+        setIsApprovingProof(true);
+        try {
+            await userManagementService.approveClinicUser(userId);
+            setShowProofModal(false);
+            setSelectedProof(null);
+            await fetchUserDetail();
+            queryClient.invalidateQueries({ queryKey: ["clinicUsers"] });
+        } catch (err) {
+            console.error("Error approving user:", err);
+            setError("Failed to approve user");
+        } finally {
+            setIsApprovingProof(false);
+        }
+    };
+
+    const handleDisapproveProof = async (proofId) => {
+        setIsApprovingProof(true);
+        try {
+            await userManagementService.disapproveClinicUser(userId);
+            setShowProofModal(false);
+            setSelectedProof(null);
+            await fetchUserDetail();
+            queryClient.invalidateQueries({ queryKey: ["clinicUsers"] });
+        } catch (err) {
+            console.error("Error disapproving user:", err);
+            setError("Failed to disapprove user");
+        } finally {
+            setIsApprovingProof(false);
         }
     };
 
@@ -447,6 +480,9 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                     setSelectedProof(null);
                 }}
                 proof={selectedProof}
+                onApprove={handleApproveProof}
+                onDisapprove={handleDisapproveProof}
+                isLoading={isApprovingProof}
             />
         </>
     );

@@ -6,12 +6,14 @@ const API_ENDPOINTS = {
     GET_USER_DETAIL: (userId) => `/admin_account/users/${userId}/`,
     DISABLE_USER: (userId) => `/admin_account/users/${userId}/disable/`,
     ENABLE_USER: (userId) => `/admin_account/users/${userId}/enable/`,
-    
+    APPROVE_CLINIC_USER: (userId) => `/admin_account/users/${userId}/approve/`,
+    DISAPPROVE_CLINIC_USER: (userId) => `/admin_account/users/${userId}/disapprove/`,
+
     // Clinic management
     GET_ALL_CLINICS: "/admin_account/clinics/",
     GET_CLINIC_DETAIL: (clinicId) => `/admin_account/clinics/${clinicId}/`,
     DEACTIVATE_CLINIC: (clinicId) => `/admin_account/clinics/${clinicId}/deactivate/`,
-    
+
     // Clinic updates
     APPROVE_CLINIC_UPDATE: (updateId) => `/admin_account/clinic-updates/${updateId}/approve/`,
     REJECT_CLINIC_UPDATE: (updateId) => `/admin_account/clinic-updates/${updateId}/reject/`,
@@ -139,6 +141,52 @@ export const userManagementService = {
                     ? "You do not have admin permissions to enable users"
                     : error.response?.data?.error || error.message;
             console.error(`Error enabling ${userType} user ${userId}:`, errorMsg);
+            throw error;
+        }
+    },
+
+    /**
+     * Approve a pending clinic user's proof and trigger email verification.
+     * Clinic user status will change from 'pending' to 'active' and email verification will be sent.
+     * @param {number} userId - The ID of the clinic user to approve
+     * @returns {Promise} Response with updated user data
+     */
+    approveClinicUser: async (userId) => {
+        try {
+            const queryParams = new URLSearchParams("user_type=clinic");
+            const response = await axiosClient.post(
+                `${API_ENDPOINTS.APPROVE_CLINIC_USER(userId)}?${queryParams.toString()}`
+            );
+            return response.data;
+        } catch (error) {
+            const errorMsg =
+                error.response?.status === 403
+                    ? "You do not have admin permissions to approve users"
+                    : error.response?.data?.error || error.message;
+            console.error(`Error approving clinic user ${userId}:`, errorMsg);
+            throw error;
+        }
+    },
+
+    /**
+     * Disapprove a pending clinic user's proof.
+     * The user and their associated clinics will be marked as 'disapproved'.
+     * @param {number} userId - The ID of the clinic user to disapprove
+     * @returns {Promise} Response with updated user data
+     */
+    disapproveClinicUser: async (userId) => {
+        try {
+            const queryParams = new URLSearchParams("user_type=clinic");
+            const response = await axiosClient.post(
+                `${API_ENDPOINTS.DISAPPROVE_CLINIC_USER(userId)}?${queryParams.toString()}`
+            );
+            return response.data;
+        } catch (error) {
+            const errorMsg =
+                error.response?.status === 403
+                    ? "You do not have admin permissions to disapprove users"
+                    : error.response?.data?.error || error.message;
+            console.error(`Error disapproving clinic user ${userId}:`, errorMsg);
             throw error;
         }
     },

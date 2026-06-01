@@ -1,7 +1,7 @@
-import React from "react";
-import { X, Download, ExternalLink } from "lucide-react";
+import React, { useState } from "react";
+import { X, Download, ExternalLink, Check, XCircle } from "lucide-react";
 
-function ProofViewModal({ isOpen, onClose, proof }) {
+function ProofViewModal({ isOpen, onClose, proof, onApprove, onDisapprove, isLoading }) {
     if (!isOpen || !proof) return null;
 
     return (
@@ -126,23 +126,44 @@ function ProofViewModal({ isOpen, onClose, proof }) {
                 </div>
 
                 {/* Footer */}
-                <div className="bg-gray-50 border-t border-[#dae8dd] px-6 py-4 flex justify-end gap-3">
-                    {proof.proof_file && (
-                        <a
-                            href={proof.proof_file}
-                            download
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-[#8A1B1B] text-white rounded-lg hover:bg-[#6d1515] transition font-semibold"
+                <div className="bg-gray-50 border-t border-[#dae8dd] px-6 py-4 flex justify-between gap-3 flex-wrap">
+                    <div className="flex gap-2">
+                        <button
+                            onClick={() => onApprove && onApprove(proof.proof_id)}
+                            disabled={isLoading || proof.status === 'approved'}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-[#317C40] text-white rounded-lg hover:bg-[#265a32] transition disabled:opacity-50 disabled:cursor-not-allowed font-semibold"
                         >
-                            <Download className="w-4 h-4" />
-                            Download
-                        </a>
-                    )}
-                    <button
-                        onClick={onClose}
-                        className="px-4 py-2 bg-gray-300 text-[#333] rounded-lg hover:bg-gray-400 transition font-semibold"
-                    >
-                        Close
-                    </button>
+                            <Check className="w-4 h-4" />
+                            {isLoading ? "Approving..." : "Approve"}
+                        </button>
+                        <button
+                            onClick={() => onDisapprove && onDisapprove(proof.proof_id)}
+                            disabled={isLoading || proof.status === 'approved'}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-[#FF6B6B] text-white rounded-lg hover:bg-[#ff5252] transition disabled:opacity-50 disabled:cursor-not-allowed font-semibold"
+                        >
+                            <XCircle className="w-4 h-4" />
+                            {isLoading ? "Disapproving..." : "Disapprove"}
+                        </button>
+                    </div>
+                    <div className="flex gap-2">
+                        {proof.proof_file && (
+                            <a
+                                href={proof.proof_file}
+                                download
+                                className="inline-flex items-center gap-2 px-4 py-2 bg-[#8A1B1B] text-white rounded-lg hover:bg-[#6d1515] transition font-semibold"
+                            >
+                                <Download className="w-4 h-4" />
+                                Download
+                            </a>
+                        )}
+                        <button
+                            onClick={onClose}
+                            disabled={isLoading}
+                            className="px-4 py-2 bg-gray-300 text-[#333] rounded-lg hover:bg-gray-400 transition font-semibold disabled:opacity-50"
+                        >
+                            Close
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
