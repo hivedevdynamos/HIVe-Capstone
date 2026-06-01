@@ -194,8 +194,9 @@ class ClinicUpdates(models.Model):
     update_reviewed_at = models.DateTimeField(blank=True, null=True)
     update_created_at = models.DateTimeField(auto_now_add=True)
     
-    proof_id = models.ForeignKey(Proof, on_delete=models.SET_NULL, null=True, blank=True, related_name='clinic_updates')
-    clinic_id = models.ForeignKey(Clinic, on_delete=models.CASCADE, related_name='updates')
+    proof_id = models.ForeignKey(Proof, on_delete=models.DO_NOTHING, null=True, blank=True, related_name='clinic_updates')
+    clinic_id = models.ForeignKey(Clinic, on_delete=models.DO_NOTHING, related_name='updates')
+    reviewed_by = models.ForeignKey(User, on_delete=models.DO_NOTHING, null=True, blank=True, related_name='reviewed_updates')
     
     class Meta:
         verbose_name = 'Clinic Update'

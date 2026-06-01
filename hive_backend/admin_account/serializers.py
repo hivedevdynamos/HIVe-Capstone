@@ -25,6 +25,8 @@ class UserProfileSerializer(serializers.Serializer):
     status = serializers.SerializerMethodField(read_only=True)
     deactivated_at = serializers.DateTimeField(source='userprofile.user_deactivated_at', read_only=True, allow_null=True)
     clinics_count = serializers.SerializerMethodField(read_only=True)
+    # Include full clinic objects with their pending updates info
+    clinics = serializers.SerializerMethodField(read_only=True)
     
     def get_full_name(self, obj):
         """Get the full name from UserProfile attributes"""
@@ -51,10 +53,24 @@ class UserProfileSerializer(serializers.Serializer):
         if hasattr(obj, 'userprofile') and obj.userprofile:
             return obj.userprofile.clinics.count()
         return 0
+    
+    def get_clinics(self, obj):
+        """
+        Get all clinics associated with this user.
+        For clinic users, includes clinic details with pending updates info.
+        """
+        if hasattr(obj, 'userprofile') and obj.userprofile:
+            clinics = obj.userprofile.clinics.all()
+            return ClinicSerializer(clinics, many=True).data
+        return []
 
 
 class ClinicUpdatesSerializer(serializers.ModelSerializer):
-    """Serializer for Clinic Updates"""
+    """Serializer for Clinic Updates with reviewer information"""
+    # Include reviewer (admin who approved/rejected) full name and username
+    reviewed_by_username = serializers.CharField(source='reviewed_by.username', read_only=True, allow_null=True)
+    reviewed_by_email = serializers.CharField(source='reviewed_by.email', read_only=True, allow_null=True)
+    
     class Meta:
         model = ClinicUpdates
         fields = [
@@ -65,6 +81,8 @@ class ClinicUpdatesSerializer(serializers.ModelSerializer):
             'update_created_at',
             'proof_id',
             'clinic_id',
+            'reviewed_by_username',
+            'reviewed_by_email',
         ]
         read_only_fields = fields
 
