@@ -8,6 +8,8 @@ class UserProfile(models.Model):
         ('active', 'Active'),
         ('disabled', 'Disabled by Admin'),
         ('deactivated', 'User Deactivated'),
+        ('approved', 'Approved Clinic User'),
+        ('disapproved', 'Disapproved Clinic User'),
     ]
 
     up_id = models.AutoField(primary_key=True)
@@ -107,6 +109,14 @@ class UserProfile(models.Model):
         """User reactivates their account"""
         self.user_status = 'active'
         self.user_deactivated_at = None
+        self.save()
+    
+    def disapprove_clinic_user(self):
+        """Admin disapproves clinic user, changing status to 'disapproved'"""
+        self.user_id.is_active = False
+        self.user_id.save()
+
+        self.user_status = 'disapproved'
         self.save()
 
 

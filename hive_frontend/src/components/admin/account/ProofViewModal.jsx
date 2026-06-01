@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { X, Download, ExternalLink, Check, XCircle, ChevronLeft, ChevronRight } from "lucide-react";
 
-function ProofViewModal({ isOpen, onClose, proofs, onApprove, onDisapprove, isLoading, userStatus }) {
+function ProofViewModal({ isOpen, onClose, proofs, onApprove, onDisapprove, isApproving, isDisapproving, userStatus }) {
     const [currentIndex, setCurrentIndex] = useState(0);
 
     // Reset index when modal opens
@@ -14,6 +14,7 @@ function ProofViewModal({ isOpen, onClose, proofs, onApprove, onDisapprove, isLo
     const proof = proofs[currentIndex];
     const total = proofs.length;
     const isPending = userStatus === 'pending';
+    const isAlreadyActioned = ['approved', 'active', 'disabled', 'deactivated', 'disapproved'].includes(userStatus);
 
     const getMediaUrl = (path) => {
         if (!path) return null;
@@ -140,9 +141,9 @@ function ProofViewModal({ isOpen, onClose, proofs, onApprove, onDisapprove, isLo
                             Account Status
                         </p>
                         <p className="text-[#333] text-sm">
-                            {isPending
-                                ? "Pending — review the proof below to approve or disapprove this account."
-                                : `Account has already been actioned (${userStatus}).`}
+                            {userStatus === 'pending' && "Pending — review the proof to approve or disapprove this account."}
+                            {userStatus === 'approved' && "Approved — waiting for clinic user to verify their email."}
+                            {isAlreadyActioned && userStatus !== 'approved' && `✓ Account has already been actioned (${userStatus}).`}
                         </p>
                     </div>
 
@@ -163,7 +164,7 @@ function ProofViewModal({ isOpen, onClose, proofs, onApprove, onDisapprove, isLo
                     <div className="flex gap-2">
                         <button
                             onClick={() => onApprove && onApprove(proof.proof_id)}
-                            disabled={isLoading || !isPending}
+                            disabled={isApproving || isDisapproving || !isPending}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-[#317C40] text-white rounded-lg hover:bg-[#265a32] transition disabled:opacity-50 disabled:cursor-not-allowed font-semibold"
                         >
                             <Check className="w-4 h-4" />
@@ -171,7 +172,7 @@ function ProofViewModal({ isOpen, onClose, proofs, onApprove, onDisapprove, isLo
                         </button>
                         <button
                             onClick={() => onDisapprove && onDisapprove(proof.proof_id)}
-                            disabled={isLoading || !isPending}
+                            disabled={isApproving || isDisapproving || !isPending}
                             className="inline-flex items-center gap-2 px-4 py-2 bg-[#8A1B1B] text-white rounded-lg hover:bg-[#6d1515] transition disabled:opacity-50 disabled:cursor-not-allowed font-semibold"
                         >
                             <XCircle className="w-4 h-4" />

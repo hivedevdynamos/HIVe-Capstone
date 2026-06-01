@@ -8,6 +8,7 @@ import ProofViewModal from "./ProofViewModal.jsx";
 const STATUS_COLORS = {
     active: "bg-[#317C40] text-white",
     pending: "bg-[#9d5d1a] text-white",
+    approved: "bg-[#0891B2] text-white",
     disabled: "bg-[#555555] text-white",
     deactivated: "bg-[#333333] text-white",
 };
@@ -16,6 +17,7 @@ const STATUS_COLORS = {
 const STATUS_DISPLAY = {
     active: "Active",
     pending: "Pending",
+    approved: "Approved - Awaiting Verification", 
     disabled: "Disabled",
     deactivated: "Deactivated",
 };
@@ -49,6 +51,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
     const [showProofModal, setShowProofModal] = useState(false);
     const [selectedProof, setSelectedProof] = useState(null);
     const [isApprovingProof, setIsApprovingProof] = useState(false);
+    const [isDisapproving, setIsDisapproving] = useState(false);
     const queryClient = useQueryClient();
 
     React.useEffect(() => {
@@ -119,7 +122,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
     };
 
     const handleDisapproveProof = async (proofId) => {
-        setIsApprovingProof(true);
+        setIsDisapproving(true);
         try {
             await userManagementService.disapproveClinicUser(userId);
             setShowProofModal(false);
@@ -474,7 +477,8 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                 userStatus={userData?.status}
                 onApprove={handleApproveProof}
                 onDisapprove={handleDisapproveProof}
-                isLoading={isApprovingProof}
+                isApproving={isApproving}
+                isDisapproving={isDisapproving}
             />
         </>
     );
