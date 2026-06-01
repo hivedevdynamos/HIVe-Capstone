@@ -1,0 +1,153 @@
+from rest_framework import serializers
+from django.contrib.auth.models import User
+from auth_system.models import Proof, UserProfile, Clinic, ClinicUpdates
+
+class ProofSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Proof
+        fields = ['proof_id', 'proof_name', 'proof_document', 'proof_created_at']
+        
+class UserProfileSerializer(serializers.Serializer):
+    """Serializer for users with User and UserProfile data (excludes password)"""
+    user_id = serializers.IntegerField(source='id', read_only=True)
+    email = serializers.EmailField(read_only=True)
+    username = serializers.CharField(read_only=True)
+    is_active = serializers.BooleanField(read_only=True)
+    date_joined = serializers.DateTimeField(read_only=True)
+    last_login = serializers.DateTimeField(read_only=True, allow_null=True)
+    
+    # UserProfile fields
+    full_name = serializers.SerializerMethodField(read_only=True)
+    fname = serializers.CharField(source='userprofile.user_fname', read_only=True, allow_null=True)
+    mname = serializers.CharField(source='userprofile.user_mname', read_only=True, allow_null=True)
+    lname = serializers.CharField(source='userprofile.user_lname', read_only=True, allow_null=True)
+    contact_no = serializers.CharField(source='userprofile.user_contact_no', read_only=True, allow_null=True)
+    address = serializers.CharField(source='userprofile.user_address', read_only=True, allow_null=True)
+    sex = serializers.CharField(source='userprofile.user_sex', read_only=True, allow_null=True)
+    dob = serializers.DateField(source='userprofile.user_dob', read_only=True, allow_null=True)
+    profile_pic = serializers.CharField(source='userprofile.user_profile_pic', read_only=True, allow_null=True)
+    status = serializers.SerializerMethodField(read_only=True)
+    deactivated_at = serializers.DateTimeField(source='userprofile.user_deactivated_at', read_only=True, allow_null=True)
+    # Sign-up proof for clinic users
+    signup_proof = serializers.SerializerMethodField(read_only=True) 
+    clinics_count = serializers.SerializerMethodField(read_only=True)
+    # Include full clinic objects with their pending updates info
+    clinics = serializers.SerializerMethodField(read_only=True)
+    
+    def get_full_name(self, obj):
+        """Get the full name from UserProfile attributes"""
+        if hasattr(obj, 'userprofile') and obj.userprofile:
+            profile = obj.userprofile
+            fname = profile.user_fname or ''
+            mname = profile.user_mname or ''
+            lname = profile.user_lname or ''
+            
+            # Only include mname if it's not null/empty
+            if mname:
+                return f"{fname} {mname} {lname}".strip()
+            return f"{fname} {lname}".strip()
+        return f"{obj.first_name} {obj.last_name}".strip()
+    
+    def get_status(self, obj):
+        """Get status from UserProfile, default to 'active' if no profile"""
+        if hasattr(obj, 'userprofile') and obj.userprofile:
+            return obj.userprofile.user_status
+        return 'active'
+
+    def get_signup_proof(self, obj):
+        if hasattr(obj, 'userprofile') and obj.userprofile:
+            proofs = obj.userprofile.proofs.filter(
+                proof_is_signup=True
+            ).order_by('proof_created_at')
+            return ProofSerializer(proofs, many=True).data
+        return []
+    
+    def get_clinics_count(self, obj):
+        """Get the count of clinics for clinic users"""
+        if hasattr(obj, 'userprofile') and obj.userprofile:
+            return obj.userprofile.clinics.count()
+        return 0
+    
+    def get_clinics(self, obj):
+        """
+        Get all clinics associated with this user.
+        For clinic users, includes clinic details with pending updates info.
+        """
+        if hasattr(obj, 'userprofile') and obj.userprofile:
+            clinics = obj.userprofile.clinics.all()
+            return ClinicSerializer(clinics, many=True).data
+        return []
+
+
+class ClinicUpdatesSerializer(serializers.ModelSerializer):
+    """Serializer for Clinic Updates with reviewer information"""
+    # Include reviewer (admin who approved/rejected) full name and username
+    reviewed_by_username = serializers.CharField(source='reviewed_by.username', read_only=True, allow_null=True)
+    reviewed_by_email = serializers.CharField(source='reviewed_by.email', read_only=True, allow_null=True)
+    
+    class Meta:
+        model = ClinicUpdates
+        fields = [
+            'update_id',
+            'update_desc',
+            'update_status',
+            'update_reviewed_at',
+            'update_created_at',
+            'proof_id',
+            'clinic_id',
+            'reviewed_by_username',
+            'reviewed_by_email',
+        ]
+        read_only_fields = fields
+
+
+class ClinicSerializer(serializers.ModelSerializer):
+    """Serializer for Clinic with associated updates"""
+    user_name = serializers.SerializerMethodField(read_only=True)
+    user_email = serializers.SerializerMethodField(read_only=True)
+    has_pending_updates = serializers.SerializerMethodField(read_only=True)
+    pending_updates = serializers.SerializerMethodField(read_only=True)
+    
+    class Meta:
+        model = Clinic
+        fields = [
+            'clinic_id',
+            'clinic_name',
+            'clinic_desc',
+            'clinic_address',
+            'clinic_contact_info',
+            'clinic_status',
+            'clinic_created_at',
+            'clinic_deactivated_at',
+            'user_profile',
+            'user_name',
+            'user_email',
+            'has_pending_updates',
+            'pending_updates',
+        ]
+        read_only_fields = fields
+    
+    def get_user_name(self, obj):
+        """Get clinic user's full name"""
+        if obj.user_profile:
+            profile = obj.user_profile
+            fname = profile.user_fname or ''
+            lname = profile.user_lname or ''
+            return f"{fname} {lname}".strip()
+        return "-"
+    
+    def get_user_email(self, obj):
+        """Get clinic user's email"""
+        if obj.user_profile and obj.user_profile.user_id:
+            return obj.user_profile.user_id.email
+        return "-"
+    
+    def get_has_pending_updates(self, obj):
+        """Check if clinic has pending updates"""
+        return obj.has_pending_updates()
+    
+    def get_pending_updates(self, obj):
+        """Get pending updates for this clinic"""
+        updates = obj.updates.filter(update_status='pending')
+        return ClinicUpdatesSerializer(updates, many=True).data
+

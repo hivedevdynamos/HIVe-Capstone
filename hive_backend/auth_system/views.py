@@ -202,6 +202,7 @@ def register_clinic(request):
                         proof_name=uploaded_file.name,
                         proof_document=f"{bucket}/{storage_path}",
                         up_id=user_profile,
+                        proof_is_signup=True,
                     )
                     created_proofs.append(proof)
                 
@@ -328,14 +329,22 @@ def confirm_email(request, key):
 
     try:
         confirmation.confirm(request)
-        
-        # Update UserProfile status to 'active' after email verification
+
         user = confirmation.email_address.user
         user_profile = UserProfile.objects.filter(user_id=user).first()
+
         if user_profile:
-            user_profile.user_status = 'active'
-            user_profile.save()
-        
+            if user_profile.is_clinic():
+                # Either not yet approved by admin, or already actioned
+                if user_profile.user_status != 'approved':
+                    return render(request, 'account/email_verification/verification_failed.html', status=400)
+
+                user_profile.enable_by_admin()
+            else:
+                # Community users just need status set to active
+                user_profile.user_status = 'active'
+                user_profile.save()
+
         return render(request, 'account/email_verification/verification_success.html')
     except Exception as e:
         return render(request, 'account/email_verification/verification_failed.html', status=500)
@@ -418,7 +427,7 @@ def signin(request):
                 }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
             # Status-based checks for non-superusers (admins, clinic, community)
-            if profile_status == 'pending' and user_profile.is_clinic():
+            if profile_status in ('pending', 'approved') and user_profile.is_clinic():
                 return Response({
                     "success": False,
                     "message": "Wait for the administrator to approve your clinic account via email."
@@ -428,12 +437,6 @@ def signin(request):
                 return Response({
                     "success": False,
                     "message": "Your account has been disabled by an administrator. Contact support for assistance."
-                }, status=status.HTTP_401_UNAUTHORIZED)
-
-            if profile_status == 'suspended':
-                return Response({
-                    "success": False,
-                    "message": "Your account is temporarily suspended. Please try again later or contact support."
                 }, status=status.HTTP_401_UNAUTHORIZED)
 
             if profile_status == 'deactivated':

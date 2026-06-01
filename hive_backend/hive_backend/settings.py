@@ -94,6 +94,7 @@ INSTALLED_APPS = [
     'csp',
 
     'auth_system',
+    'admin_account',
 ]
 
 MIDDLEWARE = [
