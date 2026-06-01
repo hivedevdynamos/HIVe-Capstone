@@ -1,8 +1,12 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from auth_system.models import UserProfile, Clinic, ClinicUpdates
+from auth_system.models import Proof, UserProfile, Clinic, ClinicUpdates
 
-
+class ProofSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Proof
+        fields = ['proof_id', 'proof_name', 'proof_document', 'proof_created_at']
+        
 class UserProfileSerializer(serializers.Serializer):
     """Serializer for users with User and UserProfile data (excludes password)"""
     user_id = serializers.IntegerField(source='id', read_only=True)
@@ -24,6 +28,8 @@ class UserProfileSerializer(serializers.Serializer):
     profile_pic = serializers.CharField(source='userprofile.user_profile_pic', read_only=True, allow_null=True)
     status = serializers.SerializerMethodField(read_only=True)
     deactivated_at = serializers.DateTimeField(source='userprofile.user_deactivated_at', read_only=True, allow_null=True)
+    # Sign-up proof for clinic users
+    signup_proof = serializers.SerializerMethodField(read_only=True) 
     clinics_count = serializers.SerializerMethodField(read_only=True)
     # Include full clinic objects with their pending updates info
     clinics = serializers.SerializerMethodField(read_only=True)
@@ -47,6 +53,14 @@ class UserProfileSerializer(serializers.Serializer):
         if hasattr(obj, 'userprofile') and obj.userprofile:
             return obj.userprofile.user_status
         return 'active'
+
+    def get_signup_proof(self, obj):
+        if hasattr(obj, 'userprofile') and obj.userprofile:
+            proofs = obj.userprofile.proofs.filter(
+                proof_is_signup=True
+            ).order_by('proof_created_at')
+            return ProofSerializer(proofs, many=True).data
+        return []
     
     def get_clinics_count(self, obj):
         """Get the count of clinics for clinic users"""

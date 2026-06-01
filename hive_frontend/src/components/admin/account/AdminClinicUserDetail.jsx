@@ -46,7 +46,6 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
     const [showDisableModal, setShowDisableModal] = useState(false);
     const [isUpdating, setIsUpdating] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
-    // State for proof viewing modal
     const [showProofModal, setShowProofModal] = useState(false);
     const [selectedProof, setSelectedProof] = useState(null);
     const [isApprovingProof, setIsApprovingProof] = useState(false);
@@ -359,17 +358,12 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                                 </button>
                             ) : null}
                             <button
-                                onClick={() => {
-                                    if (userData.proofs && userData.proofs.length > 0) {
-                                        setSelectedProof(userData.proofs[0]);
-                                        setShowProofModal(true);
-                                    }
-                                }}
-                                disabled={!userData.proofs || userData.proofs.length === 0}
+                                onClick={() => setShowProofModal(true)}
+                                disabled={!userData.signup_proof || userData.signup_proof.length === 0}
                                 className="px-4 py-2 bg-[#8A1B1B] text-white rounded-lg hover:bg-[#6d1515] transition disabled:opacity-50 disabled:cursor-not-allowed font-semibold text-sm flex items-center gap-2"
                             >
                                 <Eye className="w-4 h-4" />
-                                View Proof
+                                View Proof {userData.signup_proof?.length > 0 && `(${userData.signup_proof.length})`}
                             </button>
                         </div>
                     </div>
@@ -475,11 +469,9 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
             {/* Proof View Modal */}
             <ProofViewModal
                 isOpen={showProofModal}
-                onClose={() => {
-                    setShowProofModal(false);
-                    setSelectedProof(null);
-                }}
-                proof={selectedProof}
+                onClose={() => setShowProofModal(false)}
+                proofs={userData?.signup_proof}
+                userStatus={userData?.status}
                 onApprove={handleApproveProof}
                 onDisapprove={handleDisapproveProof}
                 isLoading={isApprovingProof}

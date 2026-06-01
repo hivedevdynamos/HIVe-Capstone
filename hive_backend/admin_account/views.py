@@ -77,7 +77,7 @@ def get_all_users(request):
 
         users = User.objects.filter(
             groups=group
-        ).select_related('userprofile')
+        ).select_related('userprofile').prefetch_related('userprofile__proofs')
 
         # --- Search ---
         search_query = request.query_params.get('search', '').strip()
@@ -199,7 +199,9 @@ def get_user_detail(request, user_id):
             )
         
         try:
-            user = User.objects.get(id=user_id, groups=group)
+            user = User.objects.select_related('userprofile').prefetch_related(
+                    'userprofile__proofs'
+                ).get(id=user_id, groups=group)
         except User.DoesNotExist:
             return Response(
                 {'error': f'{user_type.capitalize()} user not found'},
