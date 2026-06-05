@@ -11,6 +11,7 @@ urlpatterns = [
     path('auth_system/', include('auth_system.urls')),
     path('admin_account/', include('admin_account.urls')),
     path('auth_system/', include('allauth.urls')),
+    path('rule_based_feedback/', include('rule_based_feedback.urls')),
 
     path('', home, name='home'),
 ]
