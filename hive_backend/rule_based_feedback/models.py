@@ -37,11 +37,28 @@ class Rule(models.Model):
     
 
 class RuleCondition(models.Model):
+    OPERATOR_CHOICES = [
+        ('>=', '>='),
+        ('>', '>'),
+        ('<=', '<='),
+        ('<', '<'),
+        ('==', '=='),
+    ]
+    LOGICAL_OPERATOR_CHOICES = [
+        ('AND', 'AND'),
+        ('OR', 'OR'),
+    ]
+
     con_id = models.AutoField(primary_key=True)
     con_risk_level = models.CharField(max_length=50)
-    con_operator = models.CharField(max_length=20)
+    con_operator = models.CharField(max_length=2, choices=OPERATOR_CHOICES)
     con_value = models.DecimalField(max_digits=10, decimal_places=4)
-    con_logical_group = models.CharField(max_length=50)
+    con_logical_operator = models.CharField(
+        max_length=3,
+        choices=LOGICAL_OPERATOR_CHOICES,
+        null=True,
+        blank=True
+    )
     rule = models.ForeignKey(
         Rule,
         on_delete=models.CASCADE,
