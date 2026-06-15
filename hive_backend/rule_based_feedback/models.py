@@ -28,7 +28,6 @@ class Rule(models.Model):
     rule_deactivated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        db_table = "rule"
         verbose_name = "Rule"
         verbose_name_plural = "Rules"
 
@@ -73,7 +72,6 @@ class RuleCondition(models.Model):
     )
 
     class Meta:
-        db_table = "rule_condition"
         verbose_name = "Rule Condition"
         verbose_name_plural = "Rule Conditions"
 
@@ -94,7 +92,6 @@ class FeedbackTemplate(models.Model):
     )
 
     class Meta:
-        db_table = "feedback_template"
         verbose_name = "Feedback Template"
         verbose_name_plural = "Feedback Templates"
 
