@@ -96,6 +96,7 @@ INSTALLED_APPS = [
     'auth_system',
     'admin_account',
     'rule_based_feedback',
+    'risk_pipeline',
 ]
 
 MIDDLEWARE = [
