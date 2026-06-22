@@ -44,7 +44,6 @@ function ClinicLogin() {
     onSuccess: (res) => {
       if (res.data && res.data.success) {
         const loggedInUser = res.data.user;
-        setUser?.(loggedInUser);
 
         const isClinic =
           Boolean(loggedInUser?.is_superuser) ||
@@ -54,8 +53,41 @@ function ClinicLogin() {
               )
             : false);
 
-        const destination = isClinic ? "/clinic/dashboard" : "/";
-        navigate(destination);
+        const isCommunity = Array.isArray(loggedInUser?.roles)
+          ? loggedInUser.roles.some((role) =>
+              String(role).toLowerCase().includes("community"),
+            )
+          : false;
+
+        const isAdmin = Array.isArray(loggedInUser?.roles)
+          ? loggedInUser.roles.some((role) =>
+              String(role).toLowerCase().includes("admin"),
+            )
+          : false;
+
+        if (isCommunity) {
+          setError(
+            "This account is registered as a Community account. Please use the Community Portal to sign in.",
+          );
+          return;
+        }
+
+        if (isAdmin) {
+          setError(
+            "This account is registered as an Admin account. Please use the Admin Portal to sign in.",
+          );
+          return;
+        }
+
+        if (!isClinic) {
+          setError(
+            "This account is not authorized to access the Clinic Portal.",
+          );
+          return;
+        }
+
+        setUser?.(loggedInUser);
+        navigate("/clinic/dashboard");
       } else {
         setError(res?.data?.message || "Unexpected response from server.");
       }

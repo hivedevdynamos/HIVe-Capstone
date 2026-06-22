@@ -47,7 +47,6 @@ function PublicLoginModal({
     onSuccess: (res) => {
       if (res.data && res.data.success) {
         const loggedInUser = res.data.user;
-        setUser?.(loggedInUser);
 
         const isCommunity =
           Boolean(loggedInUser?.is_superuser) ||
@@ -57,9 +56,42 @@ function PublicLoginModal({
               )
             : false);
 
-        const destination = isCommunity ? "/community/home" : "/";
+        const isAdmin = Array.isArray(loggedInUser?.roles)
+          ? loggedInUser.roles.some((role) =>
+              String(role).toLowerCase().includes("admin"),
+            )
+          : false;
+
+        const isClinic = Array.isArray(loggedInUser?.roles)
+          ? loggedInUser.roles.some((role) =>
+              String(role).toLowerCase().includes("clinic"),
+            )
+          : false;
+
+        if (isAdmin) {
+          setError(
+            "This account is registered as an Admin account. Please use the Admin Portal to sign in.",
+          );
+          return;
+        }
+
+        if (isClinic) {
+          setError(
+            "This account is registered as a Clinic account. Please use the Clinic Portal to sign in.",
+          );
+          return;
+        }
+
+        if (!isCommunity) {
+          setError(
+            "This account is not authorized to access the Community Portal.",
+          );
+          return;
+        }
+
+        setUser?.(loggedInUser);
         onClose?.();
-        navigate(destination);
+        navigate("/community/home");
       } else {
         setError(res?.data?.message || "Unexpected response from server.");
       }
