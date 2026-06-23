@@ -12,6 +12,9 @@ from .views import (
     generate_training_label,
 )
 
+# in settings.py, database set conn_max_age=0 to avoid connection pooling issues in tests
+# then add TEST = {'NAME': 'test_postgres'} to the DATABASES dict to avoid overwriting the production database
+
 # ============================================================================
 # FIXTURE CONSTANTS
 # Pre-computed expected values verified manually — ground truth for all tests
@@ -292,7 +295,7 @@ class TestGenerateLabelAPI(TestCase):
         self.client.force_authenticate(user=self.user)
         self.session = make_session()
         self.normalize_url = '/risk_pipeline/normalize-session/'
-        self.label_url = 'risk_pipeline/generate-label/'
+        self.label_url = '/risk_pipeline/generate-label/'
 
     def _normalize(self, fixture):
         """Helper to run normalization and return assessment."""
