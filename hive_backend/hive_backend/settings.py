@@ -97,6 +97,7 @@ INSTALLED_APPS = [
     'admin_account',
     'rule_based_feedback',
     'risk_pipeline',
+    'notif_activity',
 ]
 
 MIDDLEWARE = [

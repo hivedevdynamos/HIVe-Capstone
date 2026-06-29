@@ -13,6 +13,7 @@ urlpatterns = [
     path('auth_system/', include('allauth.urls')),
     path('rule_based_feedback/', include('rule_based_feedback.urls')),
     path('risk_pipeline/', include('risk_pipeline.urls')),
+    path('notif_activity/', include('notif_activity.urls')),
 
     path('', home, name='home'),
 ]
