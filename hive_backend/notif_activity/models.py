@@ -1,3 +1,79 @@
 from django.db import models
+from django.contrib.contenttypes.fields import GenericForeignKey
+from django.contrib.contenttypes.models import ContentType
 
-# Create your models here.
+class Notification(models.Model):
+    class NotifType(models.TextChoices):
+        # System Monitoring
+        # NEW_BEHAVIORAL_DATA     = 'new_behavioral_data', 'New Behavioral Data Available'
+        AI_PROCESSING_COMPLETED = 'ai_processing_completed', 'AI Processing Completed'
+        AI_PROCESSING_FAILED    = 'ai_processing_failed', 'AI Processing Failed'
+        
+        # Account Management
+        CLINIC_REGISTRATION     = 'clinic_registration', 'New Clinic Registration Pending'
+        FLAGGED_CONTENT         = 'flagged_content', 'Flagged Community Content'
+        
+        # Reports
+        REPORT_GENERATED        = 'report_generated', 'New Report Generated'
+        
+        # Additional
+        DATA_REQUEST            = 'data_request', 'New Data Request Received'
+        FEEDBACK_SUBMITTED      = 'feedback_submitted', 'New Feedback Submitted'
+
+    notif_id        = models.AutoField(primary_key=True)
+    notif_type      = models.CharField(max_length=50, choices=NotifType.choices)
+    notif_message   = models.TextField()
+    notif_is_read   = models.BooleanField(default=False)
+    notif_recipient = models.ForeignKey(
+                        'auth_system.UserProfile', on_delete=models.CASCADE,
+                        related_name='notifications'
+                    )
+    notif_actor           = models.ForeignKey(
+                        'auth_system.UserProfile', on_delete=models.SET_NULL,
+                        null=True, blank=True,   # null = system-triggered
+                        related_name='triggered_notifications'
+                    )
+    # Generic FK to whatever object this notification is about
+    notif_content_type    = models.ForeignKey(ContentType, on_delete=models.SET_NULL,
+                        null=True, blank=True)
+    notif_object_id       = models.PositiveIntegerField(null=True, blank=True)
+    notif_content_object  = GenericForeignKey('notif_content_type', 'notif_object_id')
+
+    notif_created_at      = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Notification"
+        verbose_name_plural = "Notifications"
+        ordering = ['-notif_created_at']
+
+
+class ActivityLog(models.Model):
+    class Action(models.TextChoices):
+        ADD        = 'add',        'Add'
+        UPDATE     = 'update',     'Update'
+        DELETE     = 'delete',     'Delete'
+        ACTIVATE   = 'activate',   'Activate'
+        DEACTIVATE = 'deactivate', 'Deactivate'
+        EXPORT     = 'export',     'Export'
+
+    log_id      = models.AutoField(primary_key=True)
+    log_actor   = models.ForeignKey(
+                    'auth_system.UserProfile', on_delete=models.SET_NULL,
+                    null=True, blank=True,  # null = system action
+                    related_name='activity_logs'
+                )
+    log_action   = models.CharField(max_length=20, choices=Action.choices)
+    # What was acted upon
+    log_content_type   = models.ForeignKey(ContentType, on_delete=models.SET_NULL,
+                        null=True, blank=True)
+    log_object_id      = models.PositiveIntegerField(null=True, blank=True)
+    log_content_object = GenericForeignKey('log_content_type', 'log_object_id')
+    log_object_repr    = models.CharField(max_length=255)  # e.g. "Cebu Testing Center" — snapshot in case object is deleted
+    
+    log_details     = models.JSONField(null=True, blank=True)  # optional diff / extra context
+    log_created_at  = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Activity Log"
+        verbose_name_plural = "Activity Logs"
+        ordering = ['-log_created_at']
