@@ -8,6 +8,7 @@ import logo from "../../assets/logo.png";
 import adminApproval from "../../assets/admin-approval.png";
 import emailVerification from "../../assets/email-verification.png";
 import success from "../../assets/success.png";
+import user from "../../assets/user.png";
 
 function ClinicSignup() {
   const navigate = useNavigate();
@@ -35,6 +36,9 @@ function ClinicSignup() {
   const [successMessage, setSuccessMessage] = useState("");
   const [proofFiles, setProofFiles] = useState([]);
   const fileInputRef = useRef(null);
+  const profileInputRef = useRef(null);
+  const [profilePicture, setProfilePicture] = useState(null);
+  const [profilePicturePreview, setProfilePicturePreview] = useState(null);
 
   useEffect(() => {
     return () => {
@@ -42,8 +46,21 @@ function ClinicSignup() {
       proofFiles.forEach((f) => {
         if (f.preview) URL.revokeObjectURL(f.preview);
       });
+      if (profilePicturePreview) URL.revokeObjectURL(profilePicturePreview);
     };
   }, [proofFiles]);
+
+  const handleProfilePictureChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setProfilePicture(file);
+    if (file.type.startsWith("image/")) {
+      setProfilePicturePreview(URL.createObjectURL(file));
+    } else {
+      setProfilePicturePreview(null);
+    }
+    e.target.value = null;
+  };
 
   const handleFileChange = (e) => {
     const files = Array.from(e.target.files || []);
@@ -87,6 +104,9 @@ function ClinicSignup() {
       formData.append("dob", dateOfBirth);
       formData.append("password", password);
       formData.append("recaptcha_token", recaptchaToken);
+      if (profilePicture) {
+        formData.append("profile_picture", profilePicture);
+      }
       proofFiles.forEach((fileEntry) => {
         formData.append("proof_files", fileEntry.file);
       });
@@ -108,6 +128,9 @@ function ClinicSignup() {
       if (resp.data && resp.data.success) {
         setSuccessMessage(resp.data.message);
         setProofFiles([]);
+        setProfilePicture(null);
+        setProfilePicturePreview(null);
+        if (profileInputRef.current) profileInputRef.current.value = null;
         setPassword("");
         setConfirmPassword("");
         setShowPassword(false);
@@ -184,14 +207,53 @@ function ClinicSignup() {
       <div className="w-full max-w-[920px]">
         <div className="bg-white rounded-3xl px-8 py-10 shadow-lg">
           <div className="text-center mb-8">
-            <div className="flex justify-center mb-4">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-sm overflow-hidden">
-                <img
-                  src={logo}
-                  alt="HIVe Logo"
-                  className="h-full w-full object-cover scale-150"
-                />
+            <div className="mt-4 flex flex-col items-center gap-3">
+              <div className="relative h-24 w-24 rounded-full bg-[#E5F5EA] overflow-hidden border border-[#4EBD6E]">
+                {profilePicturePreview ? (
+                  <img
+                    src={profilePicturePreview}
+                    alt="Profile preview"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <img
+                    src={user}
+                    alt="User avatar"
+                    className="h-full w-full object-contain p-6"
+                  />
+                )}
+                <label
+                  htmlFor="clinic-profile-picture-input"
+                  className="absolute inset-0 flex cursor-pointer items-center justify-center rounded-full bg-black/10 opacity-0 transition hover:opacity-100"
+                >
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-[#8A1B1B] shadow-sm">
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      viewBox="0 0 24 24"
+                      className="h-5 w-5"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    >
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                  </span>
+                </label>
               </div>
+              <input
+                id="clinic-profile-picture-input"
+                ref={profileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleProfilePictureChange}
+                className="sr-only"
+              />
+              <label
+                htmlFor="clinic-profile-picture-input"
+                className="mt-2 text-sm font-semibold text-[#6F5D5F] cursor-pointer text-center block"
+              >
+                Add profile image
+              </label>
             </div>
             <h1 className="text-4xl font-bold text-[#2C473E] mb-2">
               Register HIVe Clinic Account

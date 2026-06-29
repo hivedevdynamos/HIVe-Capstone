@@ -25,6 +25,29 @@ class SignupSerializer(serializers.Serializer):
 
         return user
     
+    def create_admin(self, validated_data):
+
+        try:
+            user = User.objects.create_user(
+                username=validated_data['email'],
+                email=validated_data['email'],
+                password=validated_data['password'],
+                is_superuser=False,
+                is_staff=False,
+            )
+
+            EmailAddress.objects.create(
+                email=validated_data['email'],
+                verified=True,
+                primary=True,
+                user=user,
+            )
+
+        except Exception as e:
+            raise serializers.ValidationError(f"User creation failed: {str(e)}")
+        
+        return user
+    
     def send_email_verification(self, user, request, validated_data):
         
         try:

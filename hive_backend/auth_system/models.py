@@ -119,7 +119,6 @@ class UserProfile(models.Model):
         self.user_status = 'disapproved'
         self.save()
 
-
 class Password_Reset(models.Model):
     pr_id = models.AutoField(primary_key=True)
     token = models.CharField(max_length=128, unique=True)
@@ -130,6 +129,20 @@ class Password_Reset(models.Model):
 
     def __str__(self):
         return f"Password Reset for {self.email} - Used: {self.is_used}"
+    
+class Invitation_Code(models.Model):
+    ic_id = models.AutoField(primary_key=True)
+    code = models.CharField(max_length=64, unique=True)
+    invited_email = models.EmailField(max_length=254, blank=True, null=True)
+    is_used = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    used_at = models.DateTimeField(blank=True, null=True)
+    status = models.CharField(max_length=20, default='pending')
+
+    user_id = models.ForeignKey(User, on_delete=models.CASCADE, related_name='codes', default=None, null=True)
+
+    def __str__(self):
+        return f"Invitation Code {self.code} - Used: {self.is_used}"
     
 class Proof(models.Model):
     proof_id = models.AutoField(primary_key=True)

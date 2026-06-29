@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { getCookie, API_BASE } from "../../UserContext.jsx";
+import user from "../../assets/user.png";
 
 function PublicSignupModal({ open, onClose, onOpenLogin }) {
   const { executeRecaptcha } = useGoogleReCaptcha();
@@ -17,6 +18,9 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [profilePicture, setProfilePicture] = useState(null);
+  const [profilePicturePreview, setProfilePicturePreview] = useState(null);
+  const fileInputRef = useRef(null);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -27,6 +31,14 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
   const [resendCooldown, setResendCooldown] = useState(0);
   const [isResending, setIsResending] = useState(false);
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    return () => {
+      if (profilePicturePreview) {
+        URL.revokeObjectURL(profilePicturePreview);
+      }
+    };
+  }, [profilePicturePreview]);
 
   // Cooldown timer effect
   useEffect(() => {
@@ -47,20 +59,26 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
 
       const recaptchaToken = await executeRecaptcha("signup_community");
 
+      const formData = new FormData();
+
+      formData.append("email", email);
+      formData.append("first_name", firstName);
+      formData.append("middle_name", middleName);
+      formData.append("last_name", lastName);
+      formData.append("phone", contactNumber);
+      formData.append("address", address);
+      formData.append("sex", sex);
+      formData.append("dob", dateOfBirth);
+      formData.append("password", password);
+      formData.append("recaptcha_token", recaptchaToken);
+
+      if (profilePicture) {
+        formData.append("profile_picture", profilePicture);
+      }
+
       const resp = await axios.post(
         `${API_BASE}/auth_system/signup_community/`,
-        {
-          email,
-          first_name: firstName,
-          middle_name: middleName,
-          last_name: lastName,
-          phone: contactNumber,
-          address,
-          sex,
-          dob: dateOfBirth,
-          password,
-          recaptcha_token: recaptchaToken,
-        },
+        formData,
         {
           headers: { "X-CSRFToken": getCookie("csrftoken") },
           withCredentials: true,
@@ -76,6 +94,11 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
         setConfirmPassword("");
         setShowPassword(false);
         setShowConfirm(false);
+        setProfilePicture(null);
+        setProfilePicturePreview(null);
+        if (fileInputRef.current) {
+          fileInputRef.current.value = null;
+        }
         setError("");
         setValidationErrors([]);
       } else {
@@ -143,6 +166,19 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
     },
   });
 
+  const handleProfilePictureChange = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setProfilePicture(file);
+
+    if (file.type.startsWith("image/")) {
+      setProfilePicturePreview(URL.createObjectURL(file));
+    } else {
+      setProfilePicturePreview(null);
+    }
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     setError("");
@@ -194,8 +230,14 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
       setDateOfBirth("");
       setPassword("");
       setConfirmPassword("");
+      setProfilePicture(null);
+      setProfilePicturePreview(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = null;
+      }
       setError("");
       setValidationErrors([]);
+      setSuccessMessage("");
     }
   }, [open]);
 
@@ -207,13 +249,10 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
       onClick={onClose}
     >
       <div
-        className="relative w-[min(100%,920px)] max-h-[calc(100vh-1rem)] overflow-y-auto rounded-[30px] border border-[#ff7f86] bg-[#fffafa] px-4 py-4 shadow-[0_24px_60px_rgba(229,36,36,0.08)] sm:max-h-[calc(100vh-1.5rem)] sm:px-6 md:px-8"
+        className="relative w-full max-w-[920px] max-h-[calc(100vh-3.5rem)] rounded-[20px] sm:rounded-[30px] border border-[#ff7f86] bg-[#fffafa] px-4 py-4 shadow-[0_24px_60px_rgba(229,36,36,0.08)] sm:px-6 md:px-8 overflow-auto"
         style={{ fontFamily: "Poppins, sans-serif" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="pointer-events-none absolute left-4 right-4 md:left-6 md:right-6 top-4 h-1 bg-[#ff6f7d]" />
-        <div className="pointer-events-none absolute left-4 right-4 md:left-6 md:right-6 bottom-4 h-1 bg-[#ff6f7d]" />
-
         <button
           type="button"
           onClick={onClose}
@@ -234,6 +273,55 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
           <h3 className="mt-4 text-[1rem] font-semibold uppercase tracking-wide text-[#AE2A3B]">
             Create Account
           </h3>
+
+          <div className="mt-6 flex flex-col items-center gap-3">
+            <div className="relative h-28 w-28 rounded-full bg-[#f3d3d3] overflow-hidden border border-[#efe6e7]">
+              {profilePicturePreview ? (
+                <img
+                  src={profilePicturePreview}
+                  alt="Profile preview"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <img
+                  src={user}
+                  alt="User avatar"
+                  className="h-full w-full object-contain p-6"
+                />
+              )}
+              <label
+                htmlFor="profile-picture-input"
+                className="absolute inset-0 flex cursor-pointer items-center justify-center rounded-full bg-black/10 transition-opacity md:opacity-0 hover:opacity-100"
+              >
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-[#8A1B1B] shadow-sm">
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    className="h-6 w-6"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                </span>
+              </label>
+            </div>
+            <input
+              id="profile-picture-input"
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleProfilePictureChange}
+              className="sr-only"
+            />
+            <label
+              htmlFor="profile-picture-input"
+              className="mt-2 text-sm font-semibold text-[#6F5D5F] cursor-pointer text-center block mx-auto"
+            >
+              Add profile image
+            </label>
+          </div>
         </div>
 
         {validationErrors.length > 0 && (
@@ -588,7 +676,7 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
             </button>
           </p>
 
-          <div className="mt-4 h-px w-full bg-[#f3c9cc] sm:mt-2" />
+          {/* removed stray separator line */}
         </form>
       </div>
     </div>
