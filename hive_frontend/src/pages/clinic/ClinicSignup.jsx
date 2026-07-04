@@ -163,7 +163,11 @@ function ClinicSignup() {
     setSuccessMessage("");
     const errors = [];
 
-    if (!email) errors.push("Email is required");
+    if (!email) {
+      errors.push("Email is required");
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errors.push("Please enter a valid email address.");
+    }
     if (!firstName) errors.push("First name is required");
     if (!lastName) errors.push("Last name is required");
     if (!contactNumber) errors.push("Contact number is required");
@@ -226,7 +230,7 @@ function ClinicSignup() {
                   htmlFor="clinic-profile-picture-input"
                   className="absolute inset-0 flex cursor-pointer items-center justify-center rounded-full bg-black/10 opacity-0 transition hover:opacity-100"
                 >
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-[#8A1B1B] shadow-sm">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-[#2F7A48] shadow-sm">
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       viewBox="0 0 24 24"

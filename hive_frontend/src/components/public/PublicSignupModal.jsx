@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import axios from "axios";
 import { getCookie, API_BASE } from "../../UserContext.jsx";
 import user from "../../assets/user.png";
@@ -30,7 +30,6 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
   const [showConfirm, setShowConfirm] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [isResending, setIsResending] = useState(false);
-  const queryClient = useQueryClient();
 
   useEffect(() => {
     return () => {
@@ -146,7 +145,6 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
         setResendCooldown(60);
         setError("");
         setValidationErrors([]);
-        queryClient.invalidateQueries(["user"]);
       } else {
         setError(r.data.message || "Failed to resend verification.");
       }
@@ -184,7 +182,11 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
     setError("");
     const errors = [];
 
-    if (!email) errors.push("Email is required");
+    if (!email) {
+      errors.push("Email is required");
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errors.push("Please enter a valid email address.");
+    }
     if (!firstName) errors.push("First name is required");
     if (!lastName) errors.push("Last name is required");
     if (!contactNumber) errors.push("Contact number is required");

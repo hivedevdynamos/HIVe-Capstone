@@ -12,6 +12,7 @@ urlpatterns = [
     path('confirm-email/<str:key>/', views.confirm_email, name='account_confirm_email'),
 
     path('current_user/', views.current_user, name='current_user'),
+    path('update_account/', views.update_account, name='update_account'),
     path('get_csrf/', views.get_csrf, name='get_csrf'),
 
     path('forgot_password/', views.forgot_password, name='forgot_password'),

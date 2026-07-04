@@ -149,7 +149,11 @@ function AdminSignup() {
     setSuccessMessage("");
     const errors = [];
 
-    if (!email) errors.push("Email is required");
+    if (!email) {
+      errors.push("Email is required");
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errors.push("Please enter a valid email address.");
+    }
     if (!invitationToken) errors.push("Invitation link is invalid or missing.");
     if (!firstName) errors.push("First name is required");
     if (!lastName) errors.push("Last name is required");

@@ -8,6 +8,18 @@ class SignupSerializer(serializers.Serializer):
     #Personal Information
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True, allow_blank=False)
+    first_name = serializers.CharField(max_length=30, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=30, required=False, allow_blank=True)
+
+    def validate_first_name(self, value):
+        if value in [None, ""]:
+            return ""
+        return value.strip().title()
+    
+    def validate_last_name(self, value):
+        if value in [None, ""]:
+            return ""
+        return value.strip().title()
 
     #Models Creation Methods
     def create_user(self, validated_data):
@@ -15,6 +27,8 @@ class SignupSerializer(serializers.Serializer):
         try:
             user = User.objects.create_user(
                 username=validated_data['email'],
+                first_name=validated_data.get('first_name') or '',
+                last_name=validated_data.get('last_name') or '',
                 email=validated_data['email'],
                 password=validated_data['password'],
                 is_superuser=False,
@@ -30,6 +44,8 @@ class SignupSerializer(serializers.Serializer):
         try:
             user = User.objects.create_user(
                 username=validated_data['email'],
+                first_name=validated_data.get('first_name') or '',
+                last_name=validated_data.get('last_name') or '',
                 email=validated_data['email'],
                 password=validated_data['password'],
                 is_superuser=False,

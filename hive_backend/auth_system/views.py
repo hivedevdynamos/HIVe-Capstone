@@ -294,8 +294,7 @@ def _upload_profile_picture(supabase, user_profile, uploaded_file):
     ALLOWED_MIME_TYPES = {
         "image/jpeg",
         "image/png",
-        "image/webp",
-        "image/gif",
+        "image/jpg"
     }
 
     if content_type not in ALLOWED_MIME_TYPES:
@@ -989,3 +988,69 @@ def admin_register(request):
 
     except Exception:
         return Response({"success": False, "message": "An unexpected error occurred. Please try again later."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    
+@api_view(["PATCH"])
+@authentication_classes([CookieJWTAuthentication])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser])
+def update_account(request):
+    profile_picture = request.FILES.get("profile_picture")
+    new_password = request.data.get("password")
+
+    serializer = UserProfileSerializer(data=request.data)
+
+    if not serializer.is_valid():
+        return Response({"success": False, "message": "Invalid input data. Please check your entries and try again."}, status=status.HTTP_400_BAD_REQUEST)
+
+    validated_data = serializer.validated_data
+
+    try:
+        with transaction.atomic():
+            user = request.user
+
+            try:
+                user_profile = UserProfile.objects.get(user_id=user)
+            except UserProfile.DoesNotExist:
+                return Response({"success": False, "message": "User profile not found."}, status=status.HTTP_404_NOT_FOUND)
+
+            user.first_name = validated_data["first_name"]
+            user.last_name = validated_data["last_name"]
+
+            user_update_fields = ["first_name", "last_name"]
+
+            if new_password:
+                user.set_password(new_password)
+                user_update_fields.append("password")
+
+            user.save(update_fields=user_update_fields)
+
+            user_profile.user_fname = validated_data["first_name"]
+            user_profile.user_mname = validated_data["middle_name"]
+            user_profile.user_lname = validated_data["last_name"]
+            user_profile.user_contact_no = validated_data["phone"]
+            user_profile.user_address = validated_data["address"]
+            user_profile.user_sex = validated_data["sex"]
+            user_profile.user_dob = validated_data["dob"]
+
+            profile_update_fields = [
+                "user_fname",
+                "user_mname",
+                "user_lname",
+                "user_contact_no",
+                "user_address",
+                "user_sex",
+                "user_dob",
+            ]
+
+            if profile_picture:
+                supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
+                _upload_profile_picture(supabase, user_profile, profile_picture)
+                profile_update_fields.append("user_profile_pic")
+
+            user_profile.save(update_fields=profile_update_fields)
+
+        return Response({"success": True,"message": "Your account has been updated successfully."}, status=status.HTTP_200_OK)
+
+    except Exception:
+        return Response(
+            {"success": False, "message": "An unexpected error occurred while updating your account."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
