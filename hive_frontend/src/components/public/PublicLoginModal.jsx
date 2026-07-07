@@ -6,6 +6,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import emailIcon from "../../assets/email.png";
 import passwordIcon from "../../assets/password.png";
+import user from "../../assets/user.png";
 
 function PublicLoginModal({
   open,
@@ -23,6 +24,7 @@ function PublicLoginModal({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -36,7 +38,12 @@ function PublicLoginModal({
 
       const res = await axios.post(
         `${API_BASE}/auth_system/signin/`,
-        { email, password, recaptcha_token: recaptchaToken },
+        {
+          email,
+          password,
+          recaptcha_token: recaptchaToken,
+          remember_me: rememberMe,
+        },
         {
           headers: { "X-CSRFToken": getCookie("csrftoken") },
           withCredentials: true,
@@ -122,6 +129,10 @@ function PublicLoginModal({
       setError("Email is required");
       setLoading(false);
       return;
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError("Please enter a valid email address.");
+      setLoading(false);
+      return;
     }
     if (!password) {
       setError("Password is required");
@@ -153,6 +164,7 @@ function PublicLoginModal({
     if (!open) {
       setEmail("");
       setPassword("");
+      setRememberMe(false);
       setError("");
     }
   }, [open]);
@@ -169,9 +181,6 @@ function PublicLoginModal({
         style={{ fontFamily: "Poppins, sans-serif" }}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="pointer-events-none absolute left-4 right-4 md:left-6 md:right-6 top-4 h-1 bg-[#ff6f7d]" />
-        <div className="pointer-events-none absolute left-4 right-4 md:left-6 md:right-6 bottom-4 h-1 bg-[#ff6f7d]" />
-
         <button
           type="button"
           onClick={onClose}
@@ -278,7 +287,12 @@ function PublicLoginModal({
 
           <div className="mt-1.5 flex items-center justify-between gap-4 px-1 text-sm font-semibold text-[#6F5D5F]">
             <label className="flex items-center gap-2">
-              <input type="checkbox" className="h-4 w-4 accent-[#AE2A3B]" />
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-[#AE2A3B]"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+              />
               <span>Remember me</span>
             </label>
             <button

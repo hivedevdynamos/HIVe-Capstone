@@ -116,6 +116,10 @@ function Login() {
       setError("Email is required");
       setLoading(false);
       return;
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError("Please enter a valid email address.");
+      setLoading(false);
+      return;
     }
     if (!password) {
       setError("Password is required");

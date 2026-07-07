@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Admin Invitation – HIVe</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 0;
+        font-family: Poppins, Arial, sans-serif;
+        background: #ffedf2;
+      }
+
+      .email-wrap {
+        width: 100%;
+        padding: 20px 12px;
+        box-sizing: border-box;
+      }
+
+      .card {
+        max-width: 520px;
+        margin: 0 auto;
+        background: #fff;
+        border-radius: 14px;
+        padding: 20px;
+        border: 1px solid rgba(0, 0, 0, 0.04);
+        box-shadow: 0 10px 15px -5px rgba(0, 0, 0, 0.08);
+      }
+
+      .logo {
+        display: block;
+        margin: 0 auto 12px;
+        width: 72px;
+        height: auto;
+      }
+
+      h1 {
+        font-size: 20px;
+        margin: 0 0 10px;
+        color: #000000;
+        font-weight: 700;
+        text-align: center;
+      }
+
+      p {
+        color: #000000;
+        line-height: 1.6;
+        margin: 8px 0;
+        text-align: left;
+      }
+
+      .cta {
+        display: block;
+        text-align: center;
+        margin: 18px 0;
+      }
+
+      .btn {
+        display: inline-block;
+        background: #ff667a;
+        color: #fff !important;
+        padding: 10px 16px;
+        border-radius: 9999px;
+        text-decoration: none;
+        font-weight: 700;
+        transition: opacity 0.12s ease;
+      }
+
+      .btn:hover {
+        opacity: 0.95;
+      }
+
+      .footer {
+        text-align: center;
+        color: #000000;
+        font-size: 13px;
+        margin-top: 12px;
+      }
+    </style>
+  </head>
+
+  <body
+    style="
+      margin: 0;
+      padding: 0;
+      background: linear-gradient(to bottom right, #ffe5e5, #ffb3b3, #ff8080);
+    "
+  >
+    <table
+      role="presentation"
+      width="100%"
+      cellpadding="0"
+      cellspacing="0"
+      style="
+        background: linear-gradient(to bottom right, #ffe5e5, #ffb3b3, #ff8080);
+        width: 100%;
+      "
+    >
+      <tr>
+        <td align="center" style="padding: 28px 12px">
+          <table
+            role="presentation"
+            width="520"
+            cellpadding="0"
+            cellspacing="0"
+            style="
+              max-width: 520px;
+              width: 100%;
+              background: #ffffff;
+              border-radius: 14px;
+              padding: 28px;
+              border: 1px solid #fca5a5;
+              box-shadow:
+                0 20px 25px -5px rgba(0, 0, 0, 0.1),
+                0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            "
+          >
+            <tr>
+              <td style="padding: 0 12px">
+                <h1
+                  style="
+                    font-size: 20px;
+                    margin: 0 0 10px;
+                    color: #000000;
+                    font-weight: 700;
+                    text-align: center;
+                  "
+                >
+                  Admin Invitation - HIVe
+                </h1>
+
+                <p style="color: #000000; line-height: 1.6">Hello,</p>
+
+                <p style="color: #000000; line-height: 1.6">
+                  You have been invited to become an Administrator of the
+                  HIVe Platform.
+                </p>
+
+                <p style="color: #000000; line-height: 1.6">
+                  Click the button below to complete your registration
+                </p>
+
+                <div style="text-align: center; margin: 18px 0">
+                  <a
+                    href="{{ invite_url }}"
+                    style="
+                      display: inline-block;
+                      background: #ff667a;
+                      color: #ffffff;
+                      padding: 12px 20px;
+                      border-radius: 9999px;
+                      text-decoration: none;
+                      font-weight: 700;
+                      box-shadow: 0 8px 16px rgba(255, 102, 122, 0.3);
+                    "
+                  >
+                    Accept Invitation
+                  </a>
+                </div>
+
+                <p style="color: #000000; line-height: 1.6">
+                  This invitation will expire in 24 hours.
+                </p>
+                <p style="color: #000000; line-height: 1.6">
+                  If you were not expecting this invitation, you may ignore this
+                  email.
+                </p>
+
+                <div
+                  style="
+                    text-align: center;
+                    color: #000000;
+                    font-size: 13px;
+                    margin-top: 12px;
+                  "
+                >
+                  Thank you,<br />
+                  The DevDynamos Team
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
