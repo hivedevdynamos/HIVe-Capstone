@@ -28,6 +28,10 @@ function AdminNavbar({ onOpenSidebar }) {
       title: "Official Posts",
       subtitle: "Create and manage posts",
     },
+    "/admin/invite": {
+      title: "Add Admin Account",
+      subtitle: "Invite new admin accounts",
+    },
     "/admin/settings": {
       title: "Settings",
       subtitle: "App and account settings",

@@ -4,7 +4,7 @@ import {
   Route,
   Navigate,
 } from "react-router-dom";
-import { API_BASE } from "./UserContext.jsx";
+import { API_BASE, UserContext } from "./UserContext.jsx";
 import { useContext, useEffect } from "react";
 import axios from "axios";
 
@@ -37,12 +37,14 @@ import CommunityProfile from "./pages/community/CommunityProfile.jsx";
 import CommunityAccount from "./pages/community/CommunityAccount.jsx";
 
 // Admin
+import AdminSignup from "./pages/admin/AdminSignup.jsx";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminPlayerAnalytics from "./pages/admin/AdminPlayerAnalytics";
 import AdminPublicData from "./pages/admin/AdminPublicData";
 import AdminReports from "./pages/admin/AdminReports";
 import AdminClinic from "./pages/admin/accounts/AdminClinic";
 import AdminCommunity from "./pages/admin/accounts/AdminCommunity";
+import AdminInvitation from "./pages/admin/AdminInvitation";
 import AdminSubmission from "./pages/admin/AdminSubmission";
 import AdminOfficialPost from "./pages/admin/AdminOfficialPost";
 import AdminSettings from "./pages/admin/AdminSettings";
@@ -58,6 +60,8 @@ import ClinicProfile from "./pages/clinic/ClinicProfile.jsx";
 import ClinicAccount from "./pages/clinic/ClinicAccount.jsx";
 
 function App() {
+  const { user, loading } = useContext(UserContext);
+
   // Ensure csrftoken cookie is set for SPA requests. This is a one-time call when routes mount.
   useEffect(() => {
     axios
@@ -67,9 +71,49 @@ function App() {
       .catch(() => {});
   }, []);
 
+  // Determine redirect path based on user role
+  const getRedirectPath = () => {
+    if (!user) return null;
+
+    const isAdmin =
+      Boolean(user?.is_superuser) ||
+      (Array.isArray(user?.roles)
+        ? user.roles.some((role) =>
+            String(role).toLowerCase().includes("admin"),
+          )
+        : false);
+
+    const isClinic = Array.isArray(user?.roles)
+      ? user.roles.some((role) => String(role).toLowerCase().includes("clinic"))
+      : false;
+
+    const isCommunity = Array.isArray(user?.roles)
+      ? user.roles.some((role) =>
+          String(role).toLowerCase().includes("community"),
+        )
+      : false;
+
+    if (isAdmin) return "/admin/dashboard";
+    if (isClinic) return "/clinic/dashboard";
+    if (isCommunity) return "/community/home";
+
+    return null;
+  };
+
+  // Show nothing while user is being fetched
+  if (loading) return null;
+
   return (
     <Router>
       <Routes>
+        {/* If user is already authenticated, redirect to appropriate home page */}
+        {user && (
+          <Route
+            path="/"
+            element={<Navigate to={getRedirectPath()} replace />}
+          />
+        )}
+
         {/* Public routes without PublicLayout */}
         <Route
           path="/req-email-verification"
@@ -90,7 +134,7 @@ function App() {
 
         {/* Signup */}
         <Route path="/clinic/signup" element={<ClinicSignup />} />
-
+        <Route path="/admin/signup" element={<AdminSignup />} />
         {/* Login */}
         <Route path="/admin" element={<AdminLogin />} />
         <Route path="/clinic" element={<ClinicLogin />} />
@@ -137,6 +181,7 @@ function App() {
           />
           <Route path="/admin/submission" element={<AdminSubmission />} />
           <Route path="/admin/post" element={<AdminOfficialPost />} />
+          <Route path="/admin/invite" element={<AdminInvitation />} />
           <Route path="/admin/settings" element={<AdminSettings />} />
         </Route>
 

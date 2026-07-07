@@ -134,24 +134,9 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
 
                     resp = requests.get(url, timeout=10)
                     resp.raise_for_status()
-                    content = resp.content
+                    content = resp.content                    
 
-                    content_type_header = resp.headers.get('Content-Type') or resp.headers.get('content-type') or ''
-                    ct = content_type_header.split(';')[0].strip().lower() if content_type_header else ''
-                    ext = None
-                    if ct:
-                        try:
-                            ext_guess = mimetypes.guess_extension(ct)
-                            if ext_guess:
-                                ext = ext_guess
-                        except Exception:
-                            ext = None
-
-                    # Fallback to .jpg if unknown
-                    if not ext:
-                        ext = '.jpg'
-
-                path = f"{folder}/profile_picture{ext}"
+                path = f"{folder}/profile_picture.png"
 
                 # --- Delete old image if it exists ---
                 try:

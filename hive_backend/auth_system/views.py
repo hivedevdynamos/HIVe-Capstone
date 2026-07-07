@@ -10,6 +10,7 @@ from datetime import timedelta
 from pathlib import Path
 import mimetypes
 from uuid import uuid4
+import uuid
 
 from rest_framework import status
 from rest_framework.decorators import (
@@ -30,7 +31,7 @@ from allauth.account.models import (
     EmailConfirmationHMAC,
 )
 
-from .models import User, UserProfile, Password_Reset
+from .models import User, UserProfile, Password_Reset, Invitation_Code
 from .recaptcha import verify_recaptcha
 from .authentication import CookieJWTAuthentication
 from .serializers import SignupSerializer, UserProfileSerializer
@@ -47,6 +48,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
+@parser_classes([MultiPartParser, FormParser])
 @throttle_classes([SignupRateThrottle])
 def signup_community(request):
     # Verify reCAPTCHA
@@ -73,13 +75,17 @@ def signup_community(request):
 
     user_validated = user_serializer.validated_data
     user_profile_validated = user_profile_serializer.validated_data
+    profile_picture = request.FILES.get('profile_picture')
 
     try:
         with transaction.atomic():
             try:
                 user = user_serializer.create_user(user_validated)
                 user_profile_serializer.community_user_profile(user, user_profile_validated)
-                
+
+                if profile_picture:
+                    supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
+                    _upload_profile_picture(supabase, user.userprofile, profile_picture)
             except Exception as e:
                 return Response({"success": False, "message": "An error occurred during signup. Please try again."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -169,6 +175,7 @@ def register_clinic(request):
     user_serializer = SignupSerializer(data=request.data)
     user_profile_serializer = UserProfileSerializer(data=request.data, context={'request': request})
     proof_files = request.FILES.getlist('proof_files')
+    profile_picture = request.FILES.get('profile_picture')
 
     if not user_serializer.is_valid() or not user_profile_serializer.is_valid():
         return Response({"success": False, "message": "Invalid input data. Please check your entries and try again."}, status=status.HTTP_400_BAD_REQUEST)
@@ -191,7 +198,7 @@ def register_clinic(request):
                 supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
 
                 created_proofs = []
-                
+
                 for uploaded_file in proof_files:
 
                     bucket, storage_path = _upload_proof_file(supabase, user_profile, uploaded_file)
@@ -205,6 +212,10 @@ def register_clinic(request):
                         proof_is_signup=True,
                     )
                     created_proofs.append(proof)
+                
+                if profile_picture:
+                    supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
+                    _upload_profile_picture(supabase, user.userprofile, profile_picture)
                 
             except Exception as e:
                 for bucket, storage_path in uploaded_paths:
@@ -275,6 +286,49 @@ def _upload_proof_file(supabase, user_profile, uploaded_file):
         raise RuntimeError(f"Failed to upload proof file to {bucket}: {e}")
 
     return bucket, storage_path
+
+def _upload_profile_picture(supabase, user_profile, uploaded_file):
+    content_type = getattr(uploaded_file, "content_type", None) or mimetypes.guess_type(uploaded_file.name)[0]
+    content_type = content_type or "application/octet-stream"
+
+    ALLOWED_MIME_TYPES = {
+        "image/jpeg",
+        "image/png",
+        "image/jpg"
+    }
+
+    if content_type not in ALLOWED_MIME_TYPES:
+        raise RuntimeError("Unsupported profile picture format.")
+
+    bucket = "images"
+    folder = f"user_{user_profile.user_id.id}"
+    storage_path = f"{folder}/profile_picture.png"
+
+    uploaded_file.seek(0)
+    file_bytes = uploaded_file.read()
+
+    try:
+        supabase.storage.from_(bucket).upload(
+            storage_path,
+            file_bytes,
+            {
+                "upsert": "true",
+                "content-type": content_type,
+            },
+        )
+    except Exception as e:
+        raise RuntimeError(f"Failed to upload profile picture to {bucket}: {e}")
+
+    public = supabase.storage.from_(bucket).get_public_url(storage_path)
+    if isinstance(public, dict):
+        public_url = public.get("publicURL") or public.get("publicUrl")
+    else:
+        public_url = public
+
+    user_profile.user_profile_pic = public_url
+    user_profile.save(update_fields=['user_profile_pic'])
+
+    return public_url
 
 @api_view(['POST'])
 @authentication_classes([])
@@ -367,6 +421,7 @@ def signin(request):
     try:
         email = request.data.get('email')
         password = request.data.get('password')
+        remember_me = request.data.get("remember_me", False)
 
         if not email or not password:
             return Response({"success": False, "message": "Email and password are required"}, status=status.HTTP_400_BAD_REQUEST)
@@ -484,6 +539,11 @@ def signin(request):
         # Set cookie domain to 'localhost' in development for cross-port compatibility
         cookie_domain = 'localhost' if settings.DEBUG else None
 
+        if remember_me:
+            refresh_max_age = 60 * 60 * 24 * 30 # 30 days
+        else:
+            refresh_max_age = 60 * 60 * 24 * 7 # 7 days
+
         # Set HttpOnly cookie with the access token (short-lived)
         response.set_cookie(
             key='authToken',
@@ -503,7 +563,7 @@ def signin(request):
             httponly=True,
             secure=(not settings.DEBUG),
             samesite='Lax' if settings.DEBUG else 'Strict',
-            max_age=60*60*24*7 # 7 days
+            max_age=refresh_max_age
         )
 
         return response
@@ -768,3 +828,229 @@ def reset_password(request):
     
     except Exception as e:
         return Response({"success": False, "message": "An error occurred while resetting the password."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+  
+@api_view(['POST'])
+@authentication_classes([CookieJWTAuthentication])
+@permission_classes([IsAuthenticated])
+def req_invitation_code(request):
+    email = request.data.get('email')
+
+    if not email:
+        return Response({"success": False, "message": "Email is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        existing_user = User.objects.filter(email=email).first()
+
+        if existing_user:
+            return Response({"success": False, "message": "Email already has an account."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        existing_invitation = Invitation_Code.objects.filter(invited_email=email, status="pending").first()
+
+        if existing_invitation:
+            existing_invitation.status = "expired"
+            existing_invitation.save(update_fields=["status"])
+
+        token = uuid.uuid4().hex
+
+        Invitation_Code.objects.create(
+            code=token,
+            invited_email=email,
+            user_id=request.user,
+            status='pending',
+        )
+
+        backend_base = request.build_absolute_uri('/').rstrip('/')
+        invite_url = f"{backend_base}/auth_system/validate_invitation_code/?token={token}"
+
+        html_message = render_to_string('account/admin_invitation/admin_invitation.html', {
+            'invite_url': invite_url,
+            'user': email,
+        })
+
+        try:
+            send_mail(
+                subject='HIVe Admin Invitation',
+                message=f'You have been invited to become an Administrator of the HIVe platform: {invite_url} This link will expire in 24 hours.',
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[email],
+                html_message=html_message,
+                fail_silently=False,
+            )
+        except Exception:
+            return Response({"success": False, "message": "Failed to send email"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        return Response({"success": True, "message": "Invitation link has been sent to the provided email."}, status=status.HTTP_200_OK)
+
+    except Exception:
+        return Response({"success": False, "message": "An error occurred while processing your request."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def validate_invitation_code(request):
+    token = request.GET.get('token')
+
+    if not token:
+        return render(request, 'account/admin_invitation/admin_invitation_expired.html')
+
+    try:
+        # Find the invitation code
+        invitation_record = Invitation_Code.objects.filter(code=token, status='pending').first()
+
+        if not invitation_record:
+            return render(request, 'account/admin_invitation/admin_invitation_expired.html')
+
+        if invitation_record.is_used:
+            return render(request, 'account/admin_invitation/admin_invitation_expired.html')
+        
+        if invitation_record.created_at + timedelta(hours=24) < timezone.now():
+            invitation_record.status = 'expired'
+            invitation_record.save(update_fields=['status'])
+            return render(request, 'account/admin_invitation/admin_invitation_expired.html')
+
+        return redirect(
+            f"{settings.FRONTEND_URL}/admin/signup?token={token}&email={invitation_record.invited_email}"
+        )
+
+    except Exception:
+        return render(request, 'account/admin_invitation/admin_invitation_expired.html')
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@parser_classes([MultiPartParser, FormParser])
+@throttle_classes([SignupRateThrottle])
+def admin_register(request):
+    # Verify reCAPTCHA
+    recaptcha_token = request.data.get('recaptcha_token')
+    recaptcha_result = verify_recaptcha(recaptcha_token, action='admin_register')
+    
+    if not recaptcha_result['success']:
+        return Response({
+            "success": False,
+            "message": "Verification failed. Please try again."
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    token = request.data.get('token')
+    profile_picture = request.FILES.get('profile_picture')
+
+    if not token:
+        return Response({"success": False, "message": "Invitation token is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+    if EmailAddress.objects.filter(email__iexact=request.data.get('email')).exists():
+        return Response({"success": False, "message": "This email is already taken."}, status=status.HTTP_400_BAD_REQUEST)
+
+    if UserProfile.objects.filter(user_contact_no=request.data.get('phone')).exists():
+        return Response({"success": False, "message": "This phone number is already taken."}, status=status.HTTP_400_BAD_REQUEST)
+
+    user_serializer = SignupSerializer(data=request.data)
+    user_profile_serializer = UserProfileSerializer(data=request.data, context={'request': request})
+
+    if not user_serializer.is_valid() or not user_profile_serializer.is_valid():
+        return Response({"success": False, "message": "Invalid input data. Please check your entries and try again."}, status=status.HTTP_400_BAD_REQUEST)
+
+    user_validated = user_serializer.validated_data
+    user_profile_validated = user_profile_serializer.validated_data
+
+    try:
+        with transaction.atomic():
+            invitation_record = (
+                Invitation_Code.objects
+                .select_for_update()
+                .filter(code=token, status="pending")
+                .first()
+            )
+
+            if not invitation_record or invitation_record.is_used:
+                return Response({"success": False, "message": "Invalid or expired invitation token."}, status=status.HTTP_400_BAD_REQUEST)
+
+            if invitation_record.invited_email and invitation_record.invited_email.lower() != request.data.get('email').lower():
+                return Response({"success": False, "message": "This invitation does not match the provided email."}, status=status.HTTP_400_BAD_REQUEST)
+
+            if invitation_record.created_at + timedelta(hours=24) < timezone.now():
+                invitation_record.status = 'expired'
+                invitation_record.save(update_fields=['status'])
+                return Response({"success": False, "message": "Invitation has expired. Please request a new one."}, status=status.HTTP_400_BAD_REQUEST)
+        
+            user = user_serializer.create_admin(user_validated)
+            user_profile_serializer.admin_user_profile(user, user_profile_validated)
+
+            if profile_picture:
+                supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
+                _upload_profile_picture(supabase, user.userprofile, profile_picture)
+
+            invitation_record.is_used = True
+            invitation_record.used_at = timezone.now()
+            invitation_record.status = 'used'
+            invitation_record.save(update_fields=['is_used', 'used_at', 'status'])
+
+        return Response({"success": True, "message": "Admin account created successfully. Please sign in with your new credentials."}, status=status.HTTP_201_CREATED)
+
+    except Exception:
+        return Response({"success": False, "message": "An unexpected error occurred. Please try again later."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    
+@api_view(["PATCH"])
+@authentication_classes([CookieJWTAuthentication])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser])
+def update_account(request):
+    profile_picture = request.FILES.get("profile_picture")
+    new_password = request.data.get("password")
+
+    serializer = UserProfileSerializer(data=request.data)
+
+    if not serializer.is_valid():
+        return Response({"success": False, "message": "Invalid input data. Please check your entries and try again."}, status=status.HTTP_400_BAD_REQUEST)
+
+    validated_data = serializer.validated_data
+
+    try:
+        with transaction.atomic():
+            user = request.user
+
+            try:
+                user_profile = UserProfile.objects.get(user_id=user)
+            except UserProfile.DoesNotExist:
+                return Response({"success": False, "message": "User profile not found."}, status=status.HTTP_404_NOT_FOUND)
+
+            user.first_name = validated_data["first_name"]
+            user.last_name = validated_data["last_name"]
+
+            user_update_fields = ["first_name", "last_name"]
+
+            if new_password:
+                user.set_password(new_password)
+                user_update_fields.append("password")
+
+            user.save(update_fields=user_update_fields)
+
+            user_profile.user_fname = validated_data["first_name"]
+            user_profile.user_mname = validated_data["middle_name"]
+            user_profile.user_lname = validated_data["last_name"]
+            user_profile.user_contact_no = validated_data["phone"]
+            user_profile.user_address = validated_data["address"]
+            user_profile.user_sex = validated_data["sex"]
+            user_profile.user_dob = validated_data["dob"]
+
+            profile_update_fields = [
+                "user_fname",
+                "user_mname",
+                "user_lname",
+                "user_contact_no",
+                "user_address",
+                "user_sex",
+                "user_dob",
+            ]
+
+            if profile_picture:
+                supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
+                _upload_profile_picture(supabase, user_profile, profile_picture)
+                profile_update_fields.append("user_profile_pic")
+
+            user_profile.save(update_fields=profile_update_fields)
+
+        return Response({"success": True,"message": "Your account has been updated successfully."}, status=status.HTTP_200_OK)
+
+    except Exception:
+        return Response(
+            {"success": False, "message": "An unexpected error occurred while updating your account."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
