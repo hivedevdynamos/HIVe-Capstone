@@ -547,6 +547,9 @@ def disapprove_clinic_user(request, user_id):
         # Disapprove the account
         user_profile.disapprove_clinic_user()
 
+        # Resolve actor once — used in both branches
+        actor = get_actor(request)
+
         # Send plain rejection email — no verification link needed
         try:
             send_mail(
@@ -564,8 +567,7 @@ def disapprove_clinic_user(request, user_id):
                 fail_silently=False,
             )
         except Exception as email_error:
-            # ── Log even if email fails ───────────────────────────────────────
-            actor = get_actor(request)
+            # ── Log + notify all admins (email failed) ────────────────────────
             log_activity(
                 action=ActivityLog.Action.UPDATE,
                 object_repr=str(user_profile),
@@ -573,6 +575,14 @@ def disapprove_clinic_user(request, user_id):
                 obj=user_profile,
                 details={'reason': 'Clinic user disapproved', 'email_sent': False},
             )
+            for admin in get_all_admins():
+                create_notification(
+                    notif_type=Notification.NotifType.CLINIC_USER_DISAPPROVED,
+                    recipient=admin,
+                    message=f"Clinic user '{str(user_profile)}' has been disapproved. Rejection email failed to send.",
+                    actor=actor,
+                    obj=user_profile,
+                )
             return Response(
                 {
                     'data': UserProfileSerializer(user).data,
@@ -583,8 +593,7 @@ def disapprove_clinic_user(request, user_id):
                 status=status.HTTP_200_OK
             )
 
-        # ── Log only — no in-app notification (account rejected, can't login) ─
-        actor = get_actor(request)
+        # ── Log + notify all admins (email sent) ──────────────────────────────
         log_activity(
             action=ActivityLog.Action.UPDATE,
             object_repr=str(user_profile),
@@ -592,6 +601,14 @@ def disapprove_clinic_user(request, user_id):
             obj=user_profile,
             details={'reason': 'Clinic user disapproved', 'email_sent': True},
         )
+        for admin in get_all_admins():
+            create_notification(
+                notif_type=Notification.NotifType.CLINIC_USER_DISAPPROVED,
+                recipient=admin,
+                message=f"Clinic user '{str(user_profile)}' has been disapproved and notified via email.",
+                actor=actor,
+                obj=user_profile,
+            )
 
         return Response(
             {

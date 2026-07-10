@@ -9,9 +9,12 @@ class Notification(models.Model):
         AI_PROCESSING_COMPLETED = 'ai_processing_completed', 'AI Processing Completed'
         AI_PROCESSING_FAILED    = 'ai_processing_failed', 'AI Processing Failed'
         
-        # Account Management
+        # Account Management    
+        USER_ENABLED            = 'user_enabled', 'Account Enabled'          
+        CLINIC_USER_APPROVED    = 'clinic_user_approved', 'Clinic Account Approved'  
+        CLINIC_USER_DISAPPROVED = 'clinic_user_disapproved', 'Clinic Account Disapproved'
         CLINIC_REGISTRATION     = 'clinic_registration', 'New Clinic Registration Pending'
-        FLAGGED_CONTENT         = 'flagged_content', 'Flagged Community Content'
+        FLAGGED_CONTENT         = 'flagged_content', 'Flagged Community Content'  
         
         # Reports
         REPORT_GENERATED        = 'report_generated', 'New Report Generated'

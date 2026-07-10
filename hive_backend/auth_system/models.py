@@ -118,6 +118,12 @@ class UserProfile(models.Model):
 
         self.user_status = 'disapproved'
         self.save()
+    
+    def __str__(self):
+        fname = self.user_fname or ''
+        lname = self.user_lname or ''
+        full_name = f"{fname} {lname}".strip()
+        return full_name if full_name else self.user_id.email
 
 class Password_Reset(models.Model):
     pr_id = models.AutoField(primary_key=True)
