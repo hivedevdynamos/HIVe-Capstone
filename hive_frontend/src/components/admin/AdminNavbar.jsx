@@ -2,6 +2,7 @@ import React, { useContext } from "react";
 import { useLocation } from "react-router-dom";
 import UserContext from "../../UserContext.jsx";
 import userIcon from "../../assets/user.png";
+import NotificationBell from "./notifications/NotificationBell.jsx";
 
 function AdminNavbar({ onOpenSidebar }) {
   const { user } = useContext(UserContext);
@@ -106,7 +107,7 @@ function AdminNavbar({ onOpenSidebar }) {
         </div>
 
         <div className="flex items-center gap-3 md:gap-4">
-          <button
+          {/* <button
             aria-label="Notifications"
             type="button"
             className="relative bg-[#F7DCDC] p-2 rounded-lg flex items-center justify-center cursor-default"
@@ -128,8 +129,9 @@ function AdminNavbar({ onOpenSidebar }) {
             <span className="absolute -top-1 -right-1 bg-[#8A1B1B] text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
               2
             </span>
-          </button>
+          </button> */}
 
+          <NotificationBell />
           <span className="hidden sm:inline text-sm">{user?.email}</span>
 
           <div className="h-10 w-10 overflow-hidden rounded-full bg-[#8A1B1B] flex items-center justify-center">

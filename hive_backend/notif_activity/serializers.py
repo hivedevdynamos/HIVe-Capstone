@@ -31,8 +31,9 @@ class ActivityLogSerializer(serializers.ModelSerializer):
         return f"{obj.log_actor.user_fname} {obj.log_actor.user_lname}"
 
     def get_log_description(self, obj):
-        action = obj.get_log_action_display()  # uses TextChoices display value
-        return f"{action} '{obj.log_object_repr}'"
+        actor = str(obj.log_actor) if obj.log_actor else "System"
+        action = obj.get_log_action_display().lower()  # "activated", "deactivated" etc.
+        return f"{actor} {action} '{obj.log_object_repr}'"
 
     class Meta:
         model = ActivityLog
