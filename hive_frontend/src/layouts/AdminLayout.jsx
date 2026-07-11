@@ -31,7 +31,8 @@ function AdminLayout() {
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <AdminNavbar onOpenSidebar={() => setIsMobileSidebarOpen(true)} />
-        <main className="flex-1 overflow-y-auto bg-[#FFF9F9] p-6">
+        {/* <main className="flex-1 overflow-y-auto bg-[#FFF9F9] p-6"> */}
+        <main className="flex-1 overflow-y-auto bg-[#FFF9F9] text-sm">
           <Outlet />
         </main>
       </div>
