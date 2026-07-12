@@ -81,7 +81,7 @@ function AdminCommUserDetail({ userId, onBack }) {
                 </div>
 
                 {/* Profile header */}
-                <div className={`flex items-start gap-4 pb-5 ${DS.divider}`}>
+                <div className={`flex items-start gap-4 pt-5 pb-5 ${DS.divider}`}>
                     <div className={DS.profileAvatar}>
                         {userData.profile_pic ? (
                             <img
@@ -98,7 +98,7 @@ function AdminCommUserDetail({ userId, onBack }) {
                             {userData.full_name || userData.username}
                         </h2>
                         <p className={DS.profileUsername}>@{userData.username}</p>
-                        <span className={DS.userStatus[userData.status] || DS.userStatus.disabled}>
+                        <span className={`${DS.userStatus[userData.status] || DS.userStatus.disabled} mt-1 inline-block`}>
                             {USER_STATUS_DISPLAY[userData.status] || userData.status}
                         </span>
                     </div>

@@ -70,10 +70,9 @@ export const TEXT = {
 export const DS = {
 
     // ── Layout ────────────────────────────────────────────────────────────────
-    pageWrapper:
-        'h-full bg-[#FFF9F9] p-4 md:p-6',
-    innerWrapper:
-        'max-w-7xl mx-auto space-y-4',
+    pageWrapper:  'min-h-full bg-[#FFF9F9] px-4 md:px-8 py-6 md:py-8',
+    innerWrapper: 'max-w-7xl mx-auto space-y-4 pb-8',
+
 
     // ── Cards ─────────────────────────────────────────────────────────────────
     card:

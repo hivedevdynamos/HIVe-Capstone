@@ -144,7 +144,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                 </div>
 
                 {/* Profile header */}
-                <div className={`flex items-start gap-4 pb-5 ${DS.dividerClinic}`}>
+                <div className={`flex items-start gap-4 pt-5 pb-5 ${DS.dividerClinic}`}>
                     <div className={DS.profileAvatar}>
                         <User className="w-10 h-10 text-[#8A1B1B]" />
                     </div>
@@ -153,7 +153,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                             {userData.full_name || userData.username}
                         </h2>
                         <p className={DS.profileUsername}>@{userData.username}</p>
-                        <span className={DS.userStatus[userData.status] || DS.userStatus.disabled}>
+                        <span className={`${DS.userStatus[userData.status] || DS.userStatus.disabled} mt-1 inline-block`}>
                             {USER_STATUS_DISPLAY[userData.status] || userData.status}
                         </span>
                     </div>
@@ -174,6 +174,8 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                             { label: "Email",       value: userData.email,      icon: Mail },
                             { label: "Phone",       value: userData.contact_no, icon: Phone },
                             { label: "Address",     value: userData.address,    icon: MapPin },
+                            { label: "Date Joined", value: formatDate(userData.date_joined, true), icon: Calendar },
+                            { label: "Last Login",  value: formatDate(userData.last_login, true),  icon: Calendar },
                             ...(approvalInfo ? [{
                                 label: `Approved by ${approvalInfo.reviewedBy}`,
                                 value: approvalInfo.reviewedAt,
