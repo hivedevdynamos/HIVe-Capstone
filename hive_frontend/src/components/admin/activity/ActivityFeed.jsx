@@ -1,31 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
+import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import notifActivityService from "../../../services/admin/notifActivityService.js";
 
 function ActivityFeed({ onViewAll }) {
-
     const { data, isLoading, isError } = useQuery({
         queryKey: ["recentActivityFeed"],
-        queryFn: () => notifActivityService.getAllActivityLogs({ page_size: 6 }),
+        queryFn:  () => notifActivityService.getAllActivityLogs({ page_size: 6 }),
     });
 
     const logs = data?.data?.logs || [];
 
-    const formattedDate = (dateString) =>
-        new Date(dateString).toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-        });
-
     return (
-        <div className="bg-white rounded-xl border border-[#ead8d8] shadow-sm">
+        <div className={DS.card}>
             {/* Header */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-[#ead8d8]">
-                <h3 className="font-bold text-[#8A1B1B] text-base">
-                    Recent Activity
-                </h3>
+                <h3 className="text-sm font-bold text-[#8A1B1B]">Recent Activity</h3>
                 <button
                     onClick={onViewAll}
                     className="text-sm font-semibold text-[#8A1B1B] hover:underline transition"
@@ -49,14 +38,13 @@ function ActivityFeed({ onViewAll }) {
                         No recent activity.
                     </p>
                 ) : (
-                    // Two-column grid matching the design
                     <div className="grid grid-cols-1 md:grid-cols-2">
                         {logs.map((log) => (
                             <div
                                 key={log.log_id}
                                 className="flex items-start gap-3 px-5 py-3 border-b border-[#ead8d8] last:border-b-0"
                             >
-                                {/* Avatar placeholder */}
+                                {/* Avatar */}
                                 <div className="h-8 w-8 flex-shrink-0 rounded-full bg-[#F7DCDC] flex items-center justify-center">
                                     <span className="text-xs font-bold text-[#8A1B1B]">
                                         {log.log_actor_name?.[0] || "S"}
@@ -68,7 +56,7 @@ function ActivityFeed({ onViewAll }) {
                                         {log.log_description}
                                     </p>
                                     <p className="mt-0.5 text-xs text-[#999]">
-                                        {formattedDate(log.log_created_at)}
+                                        {formatDate(log.log_created_at, true)}
                                     </p>
                                 </div>
                             </div>
