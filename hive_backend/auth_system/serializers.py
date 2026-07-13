@@ -33,6 +33,7 @@ class SignupSerializer(serializers.Serializer):
                 password=validated_data['password'],
                 is_superuser=False,
                 is_staff=False,
+                is_active=False,
             )
         except Exception as e:
             raise serializers.ValidationError(f"User creation failed: {str(e)}")
@@ -50,6 +51,7 @@ class SignupSerializer(serializers.Serializer):
                 password=validated_data['password'],
                 is_superuser=False,
                 is_staff=False,
+                is_active=True,
             )
 
             EmailAddress.objects.create(
