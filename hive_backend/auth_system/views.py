@@ -357,12 +357,17 @@ def resend_verification(request):
             user=user,
             email=email
         )
-        
-        email_address.send_confirmation(request)
-        return Response({"success": True, "message": "Verification email resent. Please check your spam folder if you don't see it in your inbox."}, status=status.HTTP_200_OK)
-    
+
+        if not email_address.verified:
+            email_address.send_confirmation(request)
+            return Response({"success": True, "message": "Verification email resent. Please check your spam folder if you don't see it in your inbox."}, status=status.HTTP_200_OK)
+
+        return Response({"success": True, "message": "Email is already verified."}, status=status.HTTP_200_OK,)
+
     except User.DoesNotExist:
         return Response({"success": False, "message": "No user found with this email."}, status=status.HTTP_400_BAD_REQUEST)
+    except EmailAddress.DoesNotExist:
+        return Response({"success": False, "message": "No email address found for this user."}, status=status.HTTP_400_BAD_REQUEST)
     except Exception as e:
         return Response({"success": False, "message": "An error occurred. Please try again."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -396,8 +401,11 @@ def confirm_email(request, key):
                 user_profile.enable_by_admin()
             else:
                 # Community users just need status set to active
-                user_profile.user_status = 'active'
-                user_profile.save()
+                user.is_active = True
+                user_profile.user_status = "active"
+
+                user.save(update_fields=["is_active"])
+                user_profile.save(update_fields=["user_status"])
 
         return render(request, 'account/email_verification/verification_success.html')
     except Exception as e:

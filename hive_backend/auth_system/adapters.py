@@ -19,6 +19,13 @@ logger = logging.getLogger(__name__)
 
 class AsyncAccountAdapter(DefaultAccountAdapter):
 
+    def respond_user_inactive(self, request, user):
+        frontend_url = (settings.FRONTEND_URL or "").rstrip("/")
+
+        message = quote("Your account has been disabled. Contact support to re-enable it.")
+
+        return redirect(f"{frontend_url}/auth/google/callback?error={message}")
+
     def _safe_render(self, template_name, context):
      
         try:
@@ -73,6 +80,8 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
         user.first_name = given_name
         user.last_name = family_name
         user.username = user.email
+        user.is_staff = False
+        user.is_active = True
 
         community_group = Group.objects.get(id=2)
         user.groups.add(community_group)
