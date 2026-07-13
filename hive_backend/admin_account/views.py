@@ -319,7 +319,7 @@ def disable_user(request, user_id):
         return Response(
             {
                 'data': serializer.data,
-                'message': f'{user_type.capitalize()} user {user.username} has been disabled',
+                'message': f'{user_type.capitalize()} user {user.username} has been disabled.',
                 'success': True
             },
             status=status.HTTP_200_OK
@@ -415,7 +415,7 @@ def enable_user(request, user_id):
         return Response(
             {
                 'data': serializer.data,
-                'message': f'{user_type.capitalize()} user {user.username} has been enabled',
+                'message': f'{user_type.capitalize()} user {user.username} has been enabled.',
                 'success': True
             },
             status=status.HTTP_200_OK
