@@ -45,10 +45,18 @@ function ActivityFeed({ onViewAll }) {
                                 className="flex items-start gap-3 px-5 py-3 border-b border-[#ead8d8] last:border-b-0"
                             >
                                 {/* Avatar */}
-                                <div className="h-8 w-8 flex-shrink-0 rounded-full bg-[#F7DCDC] flex items-center justify-center">
-                                    <span className="text-xs font-bold text-[#8A1B1B]">
-                                        {log.log_actor_name?.[0] || "S"}
-                                    </span>
+                                <div className="h-8 w-8 flex-shrink-0 rounded-full bg-[#F7DCDC] overflow-hidden flex items-center justify-center">
+                                    {log.log_actor_avatar ? (
+                                        <img
+                                            src={log.log_actor_avatar}
+                                            alt={log.log_actor_name}
+                                            className="w-full h-full object-cover"
+                                        />
+                                    ) : (
+                                        <span className="text-xs font-bold text-[#8A1B1B]">
+                                            {log.log_actor_name?.[0] || "S"}
+                                        </span>
+                                    )}
                                 </div>
                                 {/* Text */}
                                 <div className="min-w-0">

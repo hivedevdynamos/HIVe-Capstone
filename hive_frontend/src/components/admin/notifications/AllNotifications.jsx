@@ -124,16 +124,18 @@ function AllNotifications() {
                                 <table className={DS.table}>
                                     <thead>
                                         <tr className={DS.tableHeadRow}>
-                                            {["ID", "TYPE", "MESSAGE", "TIMESTAMP", ""].map((h) => (
+                                            {["#", "TYPE", "MESSAGE", "TIMESTAMP", ""].map((h) => (
                                                 <th key={h} className={DS.tableHeadCell}>{h}</th>
                                             ))}
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {notifications.map((notif) => (
+                                        {notifications.map((notif, index) => (
                                             <NotificationItem
                                                 key={notif.notif_id}
                                                 notification={notif}
+                                                index = {index}
+                                                startIndex = {startIndex}
                                                 onMarkRead={markRead}
                                                 showId={true}
                                             />

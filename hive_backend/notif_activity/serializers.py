@@ -22,25 +22,43 @@ class NotificationSerializer(serializers.ModelSerializer):
 
 
 class ActivityLogSerializer(serializers.ModelSerializer):
-    log_actor_name = serializers.SerializerMethodField()
-    log_description = serializers.SerializerMethodField()
+    log_actor_name     = serializers.SerializerMethodField()
+    log_actor_avatar   = serializers.SerializerMethodField()
+    log_action_display = serializers.SerializerMethodField()
+    log_description    = serializers.SerializerMethodField()
 
     def get_log_actor_name(self, obj):
         if obj.log_actor is None:
             return "System"
-        return f"{obj.log_actor.user_fname} {obj.log_actor.user_lname}"
+        return str(obj.log_actor)  # uses UserProfile.__str__ — never returns "None None"
+
+    def get_log_actor_avatar(self, obj):
+        if obj.log_actor is None:
+            return None
+        return obj.log_actor.user_profile_pic or None
+
+    def get_log_action_display(self, obj):
+        return obj.get_log_action_display()  # 'Activated', 'Deactivated' etc.
 
     def get_log_description(self, obj):
-        actor = str(obj.log_actor) if obj.log_actor else "System"
-        action = obj.get_log_action_display().lower()  # "activated", "deactivated" etc.
-        return f"{actor} {action} '{obj.log_object_repr}'"
+        if obj.log_actor is None:
+            actor = "System"
+        else:
+            role = obj.log_actor.get_primary_role() or ""
+            name = str(obj.log_actor)  # same __str__ — safe fallback
+            actor = f"{role.capitalize()} {name}".strip()
+        action = obj.get_log_action_display().lower()
+        return f"{actor} {action} '{obj.log_object_repr}'."
 
     class Meta:
         model = ActivityLog
         fields = [
             'log_id',
             'log_actor_name',
+            'log_actor_avatar',
             'log_action',
+            'log_action_display',
             'log_description',
+            'log_details',
             'log_created_at',
         ]

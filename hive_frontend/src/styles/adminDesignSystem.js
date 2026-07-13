@@ -211,22 +211,24 @@ export const DS = {
 
     // ── Notification Type Tags ─────────────────────────────────────────────
     notifTag: {
-        Clinic:          'bg-[#dbeafe] text-[#1e40af] px-2 py-1 rounded-full text-xs font-semibold',
-        Community:       'bg-[#fef9c3] text-[#854d0e] px-2 py-1 rounded-full text-xs font-semibold',
-        Report:          'bg-[#dcfce7] text-[#166534] px-2 py-1 rounded-full text-xs font-semibold',
-        'Data Request':  'bg-[#f3e8ff] text-[#6b21a8] px-2 py-1 rounded-full text-xs font-semibold',
-        Feedback:        'bg-[#ffe4e6] text-[#9f1239] px-2 py-1 rounded-full text-xs font-semibold',
-        System:          'bg-[#f1f5f9] text-[#475569] px-2 py-1 rounded-full text-xs font-semibold',
+        Clinic:         'inline-flex items-center bg-[#dbeafe] text-[#1e40af] px-2 py-1 rounded-full text-xs font-semibold',
+        Community:      'inline-flex items-center bg-[#fef9c3] text-[#854d0e] px-2 py-1 rounded-full text-xs font-semibold',
+        Report:         'inline-flex items-center bg-[#dcfce7] text-[#166534] px-2 py-1 rounded-full text-xs font-semibold',
+        'Data Request': 'inline-flex items-center bg-[#f3e8ff] text-[#6b21a8] px-2 py-1 rounded-full text-xs font-semibold',
+        Feedback:       'inline-flex items-center bg-[#ffe4e6] text-[#9f1239] px-2 py-1 rounded-full text-xs font-semibold',
+        System:         'inline-flex items-center bg-[#f1f5f9] text-[#475569] px-2 py-1 rounded-full text-xs font-semibold',
     },
 
     // ── Activity Action Tags ───────────────────────────────────────────────
     activityAction: {
-        add:        'bg-[#dcfce7] text-[#166534] px-2 py-1 rounded-full text-xs font-semibold',
-        update:     'bg-[#dbeafe] text-[#1e40af] px-2 py-1 rounded-full text-xs font-semibold',
-        delete:     'bg-[#fee2e2] text-[#991b1b] px-2 py-1 rounded-full text-xs font-semibold',
-        activate:   'bg-[#d1fae5] text-[#065f46] px-2 py-1 rounded-full text-xs font-semibold',
-        deactivate: 'bg-[#fef3c7] text-[#92400e] px-2 py-1 rounded-full text-xs font-semibold',
-        export:     'bg-[#f3e8ff] text-[#6b21a8] px-2 py-1 rounded-full text-xs font-semibold',
+        add:        'inline-flex items-center bg-[#dcfce7] text-[#166534] px-2 py-1 rounded-full text-xs font-semibold',
+        update:     'inline-flex items-center bg-[#dbeafe] text-[#1e40af] px-2 py-1 rounded-full text-xs font-semibold',
+        delete:     'inline-flex items-center bg-[#fee2e2] text-[#991b1b] px-2 py-1 rounded-full text-xs font-semibold',
+        activate:   'inline-flex items-center bg-[#d1fae5] text-[#065f46] px-2 py-1 rounded-full text-xs font-semibold',
+        deactivate: 'inline-flex items-center bg-[#fef3c7] text-[#92400e] px-2 py-1 rounded-full text-xs font-semibold',
+        approve:    'inline-flex items-center bg-[#d1fae5] text-[#065f46] px-2 py-1 rounded-full text-xs font-semibold',
+        disapprove: 'inline-flex items-center bg-[#fee2e2] text-[#991b1b] px-2 py-1 rounded-full text-xs font-semibold',
+        export:     'inline-flex items-center bg-[#f3e8ff] text-[#6b21a8] px-2 py-1 rounded-full text-xs font-semibold',
     },
 };
 

@@ -93,16 +93,18 @@ function AllActivities() {
                                 <table className={DS.table}>
                                     <thead>
                                         <tr className={DS.tableHeadRow}>
-                                            {["ID", "NAME", "ACTION", "DESCRIPTION", "TIMESTAMP"].map((h) => (
+                                            {["#", "NAME", "ACTION", "DESCRIPTION", "TIMESTAMP"].map((h) => (
                                                 <th key={h} className={DS.tableHeadCell}>{h}</th>
                                             ))}
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {logs.map((log) => (
+                                        {logs.map((log, index) => (
                                             <ActivityItem
                                                 key={log.log_id}
                                                 log={log}
+                                                index={index}
+                                                startIndex={startIndex}
                                                 showId={true}
                                             />
                                         ))}

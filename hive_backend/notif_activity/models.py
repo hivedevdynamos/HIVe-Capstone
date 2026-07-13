@@ -52,12 +52,14 @@ class Notification(models.Model):
 
 class ActivityLog(models.Model):
     class Action(models.TextChoices):
-        ADD        = 'add',        'Add'
-        UPDATE     = 'update',     'Update'
-        DELETE     = 'delete',     'Delete'
-        ACTIVATE   = 'activate',   'Activate'
-        DEACTIVATE = 'deactivate', 'Deactivate'
-        EXPORT     = 'export',     'Export'
+        ADD        = 'add',        'Added'
+        UPDATE     = 'update',     'Updated'
+        DELETE     = 'delete',     'Deleted'
+        ACTIVATE   = 'activate',   'Activated'
+        DEACTIVATE = 'deactivate', 'Deactivated'
+        APPROVE   = 'approve',    'Approved'
+        DISAPPROVE = 'disapprove', 'Disapproved'
+        EXPORT     = 'export',     'Exported'
 
     log_id      = models.AutoField(primary_key=True)
     log_actor   = models.ForeignKey(

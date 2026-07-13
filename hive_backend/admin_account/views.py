@@ -482,7 +482,7 @@ def approve_clinic_user(request, user_id):
         # ── Log + notify all admins ───────────────────────────────────────────
         actor = get_actor(request)
         log_activity(
-            action=ActivityLog.Action.ACTIVATE,
+            action=ActivityLog.Action.APPROVE,
             object_repr=str(user_profile),
             actor=actor,
             obj=user_profile,
@@ -569,7 +569,7 @@ def disapprove_clinic_user(request, user_id):
         except Exception as email_error:
             # ── Log + notify all admins (email failed) ────────────────────────
             log_activity(
-                action=ActivityLog.Action.UPDATE,
+                action=ActivityLog.Action.DISAPPROVE,
                 object_repr=str(user_profile),
                 actor=actor,
                 obj=user_profile,
@@ -595,7 +595,7 @@ def disapprove_clinic_user(request, user_id):
 
         # ── Log + notify all admins (email sent) ──────────────────────────────
         log_activity(
-            action=ActivityLog.Action.UPDATE,
+            action=ActivityLog.Action.DISAPPROVE,
             object_repr=str(user_profile),
             actor=actor,
             obj=user_profile,
