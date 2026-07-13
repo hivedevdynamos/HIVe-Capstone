@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
+import { CheckCheck } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import NotificationTypeTag from "./NotificationTypeTag.jsx";
 import notifActivityService from "../../../services/admin/notifActivityService.js";
@@ -115,7 +116,7 @@ function NotificationBell() {
                                     </div>
 
                                     {/* Content */}
-                                    <div className="flex-1 min-w-0">
+                                    {/* <div className="flex-1 min-w-0">
                                         <div className="flex items-center gap-2 mb-0.5">
                                             <NotificationTypeTag notifType={notif.notif_type} />
                                             {notif.notif_actor_name && (
@@ -130,16 +131,44 @@ function NotificationBell() {
                                         <p className="mt-0.5 text-xs text-[#999]">
                                             {formatDate(notif.notif_created_at, true)}
                                         </p>
+                                    </div> */}
+
+                                    <div className="flex-1 min-w-0 space-y-1">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-xs text-[#999] uppercase tracking-wide">
+                                                Category
+                                            </span>
+                                            <NotificationTypeTag notifType={notif.notif_type} />
+                                        </div>
+
+                                        <p className="text-sm text-[#333] leading-snug">
+                                            {notif.notif_message}
+                                        </p>
+
+                                        <p className="text-xs text-[#999]">
+                                            {notif.notif_actor_name && (
+                                                <>
+                                                    by{" Admin "}
+                                                    <span className="font-semibold text-[#666]">
+                                                        {notif.notif_actor_name}
+                                                    </span>
+                                                    {" • "}
+                                                </>
+                                            )}
+                                            {formatDate(notif.notif_created_at, true)}
+                                        </p>
                                     </div>
 
                                     {/* Mark read */}
                                     {!notif.notif_is_read && (
                                         <button
                                             onClick={() => markRead(notif.notif_id)}
-                                            className="flex-shrink-0 text-xs text-[#8A1B1B] hover:text-[#6d1515] transition"
+                                            // className="flex-shrink-0 text-xs text-[#8A1B1B] hover:text-[#6d1515] transition"
+                                            className="flex-shrink-0 rounded-md p-1.5 text-[#8A1B1B] hover:bg-[#F7DCDC] transition"
                                             title="Mark as read"
                                         >
-                                            ✓
+                                            {/* ✓ */}
+                                            <CheckCheck className="h-4 w-4" />
                                         </button>
                                     )}
                                 </div>

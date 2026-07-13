@@ -51,10 +51,10 @@ function ActivityItem({ log, index, startIndex, showId = false }) {
                 {log_details && (
                     <p className="mt-0.5 text-xs text-[#999]">
                         {[
-                            log_details.reason,
-                            log_details.user_type
-                                ? `${log_details.user_type.charAt(0).toUpperCase() + log_details.user_type.slice(1)} user`
+                            log_details.entity_type
+                                ? `${log_details.entity_type.charAt(0).toUpperCase() + log_details.entity_type.slice(1)} user`
                                 : null,
+                            log_details.reason,
                             log_details.email_sent !== undefined
                                 ? `Email ${log_details.email_sent ? "sent" : "not sent"}`
                                 : null,

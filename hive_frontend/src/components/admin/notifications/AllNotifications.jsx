@@ -124,7 +124,7 @@ function AllNotifications() {
                                 <table className={DS.table}>
                                     <thead>
                                         <tr className={DS.tableHeadRow}>
-                                            {["#", "TYPE", "MESSAGE", "TIMESTAMP", ""].map((h) => (
+                                            {["#", "TYPE", "EVENT", "PERFORMED BY", "TIMESTAMP", ""].map((h) => (
                                                 <th key={h} className={DS.tableHeadCell}>{h}</th>
                                             ))}
                                         </tr>

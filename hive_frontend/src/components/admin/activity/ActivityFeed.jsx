@@ -54,7 +54,7 @@ function ActivityFeed({ onViewAll }) {
                                         />
                                     ) : (
                                         <span className="text-xs font-bold text-[#8A1B1B]">
-                                            {log.log_actor_name?.[0] || "S"}
+                                            {log.log_actor_name?.[0] || "⚙"}
                                         </span>
                                     )}
                                 </div>

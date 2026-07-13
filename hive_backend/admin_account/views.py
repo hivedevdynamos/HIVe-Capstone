@@ -311,7 +311,7 @@ def disable_user(request, user_id):
             object_repr=str(user_profile),
             actor=actor,
             obj=user_profile,
-            details={'reason': 'Disabled by admin', 'user_type': user_type},
+            details={'entity_type': user_type},
         )
 
         serializer = UserProfileSerializer(user)
@@ -400,7 +400,7 @@ def enable_user(request, user_id):
             object_repr=str(user_profile),
             actor=actor,
             obj=user_profile,
-            details={'reason': 'Enabled by admin', 'user_type': user_type},
+            details={'entity_type': user_type},
         )
         create_notification(
             notif_type=Notification.NotifType.USER_ENABLED,
@@ -486,7 +486,7 @@ def approve_clinic_user(request, user_id):
             object_repr=str(user_profile),
             actor=actor,
             obj=user_profile,
-            details={'reason': 'Clinic user approved', 'email_sent': True},
+            details={'entity_type': 'clinic', 'email_sent': True},
         )
         for admin in get_all_admins():
             create_notification(
@@ -573,7 +573,7 @@ def disapprove_clinic_user(request, user_id):
                 object_repr=str(user_profile),
                 actor=actor,
                 obj=user_profile,
-                details={'reason': 'Clinic user disapproved', 'email_sent': False},
+                details={'entity_type': 'clinic', 'email_sent': False},
             )
             for admin in get_all_admins():
                 create_notification(
@@ -599,7 +599,7 @@ def disapprove_clinic_user(request, user_id):
             object_repr=str(user_profile),
             actor=actor,
             obj=user_profile,
-            details={'reason': 'Clinic user disapproved', 'email_sent': True},
+            details={'entity_type': 'clinic', 'email_sent': True},
         )
         for admin in get_all_admins():
             create_notification(

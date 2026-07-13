@@ -5,7 +5,7 @@ import ActivityItem from "./ActivityItem.jsx";
 import notifActivityService from "../../../services/admin/notifActivityService.js";
 import { DS } from "../../../styles/adminDesignSystem.js";
 
-const ACTION_CHOICES = ["add", "update", "delete", "activate", "deactivate", "export"];
+const ACTION_CHOICES = ["add", "update", "delete", "activate", "deactivate", "approve", "disapprove", "export"];
 
 function AllActivities() {
     const [search, setSearch]           = useState("");
@@ -93,7 +93,7 @@ function AllActivities() {
                                 <table className={DS.table}>
                                     <thead>
                                         <tr className={DS.tableHeadRow}>
-                                            {["#", "NAME", "ACTION", "DESCRIPTION", "TIMESTAMP"].map((h) => (
+                                            {["#", "ACTOR", "ACTION", "DESCRIPTION", "TIMESTAMP"].map((h) => (
                                                 <th key={h} className={DS.tableHeadCell}>{h}</th>
                                             ))}
                                         </tr>
