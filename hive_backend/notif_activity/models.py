@@ -11,8 +11,9 @@ class Notification(models.Model):
         
         # Account Management    
         USER_ENABLED            = 'user_enabled', 'Account Enabled'          
-        CLINIC_USER_APPROVED    = 'clinic_user_approved', 'Clinic Account Approved'  
-        CLINIC_USER_DISAPPROVED = 'clinic_user_disapproved', 'Clinic Account Disapproved'
+        CLINIC_USER_APPROVED    = 'clinic_user_approved', 'Clinic User Approved'  
+        CLINIC_USER_DISAPPROVED = 'clinic_user_disapproved', 'Clinic User Disapproved'
+        CLINIC_USER_VERIFIED    = 'clinic_user_verified', 'Clinic User Verified'
         CLINIC_REGISTRATION     = 'clinic_registration', 'New Clinic Registration Pending'
         FLAGGED_CONTENT         = 'flagged_content', 'Flagged Community Content'  
         

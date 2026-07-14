@@ -4,6 +4,7 @@ export const TYPE_GROUP_MAP = {
     clinic_registration:     "Clinic",
     clinic_user_approved:    "Clinic",
     clinic_user_disapproved: "Clinic",
+    clinic_user_verified:    "Clinic",
     flagged_content:         "Community",
     user_disabled:           "Community",
     user_enabled:            "Community",

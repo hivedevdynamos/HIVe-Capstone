@@ -1,7 +1,7 @@
 import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import NotificationTypeTag from "./NotificationTypeTag.jsx";
 
-function NotificationItem({ notification, onMarkRead, showId = false }) {
+function NotificationItem({ notification, index, startIndex, onMarkRead, showId = false }) {
     const {
         notif_id,
         notif_type,
@@ -16,7 +16,7 @@ function NotificationItem({ notification, onMarkRead, showId = false }) {
             ${notif_is_read ? "bg-white" : "bg-[#E8F5E9]/50"}`}
         >
             {showId && (
-                <td className={DS.tableCell}>{notif_id}</td>
+                <td className={DS.tableCell}>{startIndex + index + 1}</td>
             )}
             <td className={DS.tableCell}>
                 <NotificationTypeTag notifType={notif_type} />
