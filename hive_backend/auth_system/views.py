@@ -365,26 +365,34 @@ def resend_verification(request):
         return Response({"success": False, "message": "Email is required."}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
-        user = User.objects.get(email=email)
+        user = User.objects.filter(email=email).first()
 
-        email_address = EmailAddress.objects.get(
-            user=user,
-            email=email
-        )
+        if not user:
+            return Response({"success": False, "message": "No account found with this email."}, status=status.HTTP_200_OK)
+        
+        user_profile = UserProfile.objects.filter(user_id=user).first()
+
+        if not user.is_superuser:
+            if not user_profile:
+                return Response({"success": False, "message": "No account found with this email."}, status=status.HTTP_200_OK)
+            
+            if user_profile.user_status == 'disabled':
+                return Response({"success": False, "message": "Your account is disabled. Please contact support."}, status=status.HTTP_400_BAD_REQUEST)
+
+        email_address = EmailAddress.objects.filter(user=user, email=email).first()
+
+        if not email_address:
+            return Response({"success": False, "message": "No account found with this email."}, status=status.HTTP_200_OK)
 
         if not email_address.verified:
             email_address.send_confirmation(request)
-            return Response({"success": True, "message": "Verification email resent. Please check your spam folder if you don't see it in your inbox."}, status=status.HTTP_200_OK)
+            return Response({"success": True, "message": "A verification email has been sent. Please check your spam folder if you don't see it in your inbox."}, status=status.HTTP_200_OK)
+        
+        return Response({"success": True, "message": "Your email is already verified."}, status=status.HTTP_200_OK)
 
-        return Response({"success": True, "message": "Email is already verified."}, status=status.HTTP_200_OK,)
-
-    except User.DoesNotExist:
-        return Response({"success": False, "message": "No user found with this email."}, status=status.HTTP_400_BAD_REQUEST)
-    except EmailAddress.DoesNotExist:
-        return Response({"success": False, "message": "No email address found for this user."}, status=status.HTTP_400_BAD_REQUEST)
     except Exception as e:
         return Response({"success": False, "message": "An error occurred. Please try again."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
+    
 def confirm_email(request, key):
     
     try:
