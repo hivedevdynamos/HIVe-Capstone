@@ -1,17 +1,23 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useContext } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { CheckCheck } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import NotificationTypeTag from "./NotificationTypeTag.jsx";
 import notifActivityService from "../../../services/admin/notifActivityService.js";
+import UserContext from "../../../UserContext.jsx";
 
 function NotificationBell() {
-    const [open, setOpen]       = useState(false);
-    const dropdownRef           = useRef(null);
-    const navigate              = useNavigate();
-    const queryClient           = useQueryClient();
+    const [open, setOpen]   = useState(false);
+    const dropdownRef       = useRef(null);
+    const navigate          = useNavigate();
+    const queryClient       = useQueryClient();
+    const { user }          = useContext(UserContext);
 
+    // Superuser with no profile cannot mark notifications
+    const isSuperuser = Boolean(user?.is_superuser) && 
+    (!user?.roles || user.roles.length === 0);
+    
     const { data, isLoading } = useQuery({
         queryKey: ["bellNotifications"],
         queryFn:  notifActivityService.getBellNotifications,
@@ -81,7 +87,8 @@ function NotificationBell() {
                                 </span>
                             )}
                         </div>
-                        {unreadCount > 0 && (
+                        {/* Hide mark all for superuser */}
+                        {unreadCount > 0 && !isSuperuser && (
                             <button
                                 onClick={() => markAllRead()}
                                 className="text-xs text-[#8A1B1B] underline hover:text-[#6d1515] transition"
@@ -109,30 +116,13 @@ function NotificationBell() {
                                         ${notif.notif_is_read ? "opacity-60" : ""}`}
                                 >
                                     {/* Unread dot */}
-                                    <div className="mt-1.5 flex-shrink-0">
-                                        <span className={`h-2 w-2 rounded-full block
-                                            ${notif.notif_is_read ? "bg-transparent" : "bg-[#8A1B1B]"}`}
-                                        />
+                                    <div className="mt-1.5 flex-shrink-0 w-2">
+                                        {!notif.notif_is_read && (
+                                            <span className="h-2 w-2 rounded-full block bg-[#8A1B1B]" />
+                                        )}
                                     </div>
 
                                     {/* Content */}
-                                    {/* <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-2 mb-0.5">
-                                            <NotificationTypeTag notifType={notif.notif_type} />
-                                            {notif.notif_actor_name && (
-                                                <span className="text-xs font-semibold text-[#8A1B1B] truncate">
-                                                    {notif.notif_actor_name}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <p className="text-xs text-[#333] leading-snug">
-                                            {notif.notif_message}
-                                        </p>
-                                        <p className="mt-0.5 text-xs text-[#999]">
-                                            {formatDate(notif.notif_created_at, true)}
-                                        </p>
-                                    </div> */}
-
                                     <div className="flex-1 min-w-0 space-y-1">
                                         <div className="flex items-center gap-2">
                                             <span className="text-xs text-[#999] uppercase tracking-wide">
@@ -159,15 +149,13 @@ function NotificationBell() {
                                         </p>
                                     </div>
 
-                                    {/* Mark read */}
-                                    {!notif.notif_is_read && (
+                                    {/* Hide mark read for superuser */}
+                                    {!isSuperuser && !notif.notif_is_read && (
                                         <button
                                             onClick={() => markRead(notif.notif_id)}
-                                            // className="flex-shrink-0 text-xs text-[#8A1B1B] hover:text-[#6d1515] transition"
                                             className="flex-shrink-0 rounded-md p-1.5 text-[#8A1B1B] hover:bg-[#F7DCDC] transition"
                                             title="Mark as read"
                                         >
-                                            {/* ✓ */}
                                             <CheckCheck className="h-4 w-4" />
                                         </button>
                                     )}

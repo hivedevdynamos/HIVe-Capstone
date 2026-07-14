@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Search, RotateCcw, Filter, ChevronLeft, ChevronRight } from "lucide-react";
 import NotificationItem from "./NotificationItem.jsx";
 import notifActivityService from "../../../services/admin/notifActivityService.js";
 import { DS } from "../../../styles/adminDesignSystem.js";
+import UserContext from "../../../UserContext.jsx";
 
 const TYPE_GROUPS = {
     Clinic:         ["clinic_registration", "clinic_user_approved", "clinic_user_disapproved"],
@@ -15,9 +16,12 @@ const TYPE_GROUPS = {
 };
 
 function AllNotifications() {
-    const [search, setSearch]         = useState("");
-    const [typeGroup, setTypeGroup]   = useState("All Types");
-    const [dateFilter, setDateFilter] = useState("");
+    const { user }        = useContext(UserContext);
+    const isSuperuser = Boolean(user?.is_superuser) && 
+    (!user?.roles || user.roles.length === 0);
+    const [search, setSearch]           = useState("");
+    const [typeGroup, setTypeGroup]     = useState("All Types");
+    const [dateFilter, setDateFilter]   = useState("");
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 10;
     const queryClient  = useQueryClient();
@@ -25,7 +29,7 @@ function AllNotifications() {
     const { data, isLoading, isError } = useQuery({
         queryKey: ["allNotifications", search, typeGroup, dateFilter, currentPage],
         queryFn: () => notifActivityService.getAllNotifications({
-            search:    search   || undefined,
+            search:    search     || undefined,
             date:      dateFilter || undefined,
             page:      currentPage,
             page_size: itemsPerPage,
@@ -64,6 +68,11 @@ function AllNotifications() {
         setCurrentPage(1);
     };
 
+    // Table headers — hide last column for superuser
+    const headers = isSuperuser
+        ? ["#", "TYPE", "EVENT", "PERFORMED BY", "TIMESTAMP"]
+        : ["#", "TYPE", "EVENT", "PERFORMED BY", "TIMESTAMP", ""];
+
     return (
         <div className={DS.pageWrapper}>
             <div className={DS.innerWrapper}>
@@ -99,16 +108,29 @@ function AllNotifications() {
                             <option key={g} value={g}>{g}</option>
                         ))}
                     </select>
-                    <button
-                        onClick={() => markAllRead()}
-                        className={DS.btnOutline}
-                    >
-                        Mark all as read
-                    </button>
+                    {/* Hide mark all for superuser */}
+                    {!isSuperuser && (
+                        <button
+                            onClick={() => markAllRead()}
+                            className={DS.btnOutline}
+                        >
+                            Mark all as read
+                        </button>
+                    )}
                     <button onClick={handleReset} className={DS.btnReset}>
                         <RotateCcw className="w-4 h-4" /> Reset
                     </button>
                 </div>
+
+                {/* Superuser notice */}
+                {isSuperuser && (
+                    <div className="bg-[#fef9c3] border border-[#fde68a] rounded-lg px-4 py-3">
+                        <p className="text-xs text-[#854d0e]">
+                            You are viewing as superuser — notifications are read-only.
+                            Create a proper admin account to manage notifications.
+                        </p>
+                    </div>
+                )}
 
                 {/* Table */}
                 <div className={DS.tableWrapper}>
@@ -124,7 +146,7 @@ function AllNotifications() {
                                 <table className={DS.table}>
                                     <thead>
                                         <tr className={DS.tableHeadRow}>
-                                            {["#", "TYPE", "EVENT", "PERFORMED BY", "TIMESTAMP", ""].map((h) => (
+                                            {headers.map((h) => (
                                                 <th key={h} className={DS.tableHeadCell}>{h}</th>
                                             ))}
                                         </tr>
@@ -134,9 +156,9 @@ function AllNotifications() {
                                             <NotificationItem
                                                 key={notif.notif_id}
                                                 notification={notif}
-                                                index = {index}
-                                                startIndex = {startIndex}
-                                                onMarkRead={markRead}
+                                                index={index}
+                                                startIndex={startIndex}
+                                                onMarkRead={isSuperuser ? null : markRead}
                                                 showId={true}
                                             />
                                         ))}

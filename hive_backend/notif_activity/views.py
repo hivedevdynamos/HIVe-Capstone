@@ -3,9 +3,53 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from django.core.paginator import Paginator
+from auth_system.models import UserProfile
 
 from .models import Notification, ActivityLog
 from .serializers import NotificationSerializer, ActivityLogSerializer
+
+def get_user_profile(request):
+    """
+    Safely get UserProfile for the current user.
+    Returns None if superuser has no profile.
+    """
+    try:
+        return request.user.userprofile
+    except Exception:
+        return None
+
+def is_admin_user(request):
+    """
+    Check if current user has admin access.
+    Superusers always pass — they don't need a UserProfile.
+    """
+    if request.user.is_superuser:
+        return True
+    try:
+        return request.user.userprofile.is_admin()
+    except Exception:
+        return False
+
+def get_notification_queryset(request):
+    """
+    Returns the correct notification queryset based on user type.
+    - Regular users: their own notifications via UserProfile
+    - Superuser with no profile: all notifications sent to any admin
+    """
+    user_profile = get_user_profile(request)
+
+    if user_profile is not None:
+        # Regular user — only their own notifications
+        return Notification.objects.filter(notif_recipient=user_profile)
+    
+    if request.user.is_superuser:
+        # Superuser with no profile — see all admin-targeted notifications
+        admin_profiles = UserProfile.objects.filter(user_id__groups__id=1)
+        return Notification.objects.filter(notif_recipient__in=admin_profiles)
+
+    # Fallback — empty
+    return Notification.objects.none()
+
 
 
 # ─── NOTIFICATIONS ────────────────────────────────────────────────────────────
@@ -13,21 +57,20 @@ from .serializers import NotificationSerializer, ActivityLogSerializer
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def notification_bell(request):
-    """
-    Returns the 6 most recent notifications + unread count.
-    Used for the bell dropdown.
-    """
     try:
-        user_profile = request.user.userprofile
-        notifications = Notification.objects.filter(
-            notif_recipient=user_profile
-        )[:6]
+        notifications_qs = get_notification_queryset(request)
 
-        serializer = NotificationSerializer(notifications, many=True)
-        unread_count = Notification.objects.filter(
-            notif_recipient=user_profile,
-            notif_is_read=False
-        ).count()
+        # Prioritize unread first
+        unread = list(notifications_qs.filter(notif_is_read=False)[:6])
+        remaining_slots = 6 - len(unread)
+        if remaining_slots > 0:
+            read = list(notifications_qs.filter(
+                notif_is_read=True
+            )[:remaining_slots])
+            unread += read
+
+        serializer = NotificationSerializer(unread, many=True)
+        unread_count = notifications_qs.filter(notif_is_read=False).count()
 
         return Response({
             'data': {
@@ -52,12 +95,8 @@ def notification_list(request):
     Supports search by message.
     """
     try:
-        user_profile = request.user.userprofile
-        notifications = Notification.objects.filter(
-            notif_recipient=user_profile
-        )
+        notifications = get_notification_queryset(request)
 
-        # Search
         search = request.query_params.get('search', None)
         if search:
             notifications = notifications.filter(
@@ -104,15 +143,17 @@ def notification_list(request):
 @api_view(['PATCH'])
 @permission_classes([IsAuthenticated])
 def mark_notification_read(request, notif_id):
-    """
-    Marks a single notification as read.
-    """
     try:
-        user_profile = request.user.userprofile
-        notification = Notification.objects.get(
-            notif_id=notif_id,
-            notif_recipient=user_profile  # prevents reading another user's notif
-        )
+        # Superuser cannot mark individual notifications
+        # as read — they have no profile
+        if request.user.is_superuser and get_user_profile(request) is None:
+            return Response(
+                {'error': 'Superuser cannot mark notifications as read. Please use a proper admin account.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        notifications_qs = get_notification_queryset(request)
+        notification = notifications_qs.get(notif_id=notif_id)
         notification.notif_is_read = True
         notification.save()
 
@@ -136,11 +177,14 @@ def mark_notification_read(request, notif_id):
 @api_view(['PATCH'])
 @permission_classes([IsAuthenticated])
 def mark_all_notifications_read(request):
-    """
-    Marks all unread notifications as read for the current user.
-    """
     try:
-        user_profile = request.user.userprofile
+        if request.user.is_superuser and get_user_profile(request) is None:
+            return Response(
+                {'error': 'Superuser cannot mark notifications as read. Please use a proper admin account.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        user_profile = get_user_profile(request)
         Notification.objects.filter(
             notif_recipient=user_profile,
             notif_is_read=False
@@ -163,16 +207,8 @@ def mark_all_notifications_read(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def activity_log_list(request):
-    """
-    Returns paginated activity logs.
-    Used for the All Activities table.
-    Supports search by object_repr and filter by action.
-    Admin only.
-    """
     try:
-        user_profile = request.user.userprofile
-
-        if not user_profile.is_admin():
+        if not is_admin_user(request):
             return Response(
                 {'error': 'Access denied.'},
                 status=status.HTTP_403_FORBIDDEN
@@ -183,9 +219,7 @@ def activity_log_list(request):
         # Search — matches actor name or object repr
         search = request.query_params.get('search', None)
         if search:
-            logs = logs.filter(
-                log_object_repr__icontains=search
-            )
+            logs = logs.filter(log_object_repr__icontains=search)
 
         # Filter by action
         action = request.query_params.get('action', None)
