@@ -1,3 +1,7 @@
 from django.contrib import admin
+from .models import CasesProvince, PerProvince, CasesAgeGroup, PerAgeGroup
 
-# Register your models here.
+admin.register(CasesProvince)
+admin.register(PerProvince)
+admin.register(CasesAgeGroup)
+admin.register(PerAgeGroup)    

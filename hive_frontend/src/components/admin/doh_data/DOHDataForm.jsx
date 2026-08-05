@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Upload, X } from "lucide-react";
-import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
+import { DS } from "../../../styles/adminDesignSystem.js";
 import dohDataService from "../../../services/admin/dohDataService.js";
 import ConfirmModal from "../shared/ConfirmModal.jsx";
 
@@ -29,16 +29,6 @@ function getYearsFromRange(startDate, endDate) {
     );
 }
 
-function initProvinceCells(years, provinces) {
-    const cells = {};
-    years.forEach((year) => {
-        provinces.forEach((_, colIdx) => {
-            cells[`${year}-${colIdx}`] = 0;
-        });
-    });
-    return cells;
-}
-
 function initAgeGroupRows(ageGroups) {
     return ageGroups.map((ag) => ({
         age_group: ag,
@@ -53,22 +43,22 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
     const isEdit = Boolean(dataset);
 
     // ── Shared fields ─────────────────────────────────────────────────────────
-    const [title,      setTitle]      = useState("");
-    const [startDate,  setStartDate]  = useState("");
-    const [endDate,    setEndDate]    = useState("");
-    const [source,     setSource]     = useState("DOH-REASU");
-    const [proofFile,  setProofFile]  = useState(null);
-    const [proofName,  setProofName]  = useState("");
+    const [title,        setTitle]        = useState("");
+    const [startDate,    setStartDate]    = useState("");
+    const [endDate,      setEndDate]      = useState("");
+    const [source,       setSource]       = useState("DOH-REASU");
+    const [proofFile,    setProofFile]    = useState(null);
+    const [proofName,    setProofName]    = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [error,      setError]      = useState(null);
+    const [error,        setError]        = useState(null);
     const [showArchiveModal, setShowArchiveModal] = useState(false);
     const [isArchiving,      setIsArchiving]      = useState(false);
 
     // ── Province table state ──────────────────────────────────────────────────
-    const [provinces,    setProvinces]    = useState(DEFAULT_PROVINCES);
-    const [cells,        setCells]        = useState({});
-    const [editingCell,  setEditingCell]  = useState(null); // { key: "year-colIdx" }
-    const [editingHeader, setEditingHeader] = useState(null); // colIdx
+    const [provinces,     setProvinces]     = useState(DEFAULT_PROVINCES);
+    const [cells,         setCells]         = useState({});
+    const [editingCell,   setEditingCell]   = useState(null);
+    const [editingHeader, setEditingHeader] = useState(null);
 
     // ── Age group table state ─────────────────────────────────────────────────
     const [ageRows, setAgeRows] = useState(initAgeGroupRows(DEFAULT_AGE_GROUPS));
@@ -76,24 +66,28 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
     // ── Derived years ─────────────────────────────────────────────────────────
     const years = getYearsFromRange(startDate, endDate);
 
+    // ── Derived status ────────────────────────────────────────────────────────
+    const datasetStatus = type === "province"
+        ? dataset?.case_prov_status
+        : dataset?.case_ag_status;
+
     // ── Populate form when editing ────────────────────────────────────────────
     useEffect(() => {
         if (!isEdit || !dataset) return;
 
         if (type === "province") {
-            setTitle(dataset.case_prov_title      || "");
+            setTitle(dataset.case_prov_title       || "");
             setStartDate(dataset.case_prov_start_date || "");
-            setEndDate(dataset.case_prov_end_date   || "");
-            setSource(dataset.case_prov_source     || "DOH-REASU");
-            setProofName(dataset.proof             || "");
+            setEndDate(dataset.case_prov_end_date     || "");
+            setSource(dataset.case_prov_source       || "DOH-REASU");
+            setProofName(dataset.proof               || "");
 
-            // Rebuild province columns and cells from existing rows
             const existingRows = dataset.rows || [];
-            const locationSet  = [...new Set(existingRows.map((r) => r.location))];
+            const locationSet  = [...new Set(existingRows.map((r) => r.per_prov_location))];
             const cols         = locationSet.length > 0 ? locationSet : DEFAULT_PROVINCES;
             setProvinces(cols);
 
-            const rebuilt = {};
+            const rebuilt    = {};
             const derivedYears = getYearsFromRange(
                 dataset.case_prov_start_date,
                 dataset.case_prov_end_date
@@ -101,35 +95,34 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
             derivedYears.forEach((year) => {
                 cols.forEach((loc, colIdx) => {
                     const match = existingRows.find(
-                        (r) => r.year === year && r.location === loc
+                        (r) => r.per_prov_year === year && r.per_prov_location === loc
                     );
-                    rebuilt[`${year}-${colIdx}`] = match ? match.cases : 0;
+                    rebuilt[`${year}-${colIdx}`] = match ? match.per_prov_cases : 0;
                 });
             });
             setCells(rebuilt);
 
         } else {
-            setTitle(dataset.case_ag_title      || "");
+            setTitle(dataset.case_ag_title       || "");
             setStartDate(dataset.case_ag_start_date || "");
-            setEndDate(dataset.case_ag_end_date   || "");
-            setSource(dataset.case_ag_source     || "DOH-REASU");
-            setProofName(dataset.proof           || "");
+            setEndDate(dataset.case_ag_end_date     || "");
+            setSource(dataset.case_ag_source       || "DOH-REASU");
+            setProofName(dataset.proof             || "");
 
-            // Rebuild age group rows from existing rows
             const existingRows = dataset.rows || [];
             const rebuilt = DEFAULT_AGE_GROUPS.map((ag) => {
-                const match = existingRows.find((r) => r.age_group === ag);
+                const match = existingRows.find((r) => r.per_ag_age_group === ag);
                 return {
                     age_group: ag,
-                    female:    match ? match.female : 0,
-                    male:      match ? match.male   : 0,
+                    female:    match ? match.per_ag_female : 0,
+                    male:      match ? match.per_ag_male   : 0,
                 };
             });
             setAgeRows(rebuilt);
         }
     }, [isEdit, dataset, type]);
 
-    // ── Re-init province cells when dates change ──────────────────────────────
+    // ── Re-init province cells when dates change (add mode only) ─────────────
     useEffect(() => {
         if (type !== "province" || isEdit) return;
         if (years.length === 0) { setCells({}); return; }
@@ -213,50 +206,38 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
             return setError("End date must be after or equal to start date.");
 
         const formData = new FormData();
+        formData.append("title",      title);
+        formData.append("start_date", startDate);
+        formData.append("end_date",   endDate);
+        formData.append("source",     source);
 
         if (type === "province") {
-            formData.append("title",      title);
-            formData.append("start_date", startDate);
-            formData.append("end_date",   endDate);
-            formData.append("source",     source);
-            formData.append("rows",       JSON.stringify(buildProvinceRows()));
-            if (proofFile) formData.append("proof_file", proofFile);
+            formData.append("rows", JSON.stringify(buildProvinceRows()));
+        } else {
+            formData.append("rows", JSON.stringify(buildAgeGroupRows()));
+        }
+        if (proofFile) formData.append("proof_file", proofFile);
 
-            setIsSubmitting(true);
-            try {
+        setIsSubmitting(true);
+        try {
+            if (type === "province") {
                 if (isEdit) {
-                    await dohDataService.updateProvinceData(dataset.id, formData);
+                    await dohDataService.updateProvinceData(dataset.case_prov_id, formData);
                 } else {
                     await dohDataService.addProvinceData(formData);
                 }
-                onSuccess();
-            } catch (err) {
-                setError(err.response?.data?.error || "Failed to save data. Please try again.");
-            } finally {
-                setIsSubmitting(false);
-            }
-
-        } else {
-            formData.append("title",      title);
-            formData.append("start_date", startDate);
-            formData.append("end_date",   endDate);
-            formData.append("source",     source);
-            formData.append("rows",       JSON.stringify(buildAgeGroupRows()));
-            if (proofFile) formData.append("proof_file", proofFile);
-
-            setIsSubmitting(true);
-            try {
+            } else {
                 if (isEdit) {
-                    await dohDataService.updateAgeGroupData(dataset.id, formData);
+                    await dohDataService.updateAgeGroupData(dataset.case_ag_id, formData);
                 } else {
                     await dohDataService.addAgeGroupData(formData);
                 }
-                onSuccess();
-            } catch (err) {
-                setError(err.response?.data?.error || "Failed to save data. Please try again.");
-            } finally {
-                setIsSubmitting(false);
             }
+            onSuccess();
+        } catch (err) {
+            setError(err.response?.data?.error || "Failed to save data. Please try again.");
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
@@ -265,9 +246,9 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
         setIsArchiving(true);
         try {
             if (type === "province") {
-                await dohDataService.archiveProvinceData(dataset.id);
+                await dohDataService.archiveProvinceData(dataset.case_prov_id);
             } else {
-                await dohDataService.archiveAgeGroupData(dataset.id);
+                await dohDataService.archiveAgeGroupData(dataset.case_ag_id);
             }
             onSuccess();
         } catch (err) {
@@ -293,7 +274,7 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
                         {isEdit ? "Update Data" : "Add Data"}
                     </h2>
                     <div className="flex items-center gap-3">
-                        {isEdit && dataset?.status === "active" && (
+                        {isEdit && datasetStatus === "active" && (
                             <span className="bg-[#317C40] text-white px-3 py-1 rounded-full text-xs font-semibold">
                                 Active
                             </span>
@@ -380,7 +361,8 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
                     {/* Proof upload */}
                     <div className="space-y-1">
                         <label className="text-sm font-semibold text-[#8A1B1B]">
-                            Source Document: <span className="text-[#999] font-normal">(optional)</span>
+                            Source Document:{" "}
+                            <span className="text-[#999] font-normal">(optional)</span>
                         </label>
                         {proofName && !proofFile && (
                             <p className="text-xs text-[#666] mb-1">
@@ -410,7 +392,7 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
                     </div>
                 </div>
 
-                {/* ── Province Table ─────────────────────────────────────────── */}
+                {/* ── Province Table ────────────────────────────────────────── */}
                 {type === "province" && (
                     <div className="mb-6">
                         {years.length === 0 ? (
@@ -432,7 +414,7 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
                                                             className="w-full bg-white text-[#333] px-2 py-1 rounded text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#8A1B1B]"
                                                             onBlur={(e) => commitHeader(colIdx, e.target.value)}
                                                             onKeyDown={(e) => {
-                                                                if (e.key === "Enter") commitHeader(colIdx, e.target.value);
+                                                                if (e.key === "Enter")  commitHeader(colIdx, e.target.value);
                                                                 if (e.key === "Escape") setEditingHeader(null);
                                                             }}
                                                         />
@@ -475,7 +457,7 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
                                                                     className="w-24 bg-white border border-[#8A1B1B] px-2 py-1 rounded text-sm focus:outline-none focus:ring-2 focus:ring-[#8A1B1B]"
                                                                     onBlur={(e) => commitCell(year, colIdx, e.target.value)}
                                                                     onKeyDown={(e) => {
-                                                                        if (e.key === "Enter") commitCell(year, colIdx, e.target.value);
+                                                                        if (e.key === "Enter")  commitCell(year, colIdx, e.target.value);
                                                                         if (e.key === "Escape") setEditingCell(null);
                                                                     }}
                                                                 />
@@ -496,7 +478,7 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
                     </div>
                 )}
 
-                {/* ── Age Group Table ────────────────────────────────────────── */}
+                {/* ── Age Group Table ───────────────────────────────────────── */}
                 {type === "age_group" && (
                     <div className="mb-6">
                         <div className={DS.tableScroll}>
@@ -550,7 +532,6 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
                                                     )}
                                                 </td>
                                             ))}
-                                            {/* Total — auto computed */}
                                             <td className={`${DS.tableCell} text-[#666]`}>
                                                 {(row.female + row.male).toLocaleString()}
                                             </td>
@@ -575,7 +556,7 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
                         )}
                     </div>
                     <div className="flex gap-3">
-                        {isEdit && dataset?.status === "active" && (
+                        {isEdit && datasetStatus === "active" && (
                             <button
                                 onClick={() => setShowArchiveModal(true)}
                                 disabled={isSubmitting}
@@ -589,10 +570,7 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
                             disabled={isSubmitting || years.length === 0}
                             className={DS.btnClinic}
                         >
-                            {isSubmitting
-                                ? "Saving..."
-                                : isEdit ? "Save" : "Add Data"
-                            }
+                            {isSubmitting ? "Saving..." : isEdit ? "Save" : "Add Data"}
                         </button>
                     </div>
                 </div>

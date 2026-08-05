@@ -8,6 +8,8 @@ import DOHDataForm from "./DOHDataForm.jsx";
 import DOHDataView from "./DOHDataView.jsx";
 import Breadcrumb from "../shared/Breadcrumb.jsx";
 
+// ── Constants ─────────────────────────────────────────────────────────────────
+
 const STATUS_DISPLAY = {
     active:   "Active",
     archived: "Archived",
@@ -18,25 +20,35 @@ const DOH_STATUS_BADGE = {
     archived: "bg-[#555555] text-white px-3 py-1 rounded-full text-xs font-semibold",
 };
 
-const TYPE_DISPLAY = {
-    province:  "Distribution of HIV/AIDS cases by Province",
-    age_group: "Age Group and Sex Distribution of HIV/AIDS cases",
-};
-
 const TYPE_BADGE = {
     province:  "inline-flex items-center bg-[#dbeafe] text-[#1e40af] px-2 py-1 rounded-full text-xs font-semibold",
     age_group: "inline-flex items-center bg-[#f3e8ff] text-[#6b21a8] px-2 py-1 rounded-full text-xs font-semibold",
 };
 
+// ── Normalizer ────────────────────────────────────────────────────────────────
+
+function normalizeDataset(dataset) {
+    return {
+        ...dataset,
+        title:     dataset.case_prov_title      || dataset.case_ag_title,
+        startDate: dataset.case_prov_start_date || dataset.case_ag_start_date,
+        endDate:   dataset.case_prov_end_date   || dataset.case_ag_end_date,
+        createdAt: dataset.case_prov_created_at || dataset.case_ag_created_at,
+        status:    dataset.case_prov_status     || dataset.case_ag_status,
+    };
+}
+
+// ── Component ─────────────────────────────────────────────────────────────────
+
 function DOHDataList() {
-    const [searchTerm, setSearchTerm]         = useState("");
-    const [statusFilter, setStatusFilter]     = useState("");
-    const [dateFilter, setDateFilter]         = useState("");
-    const [currentPage, setCurrentPage]       = useState(1);
-    const [showTypeModal, setShowTypeModal]   = useState(false);
-    const [view, setView]                     = useState("list"); // "list" | "add" | "edit" | "view"
+    const [searchTerm, setSearchTerm]           = useState("");
+    const [statusFilter, setStatusFilter]       = useState("");
+    const [dateFilter, setDateFilter]           = useState("");
+    const [currentPage, setCurrentPage]         = useState(1);
+    const [showTypeModal, setShowTypeModal]     = useState(false);
+    const [view, setView]                       = useState("list"); // "list" | "add" | "edit" | "view"
     const [selectedDataset, setSelectedDataset] = useState(null);
-    const [selectedType, setSelectedType]     = useState(null); // "province" | "age_group"
+    const [selectedType, setSelectedType]       = useState(null); // "province" | "age_group"
     const itemsPerPage = 10;
 
     const { data: response, isLoading, isError, refetch } = useQuery({
@@ -51,10 +63,13 @@ function DOHDataList() {
         retry: 1,
     });
 
-    const datasets   = response?.results    || [];
+    // Normalize raw results into unified shape
+    const datasets   = (response?.results || []).map(normalizeDataset);
     const totalPages = response?.total_pages || 1;
     const totalCount = response?.count       || 0;
     const startIndex = (currentPage - 1) * itemsPerPage;
+
+    // ── Handlers ──────────────────────────────────────────────────────────────
 
     const handleReset = () => {
         setSearchTerm("");
@@ -96,7 +111,7 @@ function DOHDataList() {
             <div className={DS.pageWrapper}>
                 <div className={DS.innerWrapper}>
                     <Breadcrumb crumbs={[
-                        { label: "DOH Data",  onClick: handleBackToList },
+                        { label: "DOH Data", onClick: handleBackToList },
                         { label: "Add Data" },
                     ]} />
                     <DOHDataForm
@@ -115,8 +130,8 @@ function DOHDataList() {
             <div className={DS.pageWrapper}>
                 <div className={DS.innerWrapper}>
                     <Breadcrumb crumbs={[
-                        { label: "DOH Data",  onClick: handleBackToList },
-                        { label: selectedDataset?.case_prov_title || selectedDataset?.case_ag_title || "Edit Data" },
+                        { label: "DOH Data",                onClick: handleBackToList },
+                        { label: selectedDataset?.title || "Edit Data" },
                     ]} />
                     <DOHDataForm
                         type={selectedType}
@@ -135,8 +150,8 @@ function DOHDataList() {
             <div className={DS.pageWrapper}>
                 <div className={DS.innerWrapper}>
                     <Breadcrumb crumbs={[
-                        { label: "DOH Data", onClick: handleBackToList },
-                        { label: selectedDataset?.case_prov_title || selectedDataset?.case_ag_title || "View Data" },
+                        { label: "DOH Data",                onClick: handleBackToList },
+                        { label: selectedDataset?.title || "View Data" },
                     ]} />
                     <DOHDataView
                         dataset={selectedDataset}
@@ -154,9 +169,9 @@ function DOHDataList() {
         <div className={DS.pageWrapper}>
             <div className={DS.innerWrapper}>
 
-                <Breadcrumb crumbs={[
+                {/* <Breadcrumb crumbs={[
                     { label: "DOH Data" },
-                ]} />
+                ]} /> */}
 
                 {/* Search + Add Dataset */}
                 <div className="flex gap-3 items-center">
@@ -218,7 +233,7 @@ function DOHDataList() {
                                 <table className={DS.table}>
                                     <thead>
                                         <tr className={DS.tableHeadRow}>
-                                            {["ID", "TYPE", "REGION", "START DATE", "STATUS", "ACTIONS"].map((h) => (
+                                            {["ID", "TYPE", "REGION", "START DATE", "END DATE", "DATE ADDED", "STATUS", "ACTIONS"].map((h) => (
                                                 <th key={h} className={DS.tableHeadCell}>{h}</th>
                                             ))}
                                         </tr>
@@ -234,20 +249,16 @@ function DOHDataList() {
                                                 </td>
                                                 <td className={DS.tableCell}>
                                                     <div className="space-y-1">
-                                                        <p className="font-medium">
-                                                            {dataset.case_prov_title || dataset.case_ag_title}
-                                                        </p>
+                                                        <p className="font-medium">{dataset.title}</p>
                                                         <span className={TYPE_BADGE[dataset.type]}>
                                                             {dataset.type === "province" ? "Province" : "Age Group"}
                                                         </span>
                                                     </div>
                                                 </td>
-                                                <td className={DS.tableCellMuted}>
-                                                    Region 7
-                                                </td>
-                                                <td className={DS.tableCellMuted}>
-                                                    {formatDate(dataset.case_prov_start_date || dataset.case_ag_start_date)}
-                                                </td>
+                                                <td className={DS.tableCellMuted}>Region 7</td>
+                                                <td className={DS.tableCellMuted}>{formatDate(dataset.startDate)}</td>
+                                                <td className={DS.tableCellMuted}>{formatDate(dataset.endDate)}</td>
+                                                <td className={DS.tableCellMuted}>{formatDate(dataset.createdAt)}</td>
                                                 <td className={DS.tableCell}>
                                                     <span className={DOH_STATUS_BADGE[dataset.status] || DOH_STATUS_BADGE.archived}>
                                                         {STATUS_DISPLAY[dataset.status] || dataset.status}
