@@ -697,3 +697,82 @@ def archive_age_group_data(request, case_ag_id):
             {"error": f"An error occurred: {str(e)}"},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
+
+@api_view(["POST"])
+@permission_classes([IsAdminUser])
+def reactivate_province_data(request, case_prov_id):
+    """Reactivates an archived province dataset."""
+    try:
+        try:
+            province = CasesProvince.objects.get(case_prov_id=case_prov_id)
+        except CasesProvince.DoesNotExist:
+            return Response(
+                {"error": "Province dataset not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if province.case_prov_status == "active":
+            return Response(
+                {"error": "Dataset is already active."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        province.case_prov_status      = "active"
+        province.case_prov_archived_at = None
+        province.updated_by            = get_actor(request)
+        province.save()
+
+        return Response(
+            {
+                "message": f'Province dataset "{province.case_prov_title}" has been reactivated.',
+                "success": True,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    except Exception as e:
+        return Response(
+            {"error": f"An error occurred: {str(e)}"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+
+@api_view(["POST"])
+@permission_classes([IsAdminUser])
+def reactivate_age_group_data(request, case_ag_id):
+    """Reactivates an archived age group dataset."""
+    try:
+        try:
+            age_group = CasesAgeGroup.objects.get(case_ag_id=case_ag_id)
+        except CasesAgeGroup.DoesNotExist:
+            return Response(
+                {"error": "Age group dataset not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if age_group.case_ag_status == "active":
+            return Response(
+                {"error": "Dataset is already active."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        age_group.case_ag_status      = "active"
+        age_group.case_ag_archived_at = None
+        age_group.updated_by          = get_actor(request)
+        age_group.save()
+
+        return Response(
+            {
+                "message": f'Age group dataset "{age_group.case_ag_title}" has been reactivated.',
+                "success": True,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    except Exception as e:
+        return Response(
+            {"error": f"An error occurred: {str(e)}"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+    

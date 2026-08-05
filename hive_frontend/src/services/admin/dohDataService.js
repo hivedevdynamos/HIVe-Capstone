@@ -9,12 +9,14 @@ const API_ENDPOINTS = {
     PROVINCE_DETAIL:   (id) => `/doh_data/province/${id}/`,
     PROVINCE_UPDATE:   (id) => `/doh_data/province/${id}/update/`,
     PROVINCE_ARCHIVE:  (id) => `/doh_data/province/${id}/archive/`,
+    PROVINCE_REACTIVATE:  (id) => `/doh_data/province/${id}/reactivate/`,
 
     // Age Group
     AGE_GROUP_ADD:     "/doh_data/age_group/add/",
     AGE_GROUP_DETAIL:  (id) => `/doh_data/age_group/${id}/`,
     AGE_GROUP_UPDATE:  (id) => `/doh_data/age_group/${id}/update/`,
     AGE_GROUP_ARCHIVE: (id) => `/doh_data/age_group/${id}/archive/`,
+    AGE_GROUP_REACTIVATE: (id) => `/doh_data/age_group/${id}/reactivate/`,
 };
 
 const dohDataService = {
@@ -145,6 +147,28 @@ const dohDataService = {
         } catch (error) {
             const errorMsg = error.response?.data?.error || error.message;
             console.error(`Error archiving age group data ${id}:`, errorMsg);
+            throw error;
+        }
+    },
+
+    reactivateProvinceData: async (id) => {
+        try {
+            const response = await axiosClient.post(API_ENDPOINTS.PROVINCE_REACTIVATE(id));
+            return response.data;
+        } catch (error) {
+            const errorMsg = error.response?.data?.error || error.message;
+            console.error(`Error reactivating province data ${id}:`, errorMsg);
+            throw error;
+        }
+    },
+
+    reactivateAgeGroupData: async (id) => {
+        try {
+            const response = await axiosClient.post(API_ENDPOINTS.AGE_GROUP_REACTIVATE(id));
+            return response.data;
+        } catch (error) {
+            const errorMsg = error.response?.data?.error || error.message;
+            console.error(`Error reactivating age group data ${id}:`, errorMsg);
             throw error;
         }
     },

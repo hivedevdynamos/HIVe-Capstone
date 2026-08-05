@@ -98,6 +98,19 @@ function DOHDataList() {
         setView("edit");
     };
 
+    const handleReactivateDataset = async () => {
+        try {
+            if (selectedType === "province") {
+                await dohDataService.reactivateProvinceData(selectedDataset.case_prov_id);
+            } else {
+                await dohDataService.reactivateAgeGroupData(selectedDataset.case_ag_id);
+            }
+            handleBackToList();
+        } catch (err) {
+            console.error("Failed to reactivate dataset:", err);
+        }
+    };
+
     const handleBackToList = () => {
         setView("list");
         setSelectedDataset(null);
@@ -158,6 +171,7 @@ function DOHDataList() {
                         type={selectedType}
                         onBack={handleBackToList}
                         onEdit={() => handleEditDataset(selectedDataset)}
+                        onReactivate={handleReactivateDataset}
                     />
                 </div>
             </div>

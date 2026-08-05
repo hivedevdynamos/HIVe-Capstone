@@ -5,6 +5,7 @@ import {
 } from "recharts";
 import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import DOHProofModal from "./DOHProofModal.jsx";
+import ConfirmModal from "../shared/ConfirmModal.jsx";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -73,10 +74,11 @@ function AgeGroupTooltip({ active, payload, label }) {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-function DOHDataView({ dataset, type, onBack, onEdit }) {
-    const [showProofModal, setShowProofModal] = useState(false);
-
+function DOHDataView({ dataset, type, onBack, onEdit, onReactivate }) {
     if (!dataset) return null;
+
+    const [showProofModal, setShowProofModal] = useState(false);
+    const [showReactivateModal, setShowReactivateModal] = useState(false); 
 
     const isProvince  = type === "province";
     const rows        = dataset.rows || [];
@@ -256,6 +258,11 @@ function DOHDataView({ dataset, type, onBack, onEdit }) {
                             Update
                         </button>
                     )}
+                    {statusValue === "archived" && (
+                        <button onClick={() => setShowReactivateModal(true)} className={DS.btnEnable}>
+                            Reactivate
+                        </button>
+                    )}
                 </div>
             </div>
 
@@ -265,6 +272,26 @@ function DOHDataView({ dataset, type, onBack, onEdit }) {
                 onClose={() => setShowProofModal(false)}
                 proofPath={dataset.proof}
                 title={title}
+            />
+            {/* Reactivate Modal */}
+            <ConfirmModal
+                isOpen={showReactivateModal}
+                onClose={() => setShowReactivateModal(false)}
+                onConfirm={() => {
+                    setShowReactivateModal(false);
+                    onReactivate();
+                }}
+                isLoading={false}
+                title="Reactivate this dataset?"
+                description={[
+                    "This dataset will be made active again.",
+                    "It will be visible to the public.",
+                ]}
+                note="You can archive it again at any time."
+                itemLabel="Dataset"
+                itemName={title}
+                confirmLabel="Reactivate"
+                loadingLabel="Reactivating..."
             />
         </>
     );
