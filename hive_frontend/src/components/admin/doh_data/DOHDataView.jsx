@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
     LineChart, Line, XAxis, YAxis, CartesianGrid,
     Tooltip, Legend, ResponsiveContainer,
+    BarChart, Bar, Cell,
 } from "recharts";
 import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import DOHProofModal from "./DOHProofModal.jsx";
@@ -59,15 +60,17 @@ function ProvinceTooltip({ active, payload, label }) {
 
 function AgeGroupTooltip({ active, payload, label }) {
     if (!active || !payload?.length) return null;
+    const female = payload.find((p) => p.dataKey === "Female")?.value || 0;
+    const male   = payload.find((p) => p.dataKey === "Male")?.value   || 0;
+    const total  = female + male;
     return (
         <div className="bg-[#222] text-white text-xs rounded-lg px-3 py-2 shadow-xl space-y-1">
             <p className="font-bold mb-1">{label}</p>
-            {payload.map((entry) => (
-                <p key={entry.name}>
-                    {entry.name}:{" "}
-                    <span className="font-semibold">{entry.value?.toLocaleString()}</span>
-                </p>
-            ))}
+            <p>Female: <span className="font-semibold">{female.toLocaleString()}</span></p>
+            <p>Male: <span className="font-semibold">{male.toLocaleString()}</span></p>
+            <p className="border-t border-[#444] pt-1 mt-1">
+                Total: <span className="font-semibold">{total.toLocaleString()}</span>
+            </p>
         </div>
     );
 }
@@ -180,10 +183,10 @@ function DOHDataView({ dataset, type, onBack, onEdit, onReactivate }) {
                         </ResponsiveContainer>
                     )}
 
-                    {/* ── Age Group Line Chart ──────────────────────────────── */}
+                    {/* ── Age Group Stacked Bar Chart ──────────────────────── */}
                     {!isProvince && ageGroupData.length > 0 && (
                         <ResponsiveContainer width="100%" height={380}>
-                            <LineChart
+                            <BarChart
                                 data={ageGroupData}
                                 margin={{ top: 10, right: 30, left: 10, bottom: 10 }}
                             >
@@ -198,32 +201,9 @@ function DOHDataView({ dataset, type, onBack, onEdit, onReactivate }) {
                                 />
                                 <Tooltip content={<AgeGroupTooltip />} />
                                 <Legend wrapperStyle={{ fontSize: 13, paddingTop: 16 }} />
-                                <Line
-                                    type="monotone"
-                                    dataKey="Female"
-                                    stroke="#a78bfa"
-                                    strokeWidth={2}
-                                    dot={{ r: 5 }}
-                                    activeDot={{ r: 7 }}
-                                />
-                                <Line
-                                    type="monotone"
-                                    dataKey="Male"
-                                    stroke="#4f86c6"
-                                    strokeWidth={2}
-                                    dot={{ r: 5 }}
-                                    activeDot={{ r: 7 }}
-                                />
-                                <Line
-                                    type="monotone"
-                                    dataKey="Total"
-                                    stroke="#f59e0b"
-                                    strokeWidth={2}
-                                    strokeDasharray="5 5"
-                                    dot={{ r: 5 }}
-                                    activeDot={{ r: 7 }}
-                                />
-                            </LineChart>
+                                <Bar dataKey="Female" stackId="a" fill="#a78bfa" />
+                                <Bar dataKey="Male"   stackId="a" fill="#4f86c6" radius={[4, 4, 0, 0]} />
+                            </BarChart>
                         </ResponsiveContainer>
                     )}
 
