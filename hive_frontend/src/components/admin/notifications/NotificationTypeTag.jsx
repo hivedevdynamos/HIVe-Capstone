@@ -13,6 +13,10 @@ export const TYPE_GROUP_MAP = {
     feedback_submitted:      "Feedback",
     ai_processing_completed: "System",
     ai_processing_failed:    "System",
+    doh_data_added:          "Public Data",
+    doh_data_updated:        "Public Data",
+    doh_data_archived:       "Public Data",
+    doh_data_reactivated:    "Public Data",
 };
 
 function NotificationTypeTag({ notifType }) {

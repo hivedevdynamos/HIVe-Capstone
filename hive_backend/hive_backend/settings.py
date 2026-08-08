@@ -98,6 +98,7 @@ INSTALLED_APPS = [
     'rule_based_feedback',
     'risk_pipeline',
     'notif_activity',
+    'doh_data',
 ]
 
 MIDDLEWARE = [
