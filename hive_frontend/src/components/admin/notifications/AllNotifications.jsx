@@ -7,8 +7,14 @@ import { DS } from "../../../styles/adminDesignSystem.js";
 import UserContext from "../../../UserContext.jsx";
 
 const TYPE_GROUPS = {
-    Clinic:         ["clinic_registration", "clinic_user_approved", "clinic_user_disapproved"],
+    Clinic: [
+        "clinic_registration",
+        "clinic_user_approved",
+        "clinic_user_disapproved",
+        "clinic_user_verified",
+    ],
     Community:      ["flagged_content", "user_disabled", "user_enabled"],
+    "Public Data":  ["doh_data_added", "doh_data_updated", "doh_data_archived", "doh_data_reactivated"],
     Report:         ["report_generated"],
     "Data Request": ["data_request"],
     Feedback:       ["feedback_submitted"],
