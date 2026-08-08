@@ -18,6 +18,9 @@ from django.conf import settings
 
 from .models import CasesProvince, PerProvince, CasesAgeGroup, PerAgeGroup
 from .serializers import CasesProvinceSerializer, CasesAgeGroupSerializer
+from notif_activity.services import log_activity_and_notify
+from notif_activity.models import Notification, ActivityLog
+from admin_account.views import get_all_admins
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -258,6 +261,17 @@ def add_province_data(request):
             case_prov_id=province.case_prov_id
         )
 
+        actor = get_actor(request)
+        log_activity_and_notify(
+            action=ActivityLog.Action.ADD,
+            object_repr=province.case_prov_title,  
+            notif_type=Notification.NotifType.DOH_DATA_ADDED,
+            recipients=get_all_admins(),
+            message=f'New DOH dataset added: "{province.case_prov_title}".',
+            actor=actor,
+            obj=province,   
+        )
+
         return Response(
             {
                 "data":    CasesProvinceSerializer(province).data,
@@ -382,6 +396,17 @@ def update_province_data(request, case_prov_id):
             case_prov_id=case_prov_id
         )
 
+        actor = get_actor(request)
+        log_activity_and_notify(
+            action=ActivityLog.Action.UPDATE,
+            object_repr=province.case_prov_title,  
+            notif_type=Notification.NotifType.DOH_DATA_UPDATED,
+            recipients=get_all_admins(),
+            message=f'DOH dataset updated: "{province.case_prov_title}".',  
+            actor=actor,
+            obj=province,   
+        )
+
         return Response(
             {
                 "data":    CasesProvinceSerializer(province).data,
@@ -421,6 +446,17 @@ def archive_province_data(request, case_prov_id):
         province.case_prov_archived_at = timezone.now()
         province.updated_by            = get_actor(request)
         province.save()
+
+        actor = get_actor(request)
+        log_activity_and_notify(
+            action=ActivityLog.Action.DEACTIVATE,
+            object_repr=province.case_prov_title,   
+            notif_type=Notification.NotifType.DOH_DATA_ARCHIVED,
+            recipients=get_all_admins(),
+            message=f'DOH dataset archived: "{province.case_prov_title}".', 
+            actor=actor,
+            obj=province,  
+        )
 
         return Response(
             {
@@ -518,6 +554,17 @@ def add_age_group_data(request):
 
         age_group = CasesAgeGroup.objects.prefetch_related("per_age_group").get(
             case_ag_id=age_group.case_ag_id
+        )
+
+        actor = get_actor(request)
+        log_activity_and_notify(
+            action=ActivityLog.Action.ADD,
+            object_repr=age_group.case_ag_title,   
+            notif_type=Notification.NotifType.DOH_DATA_ADDED,
+            recipients=get_all_admins(),
+            message=f'New DOH dataset added: "{age_group.case_ag_title}".',  
+            actor=actor,
+            obj=age_group,
         )
 
         return Response(
@@ -644,6 +691,17 @@ def update_age_group_data(request, case_ag_id):
             case_ag_id=case_ag_id
         )
 
+        actor = get_actor(request)
+        log_activity_and_notify(
+            action=ActivityLog.Action.UPDATE,
+            object_repr=age_group.case_ag_title,   
+            notif_type=Notification.NotifType.DOH_DATA_UPDATED,
+            recipients=get_all_admins(),
+            message=f'DOH dataset updated: "{age_group.case_ag_title}".',  
+            actor=actor,
+            obj=age_group,
+        )
+
         return Response(
             {
                 "data":    CasesAgeGroupSerializer(age_group).data,
@@ -684,6 +742,17 @@ def archive_age_group_data(request, case_ag_id):
         age_group.updated_by          = get_actor(request)
         age_group.save()
 
+        actor = get_actor(request)
+        log_activity_and_notify(
+            action=ActivityLog.Action.DEACTIVATE,
+            object_repr=age_group.case_ag_title,   
+            notif_type=Notification.NotifType.DOH_DATA_ARCHIVED,
+            recipients=get_all_admins(),
+            message=f'DOH dataset archived: "{age_group.case_ag_title}".',  
+            actor=actor,
+            obj=age_group,
+        )
+
         return Response(
             {
                 "message": f'Age group dataset "{age_group.case_ag_title}" has been archived.',
@@ -721,6 +790,17 @@ def reactivate_province_data(request, case_prov_id):
         province.case_prov_archived_at = None
         province.updated_by            = get_actor(request)
         province.save()
+
+        actor = get_actor(request)
+        log_activity_and_notify(
+            action=ActivityLog.Action.ACTIVATE,
+            object_repr=province.case_prov_title,   
+            notif_type=Notification.NotifType.DOH_DATA_REACTIVATED,
+            recipients=get_all_admins(),
+            message=f'DOH dataset reactivated: "{province.case_prov_title}".',  
+            actor=actor,
+            obj=province,   
+        )
 
         return Response(
             {
@@ -760,6 +840,17 @@ def reactivate_age_group_data(request, case_ag_id):
         age_group.case_ag_archived_at = None
         age_group.updated_by          = get_actor(request)
         age_group.save()
+
+        actor = get_actor(request)
+        log_activity_and_notify(
+            action=ActivityLog.Action.ACTIVATE,
+            object_repr=age_group.case_ag_title,   
+            notif_type=Notification.NotifType.DOH_DATA_REACTIVATED,
+            recipients=get_all_admins(),
+            message=f'DOH dataset reactivated: "{age_group.case_ag_title}".',  
+            actor=actor,
+            obj=age_group,
+        )
 
         return Response(
             {

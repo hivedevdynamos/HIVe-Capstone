@@ -16,7 +16,13 @@ class Notification(models.Model):
         CLINIC_USER_VERIFIED    = 'clinic_user_verified', 'Clinic User Verified'
         CLINIC_REGISTRATION     = 'clinic_registration', 'New Clinic Registration Pending'
         FLAGGED_CONTENT         = 'flagged_content', 'Flagged Community Content'  
-        
+
+        # DOH Public Data
+        DOH_DATA_ADDED       = 'doh_data_added',       'DOH Dataset Added'
+        DOH_DATA_UPDATED     = 'doh_data_updated',     'DOH Dataset Updated'
+        DOH_DATA_ARCHIVED    = 'doh_data_archived',    'DOH Dataset Archived'
+        DOH_DATA_REACTIVATED = 'doh_data_reactivated', 'DOH Dataset Reactivated'
+
         # Reports
         REPORT_GENERATED        = 'report_generated', 'New Report Generated'
         
