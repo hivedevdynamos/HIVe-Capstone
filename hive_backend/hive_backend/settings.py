@@ -99,6 +99,7 @@ INSTALLED_APPS = [
     'risk_pipeline',
     'notif_activity',
     'doh_data',
+    'submission',
 ]
 
 MIDDLEWARE = [

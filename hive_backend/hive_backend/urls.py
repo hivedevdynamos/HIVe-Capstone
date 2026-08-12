@@ -15,6 +15,7 @@ urlpatterns = [
     path('risk_pipeline/', include('risk_pipeline.urls')),
     path('notif_activity/', include('notif_activity.urls')),
     path('doh_data/', include('doh_data.urls')),
-
+    path('submission/', include('submission.urls')),
+    
     path('', home, name='home'),
 ]
