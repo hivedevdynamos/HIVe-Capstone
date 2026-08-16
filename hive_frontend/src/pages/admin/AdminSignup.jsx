@@ -281,8 +281,7 @@ function AdminSignup() {
               htmlFor="admin-email"
               className="mb-2 block text-sm font-medium text-[#8A1B1B]"
             >
-              Enter the exact email address your administrator used to invite
-              you
+              Email Address
             </label>
             <input
               id="admin-email"
