@@ -1029,7 +1029,7 @@ def admin_register(request):
 
     except Exception:
         return Response({"success": False, "message": "An unexpected error occurred. Please try again later."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-    
+
 @api_view(["PATCH"])
 @authentication_classes([CookieJWTAuthentication])
 @permission_classes([IsAuthenticated])
