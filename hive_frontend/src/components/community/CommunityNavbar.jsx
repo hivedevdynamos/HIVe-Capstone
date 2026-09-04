@@ -75,7 +75,7 @@ function CommunityNavbar() {
               </>
             )}
           </NavLink>
-
+ 
           <NavLink
             to="/community"
             end

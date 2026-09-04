@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import logo from "../../assets/logo.png";
+import logo from "../../assets/logo-x bg.png";
+import minion from "../../assets/navbar- minion.png";
 import PublicLoginModal from "./PublicLoginModal";
 import PublicSignupModal from "./PublicSignupModal";
 import PublicForgotPasswordModal from "./PublicForgotPasswordModal";
@@ -49,41 +50,49 @@ function PublicNavbar() {
   return (
     <>
       <header
-        className="sticky top-0 z-40 w-full border-b border-white/30 bg-[#F9E5E4] backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.08)]"
-        style={{ fontFamily: "Poppins, sans-serif" }}
+        className="sticky top-0 z-40 w-full bg-transparent backdrop-blur-sm"
+        style={{ fontFamily: "Diphylleia, sans-serif" }}
       >
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-4 py-3 md:px-8">
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white shadow-[0_8px_24px_rgba(0,0,0,0.12)] ring-1 ring-white/80 backdrop-blur-sm overflow-hidden">
-              <img
-                src={logo}
-                alt="HIVe logo"
-                className="h-8 w-8 object-contain scale-350"
-              />
-            </div>
+        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-0 py-3 md:px-0">
+          <div className="flex items-center gap-0 shrink-0 -ml-8 pl-2">
+            <img
+              src={logo}
+              alt="HIVe logo"
+              className="h-16 w-16 object-contain"
+            />
           </div>
 
-          <nav className="hidden flex-1 items-center justify-center gap-3 lg:flex">
+          <nav className="hidden flex-1 items-center justify-start gap-6 lg:flex px-6">
             <NavLink
               to="/"
               end
               className={({ isActive }) =>
                 [
-                  "relative rounded-full px-4 py-2 text-sm font-extrabold uppercase tracking-wide transition-all duration-200",
+                  "relative rounded-full px-4 py-2 text-lg font-extrabold uppercase tracking-wide transition-all duration-200 font-bold",
                   isActive
-                    ? "text-[#ED4348] drop-shadow-[0_1px_0_rgba(255,255,255,0.95)]"
-                    : "text-[#1f1f1f]/90 hover:text-[#ED4348]",
+                    ? "text-[#8B4513] drop-shadow-[0_1px_0_rgba(255,255,255,0.95)]"
+                    : "text-black/95 hover:text-[#ED4348]",
                 ].join(" ")
               }
             >
               {({ isActive }) => (
                 <>
-                  <span
-                    className={`absolute inset-x-3 bottom-1 h-1 rounded-full transition-opacity ${
-                      isActive ? "bg-[#F52C2C] opacity-100" : "opacity-0"
-                    }`}
-                  />
-                  <span className="relative z-10">Home</span>
+                  <span 
+                    className="relative z-10 flex items-center gap-0"
+                    style={isActive ? { textShadow: "0 2px 4px rgba(255, 187, 0, 0.6)" } : {}}
+                  >
+                    Home
+                    {isActive && (
+                      <img
+                        src={minion}
+                        alt="minion"
+                        className="h-6 w-6 object-contain"
+                      />
+                    )}
+                  </span>
+                  {isActive && (
+                    <span className="absolute inset-x-0 bottom-0 h-1 bg-[#c41e3a]" />
+                  )}
                 </>
               )}
             </NavLink>
@@ -92,21 +101,31 @@ function PublicNavbar() {
               to="/public-community"
               className={({ isActive }) =>
                 [
-                  "relative rounded-full px-4 py-2 text-sm font-extrabold uppercase tracking-wide transition-all duration-200",
+                  "relative rounded-full px-4 py-2 text-lg font-extrabold uppercase tracking-wide transition-all duration-200 font-bold",
                   isActive
-                    ? "text-[#ED4348] drop-shadow-[0_1px_0_rgba(255,255,255,0.95)]"
-                    : "text-[#1f1f1f]/90 hover:text-[#ED4348]",
+                    ? "text-[#8B4513] drop-shadow-[0_1px_0_rgba(255,255,255,0.95)]"
+                    : "text-black/95 hover:text-[#ED4348]",
                 ].join(" ")
               }
             >
               {({ isActive }) => (
                 <>
-                  <span
-                    className={`absolute inset-x-3 bottom-1 h-1 rounded-full transition-opacity ${
-                      isActive ? "bg-[#F52C2C] opacity-100" : "opacity-0"
-                    }`}
-                  />
-                  <span className="relative z-10">Community</span>
+                  <span 
+                    className="relative z-10 flex items-center gap-0"
+                    style={isActive ? { textShadow: "0 2px 4px rgba(255, 187, 0, 0.6)" } : {}}
+                  >
+                    Community
+                    {isActive && (
+                      <img
+                        src={minion}
+                        alt="minion"
+                        className="h-6 w-6 object-contain"
+                      />
+                    )}
+                  </span>
+                  {isActive && (
+                    <span className="absolute inset-x-0 bottom-0 h-1 bg-[#c41e3a]" />
+                  )}
                 </>
               )}
             </NavLink>
@@ -115,21 +134,31 @@ function PublicNavbar() {
               to="/play"
               className={({ isActive }) =>
                 [
-                  "relative rounded-full px-4 py-2 text-sm font-extrabold uppercase tracking-wide transition-all duration-200",
+                  "relative rounded-full px-4 py-2 text-lg font-extrabold uppercase tracking-wide transition-all duration-200 font-bold",
                   isActive
-                    ? "text-[#ED4348] drop-shadow-[0_1px_0_rgba(255,255,255,0.95)]"
-                    : "text-[#1f1f1f]/90 hover:text-[#ED4348]",
+                    ? "text-[#8B4513] drop-shadow-[0_1px_0_rgba(255,255,255,0.95)]"
+                    : "text-black/95 hover:text-[#ED4348]",
                 ].join(" ")
               }
             >
               {({ isActive }) => (
                 <>
-                  <span
-                    className={`absolute inset-x-3 bottom-1 h-1 rounded-full transition-opacity ${
-                      isActive ? "bg-[#F52C2C] opacity-100" : "opacity-0"
-                    }`}
-                  />
-                  <span className="relative z-10">Play Game</span>
+                  <span 
+                    className="relative z-10 flex items-center gap-0"
+                    style={isActive ? { textShadow: "0 2px 4px rgba(255, 187, 0, 0.6)" } : {}}
+                  >
+                    Play Game
+                    {isActive && (
+                      <img
+                        src={minion}
+                        alt="minion"
+                        className="h-6 w-6 object-contain"
+                      />
+                    )}
+                  </span>
+                  {isActive && (
+                    <span className="absolute inset-x-0 bottom-0 h-1 bg-[#c41e3a]" />
+                  )}
                 </>
               )}
             </NavLink>
@@ -138,21 +167,31 @@ function PublicNavbar() {
               to="/learn"
               className={({ isActive }) =>
                 [
-                  "relative rounded-full px-4 py-2 text-sm font-extrabold uppercase tracking-wide transition-all duration-200",
+                  "relative rounded-full px-4 py-2 text-lg font-extrabold uppercase tracking-wide transition-all duration-200 font-bold",
                   isActive
-                    ? "text-[#ED4348] drop-shadow-[0_1px_0_rgba(255,255,255,0.95)]"
-                    : "text-[#1f1f1f]/90 hover:text-[#ED4348]",
+                    ? "text-[#8B4513] drop-shadow-[0_1px_0_rgba(255,255,255,0.95)]"
+                    : "text-black/95 hover:text-[#ED4348]",
                 ].join(" ")
               }
             >
               {({ isActive }) => (
                 <>
-                  <span
-                    className={`absolute inset-x-3 bottom-1 h-1 rounded-full transition-opacity ${
-                      isActive ? "bg-[#F52C2C] opacity-100" : "opacity-0"
-                    }`}
-                  />
-                  <span className="relative z-10">Learn HIV</span>
+                  <span 
+                    className="relative z-10 flex items-center gap-0"
+                    style={isActive ? { textShadow: "0 2px 4px rgba(255, 187, 0, 0.6)" } : {}}
+                  >
+                    Learn HIV
+                    {isActive && (
+                      <img
+                        src={minion}
+                        alt="minion"
+                        className="h-6 w-6 object-contain"
+                      />
+                    )}
+                  </span>
+                  {isActive && (
+                    <span className="absolute inset-x-0 bottom-0 h-1 bg-[#c41e3a]" />
+                  )}
                 </>
               )}
             </NavLink>
@@ -161,40 +200,52 @@ function PublicNavbar() {
               to="/clinics"
               className={({ isActive }) =>
                 [
-                  "relative rounded-full px-4 py-2 text-sm font-extrabold uppercase tracking-wide transition-all duration-200",
+                  "relative rounded-full px-4 py-2 text-lg font-extrabold uppercase tracking-wide transition-all duration-200 font-bold",
                   isActive
-                    ? "text-[#ED4348] drop-shadow-[0_1px_0_rgba(255,255,255,0.95)]"
-                    : "text-[#1f1f1f]/90 hover:text-[#ED4348]",
+                    ? "text-[#8B4513] drop-shadow-[0_1px_0_rgba(255,255,255,0.95)]"
+                    : "text-black/95 hover:text-[#ED4348]",
                 ].join(" ")
               }
             >
               {({ isActive }) => (
                 <>
-                  <span
-                    className={`absolute inset-x-3 bottom-1 h-1 rounded-full transition-opacity ${
-                      isActive ? "bg-[#F52C2C] opacity-100" : "opacity-0"
-                    }`}
-                  />
-                  <span className="relative z-10">Clinic Directory</span>
+                  <span 
+                    className="relative z-10 flex items-center gap-0"
+                    style={isActive ? { textShadow: "0 2px 4px rgba(255, 187, 0, 0.6)" } : {}}
+                  >
+                    Clinic Directory
+                    {isActive && (
+                      <img
+                        src={minion}
+                        alt="minion"
+                        className="h-6 w-6 object-contain"
+                      />
+                    )}
+                  </span>
+                  {isActive && (
+                    <span className="absolute inset-x-0 bottom-0 h-1 bg-[#c41e3a]" />
+                  )}
                 </>
               )}
             </NavLink>
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0 sm:gap-3">
+          <div className="flex items-center gap-2 shrink-0 sm:gap-3 ml-auto">
             <button
               type="button"
               onClick={() => setIsLoginModalOpen(true)}
               className="rounded-full border border-white/60 bg-gradient-to-b from-[#ffcc33] to-[#f5b400] px-4 py-2 text-xs font-extrabold uppercase tracking-wide text-white shadow-[0_10px_20px_rgba(245,180,0,0.35)] transition-transform hover:-translate-y-0.5 sm:px-6 sm:py-3 sm:text-sm"
+              style={{ fontFamily: "Poppins, sans-serif" }}
             >
-              Login
+              JOIN COMMUNITY!
             </button>
 
             <button
               type="button"
               className="rounded-full border border-white/40 bg-gradient-to-b from-[#ff5252] to-[#e52424] px-3 py-2 text-xs font-extrabold uppercase tracking-wide text-white shadow-[0_10px_20px_rgba(229,36,36,0.32)] transition-transform hover:-translate-y-0.5 sm:px-6 sm:py-3 sm:text-sm"
+              style={{ fontFamily: "Poppins, sans-serif" }}
             >
-              Download Now
+              DOWNLOAD NOW
             </button>
 
             <button
