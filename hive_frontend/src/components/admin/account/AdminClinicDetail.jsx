@@ -1,66 +1,52 @@
-import React, { useState } from "react";
-import { ArrowLeft, Phone, MapPin, Calendar, Building2, FileText } from "lucide-react";
-import userManagementService from "../../../services/admin/userManagementService.js";
+import { useState, useEffect } from "react";
+import { Phone, MapPin, Calendar, Building2, FileText } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import DeactivateConfirmModal from "./DeactivateConfirmModal.jsx";
+import ConfirmModal from "../shared/ConfirmModal.jsx";
+import userManagementService from "../../../services/admin/userManagementService.js";
+import { DS, CLINIC_STATUS_DISPLAY, formatDate } from "../../../styles/adminDesignSystem.js";
 
-const STATUS_COLORS = {
-    pending: "bg-[#9d5d1a] text-white",
-    active: "bg-[#2d5016] text-white",
-    deactivated: "bg-[#333333] text-white",
-};
-
-const STATUS_DISPLAY = {
-    pending: "Pending Approval",
-    active: "Active",
-    deactivated: "Deactivated",
+const CLINIC_STATUS_COLORS = {
+    pending:     "bg-[#9d5d1a] text-white px-3 py-1 rounded-full text-xs font-semibold",
+    active:      "bg-[#2d5016] text-white px-3 py-1 rounded-full text-xs font-semibold",
+    deactivated: "bg-[#333333] text-white px-3 py-1 rounded-full text-xs font-semibold",
 };
 
 function AdminClinicDetail({ clinicId, onBack }) {
-    const [clinicData, setClinicData] = useState(null);
-    const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState(null);
+    const [clinicData, setClinicData]         = useState(null);
+    const [isLoading, setIsLoading]           = useState(false);
+    const [error, setError]                   = useState(null);
     const [showDeactivateModal, setShowDeactivateModal] = useState(false);
-    const [isUpdating, setIsUpdating] = useState(false);
-    const [selectedUpdateId, setSelectedUpdateId] = useState(null);
+    const [isUpdating, setIsUpdating]         = useState(false);
     const [approvingUpdateId, setApprovingUpdateId] = useState(null);
     const [rejectingUpdateId, setRejectingUpdateId] = useState(null);
     const queryClient = useQueryClient();
 
-    React.useEffect(() => {
-        if (clinicId) {
-            fetchClinicDetail();
-        }
+    useEffect(() => {
+        if (clinicId) fetchClinicDetail();
     }, [clinicId]);
 
     const fetchClinicDetail = async () => {
         setIsLoading(true);
         setError(null);
         try {
-            const response = await userManagementService.getClinicDetail(clinicId);
-            setClinicData(response.data);
-        } catch (err) {
-            setError("Failed to load clinic details");
-            console.error("Error fetching clinic detail:", err);
+            const res = await userManagementService.getClinicDetail(clinicId);
+            setClinicData(res.data);
+        } catch {
+            setError("Failed to load clinic details.");
         } finally {
             setIsLoading(false);
         }
     };
 
     const handleDeactivate = async () => {
-        if (!clinicData) return;
-
         setIsUpdating(true);
         try {
             await userManagementService.deactivateClinic(clinicId);
             setShowDeactivateModal(false);
-            // Refresh the clinic data
             await fetchClinicDetail();
-            // Invalidate the clinics list query
             queryClient.invalidateQueries({ queryKey: ["clinics"] });
-        } catch (err) {
-            console.error("Error deactivating clinic:", err);
-            setError("Failed to deactivate clinic");
+        } catch {
+            setError("Failed to deactivate clinic.");
         } finally {
             setIsUpdating(false);
         }
@@ -70,12 +56,10 @@ function AdminClinicDetail({ clinicId, onBack }) {
         setApprovingUpdateId(updateId);
         try {
             await userManagementService.approveClinicUpdate(updateId);
-            // Refresh the clinic data
             await fetchClinicDetail();
             queryClient.invalidateQueries({ queryKey: ["clinics"] });
-        } catch (err) {
-            console.error("Error approving clinic update:", err);
-            setError("Failed to approve clinic update");
+        } catch {
+            setError("Failed to approve clinic update.");
         } finally {
             setApprovingUpdateId(null);
         }
@@ -85,258 +69,197 @@ function AdminClinicDetail({ clinicId, onBack }) {
         setRejectingUpdateId(updateId);
         try {
             await userManagementService.rejectClinicUpdate(updateId);
-            // Refresh the clinic data
             await fetchClinicDetail();
             queryClient.invalidateQueries({ queryKey: ["clinics"] });
-        } catch (err) {
-            console.error("Error rejecting clinic update:", err);
-            setError("Failed to reject clinic update");
+        } catch {
+            setError("Failed to reject clinic update.");
         } finally {
             setRejectingUpdateId(null);
         }
     };
 
-    const formatDate = (dateString) => {
-        if (!dateString) return "-";
-        const date = new Date(dateString);
-        return date.toLocaleDateString("en-US", {
-            year: "numeric",
-            month: "short",
-            day: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-        });
-    };
+    if (isLoading) return (
+        <p className={DS.tableLoading}>Loading clinic details...</p>
+    );
+
+    if (error) return (
+        <div className={DS.cardClinic}>
+            <p className="text-sm text-red-500 mb-3">{error}</p>
+            <button onClick={fetchClinicDetail} className={DS.btnPrimary}>Retry</button>
+        </div>
+    );
+
+    if (!clinicData) return null;
 
     return (
         <>
-            <div className="min-h-full bg-[#FFF9F9] p-4 md:p-6">
-                <div className="max-w-7xl mx-auto">
-                    {/* Header with Back Button */}
-                    <div className="mb-6 flex items-center justify-between">
-                        <button
-                            onClick={onBack}
-                            className="flex items-center gap-2 bg-[#2d5016] hover:bg-[#1f3510] text-white px-4 py-2 rounded-lg font-semibold transition"
-                        >
-                            <ArrowLeft className="w-5 h-5" />
-                            Back
-                        </button>
-                        <h1 className="text-lg font-semibold text-white bg-[#8BEB9E] text-black px-6 py-2 rounded-full">Clinic Details</h1>
+            <div className={DS.cardClinic}>
+                {/* Role badge */}
+                <div className="flex items-center justify-end mb-4">
+                    <span className={DS.roleBadgeClinic}>Clinic Details</span>
+                </div>
+
+                {/* Clinic header */}
+                <div className={`flex items-start gap-4 pb-5 ${DS.dividerClinic}`}>
+                    <div className={DS.profileAvatarClinic}>
+                        <Building2 className="w-10 h-10 text-[#2d5016]" />
                     </div>
-
-                    {/* Content */}
-                    <div className="bg-white rounded-lg shadow-md border border-[#dae8dd] mb-6">
-                        {isLoading ? (
-                            <div className="p-6 flex items-center justify-center h-48">
-                                <p className="text-[#666]">Loading clinic details...</p>
-                            </div>
-                        ) : error ? (
-                            <div className="p-6">
-                                <p className="text-red-600 mb-4">{error}</p>
-                                <button
-                                    onClick={fetchClinicDetail}
-                                    className="px-4 py-2 bg-[#8A1B1B] text-white rounded-lg hover:bg-[#6d1515] transition"
-                                >
-                                    Retry
-                                </button>
-                            </div>
-                        ) : clinicData ? (
-                            <div className="p-6">
-                                <div className="space-y-6">
-                                    {/* Clinic Header */}
-                                    <div className="flex items-start gap-4 pb-6 border-b border-[#dae8dd]">
-                                        <div className="w-24 h-24 rounded-lg bg-[#e8f3eb] flex items-center justify-center flex-shrink-0">
-                                            <Building2 className="w-12 h-12 text-[#2d5016]" />
-                                        </div>
-                                        <div className="flex-1">
-                                            <h2 className="text-2xl font-bold text-[#333]">
-                                                {clinicData.clinic_name}
-                                            </h2>
-                                            <p className="text-sm text-[#666] mt-1">
-                                                ID: {clinicData.clinic_id}
-                                            </p>
-                                            <span
-                                                className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-semibold ${STATUS_COLORS[clinicData.clinic_status] || "bg-gray-200 text-gray-800"
-                                                    }`}
-                                            >
-                                                {STATUS_DISPLAY[clinicData.clinic_status] || clinicData.clinic_status}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    {/* Clinic Owner Information */}
-                                    <div>
-                                        <h3 className="font-semibold text-[#2d5016] mb-3 text-lg">
-                                            Clinic Owner
-                                        </h3>
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                            <div className="flex items-start gap-3">
-                                                <Building2 className="w-6 h-6 text-[#2d5016] mt-1 flex-shrink-0" />
-                                                <div>
-                                                    <p className="text-sm text-[#666]">Owner Name</p>
-                                                    <p className="font-semibold text-[#333]">
-                                                        {clinicData.user_name || "-"}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            <div className="flex items-start gap-3">
-                                                <Phone className="w-6 h-6 text-[#2d5016] mt-1 flex-shrink-0" />
-                                                <div>
-                                                    <p className="text-sm text-[#666]">Owner Email</p>
-                                                    <p className="font-semibold text-[#333]">
-                                                        {clinicData.user_email || "-"}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Clinic Information */}
-                                    <div>
-                                        <h3 className="font-semibold text-[#2d5016] mb-3 text-lg">
-                                            Clinic Information
-                                        </h3>
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                            {clinicData.clinic_address && (
-                                                <div className="flex items-start gap-3">
-                                                    <MapPin className="w-6 h-6 text-[#2d5016] mt-1 flex-shrink-0" />
-                                                    <div>
-                                                        <p className="text-sm text-[#666]">Address</p>
-                                                        <p className="font-semibold text-[#333]">
-                                                            {clinicData.clinic_address}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            )}
-                                            {clinicData.clinic_contact_info && (
-                                                <div className="flex items-start gap-3">
-                                                    <Phone className="w-6 h-6 text-[#2d5016] mt-1 flex-shrink-0" />
-                                                    <div>
-                                                        <p className="text-sm text-[#666]">Contact Number</p>
-                                                        <p className="font-semibold text-[#333]">
-                                                            {clinicData.clinic_contact_info}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            )}
-                                            {clinicData.clinic_desc && (
-                                                <div className="flex items-start gap-3 md:col-span-2">
-                                                    <FileText className="w-6 h-6 text-[#2d5016] mt-1 flex-shrink-0" />
-                                                    <div className="flex-1">
-                                                        <p className="text-sm text-[#666]">Description</p>
-                                                        <p className="font-semibold text-[#333]">
-                                                            {clinicData.clinic_desc}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    {/* Timeline */}
-                                    <div className="pt-6 border-t border-[#dae8dd]">
-                                        <h3 className="font-semibold text-[#2d5016] mb-3 text-lg">
-                                            Timeline
-                                        </h3>
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                            {clinicData.clinic_created_at && (
-                                                <div className="flex items-start gap-3">
-                                                    <Calendar className="w-6 h-6 text-[#2d5016] mt-1 flex-shrink-0" />
-                                                    <div>
-                                                        <p className="text-sm text-[#666]">Created Date</p>
-                                                        <p className="font-semibold text-[#333]">
-                                                            {formatDate(clinicData.clinic_created_at)}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            )}
-                                            {clinicData.clinic_deactivated_at && (
-                                                <div className="flex items-start gap-3">
-                                                    <Calendar className="w-6 h-6 text-[#2d5016] mt-1 flex-shrink-0" />
-                                                    <div>
-                                                        <p className="text-sm text-[#666]">Deactivated Date</p>
-                                                        <p className="font-semibold text-[#333]">
-                                                            {formatDate(clinicData.clinic_deactivated_at)}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    {/* Pending Updates */}
-                                    {clinicData.has_pending_updates && clinicData.pending_updates && clinicData.pending_updates.length > 0 && (
-                                        <div className="pt-6 border-t border-[#dae8dd]">
-                                            <h3 className="font-semibold text-[#2d5016] mb-3 text-lg">
-                                                Pending Updates ({clinicData.pending_updates.length})
-                                            </h3>
-                                            <div className="space-y-4">
-                                                {clinicData.pending_updates.map((update) => (
-                                                    <div
-                                                        key={update.update_id}
-                                                        className="bg-[#f9f9f9] border border-[#dae8dd] rounded-lg p-4"
-                                                    >
-                                                        <div className="mb-3">
-                                                            <p className="text-sm text-[#666]">Update Description</p>
-                                                            <p className="font-semibold text-[#333]">
-                                                                {update.update_desc}
-                                                            </p>
-                                                        </div>
-                                                        <div className="mb-3">
-                                                            <p className="text-sm text-[#666]">Created Date</p>
-                                                            <p className="font-semibold text-[#333]">
-                                                                {formatDate(update.update_created_at)}
-                                                            </p>
-                                                        </div>
-                                                        <div className="flex gap-3 justify-end">
-                                                            <button
-                                                                onClick={() => handleRejectUpdate(update.update_id)}
-                                                                disabled={rejectingUpdateId === update.update_id}
-                                                                className="px-4 py-2 bg-[#8A1B1B] text-white rounded-lg hover:bg-[#6d1515] transition disabled:opacity-50 font-semibold"
-                                                            >
-                                                                {rejectingUpdateId === update.update_id ? "Rejecting..." : "Reject"}
-                                                            </button>
-                                                            <button
-                                                                onClick={() => handleApproveUpdate(update.update_id)}
-                                                                disabled={approvingUpdateId === update.update_id}
-                                                                className="px-4 py-2 bg-[#2d5016] text-white rounded-lg hover:bg-[#1f3510] transition disabled:opacity-50 font-semibold"
-                                                            >
-                                                                {approvingUpdateId === update.update_id ? "Approving..." : "Approve"}
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* Action Buttons */}
-                                {clinicData && clinicData.clinic_status !== "deactivated" && (
-                                    <div className="mt-6 pt-4 border-t border-[#dae8dd] flex justify-end gap-3">
-                                        <button
-                                            onClick={() => setShowDeactivateModal(true)}
-                                            disabled={isUpdating}
-                                            className="px-6 py-2 bg-[#8A1B1B] text-white rounded-lg hover:bg-[#6d1515] transition disabled:opacity-50 font-semibold"
-                                        >
-                                            {isUpdating ? "Deactivating..." : "Deactivate Clinic"}
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
-                        ) : null}
+                    <div className="flex-1 min-w-0">
+                        <h2 className={DS.profileName}>{clinicData.clinic_name}</h2>
+                        <p className={DS.profileUsername}>ID: {clinicData.clinic_id}</p>
+                        <span className={CLINIC_STATUS_COLORS[clinicData.clinic_status] || CLINIC_STATUS_COLORS.pending}>
+                            {CLINIC_STATUS_DISPLAY[clinicData.clinic_status] || clinicData.clinic_status}
+                        </span>
                     </div>
                 </div>
+
+                {/* Clinic Owner */}
+                <div className="py-5">
+                    <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>
+                        Clinic Owner
+                    </h3>
+                    <div className={DS.infoGrid}>
+                        {[
+                            { label: "Owner Name",  value: clinicData.user_name,  icon: Building2 },
+                            { label: "Owner Email", value: clinicData.user_email, icon: Phone },
+                        ].filter((f) => f.value).map(({ label, value, icon: Icon }) => (
+                            <div key={label} className={DS.infoItem}>
+                                <Icon className={`${DS.infoIcon} text-[#2d5016]`} />
+                                <div className="min-w-0">
+                                    <p className={DS.infoLabel}>{label}</p>
+                                    <p className={DS.infoValue}>{value}</p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Clinic Information */}
+                <div className={`py-5 ${DS.dividerClinic}`}>
+                    <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>
+                        Clinic Information
+                    </h3>
+                    <div className={DS.infoGrid}>
+                        {[
+                            { label: "Address",        value: clinicData.clinic_address,      icon: MapPin },
+                            { label: "Contact Number", value: clinicData.clinic_contact_info, icon: Phone },
+                        ].filter((f) => f.value).map(({ label, value, icon: Icon }) => (
+                            <div key={label} className={DS.infoItem}>
+                                <Icon className={`${DS.infoIcon} text-[#2d5016]`} />
+                                <div className="min-w-0">
+                                    <p className={DS.infoLabel}>{label}</p>
+                                    <p className={DS.infoValue}>{value}</p>
+                                </div>
+                            </div>
+                        ))}
+                        {clinicData.clinic_desc && (
+                            <div className={`${DS.infoItem} md:col-span-2`}>
+                                <FileText className={`${DS.infoIcon} text-[#2d5016]`} />
+                                <div className="min-w-0">
+                                    <p className={DS.infoLabel}>Description</p>
+                                    <p className="text-sm text-[#333]">{clinicData.clinic_desc}</p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                {/* Timeline */}
+                <div className={`py-5 ${DS.dividerClinic}`}>
+                    <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>
+                        Timeline
+                    </h3>
+                    <div className={DS.infoGrid}>
+                        {[
+                            { label: "Created Date",     value: formatDate(clinicData.clinic_created_at, true) },
+                            { label: "Deactivated Date", value: formatDate(clinicData.clinic_deactivated_at, true) },
+                        ].filter((f) => f.value !== "—").map(({ label, value }) => (
+                            <div key={label} className={DS.infoItem}>
+                                <Calendar className={`${DS.infoIcon} text-[#2d5016]`} />
+                                <div className="min-w-0">
+                                    <p className={DS.infoLabel}>{label}</p>
+                                    <p className={DS.infoValue}>{value}</p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Pending Updates */}
+                {clinicData.has_pending_updates && clinicData.pending_updates?.length > 0 && (
+                    <div className={`py-5 ${DS.dividerClinic}`}>
+                        <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>
+                            Pending Updates ({clinicData.pending_updates.length})
+                        </h3>
+                        <div className="space-y-3">
+                            {clinicData.pending_updates.map((update) => (
+                                <div
+                                    key={update.update_id}
+                                    className="bg-[#f9f9f9] border border-[#dae8dd] rounded-lg p-4"
+                                >
+                                    <div className="mb-2">
+                                        <p className={DS.infoLabel}>Description</p>
+                                        <p className="text-sm font-semibold text-[#333]">
+                                            {update.update_desc}
+                                        </p>
+                                    </div>
+                                    <div className="mb-3">
+                                        <p className={DS.infoLabel}>Submitted</p>
+                                        <p className="text-sm font-semibold text-[#333]">
+                                            {formatDate(update.update_created_at, true)}
+                                        </p>
+                                    </div>
+                                    <div className="flex gap-2 justify-end">
+                                        <button
+                                            onClick={() => handleRejectUpdate(update.update_id)}
+                                            disabled={rejectingUpdateId === update.update_id}
+                                            className={DS.btnPrimary}
+                                        >
+                                            {rejectingUpdateId === update.update_id ? "Rejecting..." : "Reject"}
+                                        </button>
+                                        <button
+                                            onClick={() => handleApproveUpdate(update.update_id)}
+                                            disabled={approvingUpdateId === update.update_id}
+                                            className={DS.btnClinic}
+                                        >
+                                            {approvingUpdateId === update.update_id ? "Approving..." : "Approve"}
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Deactivate action */}
+                {clinicData.clinic_status !== "deactivated" && (
+                    <div className="pt-4 flex justify-end">
+                        <button
+                            onClick={() => setShowDeactivateModal(true)}
+                            disabled={isUpdating}
+                            className={DS.btnPrimary}
+                        >
+                            {isUpdating ? "Deactivating..." : "Deactivate Clinic"}
+                        </button>
+                    </div>
+                )}
             </div>
 
-            {/* Deactivate Confirmation Modal */}
-            <DeactivateConfirmModal
+            <ConfirmModal
                 isOpen={showDeactivateModal}
                 onClose={() => setShowDeactivateModal(false)}
                 onConfirm={handleDeactivate}
                 isLoading={isUpdating}
+                title="Deactivate this clinic?"
+                description={[
+                    "This action will deactivate the clinic.",
+                    "Users will no longer be able to access it.",
+                ]}
+                note="This action is permanent and cannot be undone."
+                itemLabel="Clinic"
                 itemName={clinicData?.clinic_name}
-                itemType="Clinic"
+                confirmLabel="Deactivate"
+                loadingLabel="Deactivating..."
             />
         </>
     );

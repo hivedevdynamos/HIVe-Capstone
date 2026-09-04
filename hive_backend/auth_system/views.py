@@ -6,6 +6,9 @@ from django.shortcuts import render, redirect
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.core.mail import send_mail
+from notif_activity.services import create_notification
+from notif_activity.models import Notification
+from admin_account.views import get_all_admins
 from datetime import timedelta
 from pathlib import Path
 import mimetypes
@@ -225,6 +228,17 @@ def register_clinic(request):
                         pass
                 return Response({"success": False, "message": "An error occurred during clinic registration. Please try again."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+        # Notify all admins about the new clinic registration.
+        admins = get_all_admins()
+        for admin in admins:
+            create_notification(
+                notif_type=Notification.NotifType.CLINIC_REGISTRATION,
+                recipient=admin,
+                message=f"New clinic user registered and is pending approval: {str(user_profile)}",
+                actor=None,  # system-triggered
+                obj=user_profile,
+            )
+    
         return Response({"success": True, "message": "Thanks for registering your clinic! We’ll send an email once your clinic account has been approved. If you don’t see the email in your inbox, please check your spam folder."}, status=status.HTTP_201_CREATED)
 
     except Exception as e:
@@ -351,21 +365,34 @@ def resend_verification(request):
         return Response({"success": False, "message": "Email is required."}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
-        user = User.objects.get(email=email)
+        user = User.objects.filter(email=email).first()
 
-        email_address = EmailAddress.objects.get(
-            user=user,
-            email=email
-        )
+        if not user:
+            return Response({"success": False, "message": "No account found with this email."}, status=status.HTTP_200_OK)
         
-        email_address.send_confirmation(request)
-        return Response({"success": True, "message": "Verification email resent. Please check your spam folder if you don't see it in your inbox."}, status=status.HTTP_200_OK)
-    
-    except User.DoesNotExist:
-        return Response({"success": False, "message": "No user found with this email."}, status=status.HTTP_400_BAD_REQUEST)
+        user_profile = UserProfile.objects.filter(user_id=user).first()
+
+        if not user.is_superuser:
+            if not user_profile:
+                return Response({"success": False, "message": "No account found with this email."}, status=status.HTTP_200_OK)
+            
+            if user_profile.user_status == 'disabled':
+                return Response({"success": False, "message": "Your account is disabled. Please contact support."}, status=status.HTTP_400_BAD_REQUEST)
+
+        email_address = EmailAddress.objects.filter(user=user, email=email).first()
+
+        if not email_address:
+            return Response({"success": False, "message": "No account found with this email."}, status=status.HTTP_200_OK)
+
+        if not email_address.verified:
+            email_address.send_confirmation(request)
+            return Response({"success": True, "message": "A verification email has been sent. Please check your spam folder if you don't see it in your inbox."}, status=status.HTTP_200_OK)
+        
+        return Response({"success": True, "message": "Your email is already verified."}, status=status.HTTP_200_OK)
+
     except Exception as e:
         return Response({"success": False, "message": "An error occurred. Please try again."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
+    
 def confirm_email(request, key):
     
     try:
@@ -394,10 +421,24 @@ def confirm_email(request, key):
                     return render(request, 'account/email_verification/verification_failed.html', status=400)
 
                 user_profile.enable_by_admin()
+
+                # Notify all admins that clinic user verified their email.
+                admins = get_all_admins()
+                for admin in admins:
+                    create_notification(
+                        notif_type=Notification.NotifType.CLINIC_USER_VERIFIED,
+                        recipient=admin,
+                        message=f"Clinic user '{str(user_profile)}' has verified their email and is now active.",
+                        actor=None,  # system-triggered
+                        obj=user_profile,
+                    )
             else:
                 # Community users just need status set to active
-                user_profile.user_status = 'active'
-                user_profile.save()
+                user.is_active = True
+                user_profile.user_status = "active"
+
+                user.save(update_fields=["is_active"])
+                user_profile.save(update_fields=["user_status"])
 
         return render(request, 'account/email_verification/verification_success.html')
     except Exception as e:
@@ -988,7 +1029,7 @@ def admin_register(request):
 
     except Exception:
         return Response({"success": False, "message": "An unexpected error occurred. Please try again later."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-    
+
 @api_view(["PATCH"])
 @authentication_classes([CookieJWTAuthentication])
 @permission_classes([IsAuthenticated])

@@ -11,6 +11,8 @@ from django.contrib.auth.models import User, Group
 from auth_system.models import UserProfile, Clinic, ClinicUpdates, Proof
 from allauth.account.models import EmailAddress
 from .serializers import UserProfileSerializer, ClinicSerializer, ClinicUpdatesSerializer
+from notif_activity.services import log_activity, create_notification
+from notif_activity.models import Notification, ActivityLog
 
 # Group IDs (consistent with auth_group table)
 ADMIN_GROUP_ID = 1
@@ -37,6 +39,21 @@ class IsAdminUser(IsAuthenticated):
             return False
         
         return request.user.is_superuser or request.user.groups.filter(id=ADMIN_GROUP_ID).exists()
+
+# ── Helper ────────────────────────────────────────────────────────────────────
+def get_actor(request):
+    """
+    Safely resolves the acting admin's UserProfile.
+    Returns None if the actor is the superuser with no UserProfile
+    (treated as system action in logs).
+    """
+    return getattr(request.user, 'userprofile', None)
+
+
+def get_all_admins():
+    """Returns all UserProfiles in the admin group."""
+    return list(UserProfile.objects.filter(user_id__groups__id=ADMIN_GROUP_ID))
+
 
 
 @api_view(['GET'])
@@ -286,13 +303,23 @@ def disable_user(request, user_id):
                 {'error': 'User profile not found'},
                 status=status.HTTP_404_NOT_FOUND
             )
-        
+
+        # ── Log only — no in-app notification (user can't login) ──────────────
+        actor = get_actor(request)
+        log_activity(
+            action=ActivityLog.Action.DEACTIVATE,
+            object_repr=str(user_profile),
+            actor=actor,
+            obj=user_profile,
+            details={'entity_type': user_type},
+        )
+
         serializer = UserProfileSerializer(user)
         
         return Response(
             {
                 'data': serializer.data,
-                'message': f'{user_type.capitalize()} user {user.username} has been disabled',
+                'message': f'{user_type.capitalize()} user {user.username} has been disabled.',
                 'success': True
             },
             status=status.HTTP_200_OK
@@ -365,13 +392,30 @@ def enable_user(request, user_id):
                 {'error': 'User profile not found'},
                 status=status.HTTP_404_NOT_FOUND
             )
-        
+
+        # ── Log + notify affected user (they can login now) ───────────────────
+        actor = get_actor(request)
+        log_activity(
+            action=ActivityLog.Action.ACTIVATE,
+            object_repr=str(user_profile),
+            actor=actor,
+            obj=user_profile,
+            details={'entity_type': user_type},
+        )
+        create_notification(
+            notif_type=Notification.NotifType.USER_ENABLED,
+            recipient=user_profile,
+            message='Your account has been re-enabled. You can now log in.',
+            actor=actor,
+            obj=user_profile,
+        )
+
         serializer = UserProfileSerializer(user)
         
         return Response(
             {
                 'data': serializer.data,
-                'message': f'{user_type.capitalize()} user {user.username} has been enabled',
+                'message': f'{user_type.capitalize()} user {user.username} has been enabled.',
                 'success': True
             },
             status=status.HTTP_200_OK
@@ -435,6 +479,24 @@ def approve_clinic_user(request, user_id):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 
+        # ── Log + notify all admins ───────────────────────────────────────────
+        actor = get_actor(request)
+        log_activity(
+            action=ActivityLog.Action.APPROVE,
+            object_repr=str(user_profile),
+            actor=actor,
+            obj=user_profile,
+            details={'entity_type': 'clinic', 'email_sent': True},
+        )
+        for admin in get_all_admins():
+            create_notification(
+                notif_type=Notification.NotifType.CLINIC_USER_APPROVED,
+                recipient=admin,
+                message=f"Clinic user '{str(user_profile)}' has been approved. Verification email sent.",
+                actor=actor,
+                obj=user_profile,
+            )
+
         return Response(
             {
                 'data': UserProfileSerializer(user).data,
@@ -485,6 +547,9 @@ def disapprove_clinic_user(request, user_id):
         # Disapprove the account
         user_profile.disapprove_clinic_user()
 
+        # Resolve actor once — used in both branches
+        actor = get_actor(request)
+
         # Send plain rejection email — no verification link needed
         try:
             send_mail(
@@ -502,6 +567,22 @@ def disapprove_clinic_user(request, user_id):
                 fail_silently=False,
             )
         except Exception as email_error:
+            # ── Log + notify all admins (email failed) ────────────────────────
+            log_activity(
+                action=ActivityLog.Action.DISAPPROVE,
+                object_repr=str(user_profile),
+                actor=actor,
+                obj=user_profile,
+                details={'entity_type': 'clinic', 'email_sent': False},
+            )
+            for admin in get_all_admins():
+                create_notification(
+                    notif_type=Notification.NotifType.CLINIC_USER_DISAPPROVED,
+                    recipient=admin,
+                    message=f"Clinic user '{str(user_profile)}' has been disapproved. Rejection email failed to send.",
+                    actor=actor,
+                    obj=user_profile,
+                )
             return Response(
                 {
                     'data': UserProfileSerializer(user).data,
@@ -510,6 +591,23 @@ def disapprove_clinic_user(request, user_id):
                     'email_sent': False,
                 },
                 status=status.HTTP_200_OK
+            )
+
+        # ── Log + notify all admins (email sent) ──────────────────────────────
+        log_activity(
+            action=ActivityLog.Action.DISAPPROVE,
+            object_repr=str(user_profile),
+            actor=actor,
+            obj=user_profile,
+            details={'entity_type': 'clinic', 'email_sent': True},
+        )
+        for admin in get_all_admins():
+            create_notification(
+                notif_type=Notification.NotifType.CLINIC_USER_DISAPPROVED,
+                recipient=admin,
+                message=f"Clinic user '{str(user_profile)}' has been disapproved and notified via email.",
+                actor=actor,
+                obj=user_profile,
             )
 
         return Response(

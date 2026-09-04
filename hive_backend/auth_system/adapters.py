@@ -19,6 +19,13 @@ logger = logging.getLogger(__name__)
 
 class AsyncAccountAdapter(DefaultAccountAdapter):
 
+    def respond_user_inactive(self, request, user):
+        frontend_url = (settings.FRONTEND_URL or "").rstrip("/")
+
+        message = quote("Your account has been disabled. Contact support to re-enable it.")
+
+        return redirect(f"{frontend_url}/auth/google/callback?error={message}")
+
     def _safe_render(self, template_name, context):
      
         try:
@@ -73,8 +80,11 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
         user.first_name = given_name
         user.last_name = family_name
         user.username = user.email
+        user.is_staff = False
+        user.is_active = True
 
-        community_group = Group.objects.get(id=2)
+        # Add user to the Community group
+        community_group, _ = Group.objects.get_or_create(name="Community")
         user.groups.add(community_group)
         user.save()
 
@@ -188,11 +198,26 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
         try:
             user = User.objects.get(email=email)
 
+            # Superusers can always link their social account
+            if user.is_superuser:
+                sociallogin.connect(request, user)
+                return
+
+            isAdmin = user.groups.filter(name="Admin").exists()
+            isClinic = user.groups.filter(name="Clinic").exists()
+
+            group = None
+
+            if isAdmin:
+                group = "Admin"
+            elif isClinic:
+                group = "Clinic"
+
             # Only link the social account if the existing user belongs to the community group.
-            if not user.groups.filter(id=2).exists():
+            if not user.groups.filter(name="Community").exists():
                 frontend_url = (settings.FRONTEND_URL or '').rstrip('/')
                 message = quote(
-                    "This email is already associated with another account type. Please log in using your existing credentials first before linking a social account."
+                    f"This account is registered as a {group} account. Please use the {group} Portal to sign in."
                 )
                 error_url = (
                     f"{frontend_url}/auth/google/callback?error={message}"

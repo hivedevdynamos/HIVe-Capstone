@@ -33,6 +33,7 @@ class SignupSerializer(serializers.Serializer):
                 password=validated_data['password'],
                 is_superuser=False,
                 is_staff=False,
+                is_active=False,
             )
         except Exception as e:
             raise serializers.ValidationError(f"User creation failed: {str(e)}")
@@ -50,6 +51,7 @@ class SignupSerializer(serializers.Serializer):
                 password=validated_data['password'],
                 is_superuser=False,
                 is_staff=False,
+                is_active=True,
             )
 
             EmailAddress.objects.create(
@@ -134,7 +136,7 @@ class UserProfileSerializer(serializers.Serializer):
             )
 
             # Add user to admin group (ID=1) - admins don't need email verification
-            admin_group = Group.objects.get(id=1)
+            admin_group, _ = Group.objects.get_or_create(name="Admin")
             user.groups.add(admin_group)
 
         except Exception as e:
@@ -165,7 +167,7 @@ class UserProfileSerializer(serializers.Serializer):
             )
 
             # Add user to community group (ID=2) - requires email verification
-            community_group = Group.objects.get(id=2)
+            community_group, _ = Group.objects.get_or_create(name="Community")
             user.groups.add(community_group)
 
         except Exception as e:
@@ -200,7 +202,7 @@ class UserProfileSerializer(serializers.Serializer):
             )
 
             # Add user to clinic group (ID=3) - requires email verification
-            clinic_group = Group.objects.get(id=3)
+            clinic_group, _ = Group.objects.get_or_create(name="Clinic")
             user.groups.add(clinic_group)
 
             return profile

@@ -96,6 +96,9 @@ INSTALLED_APPS = [
     'auth_system',
     'admin_account',
     'rule_based_feedback',
+    'risk_pipeline',
+    'notif_activity',
+    'doh_data',
 ]
 
 MIDDLEWARE = [
@@ -169,7 +172,7 @@ DATABASES = {
         'PASSWORD': os.environ.get('POSTGRES_PASSWORD'),
         'HOST': os.environ.get('POSTGRES_HOST'),
         'PORT': os.environ.get('POSTGRES_PORT'),
-        'CONN_MAX_AGE': 60,
+        'CONN_MAX_AGE': 0,
         'OPTIONS': {
             'sslmode': 'require' if os.environ.get('POSTGRES_SSL') == 'True' else 'disable',
         },
