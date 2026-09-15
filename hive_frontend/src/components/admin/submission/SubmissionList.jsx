@@ -113,11 +113,11 @@ function SubmissionList() {
         <div className={DS.pageWrapper}>
             <div className={DS.innerWrapper}>
 
-                {/* Row 1: Tabs + Search */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                {/* Top: Search & Filters (left) + Tabs (right)  */}
+                <div className="flex flex-wrap items-start gap-4">
 
                     {/* Tabs */}
-                    <div className="bg-[#f3d3d3]/40 border border-[#ead8d8] rounded-xl px-4 py-3 flex gap-6">
+                    <div className="bg-[#f3d3d3]/40 border border-[#ead8d8] rounded-xl px-4 py-3 flex gap-6 flex-shrink-0">
                         {tabs.map((tab) => {
                             const s        = summary[tab.key] || {};
                             const isActive = activeTab === tab.key;
@@ -149,45 +149,50 @@ function SubmissionList() {
                         })}
                     </div>
 
-                    {/* Search */}
-                    <div className={`${DS.searchWrapper} w-72`}>
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A1B1B] w-4 h-4" />
-                        <input
-                            type="text"
-                            placeholder="Search submissions..."
-                            value={searchTerm}
-                            onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                            className={DS.searchInput}
-                        />
-                    </div>
-                </div>
+                    {/* Search + Filters stacked on the right */}
+                    <div className="flex flex-col gap-2 flex-1 min-w-0">
 
-                {/* Row 2: Filters */}
-                <div className={DS.filterRow}>
-                    <Filter className={DS.filterIcon} />
-                    <input
-                        type="date"
-                        value={dateFilter}
-                        onChange={(e) => { setDateFilter(e.target.value); setCurrentPage(1); }}
-                        className={DS.selectInput}
-                    />
-                    <select
-                        value={activeTab || typeFilter}
-                        onChange={(e) => {
-                            setTypeFilter(e.target.value);
-                            setActiveTab("");
-                            setCurrentPage(1);
-                        }}
-                        className={DS.selectInput}
-                    >
-                        <option value="">All Types</option>
-                        <option value="feedback">Feedback</option>
-                        <option value="request">Request</option>
-                        <option value="flagged">Flagged</option>
-                    </select>
-                    <button onClick={handleReset} className={DS.btnReset}>
-                        <RotateCcw className="w-4 h-4" /> Reset
-                    </button>
+                        {/* Search */}
+                        <div className={DS.searchWrapper}>
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A1B1B] w-4 h-4" />
+                            <input
+                                type="text"
+                                placeholder="Search submissions..."
+                                value={searchTerm}
+                                onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+                                className={DS.searchInput}
+                            />
+                        </div>
+
+                        {/* Filters */}
+                        <div className={DS.filterRow}>
+                            <Filter className={DS.filterIcon} />
+                            <input
+                                type="date"
+                                value={dateFilter}
+                                onChange={(e) => { setDateFilter(e.target.value); setCurrentPage(1); }}
+                                className={DS.selectInput}
+                            />
+                            <select
+                                value={activeTab || typeFilter}
+                                onChange={(e) => {
+                                    setTypeFilter(e.target.value);
+                                    setActiveTab("");
+                                    setCurrentPage(1);
+                                }}
+                                className={DS.selectInput}
+                            >
+                                <option value="">All Types</option>
+                                <option value="feedback">Feedback</option>
+                                <option value="request">Request</option>
+                                <option value="flagged">Flagged</option>
+                            </select>
+                            <button onClick={handleReset} className={DS.btnReset}>
+                                <RotateCcw className="w-4 h-4" /> Reset
+                            </button>
+                        </div>
+                    </div>
+
                 </div>
 
                 {/* Table */}
