@@ -16,6 +16,7 @@ urlpatterns = [
     path('notif_activity/', include('notif_activity.urls')),
     path('doh_data/', include('doh_data.urls')),
     path('submission/', include('submission.urls')),
+    path('official_posts/', include('official_posts.urls')),
     
     path('', home, name='home'),
 ]

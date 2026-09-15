@@ -100,6 +100,7 @@ INSTALLED_APPS = [
     'notif_activity',
     'doh_data',
     'submission',
+    'official_posts',
 ]
 
 MIDDLEWARE = [
