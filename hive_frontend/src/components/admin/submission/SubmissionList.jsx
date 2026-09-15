@@ -113,11 +113,11 @@ function SubmissionList() {
         <div className={DS.pageWrapper}>
             <div className={DS.innerWrapper}>
 
-                {/* Top: Search & Filters (left) + Tabs (right)  */}
-                <div className="flex flex-wrap items-start gap-4">
+               {/* Top: + Tabs (left) + Search & Filters (right) */}
+                <div className="flex flex-row items-center gap-4 w-full">
 
-                    {/* Tabs */}
-                    <div className="bg-[#f3d3d3]/40 border border-[#ead8d8] rounded-xl px-4 py-3 flex gap-6 flex-shrink-0">
+                    {/* Left Side: Tabs (Now only takes the space it needs) */}
+                    <div className="bg-[#f3d3d3]/40 border border-[#ead8d8] rounded-xl px-5 py-3 flex gap-6 flex-shrink-0">
                         {tabs.map((tab) => {
                             const s        = summary[tab.key] || {};
                             const isActive = activeTab === tab.key;
@@ -134,25 +134,29 @@ function SubmissionList() {
                                     <span className={isActive ? TAB_COUNT_COLOR[tab.key] : ""}>
                                         {tab.label}
                                     </span>
-                                    <div className="text-xs font-normal text-[#666] mt-0.5">
-                                        Total:{" "}
-                                        <span className={`font-semibold ${isActive ? TAB_COUNT_COLOR[tab.key] : ""}`}>
-                                            {s.total ?? "—"}
+                                    <div className="flex flex-col text-xs font-normal text-[#666] mt-0.5 leading-tight">
+                                        <span>
+                                            Total:{" "}
+                                            <span className={`font-semibold ${isActive ? TAB_COUNT_COLOR[tab.key] : ""}`}>
+                                                {s.total ?? "—"}
+                                            </span>
                                         </span>
-                                        {"  "}Pending:{" "}
-                                        <span className={`font-semibold ${isActive ? TAB_COUNT_COLOR[tab.key] : ""}`}>
-                                            {s.pending ?? "—"}
+                                        <span>
+                                            Pending:{" "}
+                                            <span className={`font-semibold ${isActive ? TAB_COUNT_COLOR[tab.key] : ""}`}>
+                                                {s.pending ?? "—"}
+                                            </span>
                                         </span>
                                     </div>
                                 </button>
                             );
                         })}
                     </div>
-
-                    {/* Search + Filters stacked on the right */}
+                                
+                    {/* Right Side: Search + Filters (Takes all remaining space) */}
                     <div className="flex flex-col gap-2 flex-1 min-w-0">
-
-                        {/* Search */}
+                        
+                        {/* Search (Removed w-full so it stretches naturally with the flex-1 parent) */}
                         <div className={DS.searchWrapper}>
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A1B1B] w-4 h-4" />
                             <input
@@ -164,7 +168,7 @@ function SubmissionList() {
                             />
                         </div>
 
-                        {/* Filters */}
+                        {/* Filters (Date, Type, Reset inline) */}
                         <div className={DS.filterRow}>
                             <Filter className={DS.filterIcon} />
                             <input
@@ -192,8 +196,8 @@ function SubmissionList() {
                             </button>
                         </div>
                     </div>
-
                 </div>
+
 
                 {/* Table */}
                 <div className={DS.tableWrapper}>
