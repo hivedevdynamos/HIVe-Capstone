@@ -1,21 +1,16 @@
 import { useEffect } from "react";
+import OfficialPostList from "../../components/admin/official_post/OfficialPostList.jsx";
 
 function AdminOfficialPost() {
-  useEffect(() => {
-    document.title = "Official Post | HIVe";
-  }, []);
+    useEffect(() => {
+        document.title = "Official Posts | HIVe";
+    }, []);
 
-  return (
-    <div className="h-full bg-[#FFF9F9] flex items-center justify-center">
-      <div className="bg-white shadow-xl rounded-2xl p-10 text-center max-w-md w-full border border-[#ead8d8] mx-auto">
-        <h1 className="text-4xl font-extrabold text-[#8A1B1B] mb-4">
-          Official Post
-        </h1>
-
-        <p className="text-[#6a4a4e] text-lg">Welcome to the Official Post</p>
-      </div>
-    </div>
-  );
+    return (
+        <div className="h-full">
+            <OfficialPostList />
+        </div>
+    );
 }
 
 export default AdminOfficialPost;
