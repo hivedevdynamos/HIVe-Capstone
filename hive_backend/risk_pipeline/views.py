@@ -1,10 +1,17 @@
+import os
+import joblib
+import numpy as np
+from django.utils import timezone
+
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
 from .serializers import GameSessionSerializer
-from .models import Assessment, PilotData
+from .models import Assessment, PilotData, MlModel
+from rule_based_feedback.models import Rule
+from rule_based_feedback.views import evaluate_rule
 
 BEHAVIORAL_VARIABLES = [
     'condom_refusals',
@@ -15,6 +22,19 @@ BEHAVIORAL_VARIABLES = [
     'peer_pressure',
     'delay_help',
 ]
+
+# Feature order must match training exactly
+FEATURE_ORDER = [
+    'condom_refusals',
+    'casual_encounters',
+    'safe_risk',
+    'skip_testing',
+    'substance_use',
+    'peer_pressure',
+    'delay_help',
+]
+
+LABEL_MAP = {0: 'low', 1: 'moderate', 2: 'high'}
 
 
 def normalize_variable(times_chosen, total_opportunities):
@@ -242,3 +262,326 @@ def generate_label(request):
         )
 
 
+# ============================================================================
+# PHASE 4 — PREDICTION
+# ============================================================================
+
+def load_active_model():
+    """
+    Loads the active OLR model from disk.
+    Raises ValueError if no active model exists.
+    """
+    try:
+        ml_model = MlModel.objects.get(ml_model_is_active=True)
+    except MlModel.DoesNotExist:
+        raise ValueError('No active OLR model found. Run train_olr_model first.')
+
+    if not os.path.exists(ml_model.ml_model_file_path):
+        raise ValueError(
+            f'Model file not found at: {ml_model.ml_model_file_path}. '
+            f'Ensure the .pkl file exists on disk.'
+        )
+
+    result = joblib.load(ml_model.ml_model_file_path)
+    return result, ml_model
+
+
+def get_rule_feedback(risk_level, normalized_features):
+    """
+    Calls rule_based_feedback evaluate_rule logic directly.
+    Returns top 2 matched rule feedback as a list.
+    """
+    rules = Rule.objects.filter(
+        rule_deactivated_at__isnull=True
+    ).prefetch_related(
+        'conditions__variable',
+        'feedback_templates'
+    ).order_by('rule_priority')
+
+    matched_rules = []
+    for rule in rules:
+        if evaluate_rule(rule, normalized_features, risk_level):
+            matched_rules.append(rule)
+        if len(matched_rules) == 2:
+            break
+
+    # Build feedback list from matched rules
+    feedback = []
+    for rule in matched_rules:
+        templates = rule.feedback_templates.filter(
+            template_risk_level=risk_level
+        )
+        for template in templates:
+            feedback.append({
+                'rule_id': rule.rule_id,
+                'rule_name': rule.rule_name,
+                'feedback': template.template_content,
+            })
+
+    return feedback
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def predict_session(request):
+    """
+    API endpoint to predict HIV risk level for a game session.
+    Runs OLR prediction then evaluates rule-based feedback.
+
+    Request Body:
+        - assess_id: ID of an existing Assessment with normalized features — REQUIRED
+
+    Returns:
+        - 201: Prediction complete with risk level, probabilities, and feedback
+        - 400: Missing assess_id or normalization not yet completed
+        - 404: Assessment not found
+        - 409: Assessment already has a prediction
+        - 500: Prediction failed
+    """
+    try:
+        assess_id = request.data.get('assess_id')
+
+        if not assess_id:
+            return Response(
+                {'error': 'assess_id is required.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            assessment = Assessment.objects.select_related('sess').get(
+                assess_id=assess_id
+            )
+        except Assessment.DoesNotExist:
+            return Response(
+                {'error': 'Assessment not found.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if not assessment.assess_normalized_features_json:
+            return Response(
+                {'error': 'Assessment has no normalized features. Run normalization first.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Guard against duplicate predictions
+        if assessment.assess_final_risk_level is not None:
+            return Response(
+                {'error': 'Prediction already exists for this assessment.'},
+                status=status.HTTP_409_CONFLICT
+            )
+
+        try:
+            # ----------------------------------------------------------------
+            # 1. Load active OLR model
+            # ----------------------------------------------------------------
+            olr_result, ml_model = load_active_model()
+
+            # ----------------------------------------------------------------
+            # 2. Build feature vector in fixed order
+            # ----------------------------------------------------------------
+            normalized = assessment.assess_normalized_features_json
+            feature_vector = pd.DataFrame(
+                [[normalized[feature] for feature in FEATURE_ORDER]],
+                columns=FEATURE_ORDER
+            )
+
+            # ----------------------------------------------------------------
+            # 3. Predict probabilities
+            # ----------------------------------------------------------------
+            probs = olr_result.predict(feature_vector)[0]
+            low_prob     = round(float(probs[0]), 4)
+            moderate_prob = round(float(probs[1]), 4)
+            high_prob    = round(float(probs[2]), 4)
+
+            predicted_label = int(np.argmax([low_prob, moderate_prob, high_prob]))
+            final_risk_level = LABEL_MAP[predicted_label]
+
+            # ----------------------------------------------------------------
+            # 4. Get rule-based feedback
+            # ----------------------------------------------------------------
+            feedback = get_rule_feedback(final_risk_level, normalized)
+
+            # ----------------------------------------------------------------
+            # 5. Update Assessment
+            # ----------------------------------------------------------------
+            assessment.assess_low_prob      = low_prob
+            assessment.assess_moderate_prob  = moderate_prob
+            assessment.assess_high_prob     = high_prob
+            assessment.assess_final_risk_level = final_risk_level
+            assessment.assess_feedback      = feedback
+            assessment.assess_completed_at  = timezone.now()
+            assessment.assess_is_success    = True
+            assessment.ml_model             = ml_model
+            assessment.save()
+
+            return Response(
+                {
+                    'data': {
+                        'assess_id': assessment.assess_id,
+                        'session_id': str(assessment.sess.sess_id),
+                        'probabilities': {
+                            'low':      low_prob,
+                            'moderate': moderate_prob,
+                            'high':     high_prob,
+                        },
+                        'final_risk_level': final_risk_level,
+                        'feedback': feedback,
+                    },
+                    'message': 'Risk prediction completed successfully.',
+                    'success': True,
+                },
+                status=status.HTTP_201_CREATED
+            )
+
+        except ValueError as e:
+            return Response(
+                {'error': str(e)},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+        except Exception as e:
+            assessment.assess_is_success = False
+            assessment.save()
+
+            return Response(
+                {'error': f'Prediction failed: {str(e)}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+    except Exception as e:
+        return Response(
+            {'error': f'An error occurred during prediction: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def run_pipeline(request):
+    """
+    API endpoint that runs the full assessment pipeline in a single call.
+    Intended for live game sessions — not for pilot data label generation.
+
+    Request Body:
+        - session_id:      UUID of the existing session — REQUIRED
+        - behavioral_data: Dict of 7 behavioral variables, each with
+                           times_chosen and total_opportunities — REQUIRED
+
+    Pipeline steps:
+        1. Validate payload
+        2. Save raw input features
+        3. Normalize behavioral data
+        4. Run OLR prediction → probabilities + final risk level
+        5. Get rule-based feedback
+        6. Mark assessment as complete
+
+    Returns:
+        - 201: Full pipeline completed successfully
+        - 400: Invalid payload or session not found
+        - 500: Pipeline failed at any step
+    """
+    try:
+        serializer = GameSessionSerializer(data=request.data)
+
+        if not serializer.is_valid():
+            return Response(
+                {'error': serializer.errors},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # ----------------------------------------------------------------
+        # Step 1: Save raw input + create Assessment record
+        # ----------------------------------------------------------------
+        assessment = serializer.save()
+
+        try:
+            # ----------------------------------------------------------------
+            # Step 2: Normalize behavioral data
+            # ----------------------------------------------------------------
+            normalized_features = normalize_behavioral_data(
+                serializer.validated_data['behavioral_data']
+            )
+            assessment.assess_normalized_features_json = normalized_features
+            assessment.save()
+
+            # ----------------------------------------------------------------
+            # Step 3: Load active OLR model
+            # ----------------------------------------------------------------
+            olr_result, ml_model = load_active_model()
+
+            # ----------------------------------------------------------------
+            # Step 4: Build feature vector + predict
+            # ----------------------------------------------------------------
+            feature_vector = pd.DataFrame(
+                [[normalized_features[feature] for feature in FEATURE_ORDER]],
+                columns=FEATURE_ORDER
+            )
+
+            probs = olr_result.predict(feature_vector)[0]
+            low_prob      = round(float(probs[0]), 4)
+            moderate_prob = round(float(probs[1]), 4)
+            high_prob     = round(float(probs[2]), 4)
+
+            predicted_label  = int(np.argmax([low_prob, moderate_prob, high_prob]))
+            final_risk_level = LABEL_MAP[predicted_label]
+
+            # ----------------------------------------------------------------
+            # Step 5: Get rule-based feedback
+            # ----------------------------------------------------------------
+            feedback = get_rule_feedback(final_risk_level, normalized_features)
+
+            # ----------------------------------------------------------------
+            # Step 6: Mark assessment as complete
+            # ----------------------------------------------------------------
+            assessment.assess_low_prob         = low_prob
+            assessment.assess_moderate_prob    = moderate_prob
+            assessment.assess_high_prob        = high_prob
+            assessment.assess_final_risk_level = final_risk_level
+            assessment.assess_feedback         = feedback
+            assessment.assess_completed_at     = timezone.now()
+            assessment.assess_is_success       = True
+            assessment.ml_model                = ml_model
+            assessment.save()
+
+            return Response(
+                {
+                    'data': {
+                        'assess_id': assessment.assess_id,
+                        'session_id': str(serializer.validated_data['session_id']),
+                        'normalized_features': normalized_features,
+                        'probabilities': {
+                            'low':      low_prob,
+                            'moderate': moderate_prob,
+                            'high':     high_prob,
+                        },
+                        'final_risk_level': final_risk_level,
+                        'feedback': feedback,
+                    },
+                    'message': 'Pipeline completed successfully.',
+                    'success': True,
+                },
+                status=status.HTTP_201_CREATED
+            )
+
+        except ValueError as e:
+            # load_active_model() raised — no active model found
+            assessment.assess_is_success = False
+            assessment.save()
+            return Response(
+                {'error': str(e)},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+        except Exception as e:
+            assessment.assess_is_success = False
+            assessment.save()
+            return Response(
+                {'error': f'Pipeline failed: {str(e)}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+    except Exception as e:
+        return Response(
+            {'error': f'An error occurred during pipeline execution: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )

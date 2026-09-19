@@ -158,7 +158,7 @@ class Command(BaseCommand):
                 sess=session,
                 assess_input_features_json=behavioral_data,
                 assess_normalized_features_json=normalized,
-                assess_is_success=True,
+                assess_is_success=False,
             )
 
             # ----------------------------------------------------------------
