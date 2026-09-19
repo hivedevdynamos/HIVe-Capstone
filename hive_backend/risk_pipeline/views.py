@@ -1,5 +1,6 @@
 import os
 import joblib
+import pandas as pd
 import numpy as np
 from django.utils import timezone
 
@@ -102,7 +103,7 @@ def normalize_session(request):
             )
 
             assessment.assess_normalized_features_json = normalized_features
-            assessment.assess_is_success = True
+            assessment.assess_is_success = False
             assessment.save()
 
             return Response(
@@ -305,17 +306,20 @@ def get_rule_feedback(risk_level, normalized_features):
         if len(matched_rules) == 2:
             break
 
-    # Build feedback list from matched rules
     feedback = []
     for rule in matched_rules:
-        templates = rule.feedback_templates.filter(
-            template_risk_level=risk_level
-        )
-        for template in templates:
+        template = rule.feedback_templates.filter(
+            feed_risk_level=risk_level
+        ).first()  # one template per rule per risk level
+        if template:
             feedback.append({
                 'rule_id': rule.rule_id,
                 'rule_name': rule.rule_name,
-                'feedback': template.template_content,
+                'rule_priority': rule.rule_priority,
+                'feed_id': template.feed_id,
+                'feed_risk_level': template.feed_risk_level,
+                'feed_cause': template.feed_cause,
+                'feed_reco': template.feed_reco,
             })
 
     return feedback
@@ -388,7 +392,7 @@ def predict_session(request):
             # ----------------------------------------------------------------
             # 3. Predict probabilities
             # ----------------------------------------------------------------
-            probs = olr_result.predict(feature_vector)[0]
+            probs = olr_result.predict(feature_vector).iloc[0].values
             low_prob     = round(float(probs[0]), 4)
             moderate_prob = round(float(probs[1]), 4)
             high_prob    = round(float(probs[2]), 4)
@@ -517,7 +521,7 @@ def run_pipeline(request):
                 columns=FEATURE_ORDER
             )
 
-            probs = olr_result.predict(feature_vector)[0]
+            probs = olr_result.predict(feature_vector).iloc[0].values
             low_prob      = round(float(probs[0]), 4)
             moderate_prob = round(float(probs[1]), 4)
             high_prob     = round(float(probs[2]), 4)
