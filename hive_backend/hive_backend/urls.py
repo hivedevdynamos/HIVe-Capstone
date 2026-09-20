@@ -17,6 +17,7 @@ urlpatterns = [
     path('doh_data/', include('doh_data.urls')),
     path('submission/', include('submission.urls')),
     path('official_posts/', include('official_posts.urls')),
+    path('analytics_reports/', include('analytics_reports.urls')),
     
     path('', home, name='home'),
 ]

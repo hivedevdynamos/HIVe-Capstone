@@ -2,5 +2,18 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
-    
+    # Report generation — cron-job.org trigger
+    path('generate-report/',            views.generate_report,          name='generate_report'),
+
+    # Reports
+    path('reports/',                    views.get_all_reports,          name='all_reports'),
+    path('reports/<int:report_id>/',    views.get_report_detail,        name='report_detail'),
+
+    # Player Analytics — threads
+    path('threads/',                    views.get_threads,              name='all_threads'),
+    path('threads/<int:thread_id>/',    views.get_thread_analytics,     name='thread_analytics'),
+
+    # Player Analytics — ML models
+    path('ml-models/',                  views.get_all_ml_models,        name='all_ml_models'),
+    path('ml-models/<int:model_id>/',   views.get_ml_model_detail,      name='ml_model_detail'),
 ]
