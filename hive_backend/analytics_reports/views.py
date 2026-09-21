@@ -17,7 +17,7 @@ from .serializers import (
 )
 from .services.aggregation import aggregate_report
 from .services.llm import generate_report_insights
-
+from .pdf_export import generate_report_pdf
 
 # ============================================================================
 # REPORT GENERATION — called by cron-job.org on last day of period
@@ -491,5 +491,48 @@ def get_ml_model_detail(request, model_id):
     except Exception as e:
         return Response(
             {'error': f'An error occurred while retrieving ML model: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+
+
+@api_view(['GET'])
+@permission_classes([IsAdminUser])
+def export_report_pdf(request, report_id):
+    """
+    Exports a report as a downloadable PDF.
+
+    Path Parameters:
+        - report_id: ID of the report to export
+    """
+    try:
+        try:
+            report = Report.objects.select_related(
+                'period', 'llm_insight'
+            ).prefetch_related(
+                'aggregated_data__age_groups',
+                'aggregated_data__sexes',
+                'aggregated_data__locations',
+                'aggregated_data__risk_level_feature_averages',
+            ).get(report_id=report_id)
+        except Report.DoesNotExist:
+            return Response(
+                {'error': 'Report not found.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        pdf_response = generate_report_pdf(report)
+
+        if pdf_response is None:
+            return Response(
+                {'error': 'PDF generation failed.'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+        return pdf_response
+
+    except Exception as e:
+        return Response(
+            {'error': f'An error occurred during PDF export: {str(e)}'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )

@@ -16,4 +16,7 @@ urlpatterns = [
     # Player Analytics — ML models
     path('ml-models/',                  views.get_all_ml_models,        name='all_ml_models'),
     path('ml-models/<int:model_id>/',   views.get_ml_model_detail,      name='ml_model_detail'),
+
+    # Player Analytics — Report PDF Export
+    path('reports/<int:report_id>/export-pdf/', views.export_report_pdf, name='export_report_pdf'),
 ]
