@@ -77,7 +77,7 @@ function AgeGroupTooltip({ active, payload, label }) {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-function DOHDataView({ dataset, type, onBack, onEdit, onReactivate }) {
+function DOHDataView({ dataset, type, onBack, onEdit, onReactivate, readOnly = false }) {
     if (!dataset) return null;
 
     const [showProofModal, setShowProofModal] = useState(false);
@@ -108,7 +108,7 @@ function DOHDataView({ dataset, type, onBack, onEdit, onReactivate }) {
         <>
             <div className={DS.cardPadded}>
 
-                {/* Header */}
+                {/* Header — hide Back button in readOnly mode */}
                 <div className="flex items-center justify-between mb-6">
                     <div className="flex items-center gap-3">
                         <span className="bg-[#8A1B1B] text-white text-sm font-semibold px-4 py-1.5 rounded-lg">
@@ -122,9 +122,11 @@ function DOHDataView({ dataset, type, onBack, onEdit, onReactivate }) {
                             {statusValue === "active" ? "Active" : "Archived"}
                         </span>
                     </div>
-                    <button onClick={onBack} className={DS.btnOutline}>
-                        ← Back
-                    </button>
+                    {!readOnly && (
+                        <button onClick={onBack} className={DS.btnOutline}>
+                            ← Back
+                        </button>
+                    )}
                 </div>
 
                 {/* Source attribution */}
@@ -212,33 +214,33 @@ function DOHDataView({ dataset, type, onBack, onEdit, onReactivate }) {
                     )}
                 </div>
 
-                {/* Footer */}
+                {/* Footer — hide Edit/Reactivate in readOnly mode */}
                 <div className="flex items-center justify-between mt-4 pt-4 border-t border-[#ead8d8]">
                     <div className="space-y-1">
-                    <p className="text-sm text-[#666]">
-                        Added on{" "}
-                        <span className="font-semibold text-[#333]">{formatDate(createdAt)}</span>
-                    </p>
-                    <p className="text-sm text-[#666]">
-                        Recently updated by{" "}
-                        <span className="font-semibold text-[#333]">{updatedBy}</span>
-                        {updatedAt && <> &bull; {formatDate(updatedAt)}</>}
-                    </p>
-                    {dataset.proof && (
-                        <button
-                            onClick={() => setShowProofModal(true)}
-                            className="text-xs text-[#8A1B1B] underline hover:text-[#6d1515] transition"
-                        >
-                            View Source Document
-                        </button>
-                    )}
-                </div>
-                    {statusValue === "active" && (
+                        <p className="text-sm text-[#666]">
+                            Added on{" "}
+                            <span className="font-semibold text-[#333]">{formatDate(createdAt)}</span>
+                        </p>
+                        <p className="text-sm text-[#666]">
+                            Recently updated by{" "}
+                            <span className="font-semibold text-[#333]">{updatedBy}</span>
+                            {updatedAt && <> &bull; {formatDate(updatedAt)}</>}
+                        </p>
+                        {dataset.proof && (
+                            <button
+                                onClick={() => setShowProofModal(true)}
+                                className="text-xs text-[#8A1B1B] underline hover:text-[#6d1515] transition"
+                            >
+                                View Source Document
+                            </button>
+                        )}
+                    </div>
+                    {!readOnly && statusValue === "active" && (
                         <button onClick={onEdit} className={DS.btnOutline}>
                             Update
                         </button>
                     )}
-                    {statusValue === "archived" && (
+                    {!readOnly && statusValue === "archived" && (
                         <button onClick={() => setShowReactivateModal(true)} className={DS.btnEnable}>
                             Reactivate
                         </button>
@@ -246,33 +248,36 @@ function DOHDataView({ dataset, type, onBack, onEdit, onReactivate }) {
                 </div>
             </div>
 
-            {/* Proof Modal */}
-            <DOHProofModal
-                isOpen={showProofModal}
-                onClose={() => setShowProofModal(false)}
-                proofPath={dataset.proof}
-                title={title}
-            />
-            {/* Reactivate Modal */}
-            <ConfirmModal
-                isOpen={showReactivateModal}
-                onClose={() => setShowReactivateModal(false)}
-                onConfirm={() => {
-                    setShowReactivateModal(false);
-                    onReactivate();
-                }}
-                isLoading={false}
-                title="Reactivate this dataset?"
-                description={[
-                    "This dataset will be made active again.",
-                    "It will be visible to the public.",
-                ]}
-                note="You can archive it again at any time."
-                itemLabel="Dataset"
-                itemName={title}
-                confirmLabel="Reactivate"
-                loadingLabel="Reactivating..."
-            />
+            {/* Modals — only mount when not readOnly */}
+            {!readOnly && (
+                <>
+                    <DOHProofModal
+                        isOpen={showProofModal}
+                        onClose={() => setShowProofModal(false)}
+                        proofPath={dataset.proof}
+                        title={title}
+                    />
+                    <ConfirmModal
+                        isOpen={showReactivateModal}
+                        onClose={() => setShowReactivateModal(false)}
+                        onConfirm={() => {
+                            setShowReactivateModal(false);
+                            onReactivate();
+                        }}
+                        isLoading={false}
+                        title="Reactivate this dataset?"
+                        description={[
+                            "This dataset will be made active again.",
+                            "It will be visible to the public.",
+                        ]}
+                        note="You can archive it again at any time."
+                        itemLabel="Dataset"
+                        itemName={title}
+                        confirmLabel="Reactivate"
+                        loadingLabel="Reactivating..."
+                    />
+                </>
+            )}
         </>
     );
 }

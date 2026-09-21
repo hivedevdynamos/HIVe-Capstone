@@ -48,12 +48,12 @@ function ReportsList({ onViewReport }) {
         <div className="space-y-4">
 
             {/* Header */}
-            <div>
+            {/* <div>
                 <h1 className="text-2xl font-bold text-[#8A1B1B]">Reports</h1>
                 <p className="text-sm text-[#666] mt-1">
                     Automatically generated periodic behavioral risk reports.
                 </p>
-            </div>
+            </div> */}
 
             {/* Search */}
             <div className={`${DS.searchWrapper}`}>

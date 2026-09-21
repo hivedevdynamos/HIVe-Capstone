@@ -97,12 +97,12 @@ function PlayerAnalyticsMain({ onSelectThread, onViewModels }) {
 
             {/* Header */}
             <div className="flex items-start justify-between">
-                <div>
+                {/* <div>
                     <h1 className="text-2xl font-bold text-[#8A1B1B]">Player Analytics</h1>
                     <p className="text-sm text-[#666] mt-1">
                         Choose a thread to explore risk assessment data.
                     </p>
-                </div>
+                </div> */}
                 <button onClick={onViewModels} className={DS.btnOutline}>
                     View All AI Model Versions
                 </button>
@@ -143,9 +143,9 @@ function PlayerAnalyticsMain({ onSelectThread, onViewModels }) {
                     <div className="h-px flex-1 bg-[#ead8d8]" />
                 </div>
 
-                <p className="text-xs text-right text-[#666] italic mb-4">
+                {/* <p className="text-xs text-right text-[#666] italic mb-4">
                     From DOH Regional Epidemiology &amp; Surveillance Unit
-                </p>
+                </p> */}
 
                 {/* Province chart */}
                 {provinceDataset ? (
