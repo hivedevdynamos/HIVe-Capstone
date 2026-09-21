@@ -1,21 +1,48 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import ReportsList from "../../components/admin/reports/ReportsList";
+import ReportDetail from "../../components/admin/reports/ReportDetail";
+import Breadcrumb from "../../components/admin/shared/Breadcrumb";
+import { DS } from "../../styles/adminDesignSystem";
 
 function AdminReports() {
-  useEffect(() => {
-    document.title = "Reports | HIVe";
-  }, []);
+    const [view, setView] = useState("list");
+    const [selectedReport, setSelectedReport] = useState(null);
 
-  return (
-    <div className="h-full bg-[#FFF9F9] flex items-center justify-center">
-      <div className="bg-white shadow-xl rounded-2xl p-10 text-center max-w-md w-full border border-[#ead8d8] mx-auto">
-        <h1 className="text-4xl font-extrabold text-[#8A1B1B] mb-4">
-          Reports
-        </h1>
+    useEffect(() => { document.title = "Reports | HIVe"; }, []);
 
-        <p className="text-[#6a4a4e] text-lg">Welcome to the Reports</p>
-      </div>
-    </div>
-  );
+    if (view === "detail" && selectedReport) {
+        return (
+            <div className="h-full">
+                <div className={DS.pageWrapper}>
+                    <div className={DS.innerWrapper}>
+                        <Breadcrumb crumbs={[
+                            { label: "Reports", onClick: () => { setView("list"); setSelectedReport(null); } },
+                            { label: `Report #${selectedReport.report_id}` },
+                        ]} />
+                        <ReportDetail
+                            reportId={selectedReport.report_id}
+                            onBack={() => { setView("list"); setSelectedReport(null); }}
+                        />
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="h-full">
+            <div className={DS.pageWrapper}>
+                <div className={DS.innerWrapper}>
+                    <ReportsList
+                        onViewReport={(report) => {
+                            setSelectedReport(report);
+                            setView("detail");
+                        }}
+                    />
+                </div>
+            </div>
+        </div>
+    );
 }
 
 export default AdminReports;

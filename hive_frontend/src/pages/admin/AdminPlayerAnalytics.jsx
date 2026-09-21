@@ -1,25 +1,67 @@
 import { useEffect } from "react";
-import ModelDetail from "../../components/admin/analytics/ModelDetail";
-import RuleBasedFeedback from "../../components/admin/analytics/RuleBasedFeedback";
+import PlayerAnalyticsMain from "../../components/admin/analytics/PlayerAnalyticsMain";
+import PlayerAnalyticsThread from "../../components/admin/analytics/PlayerAnalyticsThread";
+import MLModelList from "../../components/admin/analytics/MLModelList";
+import Breadcrumb from "../../components/admin/shared/Breadcrumb";
+import { DS } from "../../styles/adminDesignSystem";
+import { useState } from "react";
 
 function AdminPlayerAnalytics() {
-  useEffect(() => {
-    document.title = "Player Analytics | HIVe";
-  }, []);
+    const [view, setView] = useState("main");
+    const [selectedThread, setSelectedThread] = useState(null);
 
-  return (
-    <div className="h-full bg-[#FFF9F9] flex items-center justify-center">
-      {/* <div className="bg-white shadow-xl rounded-2xl p-10 text-center max-w-md w-full border border-[#ead8d8] mx-auto">
-        <h1 className="text-4xl font-extrabold text-[#8A1B1B] mb-4">
-          Player Analytics
-        </h1>
+    useEffect(() => { document.title = "Player Analytics | HIVe"; }, []);
 
-        <p className="text-[#6a4a4e] text-lg">Welcome to the Player Analytics</p>
-      </div> */}
-      <ModelDetail />
-      <RuleBasedFeedback />
-    </div>
-  );
+    if (view === "thread" && selectedThread) {
+        return (
+            <div className="h-full">
+                <div className={DS.pageWrapper}>
+                    <div className={DS.innerWrapper}>
+                        <Breadcrumb crumbs={[
+                            { label: "Player Analytics", onClick: () => setView("main") },
+                            { label: `Thread ${selectedThread.thread_id}` },
+                        ]} />
+                        <PlayerAnalyticsThread
+                            thread={selectedThread}
+                            onBack={() => { setView("main"); setSelectedThread(null); }}
+                        />
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    if (view === "models") {
+        return (
+            <div className="h-full">
+                <div className={DS.pageWrapper}>
+                    <div className={DS.innerWrapper}>
+                        <Breadcrumb crumbs={[
+                            { label: "Player Analytics", onClick: () => setView("main") },
+                            { label: "AI Model Versions" },
+                        ]} />
+                        <MLModelList onBack={() => setView("main")} />
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="h-full">
+            <div className={DS.pageWrapper}>
+                <div className={DS.innerWrapper}>
+                    <PlayerAnalyticsMain
+                        onSelectThread={(thread) => {
+                            setSelectedThread(thread);
+                            setView("thread");
+                        }}
+                        onViewModels={() => setView("models")}
+                    />
+                </div>
+            </div>
+        </div>
+    );
 }
 
 export default AdminPlayerAnalytics;
