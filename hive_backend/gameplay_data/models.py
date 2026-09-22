@@ -10,7 +10,7 @@ class GameThread(models.Model):
     thread_created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"Thread: {self.thread_name}"
+        return f"{self.thread_name}"
 
 class GameLocation(models.Model):
     game_loc_id = models.AutoField(primary_key=True)
@@ -18,7 +18,7 @@ class GameLocation(models.Model):
     game_loc_created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"Location: {self.game_loc_name}"
+        return f"{self.game_loc_name}"
 
 class GameBeat(models.Model):
     beat_id = models.AutoField(primary_key=True)
@@ -41,7 +41,12 @@ class GameBeat(models.Model):
     )
 
     def __str__(self):
-        return f"Beat: {self.beat_name} - Objective: {self.beat_objective} - Order: {self.beat_order_index} - Game Location: {self.game_loc_id.game_loc_name} - Thread: {self.thread_id.thread_name}"
+        return (
+            f"{self.thread_id.thread_name} -\n"
+            f"{self.game_loc_id.game_loc_name} -\n"
+            f"Beat: {self.beat_order_index} -\n"
+            f"Title: {self.beat_name}"
+        )
 
 class BeatProgress(models.Model):
     prog_id = models.AutoField(primary_key=True)
@@ -66,9 +71,9 @@ class Npc(models.Model):
     npc_created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"NPC: {self.npc_name}"
+        return f"{self.npc_name}"
 
-class NpcDialogue(models.Model):
+class Dialogue(models.Model):
     dia_id = models.AutoField(primary_key=True)
     dia_dialogue_text = models.TextField()
     dia_order_index = models.IntegerField(null=True, blank=True)
@@ -77,7 +82,9 @@ class NpcDialogue(models.Model):
 
     npc_id = models.ForeignKey(
         Npc,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name='npc_dialogues'
     )
 
@@ -105,31 +112,37 @@ class NpcDialogue(models.Model):
     )
 
     def __str__(self):
+
+        npc_name = (
+            self.npc_id.npc_name
+            if self.npc_id else "Narrator"
+        )
+        
         dialogue_type = (
             self.dt_id.dt_type_name
-            if self.dt_id else "None"
+            if self.dt_id else "Normal Dialogue"
         )
 
         option_label = (
             self.opt_id.opt_label
             if self.opt_id else "None"
         )
-
+    
         option_dialogue = (
             self.opt_id.opt_dialogue
             if self.opt_id else "None"
         )
 
         return (
-            f"Order: {self.dia_order_index if self.dia_order_index is not None else 'N/A'} - "
-            f"Thread: {self.beat_id.thread_id.thread_name} - "
-            f"Location: {self.beat_id.game_loc_id.game_loc_name} - "
-            f"Beat: {self.beat_id.beat_name} - "
-            f"NPC: {self.npc_id.npc_name} - "
-            f"Dialogue: {self.dia_dialogue_text} - "
-            f"Dialogue Type: {dialogue_type} - "
-            f"Option Label: {option_label} - "
-            f"Option Dialogue: {option_dialogue}"
+            f"Order: {self.dia_order_index if self.dia_order_index is not None else 'N/A'} -\n"
+            f"{self.beat_id.thread_id.thread_name} -\n"
+            f"{self.beat_id.game_loc_id.game_loc_name} -\n"
+            f"Title: {self.beat_id.beat_name} -\n"
+            f"NPC: {npc_name} -\n"
+            f"Dialogue: {self.dia_dialogue_text} -\n"
+            f"Dialogue Type: {dialogue_type} -\n"
+            f"{option_label} -\n"
+            f"{option_dialogue}"
         )
 
 class DialogueType(models.Model):
@@ -138,32 +151,7 @@ class DialogueType(models.Model):
     dt_created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"Dialogue Type: {self.dt_type_name}"
-
-class GameNarrator(models.Model):
-    gn_id = models.AutoField(primary_key=True)
-    gn_dialogue_text = models.TextField()
-    gn_order_index = models.IntegerField()
-    gn_filter_condition = models.CharField(max_length=256, null=True, blank=True)
-    gn_created_at = models.DateTimeField(auto_now_add=True)
-
-    beat_id = models.ForeignKey(
-        GameBeat,
-        on_delete=models.CASCADE,
-        related_name='beat_narrators'
-    )
-
-    dt_id = models.ForeignKey(
-        'DialogueType',
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='narrator_dialogues'
-    )
-
-    def __str__(self):
-        dialogue_type = self.dt_id.dt_type_name if self.dt_id else "None"
-        return f"Order: {self.gn_order_index} - Thread: {self.beat_id.thread_id.thread_name} - Location: {self.beat_id.game_loc_id.game_loc_name} - Beat: {self.beat_id.beat_name} - Narrator Dialogue: {self.gn_dialogue_text} - Dialogue Type: {dialogue_type}"
+        return f"{self.dt_type_name}"
 
 class GameOption(models.Model):
     opt_id = models.AutoField(primary_key=True)
@@ -173,13 +161,20 @@ class GameOption(models.Model):
 
     # The dialogue that presents this option
     dia_id = models.ForeignKey(
-        NpcDialogue,
+        Dialogue,
         on_delete=models.CASCADE,
         related_name='dialogue_options'
     )
 
     def __str__(self):
-        return f"Thread: {self.dia_id.beat_id.thread_id.thread_name} - Location: {self.dia_id.beat_id.game_loc_id.game_loc_name} - Beat: {self.dia_id.beat_id.beat_name} - NPC: {self.dia_id.npc_id.npc_name} - Option: {self.opt_label} - Dialogue: {self.opt_dialogue}"
+        return (
+            f"{self.dia_id.beat_id.thread_id.thread_name} -\n"
+            f"{self.dia_id.beat_id.game_loc_id.game_loc_name} -\n" 
+            f"Title: {self.dia_id.beat_id.beat_name} -\n" 
+            f"NPC: {self.dia_id.npc_id.npc_name} -\n"
+            f"{self.opt_label} -\n" 
+            f"{self.opt_dialogue}"
+        )
 
 class OptionVariable(models.Model):
     ov_id = models.AutoField(primary_key=True)
@@ -198,7 +193,12 @@ class OptionVariable(models.Model):
     )
 
     def __str__(self):
-        return f"OptionVariable: Option label {self.opt_id.opt_label}- OptionVariable: Dialogue {self.opt_id.opt_dialogue} - Variable {self.variable_id.variable_name} - Value {self.ov_value}"
+        return (
+            f"{self.opt_id.opt_label} -\n"
+            f"{self.opt_id.opt_dialogue} -\n"
+            f"Feature Variable: {self.variable_id.variable_name} -\n"
+            f"Value: {self.ov_value}"
+        )
 
 class SessionLog(models.Model):
     log_id = models.AutoField(primary_key=True)
