@@ -102,6 +102,7 @@ INSTALLED_APPS = [
     'submission',
     'official_posts',
     'analytics_reports',
+    'gameplay_data',
 ]
 
 MIDDLEWARE = [
