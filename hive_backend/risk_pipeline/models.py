@@ -95,7 +95,7 @@ class Assessment(models.Model):
         on_delete=models.CASCADE,
         related_name='assessments'
     )
-    thread_id = models.UUIDField(blank=True, null=True)  # FK once thread module exists
+    
     ml_model = models.ForeignKey(
         MlModel,
         on_delete=models.SET_NULL,

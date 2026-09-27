@@ -80,13 +80,14 @@ def aggregate_report(report):
     """
 
     # Fetch all completed assessments within the report date range
-    assessments = Assessment.objects.select_related('sess').filter(
+    assessments = Assessment.objects.select_related('sess', 'sess__thread').filter(
         assess_completed_at__date__gte=report.report_date_start,
         assess_completed_at__date__lte=report.report_date_end,
         assess_is_success=True,
         assess_final_risk_level__isnull=False,
         assess_normalized_features_json__isnull=False,
-        sess__sess_is_synthetic=False,  # real pilot data only
+        sess__sess_is_synthetic=False,
+        sess__thread__isnull=False,  # only sessions with a thread
     )
 
     if not assessments.exists():
@@ -96,10 +97,10 @@ def aggregate_report(report):
             'threads_aggregated': 0,
         }
 
-    # Group assessments by thread_id
+    # Group assessments by thread_id (raw integer FK value)
     thread_map = defaultdict(list)
     for assessment in assessments:
-        thread_map[assessment.thread_id].append(assessment)
+        thread_map[assessment.sess.thread_id].append(assessment)
 
     threads_aggregated = 0
 
