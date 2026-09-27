@@ -14,6 +14,13 @@ class Session(models.Model):
     sess_is_synthetic = models.BooleanField(default=False)
     sess_started_at = models.DateTimeField(auto_now_add=True)
     sess_ended_at = models.DateTimeField(blank=True, null=True)
+    thread = models.ForeignKey(
+        'gameplay_data.GameThread',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        db_column='thread_id'
+    )
 
     class Meta:
         verbose_name = "Session"

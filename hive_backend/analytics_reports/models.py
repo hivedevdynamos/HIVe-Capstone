@@ -67,9 +67,6 @@ class AggregatedData(models.Model):
     agg_date_start = models.DateField()
     agg_date_end = models.DateField()
 
-    # Thread from game module — bare integer FK (no DB constraint)
-    thread_id = models.IntegerField()
-
     # Session counts
     agg_total_session = models.IntegerField(default=0)
     agg_high_risk_count = models.IntegerField(default=0)
@@ -91,11 +88,19 @@ class AggregatedData(models.Model):
         related_name='aggregated_data'
     )
 
+    # Thread from game module
+    thread = models.ForeignKey(
+        'gameplay_data.GameThread',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        db_column='thread_id'
+    )
+
     class Meta:
         verbose_name = "Aggregated Data"
         verbose_name_plural = "Aggregated Data"
-        # One aggregation per thread per report
-        unique_together = [['report', 'thread_id']]
+        unique_together = [['report', 'thread']]
 
     def __str__(self):
         return f"AggData — Report {self.report_id} / Thread {self.thread_id}"
