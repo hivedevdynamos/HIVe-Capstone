@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { DS } from "../../../styles/adminDesignSystem";
 import analyticsService from "../../../services/admin/analyticsReportsService";
-import DOHDataView from "../doh_data/DOHDataView.jsx";   // ← fixed path
+import DOHDataView from "../doh_data/DOHDataView.jsx";
 import dohDataService from "../../../services/admin/dohDataService";
 
 // ── Thread Card ────────────────────────────────────────────────────────────
@@ -17,11 +17,11 @@ function ThreadCard({ thread, onClick }) {
                 Thread {thread.thread_id}
             </p>
             <p className="text-lg font-bold leading-snug">
-                Thread {thread.thread_id}
+                {thread.thread_name}
             </p>
-            <p className="text-sm mt-3 opacity-80">
-                {thread.total_sessions?.toLocaleString() ?? 0} total sessions
-            </p>
+            {thread.thread_desc && (
+                <p className="text-sm mt-3 opacity-80">{thread.thread_desc}</p>
+            )}
         </button>
     );
 }
@@ -55,7 +55,7 @@ function InsightBox({ text }) {
 
 function PlayerAnalyticsMain({ onSelectThread, onViewModels }) {
 
-    // Threads
+    // Threads — plain array from gameplay_data/list_threads/
     const { data: threadsRes, isLoading: threadsLoading } = useQuery({
         queryKey: ["threads"],
         queryFn: analyticsService.getThreads,
@@ -70,10 +70,9 @@ function PlayerAnalyticsMain({ onSelectThread, onViewModels }) {
     });
 
     const dohDatasets = dohListRes?.results || [];
-    const provinceMeta = dohDatasets.find((d) => d.type === "province");
-    const ageGroupMeta = dohDatasets.find((d) => d.type === "age_group");
+    const provinceMeta  = dohDatasets.find((d) => d.type === "province");
+    const ageGroupMeta  = dohDatasets.find((d) => d.type === "age_group");
 
-    // DOH detail — fetch with rows so charts can render
     const { data: provinceDetailRes } = useQuery({
         queryKey: ["dohProvinceDetail-analytics", provinceMeta?.case_prov_id],
         queryFn: () => dohDataService.getProvinceDetail(provinceMeta.case_prov_id),
@@ -88,21 +87,15 @@ function PlayerAnalyticsMain({ onSelectThread, onViewModels }) {
         retry: 1,
     });
 
-    const threads = threadsRes?.results || [];
-    const provinceDataset = provinceDetailRes?.data || null;
-    const ageGroupDataset = ageGroupDetailRes?.data || null;
+    const threads        = Array.isArray(threadsRes) ? threadsRes : [];
+    const provinceDataset  = provinceDetailRes?.data || null;
+    const ageGroupDataset  = ageGroupDetailRes?.data || null;
 
     return (
         <div className="space-y-8">
 
             {/* Header */}
             <div className="flex items-start justify-between">
-                {/* <div>
-                    <h1 className="text-2xl font-bold text-[#8A1B1B]">Player Analytics</h1>
-                    <p className="text-sm text-[#666] mt-1">
-                        Choose a thread to explore risk assessment data.
-                    </p>
-                </div> */}
                 <button onClick={onViewModels} className={DS.btnOutline}>
                     View All AI Model Versions
                 </button>
@@ -143,17 +136,13 @@ function PlayerAnalyticsMain({ onSelectThread, onViewModels }) {
                     <div className="h-px flex-1 bg-[#ead8d8]" />
                 </div>
 
-                {/* <p className="text-xs text-right text-[#666] italic mb-4">
-                    From DOH Regional Epidemiology &amp; Surveillance Unit
-                </p> */}
-
                 {/* Province chart */}
                 {provinceDataset ? (
                     <>
                         <DOHDataView
                             dataset={provinceDataset}
                             type="province"
-                            readOnly              // ← hides Back/Edit/Reactivate buttons
+                            readOnly
                         />
                         <InsightBox text={null} />
                     </>

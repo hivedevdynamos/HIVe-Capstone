@@ -81,7 +81,7 @@ function DOHDataView({ dataset, type, onBack, onEdit, onReactivate, readOnly = f
     if (!dataset) return null;
 
     const [showProofModal, setShowProofModal] = useState(false);
-    const [showReactivateModal, setShowReactivateModal] = useState(false); 
+    const [showReactivateModal, setShowReactivateModal] = useState(false);
 
     const isProvince  = type === "province";
     const rows        = dataset.rows || [];
@@ -248,35 +248,35 @@ function DOHDataView({ dataset, type, onBack, onEdit, onReactivate, readOnly = f
                 </div>
             </div>
 
-            {/* Modals — only mount when not readOnly */}
+            {/* Proof modal — always mounted, works in readOnly too */}
+            <DOHProofModal
+                isOpen={showProofModal}
+                onClose={() => setShowProofModal(false)}
+                proofPath={dataset.proof}
+                title={title}
+            />
+
+            {/* Reactivate confirm — admin only, gated behind readOnly */}
             {!readOnly && (
-                <>
-                    <DOHProofModal
-                        isOpen={showProofModal}
-                        onClose={() => setShowProofModal(false)}
-                        proofPath={dataset.proof}
-                        title={title}
-                    />
-                    <ConfirmModal
-                        isOpen={showReactivateModal}
-                        onClose={() => setShowReactivateModal(false)}
-                        onConfirm={() => {
-                            setShowReactivateModal(false);
-                            onReactivate();
-                        }}
-                        isLoading={false}
-                        title="Reactivate this dataset?"
-                        description={[
-                            "This dataset will be made active again.",
-                            "It will be visible to the public.",
-                        ]}
-                        note="You can archive it again at any time."
-                        itemLabel="Dataset"
-                        itemName={title}
-                        confirmLabel="Reactivate"
-                        loadingLabel="Reactivating..."
-                    />
-                </>
+                <ConfirmModal
+                    isOpen={showReactivateModal}
+                    onClose={() => setShowReactivateModal(false)}
+                    onConfirm={() => {
+                        setShowReactivateModal(false);
+                        onReactivate();
+                    }}
+                    isLoading={false}
+                    title="Reactivate this dataset?"
+                    description={[
+                        "This dataset will be made active again.",
+                        "It will be visible to the public.",
+                    ]}
+                    note="You can archive it again at any time."
+                    itemLabel="Dataset"
+                    itemName={title}
+                    confirmLabel="Reactivate"
+                    loadingLabel="Reactivating..."
+                />
             )}
         </>
     );

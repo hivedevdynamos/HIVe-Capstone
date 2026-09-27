@@ -3,8 +3,10 @@
 import axiosClient from "../apiClient.js";
 
 const API_ENDPOINTS = {
+    // Threads — from gameplay_data module
+    THREADS:             "/gameplay_data/list_threads/",
+
     // Player Analytics
-    THREADS:             "/analytics_reports/threads/",
     THREAD_ANALYTICS:    (threadId) => `/analytics_reports/threads/${threadId}/`,
     ML_MODELS:           "/analytics_reports/ml-models/",
     ML_MODEL_DETAIL:     (modelId)  => `/analytics_reports/ml-models/${modelId}/`,
@@ -17,18 +19,20 @@ const API_ENDPOINTS = {
 
 const analyticsReportsService = {
 
-    // ── Player Analytics — Threads ────────────────────────────────────────────
+    // ── Threads — from gameplay_data ──────────────────────────────────────────
 
     getThreads: async () => {
         try {
             const response = await axiosClient.get(API_ENDPOINTS.THREADS);
-            return response.data;
+            return response.data; // plain array: [{ id, thread_name, thread_desc }, ...]
         } catch (error) {
             const errorMsg = error.response?.data?.error || error.message;
             console.error("Error fetching threads:", errorMsg);
             throw error;
         }
     },
+
+    // ── Player Analytics — Thread Analytics ───────────────────────────────────
 
     getThreadAnalytics: async (threadId, params = {}) => {
         try {
