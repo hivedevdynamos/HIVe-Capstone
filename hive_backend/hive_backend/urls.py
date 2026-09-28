@@ -15,6 +15,10 @@ urlpatterns = [
     path('risk_pipeline/', include('risk_pipeline.urls')),
     path('notif_activity/', include('notif_activity.urls')),
     path('doh_data/', include('doh_data.urls')),
+    path('submission/', include('submission.urls')),
+    path('official_posts/', include('official_posts.urls')),
+    path('analytics_reports/', include('analytics_reports.urls')),
+    path('gameplay_data/', include('gameplay_data.urls')),
 
     path('', home, name='home'),
 ]

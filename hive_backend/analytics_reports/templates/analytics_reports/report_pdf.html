@@ -1,0 +1,367 @@
+{% load report_filters %}
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            font-size: 12px;
+            color: #1a1a1a;
+            margin: 40px;
+        }
+
+        h1 {
+            font-size: 18px;
+            color: #8B0000;
+            margin-bottom: 4px;
+        }
+
+        h2 {
+            font-size: 14px;
+            color: #8B0000;
+            margin-top: 24px;
+            margin-bottom: 6px;
+            border-bottom: 1px solid #8B0000;
+            padding-bottom: 4px;
+        }
+
+        h3 {
+            font-size: 12px;
+            color: #333;
+            margin-top: 16px;
+            margin-bottom: 4px;
+        }
+
+        .meta {
+            font-size: 11px;
+            color: #555;
+            margin-bottom: 24px;
+            line-height: 1.8;
+        }
+
+        .meta strong {
+            color: #1a1a1a;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 8px;
+            margin-bottom: 12px;
+            font-size: 11px;
+        }
+
+        th {
+            background-color: #8B0000;
+            color: white;
+            padding: 6px 8px;
+            text-align: left;
+        }
+
+        td {
+            padding: 5px 8px;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        tr:nth-child(even) td {
+            background-color: #f9f9f9;
+        }
+
+        .insight-box {
+            background-color: #f0f7f0;
+            border-left: 3px solid #4a7c4e;
+            padding: 8px 12px;
+            margin: 8px 0 16px 0;
+            font-size: 11px;
+            color: #333;
+            line-height: 1.6;
+        }
+
+        .insight-label {
+            font-weight: bold;
+            color: #4a7c4e;
+            font-size: 10px;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+
+        .summary-box {
+            background-color: #fff8f0;
+            border-left: 3px solid #8B0000;
+            padding: 10px 14px;
+            margin: 12px 0;
+            font-size: 11px;
+            line-height: 1.7;
+        }
+
+        .stats-row {
+            margin: 8px 0;
+            font-size: 11px;
+        }
+
+        .page-break {
+            page-break-before: always;
+        }
+
+        .thread-header {
+            background-color: #8B0000;
+            color: white;
+            padding: 8px 12px;
+            font-size: 13px;
+            font-weight: bold;
+            margin-top: 24px;
+        }
+
+        .section-title {
+            font-size: 11px;
+            font-weight: bold;
+            color: #555;
+            margin-top: 14px;
+            margin-bottom: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        hr {
+            border: none;
+            border-top: 1px solid #e0e0e0;
+            margin: 16px 0;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ================================================================ -->
+    <!-- COVER / HEADER                                                    -->
+    <!-- ================================================================ -->
+    <h1>Aggregated Behavioral Risk Report</h1>
+    <div class="meta">
+        <strong>Period Type:</strong> {{ period_name }}<br>
+        <strong>Date Generated:</strong> {{ report.report_created_at|date:"F j, Y" }}<br>
+        <strong>For Time Period:</strong> {{ report.report_date_start|date:"F j, Y" }} – {{ report.report_date_end|date:"F j, Y" }}<br>
+        <strong>Risk Model:</strong> Ordinal Logistic Regression (OLR)<br>
+        <strong>System:</strong> HIVe: A Gamified HIV Education with AI-Driven Behavioral Risk Assessment and Public Health Decision Support in the Philippines
+    </div>
+
+    <hr>
+
+    <!-- ================================================================ -->
+    <!-- PER THREAD SECTIONS                                               -->
+    <!-- ================================================================ -->
+    {% for agg in aggregated_data %}
+
+    <div class="thread-header">Thread {{ agg.thread_id }}</div>
+
+    <!-- Risk Overview -->
+    <h2>Risk Overview</h2>
+
+    <div class="stats-row">
+        <strong>Total Sessions:</strong> {{ agg.agg_total_session }} &nbsp;|&nbsp;
+        <strong>High Risk:</strong> {{ agg.agg_high_risk_count }} &nbsp;|&nbsp;
+        <strong>Moderate Risk:</strong> {{ agg.agg_moderate_risk_count }} &nbsp;|&nbsp;
+        <strong>Low Risk:</strong> {{ agg.agg_low_risk_count }}
+    </div>
+    <div class="stats-row">
+        <strong>Average AI Score:</strong> {{ agg.agg_average_ai_score }}
+    </div>
+
+    <!-- Distribution insight -->
+    {% if insight_json %}
+        {% for thread in insight_json.threads %}
+            {% if thread.thread_id == agg.thread_id %}
+                <div class="section-title">Distribution of Behavioral Risk Levels</div>
+                <div class="insight-box">
+                    <div class="insight-label">LLM-Generated Insight</div>
+                    {{ thread.graphs.risk_distribution }}
+                </div>
+
+                <div class="section-title">Behavioral Risk Trend Over Time</div>
+                <div class="insight-box">
+                    <div class="insight-label">LLM-Generated Insight</div>
+                    {{ thread.graphs.risk_trend }}
+                </div>
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+
+    <!-- Age Group -->
+    <h2>Risk Level Distribution by Age Group</h2>
+    <table>
+        <tr>
+            <th>Age Group</th>
+            <th>Total</th>
+            <th>High Risk</th>
+            <th>Moderate Risk</th>
+            <th>Low Risk</th>
+        </tr>
+        {% for ag in agg.age_groups.all %}
+        <tr>
+            <td>{{ ag.age_group_name }}</td>
+            <td>{{ ag.age_group_total_session }}</td>
+            <td>{{ ag.age_group_high_risk_count }}</td>
+            <td>{{ ag.age_group_moderate_risk_count }}</td>
+            <td>{{ ag.age_group_low_risk_count }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+    {% if insight_json %}
+        {% for thread in insight_json.threads %}
+            {% if thread.thread_id == agg.thread_id %}
+                <div class="insight-box">
+                    <div class="insight-label">LLM-Generated Insight</div>
+                    {{ thread.graphs.age_group_vs_risk }}
+                </div>
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+
+    <!-- Sex -->
+    <h2>Risk Level Distribution by Sex</h2>
+    <table>
+        <tr>
+            <th>Sex</th>
+            <th>Total</th>
+            <th>High Risk</th>
+            <th>Moderate Risk</th>
+            <th>Low Risk</th>
+        </tr>
+        {% for sex in agg.sexes.all %}
+        <tr>
+            <td>{{ sex.sex_name|capfirst }}</td>
+            <td>{{ sex.sex_total_session }}</td>
+            <td>{{ sex.sex_high_risk_count }}</td>
+            <td>{{ sex.sex_moderate_risk_count }}</td>
+            <td>{{ sex.sex_low_risk_count }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+    {% if insight_json %}
+        {% for thread in insight_json.threads %}
+            {% if thread.thread_id == agg.thread_id %}
+                <div class="insight-box">
+                    <div class="insight-label">LLM-Generated Insight</div>
+                    {{ thread.graphs.sex_vs_risk }}
+                </div>
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+
+    <!-- Location -->
+    <h2>Risk Level Distribution by Location</h2>
+    <table>
+        <tr>
+            <th>City / Municipality</th>
+            <th>Total</th>
+            <th>High Risk</th>
+            <th>Moderate Risk</th>
+            <th>Low Risk</th>
+        </tr>
+        {% for loc in agg.locations.all %}
+        <tr>
+            <td>{{ loc.loc_city }}</td>
+            <td>{{ loc.loc_total_session }}</td>
+            <td>{{ loc.loc_high_risk_count }}</td>
+            <td>{{ loc.loc_moderate_risk_count }}</td>
+            <td>{{ loc.loc_low_risk_count }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+    {% if insight_json %}
+        {% for thread in insight_json.threads %}
+            {% if thread.thread_id == agg.thread_id %}
+                <div class="insight-box">
+                    <div class="insight-label">LLM-Generated Insight</div>
+                    {{ thread.graphs.location_vs_risk }}
+                </div>
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+
+    <!-- Average Behavioral Feature Values by Risk Level -->
+    <h2>Average Behavioral Feature Values by Risk Level</h2>
+    <table>
+        <tr>
+            <th>Feature</th>
+            <th>Low Risk Avg</th>
+            <th>Moderate Risk Avg</th>
+            <th>High Risk Avg</th>
+        </tr>
+        {% with thread_features=feature_averages|get_item:agg.thread_id %}
+        {% with low=thread_features.low moderate=thread_features.moderate high=thread_features.high %}
+        {% for feature, low_val in low.items %}
+        <tr>
+            <td>{{ feature|title }}</td>
+            <td>{{ low_val }}</td>
+            <td>{{ moderate|get_item:feature|default:"—" }}</td>
+            <td>{{ high|get_item:feature|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+        {% endwith %}
+        {% endwith %}
+    </table>
+
+    {% if insight_json %}
+        {% for thread in insight_json.threads %}
+            {% if thread.thread_id == agg.thread_id %}
+                <div class="insight-box">
+                    <div class="insight-label">LLM-Generated Insight</div>
+                    {{ thread.graphs.average_features }}
+                </div>
+
+                <!-- Thread Summary -->
+                <h2>Thread Summary</h2>
+                <div class="summary-box">{{ thread.thread_summary }}</div>
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+
+    {% if not forloop.last %}
+    <div class="page-break"></div>
+    {% endif %}
+
+    {% endfor %}
+
+    <!-- ================================================================ -->
+    <!-- DOH SUPPLEMENTARY DATA                                            -->
+    <!-- ================================================================ -->
+    <div class="page-break"></div>
+
+    <h2>Supplementary DOH Case Data</h2>
+    <p style="font-size:11px; color:#555; margin-bottom:12px;">
+        Source: DOH Regional Epidemiology &amp; Surveillance Unit.
+        Presented as standalone context — not directly connected to game findings.
+    </p>
+
+    {% if insight_json %}
+        <div class="section-title">Distribution of HIV/AIDS Cases by Province</div>
+        <div class="insight-box">
+            <div class="insight-label">LLM-Generated Insight</div>
+            {{ insight_json.doh_data.province_trend }}
+        </div>
+
+        <div class="section-title">Age Group and Sex Distribution of HIV/AIDS Cases</div>
+        <div class="insight-box">
+            <div class="insight-label">LLM-Generated Insight</div>
+            {{ insight_json.doh_data.age_sex_distribution }}
+        </div>
+    {% endif %}
+
+    <!-- ================================================================ -->
+    <!-- OVERALL SUMMARY                                                   -->
+    <!-- ================================================================ -->
+    {% if insight_json %}
+    <h2>Overall Summary and Recommendation</h2>
+    <div class="summary-box">
+        <strong>Summary:</strong><br>
+        {{ insight_json.overall_summary }}
+    </div>
+    <div class="summary-box">
+        <strong>Recommendation:</strong><br>
+        {{ insight_json.overall_recommendation }}
+    </div>
+    {% endif %}
+
+</body>
+</html>

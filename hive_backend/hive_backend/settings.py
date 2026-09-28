@@ -99,6 +99,10 @@ INSTALLED_APPS = [
     'risk_pipeline',
     'notif_activity',
     'doh_data',
+    'submission',
+    'official_posts',
+    'analytics_reports',
+    'gameplay_data',
 ]
 
 MIDDLEWARE = [
@@ -287,3 +291,9 @@ RECAPTCHA_MINIMUM_SCORE = 0.5
 # Supabase settings
 SUPABASE_URL = os.environ.get('SUPABASE_URL')
 SUPABASE_SERVICE_ROLE_KEY = os.environ.get('SUPABASE_SERVICE_ROLE_KEY')
+
+# For Cron jobs
+REPORT_GENERATION_SECRET = os.environ.get('REPORT_GENERATION_SECRET', '')
+
+# For Gemini LLM
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
