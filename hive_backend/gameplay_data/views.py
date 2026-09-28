@@ -64,7 +64,7 @@ def list_threads(request):
     Returns active threads for the player selection screen.
     """
     threads = GameThread.objects.filter(thread_is_active=True).values(
-        'id', 'thread_name', 'thread_desc'
+        'thread_id', 'thread_name', 'thread_desc'
     )
     return Response(list(threads), status=status.HTTP_200_OK)
 
