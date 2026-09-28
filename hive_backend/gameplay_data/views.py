@@ -62,6 +62,19 @@ def resolve_session(request):
 # ==========================================
 # STEP 2: STARTING THE GAME THREAD
 # ==========================================
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def list_threads(request):
+    """
+    Returns active threads for the player selection screen.
+    """
+    threads = GameThread.objects.filter(thread_is_active=True).values(
+        'thread_id', 'thread_name', 'thread_desc'
+    )
+
+    return Response(list(threads), status=status.HTTP_200_OK)
+
 def resolve_location_name(location_data_str):
     """
     Parses a JSON location string containing latitude/longitude 
@@ -118,6 +131,26 @@ def save_player_demographics(request):
 
     clean_location = resolve_location_name(raw_location)
 
+    # 1. Branch C Check: Finished session lookup
+    finished_session = (
+        Session.objects.filter(sess_token=sess_token, thread_id=thread_id, sess_is_active=False)
+        .order_by('-sess_started_at')
+        .first()
+    )
+
+    if finished_session:
+        return Response({'branch': 'C', 'sess_id': finished_session.pk}, status=status.HTTP_200_OK,)
+
+    # 2. Branch D: Fresh Session Creation
+    entry_beat = (
+        GameBeat.objects.filter(thread_id=thread_id)
+        .order_by('beat_order_index')
+        .first()
+    )
+
+    if not entry_beat:
+        return Response({'error': 'Selected thread has no configured beats.'}, status=status.HTTP_400_BAD_REQUEST,)
+
     try:
         with transaction.atomic():
             session = Session.objects.create(
@@ -135,92 +168,12 @@ def save_player_demographics(request):
             BeatProgress.objects.create(
                 prog_is_completed=False,
                 sess_id=session,
-                beat_id=GameBeat.objects.filter(thread_id=thread_id).order_by('beat_order_index').first()
+                beat_id=entry_beat
             )
-    except GameThread.DoesNotExist:
-        return Response({"status": False, "error": f"GameThread with id {thread_id} does not exist."}, status=status.HTTP_400_BAD_REQUEST)
     except Exception as e:
         return Response({"status": False, "error": f"Failed to save player demographics: {e}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR,)
 
-    return Response({"status": "success"}, status=status.HTTP_200_OK)
-
-
-
-
-
-
-
-
-
-@api_view(['POST'])
-@authentication_classes([])
-@permission_classes([AllowAny])
-def start_or_resume_thread(request):
-    data = request.data
-    sess_token = data.get('sess_token')
-    thread_id = data.get('thread_id')
-
-    if not sess_token or not thread_id:
-        return Response(
-            {'error': 'sess_token and thread_id are required'},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    # 1. Branch C Check: Finished session lookup
-    finished_session = (
-        Session.objects.filter(
-            sess_token=sess_token, thread_id=thread_id, sess_is_active=False
-        )
-        .order_by('-sess_started_at')
-        .first()
-    )
-
-    if finished_session:
-        return Response(
-            {'branch': 'C', 'sess_id': finished_session.pk},
-            status=status.HTTP_200_OK,
-        )
-
-    # 2. Branch D: Fresh Session Creation
-    entry_beat = (
-        GameBeat.objects.filter(thread_id=thread_id)
-        .order_by('beat_order_index')
-        .first()
-    )
-
-    if not entry_beat:
-        return Response(
-            {'error': 'Selected thread has no configured beats.'},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    with transaction.atomic():
-        session = Session.objects.create(
-            sess_token=sess_token,
-            sess_nickname=data.get('nickname'),
-            sess_age=data.get('age'),
-            sess_sex=data.get('sex'),
-            sess_location=data.get('location'),
-            sess_is_active=True,
-            sess_started_at=timezone.now(),
-            thread_id_id=thread_id,
-        )
-
-        BeatProgress.objects.create(
-            sess_id=session,
-            beat_id=entry_beat,
-            prog_is_completed=False,
-        )
-
-    return Response(
-        {
-            'branch': 'D',
-            'sess_id': session.pk,
-            'first_beat_id': entry_beat.pk,
-        },
-        status=status.HTTP_201_CREATED,
-    )
-
+    return Response({'branch': 'D', 'sess_id': session.pk, 'first_beat_id': entry_beat.pk,}, status=status.HTTP_201_CREATED,)
 
 # ==========================================
 # STEP 3: RESOLVE ACTIVE BEAT PROGRESS
