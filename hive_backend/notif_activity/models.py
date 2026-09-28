@@ -26,7 +26,7 @@ class Notification(models.Model):
         # Reports
         REPORT_GENERATED        = 'report_generated', 'New Report Generated'
         
-        # Additional
+        # Submission
         DATA_REQUEST            = 'data_request', 'New Data Request Received'
         FEEDBACK_SUBMITTED      = 'feedback_submitted', 'New Feedback Submitted'
 

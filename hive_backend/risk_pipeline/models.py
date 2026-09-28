@@ -11,8 +11,16 @@ class Session(models.Model):
     sess_sex = models.CharField(max_length=20)
     sess_location = models.CharField(max_length=255, blank=True, null=True)
     sess_is_active = models.BooleanField(default=True)
+    sess_is_synthetic = models.BooleanField(default=False)
     sess_started_at = models.DateTimeField(auto_now_add=True)
     sess_ended_at = models.DateTimeField(blank=True, null=True)
+    thread = models.ForeignKey(
+        'gameplay_data.GameThread',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        db_column='thread_id'
+    )
 
     class Meta:
         verbose_name = "Session"
@@ -23,10 +31,13 @@ class Session(models.Model):
 
 
 class MlModel(models.Model):
-    """
-    Tracks versioned OLR model deployments.
-    Only one model should have ml_model_is_active=True at a time.
-    """
+
+    DATA_USED_CHOICES = [
+        ('synthetic', 'Synthetic'),
+        ('mix', 'Mix'),
+        ('real', 'Real'),
+    ]
+
     ml_model_id = models.AutoField(primary_key=True)
     ml_model_ver_no = models.CharField(max_length=50, unique=True)
     ml_model_trained_date = models.DateField()
@@ -34,13 +45,19 @@ class MlModel(models.Model):
     ml_model_confidence_metrics = models.JSONField(blank=True, null=True)
     ml_model_is_active = models.BooleanField(default=False)
     ml_model_deployed_at = models.DateTimeField(blank=True, null=True)
+    ml_model_file_path = models.CharField(max_length=255, default="")   # path to .pkl file
+    ml_model_data_used = models.CharField(                              # training data type
+        max_length=10,
+        choices=DATA_USED_CHOICES,
+        default='synthetic'
+    )
 
     class Meta:
         verbose_name = "ML Model"
         verbose_name_plural = "ML Models"
 
     def __str__(self):
-        return f"MLModel v{self.ml_model_ver_no} ({'active' if self.ml_model_is_active else 'inactive'})"
+        return f"MLModel v{self.ml_model_ver_no} ({'active' if self.ml_model_is_active else 'inactive'}) — {self.ml_model_data_used}"
 
 
 class Assessment(models.Model):
@@ -78,7 +95,7 @@ class Assessment(models.Model):
         on_delete=models.CASCADE,
         related_name='assessments'
     )
-    thread_id = models.UUIDField(blank=True, null=True)  # FK once thread module exists
+    
     ml_model = models.ForeignKey(
         MlModel,
         on_delete=models.SET_NULL,
