@@ -140,7 +140,7 @@
     <div class="meta">
         <strong>Period Type:</strong> {{ period_name }}<br>
         <strong>Date Generated:</strong> {{ report.report_created_at|date:"F j, Y" }}<br>
-        <strong>For Time Period:</strong> {{ report.report_date_start|date:"F j, Y" }} – {{ report.report_date_end|date:"F j, Y" }}<br>
+        <strong>For Time Period:</strong> {{ report.report_date_start|date:"F j, Y" }} - {{ report.report_date_end|date:"F j, Y" }}<br>
         <strong>Risk Model:</strong> Ordinal Logistic Regression (OLR)<br>
         <strong>System:</strong> HIVe: A Gamified HIV Education with AI-Driven Behavioral Risk Assessment and Public Health Decision Support in the Philippines
     </div>
@@ -152,7 +152,12 @@
     <!-- ================================================================ -->
     {% for agg in aggregated_data %}
 
-    <div class="thread-header">Thread {{ agg.thread_id }}</div>
+    <div class="thread-header">{{ agg.thread.thread_name }}</div>
+    {% if agg.thread.thread_desc %}
+    <p style="font-size: 11px; color: #555; margin: 4px 0 12px 0; font-style: italic;">
+        {{ agg.thread.thread_desc }}
+    </p>
+    {% endif %}
 
     <!-- Risk Overview -->
     <h2>Risk Overview</h2>

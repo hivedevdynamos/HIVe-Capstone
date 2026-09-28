@@ -29,7 +29,7 @@ def generate_report_pdf(report):
             'sexes',
             'locations',
             'risk_level_feature_averages',
-        ).all(),
+        ).select_related('thread').all(),
         'insight_json': insight_json,
         'feature_averages': feature_averages,
     }

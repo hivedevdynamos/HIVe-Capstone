@@ -25,7 +25,6 @@ from .pdf_export import generate_report_pdf
 
 
 # generate_report — intentionally no auth, secured by secret key header
-@api_view(['POST'])
 @permission_classes([])
 @api_view(['POST'])
 def generate_report(request):
@@ -228,6 +227,7 @@ def get_report_detail(request, report_id):
                 'aggregated_data__sexes',
                 'aggregated_data__locations',
                 'aggregated_data__risk_level_feature_averages',
+                'aggregated_data__thread',
             ).get(report_id=report_id)
         except Report.DoesNotExist:
             return Response(
@@ -309,7 +309,7 @@ def get_thread_analytics(request, thread_id):
     """
     try:
         agg_qs = AggregatedData.objects.select_related(
-            'report__period'
+            'report__period', 'thread'
         ).prefetch_related(
             'age_groups',
             'sexes',
@@ -353,6 +353,8 @@ def get_thread_analytics(request, thread_id):
 
         data = {
             'thread_id':                  agg.thread_id,
+            'thread_name':                agg.thread.thread_name if agg.thread else None,
+            'thread_desc':                agg.thread.thread_desc if agg.thread else None,
             'date_start':                 agg.agg_date_start,
             'date_end':                   agg.agg_date_end,
             'total_session':              agg.agg_total_session,
@@ -514,6 +516,7 @@ def export_report_pdf(request, report_id):
                 'aggregated_data__sexes',
                 'aggregated_data__locations',
                 'aggregated_data__risk_level_feature_averages',
+                'aggregated_data__thread',
             ).get(report_id=report_id)
         except Report.DoesNotExist:
             return Response(

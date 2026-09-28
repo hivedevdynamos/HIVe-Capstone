@@ -193,12 +193,9 @@ class ReportDetailSerializer(serializers.ModelSerializer):
 
 
 class ThreadAnalyticsSerializer(serializers.Serializer):
-    """
-    Not model-backed — assembles data from AggregatedData
-    for a specific thread across a date range.
-    Used by the thread analytics endpoint.
-    """
     thread_id = serializers.IntegerField()
+    thread_name = serializers.CharField(allow_null=True)
+    thread_desc = serializers.CharField(allow_null=True)
     date_start = serializers.DateField()
     date_end = serializers.DateField()
     total_session = serializers.IntegerField()
