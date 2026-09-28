@@ -1,6 +1,5 @@
 from django.db import models
 from risk_pipeline.models import Session
-from rule_based_feedback.models import FeatureVariable
 
 class GameThread(models.Model):
     thread_id = models.AutoField(primary_key=True)
@@ -39,6 +38,11 @@ class GameBeat(models.Model):
         on_delete=models.CASCADE, 
         related_name='thread_beats'
     )
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['thread_id', 'beat_order_index']),
+        ]
 
     def __str__(self):
         return (
@@ -155,6 +159,7 @@ class DialogueType(models.Model):
 
 class GameOption(models.Model):
     opt_id = models.AutoField(primary_key=True)
+    opt_order_index = models.IntegerField()
     opt_label = models.CharField(max_length=20)
     opt_dialogue = models.TextField()
     opt_created_at = models.DateTimeField(auto_now_add=True)
@@ -187,7 +192,7 @@ class OptionVariable(models.Model):
     )
 
     variable_id = models.ForeignKey(
-        FeatureVariable,
+        'rule_based_feedback.FeatureVariable',
         on_delete=models.CASCADE,
         related_name='variable_options'
     )
@@ -211,7 +216,7 @@ class SessionLog(models.Model):
     )
 
     sess_id = models.ForeignKey(
-        Session,
+        'risk_pipeline.Session',
         on_delete=models.CASCADE,
         related_name='session_logs'
     )
