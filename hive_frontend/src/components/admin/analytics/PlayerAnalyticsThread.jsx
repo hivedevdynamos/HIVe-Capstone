@@ -256,8 +256,10 @@ function PlayerAnalyticsThread({ thread, onBack }) {
             {/* Header */}
             <div className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-2xl font-bold text-[#8A1B1B]">Player Analytics</h1>
-                    <p className="text-sm text-[#666] mt-1">Thread {thread.thread_id}</p>
+                    <h1 className="text-2xl font-bold text-[#8A1B1B]">{thread.thread_name}</h1>
+                    {thread.thread_desc && (
+                        <p className="text-sm text-[#666] mt-1">{thread.thread_desc}</p>
+                    )}
                 </div>
                 <button onClick={onBack} className={DS.btnOutline}>← Back</button>
             </div>
@@ -463,10 +465,10 @@ function PlayerAnalyticsThread({ thread, onBack }) {
                         No feature data available yet.
                     </p>
                 )}
-                <ResponsiveContainer width="100%" height={320}>
+                <ResponsiveContainer width="100%" height={360}>
                     <BarChart
                         data={features.chartData}
-                        margin={{ top: 10, right: 20, left: 0, bottom: 60 }}
+                        margin={{ top: 10, right: 20, left: 0, bottom: 80 }}
                     >
                         <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                         <XAxis
@@ -482,7 +484,7 @@ function PlayerAnalyticsThread({ thread, onBack }) {
                             tickFormatter={(v) => v.toFixed(1)}
                         />
                         <Tooltip content={<RiskTooltip />} />
-                        <Legend />
+                        <Legend verticalAlign="top" wrapperStyle={{ paddingBottom: 10 }} />
                         <Bar dataKey="Low" fill={FEATURE_COLORS.low} opacity={features.hasData ? 1 : 0.2} />
                         <Bar dataKey="Moderate" fill={FEATURE_COLORS.moderate} opacity={features.hasData ? 1 : 0.2} />
                         <Bar dataKey="High" fill={FEATURE_COLORS.high} opacity={features.hasData ? 1 : 0.2} />
