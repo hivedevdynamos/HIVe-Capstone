@@ -1,7 +1,7 @@
 import math
 from django.conf import settings
 from django.db.models import Q, Sum
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, authentication_classes
 from rest_framework.response import Response
 from rest_framework import status
 
@@ -25,8 +25,9 @@ from .pdf_export import generate_report_pdf
 
 
 # generate_report — intentionally no auth, secured by secret key header
-@permission_classes([])
 @api_view(['POST'])
+@authentication_classes([])
+@permission_classes([])
 def generate_report(request):
     """
     Generates a periodic report — triggered by external cron service.
@@ -79,6 +80,7 @@ def generate_report(request):
             report_date_start=report_date_start,
             report_date_end=report_date_end,
         )
+        report.refresh_from_db()
 
         try:
             # Step 1: Aggregate data
