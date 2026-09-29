@@ -87,9 +87,26 @@ function PlayerAnalyticsMain({ onSelectThread, onViewModels }) {
         retry: 1,
     });
 
-    const threads        = Array.isArray(threadsRes) ? threadsRes : [];
-    const provinceDataset  = provinceDetailRes?.data || null;
-    const ageGroupDataset  = ageGroupDetailRes?.data || null;
+    // Latest report — for DOH LLM insights
+    const { data: reportsRes } = useQuery({
+        queryKey: ["latestReport-analytics"],
+        queryFn: () => analyticsService.getAllReports({ page: 1, pageSize: 1, sort: '-report_created_at' }),
+        retry: 1,
+    });
+
+    const latestReport = reportsRes?.results?.[0] || null;
+
+    const { data: reportDetailRes } = useQuery({
+        queryKey: ["latestReportDetail-analytics", latestReport?.report_id],
+        queryFn: () => analyticsService.getReportDetail(latestReport.report_id),
+        enabled: !!latestReport?.report_id,
+        retry: 1,
+    });
+
+    const threads         = Array.isArray(threadsRes) ? threadsRes : [];
+    const provinceDataset = provinceDetailRes?.data || null;
+    const ageGroupDataset = ageGroupDetailRes?.data || null;
+    const dohInsight      = reportDetailRes?.data?.llm_insight?.insight_json?.doh_data || null;
 
     return (
         <div className="space-y-8">
@@ -144,7 +161,7 @@ function PlayerAnalyticsMain({ onSelectThread, onViewModels }) {
                             type="province"
                             readOnly
                         />
-                        <InsightBox text={null} />
+                        <InsightBox text={dohInsight?.province_trend} />
                     </>
                 ) : (
                     <div className="border border-dashed border-[#ccc] rounded-xl p-8
@@ -162,7 +179,7 @@ function PlayerAnalyticsMain({ onSelectThread, onViewModels }) {
                             type="age_group"
                             readOnly
                         />
-                        <InsightBox text={null} />
+                        <InsightBox text={dohInsight?.age_sex_distribution} />
                     </>
                 ) : (
                     <div className="border border-dashed border-[#ccc] rounded-xl p-8
