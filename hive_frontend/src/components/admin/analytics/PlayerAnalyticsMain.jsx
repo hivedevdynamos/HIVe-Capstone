@@ -37,15 +37,20 @@ function EmptyThreadCard() {
 }
 
 function InsightBox({ text, generatedAt }) {
-    if (!text) return (
+    // text can be a string (old) or { insight, recommendation } (new)
+    const isObject = text && typeof text === 'object';
+    const hasContent = text && (typeof text === 'string' || isObject);
+
+    if (!hasContent) return (
         <div className="bg-[#f5f5f5] border-l-4 border-[#ccc] rounded-r-lg p-4 mt-3">
             <p className="text-xs font-bold text-[#999] uppercase mb-1">LLM-Generated Insight</p>
             <p className="text-sm text-[#aaa] italic">Insight not yet available.</p>
         </div>
     );
+
     return (
         <div className="bg-[#f0f7f0] border-l-4 border-[#4a7c4e] rounded-r-lg p-4 mt-3">
-            <div className="flex items-center gap-2 mb-2">
+            <div className="flex items-center gap-2 mb-3">
                 <span className="inline-flex items-center gap-1.5 bg-[#317C40] text-white
                     text-xs font-semibold px-2.5 py-1 rounded-full">
                     Google Gemini 3.5 Flash
@@ -56,7 +61,22 @@ function InsightBox({ text, generatedAt }) {
                     )}
                 </span>
             </div>
-            <p className="text-sm text-[#333] leading-relaxed">{text}</p>
+            {isObject ? (
+                <div className="space-y-2">
+                    <p className="text-sm text-[#333] leading-relaxed">
+                        <span className="font-semibold">Insights: </span>
+                        {text.insight}
+                    </p>
+                    {text.recommendation && (
+                        <p className="text-sm text-[#333] leading-relaxed">
+                            <span className="font-semibold">Recommendation: </span>
+                            {text.recommendation}
+                        </p>
+                    )}
+                </div>
+            ) : (
+                <p className="text-sm text-[#333] leading-relaxed">{text}</p>
+            )}
         </div>
     );
 }

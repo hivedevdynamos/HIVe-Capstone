@@ -358,6 +358,7 @@ def get_thread_analytics(request, thread_id):
             'thread_name':                agg.thread.thread_name if agg.thread else None,
             'thread_desc':                agg.thread.thread_desc if agg.thread else None,
             'report_id':                  agg.report.report_id,
+            'period_name':       agg.report.period.period_name if agg.report.period else None,
             'date_start':                 agg.agg_date_start,
             'date_end':                   agg.agg_date_end,
             'total_session':              agg.agg_total_session,
