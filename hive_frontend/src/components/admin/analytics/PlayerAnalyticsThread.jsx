@@ -30,7 +30,7 @@ const FEATURE_COLORS = {
 
 const EMPTY_DIST = [
     { name: "Low Risk", value: 0 },
-    { name: "Moderate Risk", value: 1 },  // tiny slice so pie renders
+    { name: "Moderate Risk", value: 1 },
     { name: "High Risk", value: 0 },
 ];
 
@@ -67,7 +67,7 @@ const EMPTY_TREND = [
 
 // ── Insight box ────────────────────────────────────────────────────────────
 
-function InsightBox({ text }) {
+function InsightBox({ text, generatedAt }) {
     if (!text) return (
         <div className="bg-[#f5f5f5] border-l-4 border-[#ccc] rounded-r-lg p-4 mt-3">
             <p className="text-xs font-bold text-[#999] uppercase mb-1">LLM-Generated Insight</p>
@@ -76,7 +76,17 @@ function InsightBox({ text }) {
     );
     return (
         <div className="bg-[#f0f7f0] border-l-4 border-[#4a7c4e] rounded-r-lg p-4 mt-3">
-            <p className="text-xs font-bold text-[#4a7c4e] uppercase mb-1">LLM-Generated Insight</p>
+            <div className="flex items-center gap-2 mb-2">
+                <span className="inline-flex items-center gap-1.5 bg-[#317C40] text-white
+                    text-xs font-semibold px-2.5 py-1 rounded-full">
+                    Google Gemini 3.5 Flash
+                    {generatedAt && (
+                        <span className="opacity-80 font-normal">
+                            · {formatDate(generatedAt)}
+                        </span>
+                    )}
+                </span>
+            </div>
             <p className="text-sm text-[#333] leading-relaxed">{text}</p>
         </div>
     );
@@ -84,12 +94,12 @@ function InsightBox({ text }) {
 
 // ── Chart section wrapper ──────────────────────────────────────────────────
 
-function ChartSection({ title, children, insight }) {
+function ChartSection({ title, children, insight, generatedAt }) {
     return (
         <div className="border border-[#ead8d8] rounded-xl p-6 bg-white space-y-2">
             <h3 className="text-base font-bold text-[#8A1B1B]">{title}</h3>
             {children}
-            <InsightBox text={insight} />
+            <InsightBox text={insight} generatedAt={generatedAt} />
         </div>
     );
 }
@@ -211,7 +221,7 @@ function StatCard({ label, value, sub, color }) {
 
 // ── Main Component ─────────────────────────────────────────────────────────
 
-function PlayerAnalyticsThread({ thread, onBack }) {
+function PlayerAnalyticsThread({ thread, onBack, onViewReport }) {
     const [period, setPeriod] = useState("");
     const [dateStart, setDateStart] = useState("");
     const [dateEnd, setDateEnd] = useState("");
@@ -226,6 +236,8 @@ function PlayerAnalyticsThread({ thread, onBack }) {
     const analytics = response?.data || null;
     const llm = analytics?.llm_insight || null;
     const graphs = llm?.graphs || {};
+    const insightDate = analytics?.llm_insight?.insight_created_at || null;
+    const reportId = response?.data?.report_id || null;
 
     // Build chart datasets
     const dist = buildDistData(analytics);
@@ -244,7 +256,6 @@ function PlayerAnalyticsThread({ thread, onBack }) {
     const highCnt = analytics?.high_risk_count || 0;
     const modCnt = analytics?.moderate_risk_count || 0;
     const lowCnt = analytics?.low_risk_count || 0;
-    const aiScore = analytics?.average_ai_score ?? "—";
 
     const highPct = total ? ((highCnt / total) * 100).toFixed(1) : "0.0";
     const modPct = total ? ((modCnt / total) * 100).toFixed(1) : "0.0";
@@ -264,35 +275,46 @@ function PlayerAnalyticsThread({ thread, onBack }) {
                 <button onClick={onBack} className={DS.btnOutline}>← Back</button>
             </div>
 
-            {/* Filters */}
-            <div className={DS.filterRow}>
-                <Filter className={DS.filterIcon} />
-                <select
-                    value={period}
-                    onChange={(e) => setPeriod(e.target.value)}
-                    className={DS.selectInput}
-                >
-                    <option value="">All Periods</option>
-                    <option value="monthly">Monthly</option>
-                    <option value="half_yearly">Half-Yearly</option>
-                    <option value="yearly">Yearly</option>
-                </select>
-                <input
-                    type="date"
-                    value={dateStart}
-                    onChange={(e) => setDateStart(e.target.value)}
-                    className={DS.selectInput}
-                />
-                <input
-                    type="date"
-                    value={dateEnd}
-                    onChange={(e) => setDateEnd(e.target.value)}
-                    className={DS.selectInput}
-                />
-                <button onClick={handleApply} className={DS.btnPrimary}>Apply</button>
-                <button onClick={handleReset} className={DS.btnReset}>
-                    <RotateCcw className="w-4 h-4" /> Reset
-                </button>
+            {/* Filters + View Full Report */}
+            <div className="flex items-center justify-between gap-4">
+                <div className={DS.filterRow}>
+                    <Filter className={DS.filterIcon} />
+                    <select
+                        value={period}
+                        onChange={(e) => setPeriod(e.target.value)}
+                        className={DS.selectInput}
+                    >
+                        <option value="">All Periods</option>
+                        <option value="monthly">Monthly</option>
+                        <option value="half_yearly">Half-Yearly</option>
+                        <option value="yearly">Yearly</option>
+                    </select>
+                    <input
+                        type="date"
+                        value={dateStart}
+                        onChange={(e) => setDateStart(e.target.value)}
+                        className={DS.selectInput}
+                    />
+                    <input
+                        type="date"
+                        value={dateEnd}
+                        onChange={(e) => setDateEnd(e.target.value)}
+                        className={DS.selectInput}
+                    />
+                    <button onClick={handleApply} className={DS.btnPrimary}>Apply</button>
+                    <button onClick={handleReset} className={DS.btnReset}>
+                        <RotateCcw className="w-4 h-4" /> Reset
+                    </button>
+                </div>
+                {onViewReport && reportId && (
+                    <button
+                        onClick={() => onViewReport(reportId)}
+                        className="whitespace-nowrap px-4 py-2 bg-[#317C40] hover:bg-[#255e30]
+                            text-white text-sm font-semibold rounded-lg transition"
+                    >
+                        View Full Report
+                    </button>
+                )}
             </div>
 
             {/* Loading / Error */}
@@ -311,6 +333,7 @@ function PlayerAnalyticsThread({ thread, onBack }) {
             <ChartSection
                 title="Distribution of Behavioral Risk Levels"
                 insight={graphs.risk_distribution}
+                generatedAt={insightDate}
             >
                 {!dist.hasData && (
                     <p className="text-xs text-[#aaa] italic text-center mb-2">
@@ -353,6 +376,7 @@ function PlayerAnalyticsThread({ thread, onBack }) {
             <ChartSection
                 title="Behavioral Risk Trend Over Time"
                 insight={graphs.risk_trend}
+                generatedAt={insightDate}
             >
                 <p className="text-xs text-[#aaa] italic text-center mb-2">
                     Trend data becomes available after multiple reporting periods.
@@ -375,6 +399,7 @@ function PlayerAnalyticsThread({ thread, onBack }) {
             <ChartSection
                 title="Risk Level Distribution by Age Group"
                 insight={graphs.age_group_vs_risk}
+                generatedAt={insightDate}
             >
                 {!ageGroup.hasData && (
                     <p className="text-xs text-[#aaa] italic text-center mb-2">
@@ -403,6 +428,7 @@ function PlayerAnalyticsThread({ thread, onBack }) {
             <ChartSection
                 title="Risk Level Distribution by Sex"
                 insight={graphs.sex_vs_risk}
+                generatedAt={insightDate}
             >
                 {!sex.hasData && (
                     <p className="text-xs text-[#aaa] italic text-center mb-2">
@@ -431,6 +457,7 @@ function PlayerAnalyticsThread({ thread, onBack }) {
             <ChartSection
                 title="Risk Level Distribution by Location"
                 insight={graphs.location_vs_risk}
+                generatedAt={insightDate}
             >
                 {!location.hasData && (
                     <p className="text-xs text-[#aaa] italic text-center mb-2">
@@ -459,6 +486,7 @@ function PlayerAnalyticsThread({ thread, onBack }) {
             <ChartSection
                 title="Average Behavioral Feature Values by Risk Level"
                 insight={graphs.average_features}
+                generatedAt={insightDate}
             >
                 {!features.hasData && (
                     <p className="text-xs text-[#aaa] italic text-center mb-2">

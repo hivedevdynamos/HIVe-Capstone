@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { DS } from "../../../styles/adminDesignSystem";
+import { DS, formatDate } from "../../../styles/adminDesignSystem";
 import analyticsService from "../../../services/admin/analyticsReportsService";
 import DOHDataView from "../doh_data/DOHDataView.jsx";
 import dohDataService from "../../../services/admin/dohDataService";
@@ -36,7 +36,7 @@ function EmptyThreadCard() {
     );
 }
 
-function InsightBox({ text }) {
+function InsightBox({ text, generatedAt }) {
     if (!text) return (
         <div className="bg-[#f5f5f5] border-l-4 border-[#ccc] rounded-r-lg p-4 mt-3">
             <p className="text-xs font-bold text-[#999] uppercase mb-1">LLM-Generated Insight</p>
@@ -45,7 +45,17 @@ function InsightBox({ text }) {
     );
     return (
         <div className="bg-[#f0f7f0] border-l-4 border-[#4a7c4e] rounded-r-lg p-4 mt-3">
-            <p className="text-xs font-bold text-[#4a7c4e] uppercase mb-1">LLM-Generated Insight</p>
+            <div className="flex items-center gap-2 mb-2">
+                <span className="inline-flex items-center gap-1.5 bg-[#317C40] text-white
+                    text-xs font-semibold px-2.5 py-1 rounded-full">
+                    Google Gemini 3.5 Flash
+                    {generatedAt && (
+                        <span className="opacity-80 font-normal">
+                            · {formatDate(generatedAt)}
+                        </span>
+                    )}
+                </span>
+            </div>
             <p className="text-sm text-[#333] leading-relaxed">{text}</p>
         </div>
     );
@@ -55,14 +65,12 @@ function InsightBox({ text }) {
 
 function PlayerAnalyticsMain({ onSelectThread, onViewModels }) {
 
-    // Threads — plain array from gameplay_data/list_threads/
     const { data: threadsRes, isLoading: threadsLoading } = useQuery({
         queryKey: ["threads"],
         queryFn: analyticsService.getThreads,
         retry: 1,
     });
 
-    // DOH list — get IDs of latest active datasets
     const { data: dohListRes } = useQuery({
         queryKey: ["dohList-analytics"],
         queryFn: () => dohDataService.getList({ status: "active", page: 1, page_size: 10 }),
@@ -70,8 +78,8 @@ function PlayerAnalyticsMain({ onSelectThread, onViewModels }) {
     });
 
     const dohDatasets = dohListRes?.results || [];
-    const provinceMeta  = dohDatasets.find((d) => d.type === "province");
-    const ageGroupMeta  = dohDatasets.find((d) => d.type === "age_group");
+    const provinceMeta = dohDatasets.find((d) => d.type === "province");
+    const ageGroupMeta = dohDatasets.find((d) => d.type === "age_group");
 
     const { data: provinceDetailRes } = useQuery({
         queryKey: ["dohProvinceDetail-analytics", provinceMeta?.case_prov_id],
@@ -87,7 +95,6 @@ function PlayerAnalyticsMain({ onSelectThread, onViewModels }) {
         retry: 1,
     });
 
-    // Latest report — for DOH LLM insights
     const { data: reportsRes } = useQuery({
         queryKey: ["latestReport-analytics"],
         queryFn: () => analyticsService.getAllReports({ page: 1, pageSize: 1, sort: '-report_created_at' }),
@@ -107,6 +114,7 @@ function PlayerAnalyticsMain({ onSelectThread, onViewModels }) {
     const provinceDataset = provinceDetailRes?.data || null;
     const ageGroupDataset = ageGroupDetailRes?.data || null;
     const dohInsight      = reportDetailRes?.data?.llm_insight?.insight_json?.doh_data || null;
+    const insightDate     = reportDetailRes?.data?.llm_insight?.insight_created_at || null;
 
     return (
         <div className="space-y-8">
@@ -153,15 +161,10 @@ function PlayerAnalyticsMain({ onSelectThread, onViewModels }) {
                     <div className="h-px flex-1 bg-[#ead8d8]" />
                 </div>
 
-                {/* Province chart */}
                 {provinceDataset ? (
                     <>
-                        <DOHDataView
-                            dataset={provinceDataset}
-                            type="province"
-                            readOnly
-                        />
-                        <InsightBox text={dohInsight?.province_trend} />
+                        <DOHDataView dataset={provinceDataset} type="province" readOnly />
+                        <InsightBox text={dohInsight?.province_trend} generatedAt={insightDate} />
                     </>
                 ) : (
                     <div className="border border-dashed border-[#ccc] rounded-xl p-8
@@ -171,15 +174,10 @@ function PlayerAnalyticsMain({ onSelectThread, onViewModels }) {
                     </div>
                 )}
 
-                {/* Age group chart */}
                 {ageGroupDataset ? (
                     <>
-                        <DOHDataView
-                            dataset={ageGroupDataset}
-                            type="age_group"
-                            readOnly
-                        />
-                        <InsightBox text={dohInsight?.age_sex_distribution} />
+                        <DOHDataView dataset={ageGroupDataset} type="age_group" readOnly />
+                        <InsightBox text={dohInsight?.age_sex_distribution} generatedAt={insightDate} />
                     </>
                 ) : (
                     <div className="border border-dashed border-[#ccc] rounded-xl p-8
