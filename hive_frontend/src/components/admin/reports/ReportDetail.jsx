@@ -2,48 +2,100 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { DS, formatDate } from "../../../styles/adminDesignSystem";
 import analyticsService from "../../../services/admin/analyticsReportsService";
+import {
+    buildAggDistData,
+    buildAgeGroupData,
+    buildSexData,
+    buildLocationData,
+    buildFeatureData,
+    DistributionChart,
+    TrendChart,
+    AgeGroupChart,
+    SexChart,
+    LocationChart,
+    FeatureChart,
+} from "../analytics/RiskCharts";
 
 // ── Insight Box ────────────────────────────────────────────────────────────
 
-function InsightBox({ text }) {
-    if (!text) return (
+function InsightBox({ text, generatedAt }) {
+    const isObject = text && typeof text === 'object';
+    const hasContent = text && (typeof text === 'string' || isObject);
+
+    if (!hasContent) return (
         <div className="bg-[#f5f5f5] border-l-4 border-[#ccc] rounded-r-lg p-4 mt-3">
             <p className="text-xs font-bold text-[#999] uppercase mb-1">LLM-Generated Insight</p>
             <p className="text-sm text-[#aaa] italic">Insight not yet available.</p>
         </div>
     );
+
     return (
         <div className="bg-[#f0f7f0] border-l-4 border-[#4a7c4e] rounded-r-lg p-4 mt-3">
-            <p className="text-xs font-bold text-[#4a7c4e] uppercase mb-1">LLM-Generated Insight</p>
-            <p className="text-sm text-[#333] leading-relaxed">{text}</p>
+            <div className="flex items-center gap-2 mb-3">
+                <span className="inline-flex items-center gap-1.5 bg-[#317C40] text-white
+                    text-xs font-semibold px-2.5 py-1 rounded-full">
+                    Google Gemini 3.5 Flash
+                    {generatedAt && (
+                        <span className="opacity-80 font-normal">· {formatDate(generatedAt)}</span>
+                    )}
+                </span>
+            </div>
+            {isObject ? (
+                <div className="space-y-2">
+                    <p className="text-sm text-[#333] leading-relaxed">
+                        <span className="font-semibold">Insights: </span>{text.insight}
+                    </p>
+                    {text.recommendation && (
+                        <p className="text-sm text-[#333] leading-relaxed">
+                            <span className="font-semibold">Recommendation: </span>{text.recommendation}
+                        </p>
+                    )}
+                </div>
+            ) : (
+                <p className="text-sm text-[#333] leading-relaxed">{text}</p>
+            )}
         </div>
     );
 }
 
-// ── Section Chart List (graphs listed with insight) ────────────────────────
+// ── Chart Section Wrapper ──────────────────────────────────────────────────
 
-const GRAPH_TITLES = {
-    risk_distribution: "Distribution of Behavioral Risk Levels",
-    risk_trend: "Behavioral Risk Trend Over Time",
-    age_group_vs_risk: "Risk Level Distribution by Age Group",
-    sex_vs_risk: "Risk Level Distribution by Sex",
-    location_vs_risk: "Risk Level Distribution by Location",
-    average_features: "Average Behavioral Feature Values by Risk Level",
-};
+function ChartSection({ title, children, insight, generatedAt }) {
+    return (
+        <div className="border border-[#ead8d8] rounded-xl p-5 bg-white space-y-2">
+            <h4 className="text-sm font-bold text-[#8A1B1B]">{title}</h4>
+            {children}
+            <InsightBox text={insight} generatedAt={generatedAt} />
+        </div>
+    );
+}
 
-function ThreadSection({ agg, threadInsight }) {
-    const graphs = threadInsight?.graphs || {};
+// ── Thread Section ─────────────────────────────────────────────────────────
+
+function ThreadSection({ agg, threadInsight, insightDate }) {
+    const graphs  = threadInsight?.graphs || {};
     const summary = threadInsight?.thread_summary;
+
+    const dist     = buildAggDistData(agg);
+    const ageGroup = buildAgeGroupData(agg.age_groups);
+    const sex      = buildSexData(agg.sexes);
+    const location = buildLocationData(agg.locations);
+    const features = buildFeatureData(agg.risk_level_feature_averages);
 
     return (
         <div className="border border-[#ead8d8] rounded-xl overflow-hidden">
 
             {/* Thread Header */}
-            <div className="bg-[#8A1B1B] text-white px-5 py-3 font-bold text-sm">
-                Thread {agg.thread_id}
+            <div className="bg-[#8A1B1B] text-white px-5 py-3">
+                <p className="font-bold text-sm">
+                    {agg.thread?.thread_name || `Thread ${agg.thread_id}`}
+                </p>
+                {agg.thread?.thread_desc && (
+                    <p className="text-xs opacity-80 mt-0.5">{agg.thread.thread_desc}</p>
+                )}
             </div>
 
-            <div className="p-5 space-y-4">
+            <div className="p-5 space-y-5">
 
                 {/* Stats */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
@@ -65,19 +117,41 @@ function ThreadSection({ agg, threadInsight }) {
                     </div>
                 </div>
 
-                {/* All Graphs + Insights */}
-                <div>
-                    <p className="text-xs font-bold text-[#555] uppercase mb-3">
-                        All Graphs and their Insights &amp; Recommendations:
-                    </p>
-                    <div className="space-y-3">
-                        {Object.entries(GRAPH_TITLES).map(([key, title]) => (
-                            <div key={key}>
-                                <p className="text-sm text-[#333]">{title}</p>
-                                <InsightBox text={graphs[key]} />
-                            </div>
-                        ))}
-                    </div>
+                {/* Charts + Insights */}
+                <div className="space-y-4">
+
+                    <ChartSection title="Distribution of Behavioral Risk Levels" insight={graphs.risk_distribution} generatedAt={insightDate}>
+                        {!dist.hasData && <p className="text-xs text-[#aaa] italic text-center mb-2">No session data available yet.</p>}
+                        <DistributionChart data={dist.chartData} hasData={dist.hasData} />
+                    </ChartSection>
+
+                    <ChartSection title="Behavioral Risk Trend Over Time" insight={graphs.risk_trend} generatedAt={insightDate}>
+                        <p className="text-xs text-[#aaa] italic text-center mb-2">
+                            Trend data becomes available after multiple reporting periods.
+                        </p>
+                        <TrendChart />
+                    </ChartSection>
+
+                    <ChartSection title="Risk Level Distribution by Age Group" insight={graphs.age_group_vs_risk} generatedAt={insightDate}>
+                        {!ageGroup.hasData && <p className="text-xs text-[#aaa] italic text-center mb-2">No age group data available yet.</p>}
+                        <AgeGroupChart data={ageGroup.chartData} hasData={ageGroup.hasData} />
+                    </ChartSection>
+
+                    <ChartSection title="Risk Level Distribution by Sex" insight={graphs.sex_vs_risk} generatedAt={insightDate}>
+                        {!sex.hasData && <p className="text-xs text-[#aaa] italic text-center mb-2">No sex breakdown data available yet.</p>}
+                        <SexChart data={sex.chartData} hasData={sex.hasData} />
+                    </ChartSection>
+
+                    <ChartSection title="Risk Level Distribution by Location" insight={graphs.location_vs_risk} generatedAt={insightDate}>
+                        {!location.hasData && <p className="text-xs text-[#aaa] italic text-center mb-2">No location data available yet.</p>}
+                        <LocationChart data={location.chartData} hasData={location.hasData} />
+                    </ChartSection>
+
+                    <ChartSection title="Average Behavioral Feature Values by Risk Level" insight={graphs.average_features} generatedAt={insightDate}>
+                        {!features.hasData && <p className="text-xs text-[#aaa] italic text-center mb-2">No feature data available yet.</p>}
+                        <FeatureChart data={features.chartData} hasData={features.hasData} />
+                    </ChartSection>
+
                 </div>
 
                 {/* Thread Summary */}
@@ -103,9 +177,10 @@ function ReportDetail({ reportId, onBack }) {
         retry: 1,
     });
 
-    const report = response?.data || null;
+    const report      = response?.data || null;
     const insightJson = report?.llm_insight?.insight_json || null;
-    const threads = insightJson?.threads || [];
+    const insightDate = report?.llm_insight?.insight_created_at || null;
+    const threads     = insightJson?.threads || [];
 
     const findThreadInsight = (threadId) =>
         threads.find((t) => t.thread_id === threadId) || null;
@@ -122,8 +197,8 @@ function ReportDetail({ reportId, onBack }) {
     };
 
     if (isLoading) return <p className={DS.tableLoading}>Loading report...</p>;
-    if (isError) return <p className={DS.tableError}>Error loading report.</p>;
-    if (!report) return null;
+    if (isError)   return <p className={DS.tableError}>Error loading report.</p>;
+    if (!report)   return null;
 
     return (
         <div className="space-y-6">
@@ -146,11 +221,7 @@ function ReportDetail({ reportId, onBack }) {
                 </div>
                 <div className="flex gap-3">
                     <button onClick={onBack} className={DS.btnOutline}>← Back</button>
-                    <button
-                        onClick={handleExport}
-                        disabled={exporting}
-                        className={DS.btnPrimary}
-                    >
+                    <button onClick={handleExport} disabled={exporting} className={DS.btnPrimary}>
                         {exporting ? "Exporting..." : "Export PDF"}
                     </button>
                 </div>
@@ -166,6 +237,7 @@ function ReportDetail({ reportId, onBack }) {
                             key={agg.agg_id}
                             agg={agg}
                             threadInsight={findThreadInsight(agg.thread_id)}
+                            insightDate={insightDate}
                         />
                     ))
                 )}
@@ -185,13 +257,13 @@ function ReportDetail({ reportId, onBack }) {
                         <p className="text-sm font-semibold text-[#333]">
                             Distribution of HIV/AIDS Cases by Province
                         </p>
-                        <InsightBox text={insightJson?.doh_data?.province_trend} />
+                        <InsightBox text={insightJson?.doh_data?.province_trend} generatedAt={insightDate} />
                     </div>
                     <div>
                         <p className="text-sm font-semibold text-[#333]">
                             Age Group and Sex Distribution of HIV/AIDS Cases
                         </p>
-                        <InsightBox text={insightJson?.doh_data?.age_sex_distribution} />
+                        <InsightBox text={insightJson?.doh_data?.age_sex_distribution} generatedAt={insightDate} />
                     </div>
                 </div>
             </div>
@@ -207,17 +279,13 @@ function ReportDetail({ reportId, onBack }) {
                             <p className="text-xs font-bold text-[#8A1B1B] uppercase mb-1">Summary</p>
                             <p className="text-sm text-[#333] leading-relaxed">{insightJson.overall_summary}</p>
                         </div>
-                    ) : (
-                        <InsightBox text={null} />
-                    )}
+                    ) : <InsightBox text={null} />}
                     {insightJson?.overall_recommendation ? (
                         <div className="bg-[#f0f7f0] border-l-4 border-[#4a7c4e] rounded-r-lg p-4">
                             <p className="text-xs font-bold text-[#4a7c4e] uppercase mb-1">Recommendation</p>
                             <p className="text-sm text-[#333] leading-relaxed">{insightJson.overall_recommendation}</p>
                         </div>
-                    ) : (
-                        <InsightBox text={null} />
-                    )}
+                    ) : <InsightBox text={null} />}
                 </div>
             </div>
 
