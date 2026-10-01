@@ -348,13 +348,13 @@ function FindClinicSection() {
         you through our Clinic Directory for testing, counseling, and
         treatment services.
       </p>
-      <a
-        href="/clinic-directory"
+      <Link
+        to="/clinics"
         className="rounded-full px-6 py-2.5 text-sm font-semibold text-white transition"
         style={{ backgroundColor: RED }}
       >
         Go to Clinic Directory
-      </a>
+      </Link>
     </div>
   );
 }

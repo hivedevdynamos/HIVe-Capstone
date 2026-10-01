@@ -2,7 +2,6 @@ import { Link } from "react-router-dom";
 import { useEffect } from "react";
 import backgroundImage from "../../assets/background.png";
 import logoBg from "../../assets/logo-x bg.png";
-import character from "../../assets/character.png";
 import character1 from "../../assets/character1.png";
 import appleIcon from "../../assets/apple.png";
 import playstoreIcon from "../../assets/playstore.png";
@@ -253,12 +252,13 @@ function PublicHome() {
                 PLAY NOW!
               </button>
 
-              <button
+              <Link
+                to="/play"
                 className="bg-[#8A1B1B] text-white font-bold px-10 py-3 rounded-full shadow-lg
                 border-2 border-[#FFFFFF] hover:scale-105 duration-300"
               >
                 LEARN MORE ABOUT THE GAME
-              </button>
+              </Link>
             </div>
 
           </div>

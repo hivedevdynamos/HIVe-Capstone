@@ -1,8 +1,9 @@
 import { Link } from "react-router-dom";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import communityHero from "../../assets/pub-com 1st.png";
 import logoBg from "../../assets/logo-x bg.png";
 import doctorImage from "../../assets/Com-doc char.png";
+import dohPublicService from "../../services/public/dohPublicService.js";
 
 const dohEmail = "contactus@doh.gov.ph";
 const requestDataHref = `mailto:${dohEmail}?subject=${encodeURIComponent(
@@ -11,19 +12,87 @@ const requestDataHref = `mailto:${dohEmail}?subject=${encodeURIComponent(
   "Hello DOH,\n\nPlease provide the latest HIV/AIDS data for the community dashboard.\n\nThank you."
 )}`;
 
-const graphBars = [
-  { label: "Unknown", female: 8, male: 18 },
-  { label: "<15", female: 12, male: 14 },
-  { label: "15-24", female: 140, male: 1020 },
-  { label: "25-34", female: 220, male: 2240 },
-  { label: "35-49", female: 140, male: 860 },
-  { label: "50 & older", female: 34, male: 86 },
-];
+const formatDateLabel = (dateValue) => {
+  if (!dateValue) return "";
+
+  const parsedDate = new Date(dateValue);
+  if (Number.isNaN(parsedDate.getTime())) return dateValue;
+
+  return parsedDate.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+};
+
+const buildTicks = (maxValue) => {
+  const scaledMax = Math.max(500, Math.ceil(maxValue / 500) * 500);
+  const step = scaledMax / 5;
+
+  return [5, 4, 3, 2, 1, 0].map((multiplier) => step * multiplier);
+};
 
 function PublicCommunity() {
+  const [ageGroupData, setAgeGroupData] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+
   useEffect(() => {
-    document.title = "pub-com 1st | HIVe";
+    document.title = "Public Community | HIVe";
   }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadAgeGroupData = async () => {
+      setIsLoading(true);
+      setLoadError("");
+
+      try {
+        const response = await dohPublicService.getLatestAgeGroupData();
+
+        if (!isMounted) return;
+
+        setAgeGroupData(response.data);
+      } catch (error) {
+        if (!isMounted) return;
+
+        setAgeGroupData(null);
+        setLoadError(
+          error.response?.status === 404
+            ? "No published DOH dataset is available yet."
+            : "Unable to load the latest approved DOH dataset."
+        );
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    loadAgeGroupData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const graphBars = ageGroupData?.rows ?? [];
+  const chartMax = Math.max(
+    500,
+    ...graphBars.map((bar) => Math.max(bar.female || 0, bar.male || 0))
+  );
+  const tickValues = buildTicks(chartMax);
+  const chartTitle =
+    ageGroupData?.case_ag_title ?? "Age Group and Sex Distribution of HIV/AIDS cases";
+  const chartDateRange =
+    ageGroupData?.case_ag_start_date && ageGroupData?.case_ag_end_date
+      ? `${formatDateLabel(ageGroupData.case_ag_start_date)} - ${formatDateLabel(
+          ageGroupData.case_ag_end_date
+        )}`
+      : "";
+  const chartSource = ageGroupData?.case_ag_source ?? "DOH Regional Epidemiology & Surveillance Unit";
+  const totalCases = ageGroupData?.case_ag_total?.toLocaleString() ?? "0";
 
   return (
     <div className="w-full -mt-5">
@@ -127,21 +196,21 @@ function PublicCommunity() {
 
             <div className="rounded-[20px] border-[3px] border-[#be5a5a] bg-white px-4 py-4 sm:px-5 sm:py-5">
               <div className="mb-5 text-right text-xs italic text-[#c18787] sm:mb-6 sm:text-sm">
-                From DOH Regional Epidemiology &amp; Surveillance Unit
+                {chartSource}
               </div>
 
               <div className="mx-auto max-w-[900px] text-center">
                 <h3 className="text-[1.05rem] font-extrabold text-[#8b3131] sm:text-[1.25rem] lg:text-[1.4rem]">
-                  Age Group and Sex Distribution of HIV/AIDS cases
+                  {chartTitle}
                 </h3>
                 <p className="mt-1 text-sm font-medium text-[#9d5656] sm:text-base">
-                  January 1, 2021 - November 30, 2025
+                  {chartDateRange}
                 </p>
 
                 <div className="mt-6 overflow-hidden rounded-[18px] bg-white px-3 py-4 sm:px-5 sm:py-5">
                   <div className="relative h-[320px] sm:h-[360px]">
                     <div className="absolute inset-x-0 bottom-10 top-2 flex flex-col justify-between text-left text-[11px] text-[#666] sm:text-xs">
-                      {[2500, 2000, 1500, 1000, 500, 0].map((tick) => (
+                      {tickValues.map((tick) => (
                         <div key={tick} className="flex items-center gap-2">
                           <span className="w-9 text-right">{tick.toLocaleString()}</span>
                           <div className="h-px flex-1 bg-[#ececec]" />
@@ -149,27 +218,41 @@ function PublicCommunity() {
                       ))}
                     </div>
 
-                    <div className="absolute inset-x-0 bottom-10 left-12 right-3 flex items-end justify-between gap-2 sm:left-14 sm:gap-3">
-                      {graphBars.map((bar) => (
-                        <div key={bar.label} className="flex flex-1 flex-col items-center gap-2">
-                          <div className="flex h-[250px] w-full items-end justify-center gap-1 sm:h-[285px] sm:gap-2">
-                            <div
-                              className="w-full max-w-[34px] rounded-t-md bg-[#ae6cf8]"
-                              style={{ height: `${Math.max(6, (bar.female / 2400) * 100)}%` }}
-                              title={`Female ${bar.label}: ${bar.female}`}
-                            />
-                            <div
-                              className="w-full max-w-[34px] rounded-t-md bg-[#1f8ef1]"
-                              style={{ height: `${Math.max(6, (bar.male / 2400) * 100)}%` }}
-                              title={`Male ${bar.label}: ${bar.male}`}
-                            />
+                    {isLoading ? (
+                      <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm font-medium text-[#8b6f6f]">
+                        Loading approved data from the admin side...
+                      </div>
+                    ) : loadError ? (
+                      <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm font-medium text-[#a33b3b]">
+                        {loadError}
+                      </div>
+                    ) : graphBars.length > 0 ? (
+                      <div className="absolute inset-x-0 bottom-10 left-12 right-3 flex items-end justify-between gap-2 sm:left-14 sm:gap-3">
+                        {graphBars.map((bar) => (
+                          <div key={bar.per_ag_id || bar.per_ag_age_group} className="flex flex-1 flex-col items-center gap-2">
+                            <div className="flex h-[250px] w-full items-end justify-center gap-1 sm:h-[285px] sm:gap-2">
+                              <div
+                                className="w-full max-w-[34px] rounded-t-md bg-[#ae6cf8]"
+                                style={{
+                                  height: `${Math.max(6, ((bar.per_ag_female || 0) / chartMax) * 100)}%`,
+                                }}
+                                title={`Female ${bar.per_ag_age_group}: ${bar.per_ag_female}`}
+                              />
+                              <div
+                                className="w-full max-w-[34px] rounded-t-md bg-[#1f8ef1]"
+                                style={{
+                                  height: `${Math.max(6, ((bar.per_ag_male || 0) / chartMax) * 100)}%`,
+                                }}
+                                title={`Male ${bar.per_ag_age_group}: ${bar.per_ag_male}`}
+                              />
+                            </div>
+                            <span className="text-[10px] font-medium text-[#5d5d5d] sm:text-xs">
+                              {bar.per_ag_age_group}
+                            </span>
                           </div>
-                          <span className="text-[10px] font-medium text-[#5d5d5d] sm:text-xs">
-                            {bar.label}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    ) : null}
 
                     <div className="absolute left-1/2 top-12 -translate-x-1/2 text-[11px] font-semibold text-[#444] sm:text-xs">
                       <span className="inline-flex items-center gap-2">
@@ -183,7 +266,7 @@ function PublicCommunity() {
                     </div>
 
                     <div className="absolute right-6 top-8 rounded-full bg-black px-3 py-1 text-[10px] font-semibold text-white shadow-lg">
-                      N=5,347
+                      N={totalCases}
                     </div>
                   </div>
                 </div>
