@@ -141,6 +141,83 @@ def generate_report(request):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
 
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([])
+def generate_report_auto(request):
+    """
+    Auto-calculates date range from period_name and triggers report generation.
+    Intended for cron-job.org — no manual date input needed.
+
+    Headers:
+        X-Report-Secret: must match settings.REPORT_GENERATION_SECRET
+
+    Request Body:
+        - period_name: monthly / half_yearly / yearly — REQUIRED
+    """
+    from datetime import date, timedelta
+    import calendar
+
+    secret = request.headers.get('X-Report-Secret', '')
+    if secret != settings.REPORT_GENERATION_SECRET:
+        return Response(
+            {'error': 'Invalid or missing report generation secret.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    period_name = request.data.get('period_name')
+    if not period_name:
+        return Response(
+            {'error': 'period_name is required.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    today = date.today()
+
+    try:
+        if period_name == 'monthly':
+            # Previous month
+            first_of_this_month = today.replace(day=1)
+            last_month_end = first_of_this_month - timedelta(days=1)
+            start = last_month_end.replace(day=1)
+            end = last_month_end
+
+        elif period_name == 'half_yearly':
+            if today.month <= 6:
+                # We're in Jan–Jun → previous half is Jul–Dec of last year
+                start = date(today.year - 1, 7, 1)
+                end = date(today.year - 1, 12, 31)
+            else:
+                # We're in Jul–Dec → previous half is Jan–Jun of this year
+                start = date(today.year, 1, 1)
+                end = date(today.year, 6, 30)
+
+        elif period_name == 'yearly':
+            # Previous full year
+            start = date(today.year - 1, 1, 1)
+            end = date(today.year - 1, 12, 31)
+
+        else:
+            return Response(
+                {'error': f'Invalid period_name: {period_name}. Must be monthly, half_yearly, or yearly.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+    except Exception as e:
+        return Response(
+            {'error': f'Date calculation failed: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+    # Inject calculated dates and forward to generate_report
+    request._full_data = {
+        'period_name':        period_name,
+        'report_date_start':  str(start),
+        'report_date_end':    str(end),
+    }
+
+    return generate_report(request)
+
 
 # ============================================================================
 # REPORTS LIST

@@ -2,8 +2,10 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
-    # Report generation — cron-job.org trigger
+    # Report generation — cron-job.org trigger via generate-report-auto endpoint
     path('generate-report/',            views.generate_report,          name='generate_report'),
+    path('generate-report-auto/', views.generate_report_auto, name='generate_report_auto'),
+
 
     # Reports
     path('reports/',                    views.get_all_reports,          name='all_reports'),
