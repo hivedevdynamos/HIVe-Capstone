@@ -24,7 +24,8 @@ class Notification(models.Model):
         DOH_DATA_REACTIVATED = 'doh_data_reactivated', 'DOH Dataset Reactivated'
 
         # Reports
-        REPORT_GENERATED        = 'report_generated', 'New Report Generated'
+        REPORT_GENERATED = 'report_generated', 'New Report Generated'
+        REPORT_EXPORTED  = 'report_exported',  'Report Exported'
         
         # Submission
         DATA_REQUEST            = 'data_request', 'New Data Request Received'

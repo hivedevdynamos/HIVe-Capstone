@@ -18,11 +18,15 @@ from .serializers import (
 from .services.aggregation import aggregate_report
 from .services.llm import generate_report_insights
 from .pdf_export import generate_report_pdf
+from notif_activity.services import log_activity_and_notify, create_notification
+from notif_activity.models import Notification, ActivityLog
+from admin_account.views import IsAdminUser, get_all_admins
 
 # ============================================================================
 # REPORT GENERATION — called by cron-job.org on last day of period
 # ============================================================================
-
+def get_actor(request):
+    return getattr(request.user, 'userprofile', None)
 
 # generate_report — intentionally no auth, secured by secret key header
 @api_view(['POST'])
@@ -95,6 +99,17 @@ def generate_report(request):
 
             # Step 2: Generate LLM insights
             llm_insight = generate_report_insights(report)
+            
+            # Notify all admins — system-triggered, no actor
+            admins = get_all_admins()
+            for admin in admins:
+                create_notification(
+                    notif_type=Notification.NotifType.REPORT_GENERATED,
+                    recipient=admin,
+                    message=f'A new {period_name} report has been generated for {report_date_start} to {report_date_end}.',
+                    actor=None,
+                    obj=report,
+                )
 
             return Response(
                 {
@@ -529,6 +544,17 @@ def export_report_pdf(request, report_id):
             )
 
         pdf_response = generate_report_pdf(report)
+        
+        actor = get_actor(request)
+        log_activity_and_notify(
+            action=ActivityLog.Action.EXPORT,
+            object_repr=f'{report.period.get_period_name_display()} Report ({report.report_date_start} to {report.report_date_end})',
+            notif_type=Notification.NotifType.REPORT_EXPORTED,
+            recipients=get_all_admins(),
+            message=f'Report exported: {report.period.get_period_name_display()} ({report.report_date_start} to {report.report_date_end}).',
+            actor=actor,
+            obj=report,
+        )
 
         if pdf_response is None:
             return Response(
