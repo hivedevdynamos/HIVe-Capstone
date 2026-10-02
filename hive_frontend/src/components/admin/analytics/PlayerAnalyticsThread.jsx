@@ -203,11 +203,20 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport }) {
             {isError && <p className={DS.tableError}>Error loading analytics.</p>}
 
             {/* Stat Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
                 <StatCard label="Total Assessments" value={total.toLocaleString()} color="#333" />
                 <StatCard label="High Risk" value={`${highPct}%`} sub={`${highCnt} sessions`} color={RISK_COLORS.high} />
                 <StatCard label="Moderate Risk" value={`${modPct}%`} sub={`${modCnt} sessions`} color={RISK_COLORS.moderate} />
                 <StatCard label="Low Risk" value={`${lowPct}%`} sub={`${lowCnt} sessions`} color={RISK_COLORS.low} />
+                <StatCard
+                    label="Mean Risk Index"
+                    value={analytics?.mean_risk_index !== undefined && analytics.mean_risk_index !== null
+                        ? analytics.mean_risk_index.toFixed(2)
+                        : "—"
+                    }
+                    sub="Avg Risk Score (0 = Low, 2 = High)"
+                    color="#555"
+                />
             </div>
 
             {/* ── Chart 1 ── */}

@@ -98,7 +98,7 @@ function ThreadSection({ agg, threadInsight, insightDate }) {
             <div className="p-5 space-y-5">
 
                 {/* Stats */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
                     <div className="bg-[#f9f0f0] rounded-lg p-3 text-center">
                         <p className="text-xs text-[#888]">Total Sessions</p>
                         <p className="text-lg font-bold text-[#333]">{agg.agg_total_session}</p>
@@ -114,6 +114,15 @@ function ThreadSection({ agg, threadInsight, insightDate }) {
                     <div className="bg-[#f0f9f2] rounded-lg p-3 text-center">
                         <p className="text-xs text-[#888]">Low Risk</p>
                         <p className="text-lg font-bold text-[#317C40]">{agg.agg_low_risk_count}</p>
+                    </div>
+                    <div className="bg-[#f0f0f0] rounded-lg p-3 text-center">
+                        <p className="text-xs text-[#888]">Mean Risk Index</p>
+                        <p className="text-lg font-bold text-[#555]">
+                            {agg.agg_mean_risk_index !== undefined && agg.agg_mean_risk_index !== null
+                                ? agg.agg_mean_risk_index.toFixed(2)
+                                : "—"
+                            }
+                        </p>
                     </div>
                 </div>
 

@@ -87,6 +87,15 @@
             margin-bottom: 4px;
         }
 
+        .insight-recommendation {
+            margin-top: 6px;
+        }
+
+        .insight-recommendation span {
+            font-weight: bold;
+            color: #4a7c4e;
+        }
+
         .summary-box {
             background-color: #fff8f0;
             border-left: 3px solid #8B0000;
@@ -122,6 +131,12 @@
             margin-bottom: 4px;
             text-transform: uppercase;
             letter-spacing: 0.5px;
+        }
+
+        .risk-index-note {
+            font-size: 10px;
+            color: #888;
+            font-style: italic;
         }
 
         hr {
@@ -169,24 +184,37 @@
         <strong>Low Risk:</strong> {{ agg.agg_low_risk_count }}
     </div>
     <div class="stats-row">
-        <strong>Average AI Score:</strong> {{ agg.agg_average_ai_score }}
+        <strong>Mean Risk Index:</strong> {{ agg.agg_mean_risk_index|floatformat:2 }}
+        <span class="risk-index-note">(0 = Low, 1 = Moderate, 2 = High)</span>
     </div>
 
-    <!-- Distribution insight -->
+    <!-- Distribution of Behavioral Risk Levels -->
     {% if insight_json %}
         {% for thread in insight_json.threads %}
             {% if thread.thread_id == agg.thread_id %}
+
                 <div class="section-title">Distribution of Behavioral Risk Levels</div>
                 <div class="insight-box">
-                    <div class="insight-label">LLM-Generated Insight</div>
-                    {{ thread.graphs.risk_distribution }}
+                    <div class="insight-label">Insight</div>
+                    {{ thread.graphs.risk_distribution.insight }}
+                    {% if thread.graphs.risk_distribution.recommendation %}
+                    <div class="insight-recommendation">
+                        <span>Recommendation:</span> {{ thread.graphs.risk_distribution.recommendation }}
+                    </div>
+                    {% endif %}
                 </div>
 
                 <div class="section-title">Behavioral Risk Trend Over Time</div>
                 <div class="insight-box">
-                    <div class="insight-label">LLM-Generated Insight</div>
-                    {{ thread.graphs.risk_trend }}
+                    <div class="insight-label">Insight</div>
+                    {{ thread.graphs.risk_trend.insight }}
+                    {% if thread.graphs.risk_trend.recommendation %}
+                    <div class="insight-recommendation">
+                        <span>Recommendation:</span> {{ thread.graphs.risk_trend.recommendation }}
+                    </div>
+                    {% endif %}
                 </div>
+
             {% endif %}
         {% endfor %}
     {% endif %}
@@ -215,8 +243,13 @@
         {% for thread in insight_json.threads %}
             {% if thread.thread_id == agg.thread_id %}
                 <div class="insight-box">
-                    <div class="insight-label">LLM-Generated Insight</div>
-                    {{ thread.graphs.age_group_vs_risk }}
+                    <div class="insight-label">Insight</div>
+                    {{ thread.graphs.age_group_vs_risk.insight }}
+                    {% if thread.graphs.age_group_vs_risk.recommendation %}
+                    <div class="insight-recommendation">
+                        <span>Recommendation:</span> {{ thread.graphs.age_group_vs_risk.recommendation }}
+                    </div>
+                    {% endif %}
                 </div>
             {% endif %}
         {% endfor %}
@@ -246,8 +279,13 @@
         {% for thread in insight_json.threads %}
             {% if thread.thread_id == agg.thread_id %}
                 <div class="insight-box">
-                    <div class="insight-label">LLM-Generated Insight</div>
-                    {{ thread.graphs.sex_vs_risk }}
+                    <div class="insight-label">Insight</div>
+                    {{ thread.graphs.sex_vs_risk.insight }}
+                    {% if thread.graphs.sex_vs_risk.recommendation %}
+                    <div class="insight-recommendation">
+                        <span>Recommendation:</span> {{ thread.graphs.sex_vs_risk.recommendation }}
+                    </div>
+                    {% endif %}
                 </div>
             {% endif %}
         {% endfor %}
@@ -277,8 +315,13 @@
         {% for thread in insight_json.threads %}
             {% if thread.thread_id == agg.thread_id %}
                 <div class="insight-box">
-                    <div class="insight-label">LLM-Generated Insight</div>
-                    {{ thread.graphs.location_vs_risk }}
+                    <div class="insight-label">Insight</div>
+                    {{ thread.graphs.location_vs_risk.insight }}
+                    {% if thread.graphs.location_vs_risk.recommendation %}
+                    <div class="insight-recommendation">
+                        <span>Recommendation:</span> {{ thread.graphs.location_vs_risk.recommendation }}
+                    </div>
+                    {% endif %}
                 </div>
             {% endif %}
         {% endfor %}
@@ -311,13 +354,19 @@
         {% for thread in insight_json.threads %}
             {% if thread.thread_id == agg.thread_id %}
                 <div class="insight-box">
-                    <div class="insight-label">LLM-Generated Insight</div>
-                    {{ thread.graphs.average_features }}
+                    <div class="insight-label">Insight</div>
+                    {{ thread.graphs.average_features.insight }}
+                    {% if thread.graphs.average_features.recommendation %}
+                    <div class="insight-recommendation">
+                        <span>Recommendation:</span> {{ thread.graphs.average_features.recommendation }}
+                    </div>
+                    {% endif %}
                 </div>
 
                 <!-- Thread Summary -->
                 <h2>Thread Summary</h2>
                 <div class="summary-box">{{ thread.thread_summary }}</div>
+
             {% endif %}
         {% endfor %}
     {% endif %}
@@ -342,14 +391,24 @@
     {% if insight_json %}
         <div class="section-title">Distribution of HIV/AIDS Cases by Province</div>
         <div class="insight-box">
-            <div class="insight-label">LLM-Generated Insight</div>
-            {{ insight_json.doh_data.province_trend }}
+            <div class="insight-label">Insight</div>
+            {{ insight_json.doh_data.province_trend.insight }}
+            {% if insight_json.doh_data.province_trend.recommendation %}
+            <div class="insight-recommendation">
+                <span>Recommendation:</span> {{ insight_json.doh_data.province_trend.recommendation }}
+            </div>
+            {% endif %}
         </div>
 
         <div class="section-title">Age Group and Sex Distribution of HIV/AIDS Cases</div>
         <div class="insight-box">
-            <div class="insight-label">LLM-Generated Insight</div>
-            {{ insight_json.doh_data.age_sex_distribution }}
+            <div class="insight-label">Insight</div>
+            {{ insight_json.doh_data.age_sex_distribution.insight }}
+            {% if insight_json.doh_data.age_sex_distribution.recommendation %}
+            <div class="insight-recommendation">
+                <span>Recommendation:</span> {{ insight_json.doh_data.age_sex_distribution.recommendation }}
+            </div>
+            {% endif %}
         </div>
     {% endif %}
 

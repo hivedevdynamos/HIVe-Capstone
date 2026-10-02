@@ -368,7 +368,7 @@ def get_thread_analytics(request, thread_id):
             'high_risk_prob_avg':         agg.agg_high_risk_prob_avg,
             'moderate_risk_prob_avg':     agg.agg_moderate_risk_prob_avg,
             'low_risk_prob_avg':          agg.agg_low_risk_prob_avg,
-            'average_ai_score':           agg.agg_average_ai_score,
+            'mean_risk_index':            agg.agg_mean_risk_index,
             'age_groups':                 list(agg.age_groups.all()),
             'sexes':                      list(agg.sexes.all()),
             'locations':                  list(agg.locations.all()),

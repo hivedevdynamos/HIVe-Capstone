@@ -144,7 +144,7 @@ class AggregatedDataSerializer(serializers.ModelSerializer):
             'agg_high_risk_prob_avg',
             'agg_moderate_risk_prob_avg',
             'agg_low_risk_prob_avg',
-            'agg_average_ai_score',
+            'agg_mean_risk_index',
             'age_groups',
             'sexes',
             'locations',
@@ -207,7 +207,7 @@ class ThreadAnalyticsSerializer(serializers.Serializer):
     high_risk_prob_avg = serializers.FloatField()
     moderate_risk_prob_avg = serializers.FloatField()
     low_risk_prob_avg = serializers.FloatField()
-    average_ai_score = serializers.FloatField()
+    mean_risk_index = serializers.FloatField()
     age_groups = AgeGroupSerializer(many=True)
     sexes = SexSerializer(many=True)
     locations = LocationSerializer(many=True)

@@ -45,7 +45,8 @@ def generate_report_pdf(report):
         return None
 
     pdf_buffer.seek(0)
-    filename = f"hive_report_{report.report_date_start}_to_{report.report_date_end}.pdf"
+    period_slug = report.period.period_name.replace('_', '-')
+    filename = f"hive_report_{period_slug}_{report.report_date_start}_to_{report.report_date_end}.pdf"
 
     response = HttpResponse(pdf_buffer, content_type='application/pdf')
     response['Content-Disposition'] = f'attachment; filename="{filename}"'
