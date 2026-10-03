@@ -77,7 +77,7 @@ function AgeGroupTooltip({ active, payload, label }) {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-function DOHDataView({ dataset, type, onBack, onEdit, onReactivate, readOnly = false }) {
+function DOHDataView({ dataset, type, onBack, onEdit, onReactivate, readOnly = false, compact = false }) {
     if (!dataset) return null;
 
     const [showProofModal, setShowProofModal] = useState(false);
@@ -103,6 +103,7 @@ function DOHDataView({ dataset, type, onBack, onEdit, onReactivate, readOnly = f
     const createdAt = isProvince ? dataset.case_prov_created_at : dataset.case_ag_created_at;
     const updatedBy = dataset.updated_by || "—";
     const updatedAt = isProvince ? dataset.case_prov_updated_at : dataset.case_ag_updated_at;
+    const chartHeight = compact ? 280 : 380;
 
     return (
         <>
@@ -154,7 +155,7 @@ function DOHDataView({ dataset, type, onBack, onEdit, onReactivate, readOnly = f
 
                     {/* ── Province Line Chart ───────────────────────────────── */}
                     {isProvince && provinceData.length > 0 && (
-                        <ResponsiveContainer width="100%" height={380}>
+                        <ResponsiveContainer width="100%" height={chartHeight}>
                             <LineChart
                                 data={provinceData}
                                 margin={{ top: 10, right: 30, left: 10, bottom: 10 }}
@@ -187,7 +188,7 @@ function DOHDataView({ dataset, type, onBack, onEdit, onReactivate, readOnly = f
 
                     {/* ── Age Group Stacked Bar Chart ──────────────────────── */}
                     {!isProvince && ageGroupData.length > 0 && (
-                        <ResponsiveContainer width="100%" height={380}>
+                        <ResponsiveContainer width="100%" height={chartHeight}>
                             <BarChart
                                 data={ageGroupData}
                                 margin={{ top: 10, right: 30, left: 10, bottom: 10 }}

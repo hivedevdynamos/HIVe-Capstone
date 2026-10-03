@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { DS, formatDate } from "../../../styles/adminDesignSystem";
 import analyticsService from "../../../services/admin/analyticsReportsService";
+import dohDataService from "../../../services/admin/dohDataService";
+import DOHDataView from "../doh_data/DOHDataView.jsx";
 import {
     buildAggDistData,
     buildAgeGroupData,
@@ -205,6 +207,33 @@ function ReportDetail({ reportId, onBack }) {
         }
     };
 
+    const { data: dohListRes } = useQuery({
+        queryKey: ["dohList-report"],
+        queryFn: () => dohDataService.getList({ status: "active", page: 1, page_size: 10 }),
+        retry: 1,
+    });
+
+    const dohDatasets  = dohListRes?.results || [];
+    const provinceMeta = dohDatasets.find((d) => d.type === "province");
+    const ageGroupMeta = dohDatasets.find((d) => d.type === "age_group");
+
+    const { data: provinceDetailRes } = useQuery({
+        queryKey: ["dohProvinceDetail-report", provinceMeta?.case_prov_id],
+        queryFn: () => dohDataService.getProvinceDetail(provinceMeta.case_prov_id),
+        enabled: !!provinceMeta?.case_prov_id,
+        retry: 1,
+    });
+
+    const { data: ageGroupDetailRes } = useQuery({
+        queryKey: ["dohAgeGroupDetail-report", ageGroupMeta?.case_ag_id],
+        queryFn: () => dohDataService.getAgeGroupDetail(ageGroupMeta.case_ag_id),
+        enabled: !!ageGroupMeta?.case_ag_id,
+        retry: 1,
+    });
+
+    const provinceDataset = provinceDetailRes?.data || null;
+    const ageGroupDataset = ageGroupDetailRes?.data || null;
+
     if (isLoading) return <p className={DS.tableLoading}>Loading report...</p>;
     if (isError)   return <p className={DS.tableError}>Error loading report.</p>;
     if (!report)   return null;
@@ -262,18 +291,24 @@ function ReportDetail({ reportId, onBack }) {
                         Source: DOH Regional Epidemiology &amp; Surveillance Unit.
                         Presented as standalone context — not directly connected to game findings.
                     </p>
-                    <div>
-                        <p className="text-sm font-semibold text-[#333]">
-                            Distribution of HIV/AIDS Cases by Province
-                        </p>
-                        <InsightBox text={insightJson?.doh_data?.province_trend} generatedAt={insightDate} />
-                    </div>
-                    <div>
-                        <p className="text-sm font-semibold text-[#333]">
-                            Age Group and Sex Distribution of HIV/AIDS Cases
-                        </p>
-                        <InsightBox text={insightJson?.doh_data?.age_sex_distribution} generatedAt={insightDate} />
-                    </div>
+
+                    {provinceDataset ? (
+                        <>
+                            <DOHDataView dataset={provinceDataset} type="province" readOnly compact />
+                            <InsightBox text={insightJson?.doh_data?.province_trend} generatedAt={insightDate} />
+                        </>
+                    ) : (
+                        <p className="text-sm text-[#aaa] italic">No active province dataset available.</p>
+                    )}
+
+                    {ageGroupDataset ? (
+                        <>
+                            <DOHDataView dataset={ageGroupDataset} type="age_group" readOnly compact/>
+                            <InsightBox text={insightJson?.doh_data?.age_sex_distribution} generatedAt={insightDate} />
+                        </>
+                    ) : (
+                        <p className="text-sm text-[#aaa] italic">No active age group dataset available.</p>
+                    )}
                 </div>
             </div>
 

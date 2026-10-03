@@ -145,7 +145,7 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport }) {
                         <p className="text-sm text-[#666] mt-1">{thread.thread_desc}</p>
                     )}
                 </div>
-                <button onClick={onBack} className={DS.btnOutline}>← Back</button>
+                {/* <button onClick={onBack} className={DS.btnOutline}>← Back</button> */}
             </div>
 
             {/* Filters + View Full Report */}
