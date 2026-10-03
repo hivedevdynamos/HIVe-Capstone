@@ -219,12 +219,12 @@ function ReportDetail({ reportId, onBack }) {
                         Aggregated Behavioral Risk Report
                     </h1>
                     <div className="mt-2 space-y-1 text-sm text-[#555]">
-                        <p><span className="font-semibold text-[#333]">Period Type:</span> {report.period?.period_name}</p>
+                        <p><span className="font-semibold text-[#333]">Period Type:</span> {report.period?.period_name.toUpperCase()}</p>
                         <p><span className="font-semibold text-[#333]">Risk Model:</span> Ordinal Logistic Regression</p>
                         <p><span className="font-semibold text-[#333]">Date Generated:</span> {formatDate(report.report_created_at)}</p>
                         <p>
                             <span className="font-semibold text-[#333]">For Time Period:</span>{" "}
-                            {formatDate(report.report_date_start)} – {formatDate(report.report_date_end)}
+                            {formatDate(report.report_date_start)} - {formatDate(report.report_date_end)}
                         </p>
                     </div>
                 </div>

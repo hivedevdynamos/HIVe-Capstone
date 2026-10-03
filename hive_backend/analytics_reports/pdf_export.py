@@ -2,6 +2,7 @@ from io import BytesIO
 from django.http import HttpResponse
 from django.template.loader import render_to_string
 from xhtml2pdf import pisa
+from doh_data.models import CasesProvince, CasesAgeGroup
 
 
 def generate_report_pdf(report):
@@ -32,6 +33,12 @@ def generate_report_pdf(report):
         ).select_related('thread').all(),
         'insight_json': insight_json,
         'feature_averages': feature_averages,
+        'doh_province': CasesProvince.objects.filter(
+            case_prov_status='active'
+        ).prefetch_related('per_province').order_by('-case_prov_created_at').first(),
+        'doh_age_group': CasesAgeGroup.objects.filter(
+            case_ag_status='active'
+        ).prefetch_related('per_age_group').order_by('-case_ag_created_at').first(),
     }
 
     # Render HTML template

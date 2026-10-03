@@ -80,20 +80,30 @@
         }
 
         .insight-label {
+            display: inline-block;
+            background-color: #4a7c4e;
+            color: white;
+            font-size: 9px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 2px 6px;
+            border-radius: 3px;
+            margin-bottom: 8px;
+        }
+
+        .insight-text {
+            margin-bottom: 6px;
+        }
+
+        .insight-text span,
+        .insight-recommendation span {
             font-weight: bold;
             color: #4a7c4e;
-            font-size: 10px;
-            text-transform: uppercase;
-            margin-bottom: 4px;
         }
 
         .insight-recommendation {
             margin-top: 6px;
-        }
-
-        .insight-recommendation span {
-            font-weight: bold;
-            color: #4a7c4e;
         }
 
         .summary-box {
@@ -176,7 +186,6 @@
 
     <!-- Risk Overview -->
     <h2>Risk Overview</h2>
-
     <div class="stats-row">
         <strong>Total Sessions:</strong> {{ agg.agg_total_session }} &nbsp;|&nbsp;
         <strong>High Risk:</strong> {{ agg.agg_high_risk_count }} &nbsp;|&nbsp;
@@ -189,14 +198,39 @@
     </div>
 
     <!-- Distribution of Behavioral Risk Levels -->
+    <h2>Distribution of Behavioral Risk Levels</h2>
+    <table>
+        <tr>
+            <th>Risk Level</th>
+            <th>Count</th>
+            <th>Percentage</th>
+        </tr>
+        <tr>
+            <td>High Risk</td>
+            <td>{{ agg.agg_high_risk_count }}</td>
+            <td>{% widthratio agg.agg_high_risk_count agg.agg_total_session 100 %}%</td>
+        </tr>
+        <tr>
+            <td>Moderate Risk</td>
+            <td>{{ agg.agg_moderate_risk_count }}</td>
+            <td>{% widthratio agg.agg_moderate_risk_count agg.agg_total_session 100 %}%</td>
+        </tr>
+        <tr>
+            <td>Low Risk</td>
+            <td>{{ agg.agg_low_risk_count }}</td>
+            <td>{% widthratio agg.agg_low_risk_count agg.agg_total_session 100 %}%</td>
+        </tr>
+    </table>
+
     {% if insight_json %}
         {% for thread in insight_json.threads %}
             {% if thread.thread_id == agg.thread_id %}
 
-                <div class="section-title">Distribution of Behavioral Risk Levels</div>
                 <div class="insight-box">
-                    <div class="insight-label">Insight</div>
-                    {{ thread.graphs.risk_distribution.insight }}
+                    <div class="insight-label">AI-Generated Analysis</div>
+                    <div class="insight-text">
+                        <span>Insight:</span> {{ thread.graphs.risk_distribution.insight }}
+                    </div>
                     {% if thread.graphs.risk_distribution.recommendation %}
                     <div class="insight-recommendation">
                         <span>Recommendation:</span> {{ thread.graphs.risk_distribution.recommendation }}
@@ -204,10 +238,13 @@
                     {% endif %}
                 </div>
 
-                <div class="section-title">Behavioral Risk Trend Over Time</div>
+                <!-- Behavioral Risk Trend -->
+                <h2>Behavioral Risk Trend Over Time</h2>
                 <div class="insight-box">
-                    <div class="insight-label">Insight</div>
-                    {{ thread.graphs.risk_trend.insight }}
+                    <div class="insight-label">AI-Generated Analysis</div>
+                    <div class="insight-text">
+                        <span>Insight:</span> {{ thread.graphs.risk_trend.insight }}
+                    </div>
                     {% if thread.graphs.risk_trend.recommendation %}
                     <div class="insight-recommendation">
                         <span>Recommendation:</span> {{ thread.graphs.risk_trend.recommendation }}
@@ -243,8 +280,10 @@
         {% for thread in insight_json.threads %}
             {% if thread.thread_id == agg.thread_id %}
                 <div class="insight-box">
-                    <div class="insight-label">Insight</div>
-                    {{ thread.graphs.age_group_vs_risk.insight }}
+                    <div class="insight-label">AI-Generated Analysis</div>
+                    <div class="insight-text">
+                        <span>Insight:</span> {{ thread.graphs.age_group_vs_risk.insight }}
+                    </div>
                     {% if thread.graphs.age_group_vs_risk.recommendation %}
                     <div class="insight-recommendation">
                         <span>Recommendation:</span> {{ thread.graphs.age_group_vs_risk.recommendation }}
@@ -279,8 +318,10 @@
         {% for thread in insight_json.threads %}
             {% if thread.thread_id == agg.thread_id %}
                 <div class="insight-box">
-                    <div class="insight-label">Insight</div>
-                    {{ thread.graphs.sex_vs_risk.insight }}
+                    <div class="insight-label">AI-Generated Analysis</div>
+                    <div class="insight-text">
+                        <span>Insight:</span> {{ thread.graphs.sex_vs_risk.insight }}
+                    </div>
                     {% if thread.graphs.sex_vs_risk.recommendation %}
                     <div class="insight-recommendation">
                         <span>Recommendation:</span> {{ thread.graphs.sex_vs_risk.recommendation }}
@@ -315,8 +356,10 @@
         {% for thread in insight_json.threads %}
             {% if thread.thread_id == agg.thread_id %}
                 <div class="insight-box">
-                    <div class="insight-label">Insight</div>
-                    {{ thread.graphs.location_vs_risk.insight }}
+                    <div class="insight-label">AI-Generated Analysis</div>
+                    <div class="insight-text">
+                        <span>Insight:</span> {{ thread.graphs.location_vs_risk.insight }}
+                    </div>
                     {% if thread.graphs.location_vs_risk.recommendation %}
                     <div class="insight-recommendation">
                         <span>Recommendation:</span> {{ thread.graphs.location_vs_risk.recommendation }}
@@ -354,8 +397,10 @@
         {% for thread in insight_json.threads %}
             {% if thread.thread_id == agg.thread_id %}
                 <div class="insight-box">
-                    <div class="insight-label">Insight</div>
-                    {{ thread.graphs.average_features.insight }}
+                    <div class="insight-label">AI-Generated Analysis</div>
+                    <div class="insight-text">
+                        <span>Insight:</span> {{ thread.graphs.average_features.insight }}
+                    </div>
                     {% if thread.graphs.average_features.recommendation %}
                     <div class="insight-recommendation">
                         <span>Recommendation:</span> {{ thread.graphs.average_features.recommendation }}
@@ -388,28 +433,80 @@
         Presented as standalone context — not directly connected to game findings.
     </p>
 
-    {% if insight_json %}
+    {% if doh_province %}
         <div class="section-title">Distribution of HIV/AIDS Cases by Province</div>
-        <div class="insight-box">
-            <div class="insight-label">Insight</div>
-            {{ insight_json.doh_data.province_trend.insight }}
-            {% if insight_json.doh_data.province_trend.recommendation %}
-            <div class="insight-recommendation">
-                <span>Recommendation:</span> {{ insight_json.doh_data.province_trend.recommendation }}
+        <p style="font-size:10px; color:#888; margin-bottom:6px;">
+            {{ doh_province.case_prov_title }} &nbsp;|&nbsp;
+            {{ doh_province.case_prov_start_date }} to {{ doh_province.case_prov_end_date }} &nbsp;|&nbsp;
+            Total: {{ doh_province.case_prov_total }} &nbsp;|&nbsp;
+            Source: {{ doh_province.case_prov_source }}
+        </p>
+        <table>
+            <tr>
+                <th>Province</th>
+                <th>Year</th>
+                <th>Cases</th>
+            </tr>
+            {% for p in doh_province.per_province.all %}
+            <tr>
+                <td>{{ p.per_prov_location }}</td>
+                <td>{{ p.per_prov_year }}</td>
+                <td>{{ p.per_prov_cases }}</td>
+            </tr>
+            {% endfor %}
+        </table>
+        {% if insight_json %}
+            <div class="insight-box">
+                <div class="insight-label">AI-Generated Analysis</div>
+                <div class="insight-text">
+                    <span>Insight:</span> {{ insight_json.doh_data.province_trend.insight }}
+                </div>
+                {% if insight_json.doh_data.province_trend.recommendation %}
+                <div class="insight-recommendation">
+                    <span>Recommendation:</span> {{ insight_json.doh_data.province_trend.recommendation }}
+                </div>
+                {% endif %}
             </div>
-            {% endif %}
-        </div>
+        {% endif %}
+    {% endif %}
 
+    {% if doh_age_group %}
         <div class="section-title">Age Group and Sex Distribution of HIV/AIDS Cases</div>
-        <div class="insight-box">
-            <div class="insight-label">Insight</div>
-            {{ insight_json.doh_data.age_sex_distribution.insight }}
-            {% if insight_json.doh_data.age_sex_distribution.recommendation %}
-            <div class="insight-recommendation">
-                <span>Recommendation:</span> {{ insight_json.doh_data.age_sex_distribution.recommendation }}
+        <p style="font-size:10px; color:#888; margin-bottom:6px;">
+            {{ doh_age_group.case_ag_title }} &nbsp;|&nbsp;
+            {{ doh_age_group.case_ag_start_date }} to {{ doh_age_group.case_ag_end_date }} &nbsp;|&nbsp;
+            Total: {{ doh_age_group.case_ag_total }} &nbsp;|&nbsp;
+            Source: {{ doh_age_group.case_ag_source }}
+        </p>
+        <table>
+            <tr>
+                <th>Age Group</th>
+                <th>Female</th>
+                <th>Male</th>
+                <th>Total</th>
+            </tr>
+            {% for ag in doh_age_group.per_age_group.all %}
+            <tr>
+                <td>{{ ag.per_ag_age_group }}</td>
+                <td>{{ ag.per_ag_female }}</td>
+                <td>{{ ag.per_ag_male }}</td>
+                <td>{{ ag.per_ag_total }}</td>
+            </tr>
+            {% endfor %}
+        </table>
+        {% if insight_json %}
+            <div class="insight-box">
+                <div class="insight-label">AI-Generated Analysis</div>
+                <div class="insight-text">
+                    <span>Insight:</span> {{ insight_json.doh_data.age_sex_distribution.insight }}
+                </div>
+                {% if insight_json.doh_data.age_sex_distribution.recommendation %}
+                <div class="insight-recommendation">
+                    <span>Recommendation:</span> {{ insight_json.doh_data.age_sex_distribution.recommendation }}
+                </div>
+                {% endif %}
             </div>
-            {% endif %}
-        </div>
+        {% endif %}
     {% endif %}
 
     <!-- ================================================================ -->
