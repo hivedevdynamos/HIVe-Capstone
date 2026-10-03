@@ -19,6 +19,7 @@ urlpatterns = [
     path('official_posts/', include('official_posts.urls')),
     path('analytics_reports/', include('analytics_reports.urls')),
     path('gameplay_data/', include('gameplay_data.urls')),
+    path('dashboard/', include('dashboard.urls')),
 
     path('', home, name='home'),
 ]
