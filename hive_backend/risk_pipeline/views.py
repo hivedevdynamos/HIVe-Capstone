@@ -310,7 +310,7 @@ def get_rule_feedback(risk_level, normalized_features):
     for rule in matched_rules:
         template = rule.feedback_templates.filter(
             feed_risk_level=risk_level
-        ).first()  # one template per rule per risk level
+        ).first()
         if template:
             feedback.append({
                 'rule_id': rule.rule_id,
@@ -321,6 +321,33 @@ def get_rule_feedback(risk_level, normalized_features):
                 'feed_cause': template.feed_cause,
                 'feed_reco': template.feed_reco,
             })
+
+    # Fallback — no rules matched, return generic feedback based on risk level
+    if not feedback:
+        fallback_map = {
+            'low': {
+                'feed_cause': 'Your behavioral choices during this session reflect generally safe and informed decision-making.',
+                'feed_reco':  'Continue practicing safe behaviors and stay informed about HIV prevention.',
+            },
+            'moderate': {
+                'feed_cause': 'Your behavioral choices during this session show a mix of safe and risky decisions.',
+                'feed_reco':  'Consider seeking more information about HIV prevention and practice consistent safe behaviors.',
+            },
+            'high': {
+                'feed_cause': 'Your behavioral choices during this session reflect a pattern of high-risk decisions.',
+                'feed_reco':  'It is strongly recommended to seek HIV testing, counseling, and adopt safer behavioral practices.',
+            },
+        }
+        fallback = fallback_map.get(risk_level, {})
+        feedback.append({
+            'rule_id':        None,
+            'rule_name':      'General Feedback',
+            'rule_priority':  99,
+            'feed_id':        None,
+            'feed_risk_level': risk_level,
+            'feed_cause':     fallback.get('feed_cause', ''),
+            'feed_reco':      fallback.get('feed_reco', ''),
+        })
 
     return feedback
 

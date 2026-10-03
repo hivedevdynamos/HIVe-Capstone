@@ -297,3 +297,5 @@ REPORT_GENERATION_SECRET = os.environ.get('REPORT_GENERATION_SECRET', '')
 
 # For Gemini LLM
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
+
+CORS_EXPOSE_HEADERS = ['Content-Disposition']

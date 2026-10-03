@@ -123,10 +123,19 @@ const analyticsReportsService = {
                 API_ENDPOINTS.REPORT_EXPORT_PDF(reportId),
                 { responseType: "blob" }
             );
-            const url      = window.URL.createObjectURL(new Blob([response.data]));
-            const link     = document.createElement("a");
+
+            // Read filename from Content-Disposition header
+            const disposition = response.headers['content-disposition'];
+            let filename = `hive_report_${reportId}.pdf`; // fallback
+            if (disposition) {
+                const match = disposition.match(/filename="(.+)"/);
+                if (match) filename = match[1];
+            }
+
+            const url  = window.URL.createObjectURL(new Blob([response.data]));
+            const link = document.createElement("a");
             link.href      = url;
-            link.download  = `hive_report_${reportId}.pdf`;
+            link.download  = filename;
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
