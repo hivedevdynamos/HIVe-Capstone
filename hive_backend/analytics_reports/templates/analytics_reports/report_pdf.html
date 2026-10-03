@@ -437,22 +437,30 @@
         <p style="font-size:10px; color:#888; margin-bottom:6px;">
             {{ doh_province.case_prov_title }} &nbsp;|&nbsp;
             {{ doh_province.case_prov_start_date }} to {{ doh_province.case_prov_end_date }} &nbsp;|&nbsp;
-            Total: {{ doh_province.case_prov_total }} &nbsp;|&nbsp;
             Source: {{ doh_province.case_prov_source }}
         </p>
         <table>
             <tr>
                 <th>Province</th>
-                <th>Year</th>
-                <th>Cases</th>
+                {% for year in province_years %}<th>{{ year }}</th>{% endfor %}
+                <th>Total</th>
             </tr>
-            {% for p in doh_province.per_province.all %}
+            {% for province, years in province_pivot.items %}
             <tr>
-                <td>{{ p.per_prov_location }}</td>
-                <td>{{ p.per_prov_year }}</td>
-                <td>{{ p.per_prov_cases }}</td>
+                <td>{{ province }}</td>
+                {% for year in province_years %}
+                <td>{{ years|get_item:year|default:"0" }}</td>
+                {% endfor %}
+                <td><strong>{{ province_totals|get_item:province }}</strong></td>
             </tr>
             {% endfor %}
+            <tr>
+                <td><strong>Total</strong></td>
+                {% for year in province_years %}
+                <td><strong>{{ year_totals|get_item:year }}</strong></td>
+                {% endfor %}
+                <td><strong>{{ grand_total }}</strong></td>
+            </tr>
         </table>
         {% if insight_json %}
             <div class="insight-box">
@@ -474,7 +482,6 @@
         <p style="font-size:10px; color:#888; margin-bottom:6px;">
             {{ doh_age_group.case_ag_title }} &nbsp;|&nbsp;
             {{ doh_age_group.case_ag_start_date }} to {{ doh_age_group.case_ag_end_date }} &nbsp;|&nbsp;
-            Total: {{ doh_age_group.case_ag_total }} &nbsp;|&nbsp;
             Source: {{ doh_age_group.case_ag_source }}
         </p>
         <table>
@@ -492,6 +499,12 @@
                 <td>{{ ag.per_ag_total }}</td>
             </tr>
             {% endfor %}
+            <tr>
+                <td><strong>Total</strong></td>
+                <td><strong>{{ age_group_col_totals.female }}</strong></td>
+                <td><strong>{{ age_group_col_totals.male }}</strong></td>
+                <td><strong>{{ age_group_col_totals.total }}</strong></td>
+            </tr>
         </table>
         {% if insight_json %}
             <div class="insight-box">

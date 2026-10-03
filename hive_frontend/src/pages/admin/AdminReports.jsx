@@ -8,16 +8,13 @@ import { DS } from "../../styles/adminDesignSystem";
 function AdminReports() {
     const [view, setView] = useState("list");
     const [selectedReport, setSelectedReport] = useState(null);
-    const [selectedReportIndex, setSelectedReportIndex] = useState(null);
     const location = useLocation();
 
     useEffect(() => { document.title = "Reports | HIVe"; }, []);
 
-    // Open specific report if navigated from Player Analytics
     useEffect(() => {
         if (location.state?.openReportId) {
             setSelectedReport({ report_id: location.state.openReportId });
-            setSelectedReportIndex(null); // no index when coming from analytics
             setView("detail");
         }
     }, [location.state]);
@@ -28,12 +25,12 @@ function AdminReports() {
                 <div className={DS.pageWrapper}>
                     <div className={DS.innerWrapper}>
                         <Breadcrumb crumbs={[
-                            { label: "Reports", onClick: () => { setView("list"); setSelectedReport(null); setSelectedReportIndex(null); } },
-                            { label: selectedReportIndex ? `Report #${selectedReportIndex}` : `Report #${selectedReport.report_id}` },
+                            { label: "Reports", onClick: () => { setView("list"); setSelectedReport(null); } },
+                            { label: `Report #${selectedReport.report_id}` },
                         ]} />
                         <ReportDetail
                             reportId={selectedReport.report_id}
-                            onBack={() => { setView("list"); setSelectedReport(null); setSelectedReportIndex(null); }}
+                            onBack={() => { setView("list"); setSelectedReport(null); }}
                         />
                     </div>
                 </div>
@@ -46,9 +43,8 @@ function AdminReports() {
             <div className={DS.pageWrapper}>
                 <div className={DS.innerWrapper}>
                     <ReportsList
-                        onViewReport={(report, index) => {
+                        onViewReport={(report) => {
                             setSelectedReport(report);
-                            setSelectedReportIndex(index);
                             setView("detail");
                         }}
                     />
