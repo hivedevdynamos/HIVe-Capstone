@@ -1,9 +1,10 @@
-from datetime import date
-from django.utils import timezone
-from django.db.models import Count
+from datetime import date, datetime
+import calendar
+
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework import status
+from django.utils.timezone import make_aware
 
 from admin_account.views import IsAdminUser
 from auth_system.models import UserProfile, Clinic
@@ -13,17 +14,13 @@ from submission.models import DataRequest, Feedback
 
 
 def get_month_range(year, month):
-    """Returns (start, end) datetime for a given month."""
-    from django.utils import timezone
-    import calendar
-    start = timezone.datetime(year, month, 1, tzinfo=timezone.utc)
+    start = make_aware(datetime(year, month, 1))
     last_day = calendar.monthrange(year, month)[1]
-    end = timezone.datetime(year, month, last_day, 23, 59, 59, tzinfo=timezone.utc)
+    end = make_aware(datetime(year, month, last_day, 23, 59, 59))
     return start, end
 
 
 def calc_percent_change(current, previous):
-    """Returns percent change rounded to 1dp. None if no previous data."""
     if previous == 0:
         return None
     return round(((current - previous) / previous) * 100, 1)
@@ -48,7 +45,6 @@ def get_dashboard_stats(request):
         today = date.today()
         curr_year, curr_month = today.year, today.month
 
-        # Previous month
         if curr_month == 1:
             prev_year, prev_month = curr_year - 1, 12
         else:
@@ -57,16 +53,14 @@ def get_dashboard_stats(request):
         curr_start, curr_end = get_month_range(curr_year, curr_month)
         prev_start, prev_end = get_month_range(prev_year, prev_month)
 
-        # ── Stat Cards ────────────────────────────────────────────────────
+        # ── Stat Cards ─────────────────────────────────────────────────────
 
-        # Total Active Clinics — all time count (not monthly)
         curr_clinics = Clinic.objects.filter(clinic_status='active').count()
         prev_clinics = Clinic.objects.filter(
             clinic_status='active',
             clinic_created_at__lt=curr_start,
         ).count()
 
-        # Total DOH Datasets — active count (province + age group combined)
         curr_doh = (
             CasesProvince.objects.filter(case_prov_status='active').count() +
             CasesAgeGroup.objects.filter(case_ag_status='active').count()
@@ -82,7 +76,6 @@ def get_dashboard_stats(request):
             ).count()
         )
 
-        # Total Community Users — active community users
         curr_community = UserProfile.objects.filter(
             user_id__groups__id=2,
             user_status='active',
@@ -93,13 +86,13 @@ def get_dashboard_stats(request):
             user_id__date_joined__lt=curr_start,
         ).count()
 
-        # ── Engagement Overview ───────────────────────────────────────────
+        # ── Engagement Overview ────────────────────────────────────────────
 
-        # Game Sessions — this month vs last month
         curr_sessions = Session.objects.filter(
             sess_started_at__gte=curr_start,
             sess_started_at__lte=curr_end,
-            sess_is_synthetic=False,
+            # sess_is_synthetic=False,
+            sess_is_synthetic=True,
         ).count()
         prev_sessions = Session.objects.filter(
             sess_started_at__gte=prev_start,
@@ -107,7 +100,6 @@ def get_dashboard_stats(request):
             sess_is_synthetic=False,
         ).count()
 
-        # Feedback
         curr_feedback = Feedback.objects.filter(
             fd_created_at__gte=curr_start,
             fd_created_at__lte=curr_end,
@@ -117,7 +109,6 @@ def get_dashboard_stats(request):
             fd_created_at__lte=prev_end,
         ).count()
 
-        # Data Requests
         curr_requests = DataRequest.objects.filter(
             req_created_at__gte=curr_start,
             req_created_at__lte=curr_end,
@@ -131,9 +122,9 @@ def get_dashboard_stats(request):
             {
                 'data': {
                     'stat_cards': {
-                        'total_active_clinics':    build_stat(curr_clinics,   prev_clinics),
-                        'total_doh_datasets':      build_stat(curr_doh,       prev_doh),
-                        'total_community_users':   build_stat(curr_community, prev_community),
+                        'total_active_clinics':  build_stat(curr_clinics,   prev_clinics),
+                        'total_doh_datasets':    build_stat(curr_doh,       prev_doh),
+                        'total_community_users': build_stat(curr_community, prev_community),
                     },
                     'engagement': {
                         'game_sessions':      build_stat(curr_sessions, prev_sessions),
