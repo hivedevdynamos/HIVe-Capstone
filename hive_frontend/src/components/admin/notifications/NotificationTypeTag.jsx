@@ -17,6 +17,7 @@ export const TYPE_GROUP_MAP = {
     doh_data_updated:        "Public Data",
     doh_data_archived:       "Public Data",
     doh_data_reactivated:    "Public Data",
+    report_exported:     "Report",
 };
 
 function NotificationTypeTag({ notifType }) {

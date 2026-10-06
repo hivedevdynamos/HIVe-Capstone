@@ -13,24 +13,29 @@ from doh_data.models import CasesProvince, CasesAgeGroup
 # PYDANTIC SCHEMA
 # ============================================================================
 
+class GraphInsightItem(BaseModel):
+    insight: str = Field(description="Data insight describing what the chart shows.")
+    recommendation: str = Field(description="Actionable recommendation based on the chart data.")
+
+
 class GraphInsights(BaseModel):
-    risk_distribution: str = Field(
-        description="Insight for Distribution of Behavioral Risk Levels chart."
+    risk_distribution: GraphInsightItem = Field(
+        description="Insight and recommendation for Distribution of Behavioral Risk Levels chart."
     )
-    risk_trend: str = Field(
-        description="Insight for Behavioral Risk Trend Over Time chart."
+    risk_trend: GraphInsightItem = Field(
+        description="Insight and recommendation for Behavioral Risk Trend Over Time chart."
     )
-    age_group_vs_risk: str = Field(
-        description="Insight for Risk Level Distribution by Age Group chart."
+    age_group_vs_risk: GraphInsightItem = Field(
+        description="Insight and recommendation for Risk Level Distribution by Age Group chart."
     )
-    sex_vs_risk: str = Field(
-        description="Insight for Risk Level Distribution by Sex chart."
+    sex_vs_risk: GraphInsightItem = Field(
+        description="Insight and recommendation for Risk Level Distribution by Sex chart."
     )
-    location_vs_risk: str = Field(
-        description="Insight for Risk Level Distribution by Location chart."
+    location_vs_risk: GraphInsightItem = Field(
+        description="Insight and recommendation for Risk Level Distribution by Location chart."
     )
-    average_features: str = Field(
-        description="Insight for Average Behavioral Feature Values by Risk Level chart."
+    average_features: GraphInsightItem = Field(
+        description="Insight and recommendation for Average Behavioral Feature Values by Risk Level chart."
     )
 
 
@@ -42,19 +47,26 @@ class ThreadInsight(BaseModel):
     )
 
 
+
+class DohInsightItem(BaseModel):
+    insight: str = Field(description="Data insight describing what the chart shows.")
+    recommendation: str = Field(description="Actionable recommendation based on the chart data.")
+
+
 class DohInsight(BaseModel):
-    province_trend: str = Field(
+    province_trend: DohInsightItem = Field(
         description=(
-            "Standalone insight describing what the Distribution of HIV/AIDS Cases "
-            "by Province chart shows. Describe only the data — do not connect to game findings."
+            "Standalone insight and recommendation for the Distribution of HIV/AIDS Cases "
+            "by Province chart. Describe only the data — do not connect to game findings."
         )
     )
-    age_sex_distribution: str = Field(
+    age_sex_distribution: DohInsightItem = Field(
         description=(
-            "Standalone insight describing what the Age Group and Sex Distribution "
-            "of HIV/AIDS Cases chart shows. Describe only the data — do not connect to game findings."
+            "Standalone insight and recommendation for the Age Group and Sex Distribution "
+            "of HIV/AIDS Cases chart. Describe only the data — do not connect to game findings."
         )
     )
+
 
 
 class ReportInsight(BaseModel):
@@ -123,7 +135,7 @@ def build_aggregated_payload(aggregated_data_qs):
                 "moderate": agg.agg_moderate_risk_prob_avg,
                 "low": agg.agg_low_risk_prob_avg,
             },
-            "average_ai_score": agg.agg_average_ai_score,
+            "mean_risk_index": agg.agg_mean_risk_index,
             "age_groups": [
                 {
                     "name": ag.age_group_name,

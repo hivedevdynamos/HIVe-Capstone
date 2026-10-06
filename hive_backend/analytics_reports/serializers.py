@@ -144,7 +144,7 @@ class AggregatedDataSerializer(serializers.ModelSerializer):
             'agg_high_risk_prob_avg',
             'agg_moderate_risk_prob_avg',
             'agg_low_risk_prob_avg',
-            'agg_average_ai_score',
+            'agg_mean_risk_index',
             'age_groups',
             'sexes',
             'locations',
@@ -193,12 +193,11 @@ class ReportDetailSerializer(serializers.ModelSerializer):
 
 
 class ThreadAnalyticsSerializer(serializers.Serializer):
-    """
-    Not model-backed — assembles data from AggregatedData
-    for a specific thread across a date range.
-    Used by the thread analytics endpoint.
-    """
     thread_id = serializers.IntegerField()
+    thread_name = serializers.CharField(allow_null=True)
+    thread_desc = serializers.CharField(allow_null=True)
+    report_id = serializers.IntegerField(allow_null=True)
+    period_name = serializers.CharField(allow_null=True) 
     date_start = serializers.DateField()
     date_end = serializers.DateField()
     total_session = serializers.IntegerField()
@@ -208,7 +207,7 @@ class ThreadAnalyticsSerializer(serializers.Serializer):
     high_risk_prob_avg = serializers.FloatField()
     moderate_risk_prob_avg = serializers.FloatField()
     low_risk_prob_avg = serializers.FloatField()
-    average_ai_score = serializers.FloatField()
+    mean_risk_index = serializers.FloatField()
     age_groups = AgeGroupSerializer(many=True)
     sexes = SexSerializer(many=True)
     locations = LocationSerializer(many=True)

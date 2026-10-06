@@ -39,6 +39,7 @@ PROB_FIELD_MAP = {
     'high':     'assess_high_prob',
 }
 
+RISK_LEVEL_SCORE = {'low': 0, 'moderate': 1, 'high': 2}
 
 # ============================================================================
 # HELPERS
@@ -55,17 +56,6 @@ def get_age_group(age):
 def safe_avg(values):
     """Returns rounded average of a list, 0.0 if empty."""
     return round(sum(values) / len(values), 4) if values else 0.0
-
-
-def get_ai_score(assessment):
-    """
-    Returns the probability of the final risk level for this assessment.
-    e.g. final_risk_level='high' → assess_high_prob
-    """
-    prob_field = PROB_FIELD_MAP.get(assessment.assess_final_risk_level)
-    if prob_field:
-        return getattr(assessment, prob_field) or 0.0
-    return 0.0
 
 
 # ============================================================================
@@ -120,7 +110,7 @@ def aggregate_report(report):
 
         risk_counts = {'low': 0, 'moderate': 0, 'high': 0}
         risk_probs  = {'low': [], 'moderate': [], 'high': []}
-        ai_scores   = []
+        risk_index_scores = []
 
         for a in thread_assessments:
             level = a.assess_final_risk_level
@@ -129,7 +119,13 @@ def aggregate_report(report):
                 risk_probs[level].append(
                     getattr(a, PROB_FIELD_MAP[level]) or 0.0
                 )
-                ai_scores.append(get_ai_score(a))
+                level = a.assess_final_risk_level
+                low_prob  = a.assess_low_prob or 0.0
+                mod_prob  = a.assess_moderate_prob or 0.0
+                high_prob = a.assess_high_prob or 0.0
+                risk_index_scores.append(
+                    (0 * low_prob) + (1 * mod_prob) + (2 * high_prob)
+                )
 
         agg = AggregatedData.objects.create(
             report=report,
@@ -143,7 +139,7 @@ def aggregate_report(report):
             agg_high_risk_prob_avg=safe_avg(risk_probs['high']),
             agg_moderate_risk_prob_avg=safe_avg(risk_probs['moderate']),
             agg_low_risk_prob_avg=safe_avg(risk_probs['low']),
-            agg_average_ai_score=safe_avg(ai_scores),
+            agg_mean_risk_index=safe_avg(risk_index_scores),
         )
 
         # ----------------------------------------------------------------

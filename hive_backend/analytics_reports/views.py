@@ -1,7 +1,7 @@
 import math
 from django.conf import settings
 from django.db.models import Q, Sum
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, authentication_classes
 from rest_framework.response import Response
 from rest_framework import status
 
@@ -18,16 +18,20 @@ from .serializers import (
 from .services.aggregation import aggregate_report
 from .services.llm import generate_report_insights
 from .pdf_export import generate_report_pdf
+from notif_activity.services import log_activity_and_notify, create_notification
+from notif_activity.models import Notification, ActivityLog
+from admin_account.views import IsAdminUser, get_all_admins
 
 # ============================================================================
 # REPORT GENERATION — called by cron-job.org on last day of period
 # ============================================================================
-
+def get_actor(request):
+    return getattr(request.user, 'userprofile', None)
 
 # generate_report — intentionally no auth, secured by secret key header
 @api_view(['POST'])
+@authentication_classes([])
 @permission_classes([])
-@api_view(['POST'])
 def generate_report(request):
     """
     Generates a periodic report — triggered by external cron service.
@@ -80,6 +84,7 @@ def generate_report(request):
             report_date_start=report_date_start,
             report_date_end=report_date_end,
         )
+        report.refresh_from_db()
 
         try:
             # Step 1: Aggregate data
@@ -94,6 +99,17 @@ def generate_report(request):
 
             # Step 2: Generate LLM insights
             llm_insight = generate_report_insights(report)
+            
+            # Notify all admins — system-triggered, no actor
+            admins = get_all_admins()
+            for admin in admins:
+                create_notification(
+                    notif_type=Notification.NotifType.REPORT_GENERATED,
+                    recipient=admin,
+                    message=f'A new {period_name} report has been generated for {report_date_start} to {report_date_end}.',
+                    actor=None,
+                    obj=report,
+                )
 
             return Response(
                 {
@@ -124,6 +140,83 @@ def generate_report(request):
             {'error': f'An error occurred during report generation: {str(e)}'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([])
+def generate_report_auto(request):
+    """
+    Auto-calculates date range from period_name and triggers report generation.
+    Intended for cron-job.org — no manual date input needed.
+
+    Headers:
+        X-Report-Secret: must match settings.REPORT_GENERATION_SECRET
+
+    Request Body:
+        - period_name: monthly / half_yearly / yearly — REQUIRED
+    """
+    from datetime import date, timedelta
+    import calendar
+
+    secret = request.headers.get('X-Report-Secret', '')
+    if secret != settings.REPORT_GENERATION_SECRET:
+        return Response(
+            {'error': 'Invalid or missing report generation secret.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    period_name = request.data.get('period_name')
+    if not period_name:
+        return Response(
+            {'error': 'period_name is required.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    today = date.today()
+
+    try:
+        if period_name == 'monthly':
+            # Previous month
+            first_of_this_month = today.replace(day=1)
+            last_month_end = first_of_this_month - timedelta(days=1)
+            start = last_month_end.replace(day=1)
+            end = last_month_end
+
+        elif period_name == 'half_yearly':
+            if today.month <= 6:
+                # We're in Jan–Jun → previous half is Jul–Dec of last year
+                start = date(today.year - 1, 7, 1)
+                end = date(today.year - 1, 12, 31)
+            else:
+                # We're in Jul–Dec → previous half is Jan–Jun of this year
+                start = date(today.year, 1, 1)
+                end = date(today.year, 6, 30)
+
+        elif period_name == 'yearly':
+            # Previous full year
+            start = date(today.year - 1, 1, 1)
+            end = date(today.year - 1, 12, 31)
+
+        else:
+            return Response(
+                {'error': f'Invalid period_name: {period_name}. Must be monthly, half_yearly, or yearly.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+    except Exception as e:
+        return Response(
+            {'error': f'Date calculation failed: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+    # Inject calculated dates and forward to generate_report
+    request._full_data = {
+        'period_name':        period_name,
+        'report_date_start':  str(start),
+        'report_date_end':    str(end),
+    }
+
+    return generate_report(request)
 
 
 # ============================================================================
@@ -228,6 +321,7 @@ def get_report_detail(request, report_id):
                 'aggregated_data__sexes',
                 'aggregated_data__locations',
                 'aggregated_data__risk_level_feature_averages',
+                'aggregated_data__thread',
             ).get(report_id=report_id)
         except Report.DoesNotExist:
             return Response(
@@ -309,7 +403,7 @@ def get_thread_analytics(request, thread_id):
     """
     try:
         agg_qs = AggregatedData.objects.select_related(
-            'report__period'
+            'report__period', 'thread'
         ).prefetch_related(
             'age_groups',
             'sexes',
@@ -353,6 +447,10 @@ def get_thread_analytics(request, thread_id):
 
         data = {
             'thread_id':                  agg.thread_id,
+            'thread_name':                agg.thread.thread_name if agg.thread else None,
+            'thread_desc':                agg.thread.thread_desc if agg.thread else None,
+            'report_id':                  agg.report.report_id,
+            'period_name':       agg.report.period.period_name if agg.report.period else None,
             'date_start':                 agg.agg_date_start,
             'date_end':                   agg.agg_date_end,
             'total_session':              agg.agg_total_session,
@@ -362,7 +460,7 @@ def get_thread_analytics(request, thread_id):
             'high_risk_prob_avg':         agg.agg_high_risk_prob_avg,
             'moderate_risk_prob_avg':     agg.agg_moderate_risk_prob_avg,
             'low_risk_prob_avg':          agg.agg_low_risk_prob_avg,
-            'average_ai_score':           agg.agg_average_ai_score,
+            'mean_risk_index':            agg.agg_mean_risk_index,
             'age_groups':                 list(agg.age_groups.all()),
             'sexes':                      list(agg.sexes.all()),
             'locations':                  list(agg.locations.all()),
@@ -514,6 +612,7 @@ def export_report_pdf(request, report_id):
                 'aggregated_data__sexes',
                 'aggregated_data__locations',
                 'aggregated_data__risk_level_feature_averages',
+                'aggregated_data__thread',
             ).get(report_id=report_id)
         except Report.DoesNotExist:
             return Response(
@@ -522,6 +621,17 @@ def export_report_pdf(request, report_id):
             )
 
         pdf_response = generate_report_pdf(report)
+        
+        actor = get_actor(request)
+        log_activity_and_notify(
+            action=ActivityLog.Action.EXPORT,
+            object_repr=f'{report.period.get_period_name_display()} Report ({report.report_date_start} to {report.report_date_end})',
+            notif_type=Notification.NotifType.REPORT_EXPORTED,
+            recipients=get_all_admins(),
+            message=f'Report exported: {report.period.get_period_name_display()} ({report.report_date_start} to {report.report_date_end}).',
+            actor=actor,
+            obj=report,
+        )
 
         if pdf_response is None:
             return Response(

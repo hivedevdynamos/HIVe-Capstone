@@ -78,8 +78,8 @@ class AggregatedData(models.Model):
     agg_moderate_risk_prob_avg = models.FloatField(default=0.0)
     agg_low_risk_prob_avg = models.FloatField(default=0.0)
 
-    # Average of probability of assess_final_risk_level per session
-    agg_average_ai_score = models.FloatField(default=0.0)
+    
+    agg_mean_risk_index = models.FloatField(default=0.0)
 
     # FK
     report = models.ForeignKey(

@@ -123,7 +123,7 @@ class Command(BaseCommand):
             # ----------------------------------------------------------------
             age = generate_age()
             sex = random.choice(['male', 'female'])
-            location = random.choice(CEBU_LOCATIONS)
+            location = random.choice(CEBU_LOCATIONS) if random.random() > 0.2 else None
             started_at = timezone.now() - timedelta(
                 minutes=random.randint(30, 90)
             )
@@ -142,6 +142,7 @@ class Command(BaseCommand):
                 sess_started_at=started_at,
                 sess_ended_at=ended_at,
                 sess_is_synthetic=True,
+                thread_id=1,
             )
 
             # ----------------------------------------------------------------

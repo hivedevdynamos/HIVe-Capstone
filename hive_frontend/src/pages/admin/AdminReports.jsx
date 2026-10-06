@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import ReportsList from "../../components/admin/reports/ReportsList";
 import ReportDetail from "../../components/admin/reports/ReportDetail";
 import Breadcrumb from "../../components/admin/shared/Breadcrumb";
@@ -7,8 +8,16 @@ import { DS } from "../../styles/adminDesignSystem";
 function AdminReports() {
     const [view, setView] = useState("list");
     const [selectedReport, setSelectedReport] = useState(null);
+    const location = useLocation();
 
     useEffect(() => { document.title = "Reports | HIVe"; }, []);
+
+    useEffect(() => {
+        if (location.state?.openReportId) {
+            setSelectedReport({ report_id: location.state.openReportId });
+            setView("detail");
+        }
+    }, [location.state]);
 
     if (view === "detail" && selectedReport) {
         return (

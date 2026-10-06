@@ -44,7 +44,7 @@ function MLModelList({ onBack }) {
                 {/* Header */}
                 <div className="flex items-center justify-between">
                     <h1 className="text-2xl font-bold text-[#8A1B1B]">AI Model Versions</h1>
-                    <button onClick={onBack} className={DS.btnOutline}>← Back</button>
+                    {/* <button onClick={onBack} className={DS.btnOutline}>← Back</button> */}
                 </div>
 
                 {/* Search + Filters */}
