@@ -7,6 +7,7 @@ from analytics_reports.models import (
     Sex,
     Location,
     RiskLevelFeatureAverage,
+    GameLocationBehavior,  
 )
 
 # ============================================================================
@@ -32,6 +33,16 @@ AGE_GROUP_MAP = [
 ]
 
 RISK_LEVELS = ['low', 'moderate', 'high']
+
+LOCATION_FEATURE_KEYS = [
+    'condom_refusals',
+    'casual_encounters',
+    'skip_testing',
+    'substance_use',
+    'peer_pressure',
+    'delay_help',
+    'safe_choice_count',
+]
 
 PROB_FIELD_MAP = {
     'low':      'assess_low_prob',
@@ -272,6 +283,39 @@ def aggregate_report(report):
             )
 
         threads_aggregated += 1
+
+        # ----------------------------------------------------------------
+        # 6. Game Location Behavior
+        # ----------------------------------------------------------------
+        loc_behavior_map = defaultdict(lambda: {
+            key: {'times_chosen': 0, 'total_opportunities': 0}
+            for key in LOCATION_FEATURE_KEYS
+        })
+
+        for a in thread_assessments:
+            by_location = a.assess_features_by_location_json or {}
+
+            for scene_name, features in by_location.items():
+                for key in LOCATION_FEATURE_KEYS:
+                    if key in features:
+                        loc_behavior_map[scene_name][key]['times_chosen'] += features[key].get('times_chosen', 0)
+                        loc_behavior_map[scene_name][key]['total_opportunities'] += features[key].get('total_opportunities', 0)
+
+        for scene_name, features in loc_behavior_map.items():
+            features_json = {}
+            for key, counts in features.items():
+                total_opp = counts['total_opportunities']
+                features_json[key] = {
+                    'times_chosen': counts['times_chosen'],
+                    'total_opportunities': total_opp,
+                    'rate': round(counts['times_chosen'] / total_opp, 4) if total_opp > 0 else 0.0,
+                }
+
+            GameLocationBehavior.objects.create(
+                agg=agg,
+                loc_behavior_name=scene_name,
+                loc_behavior_features_json=features_json,
+            )
 
     return {
         'success': True,

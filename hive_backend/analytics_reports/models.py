@@ -255,6 +255,31 @@ class RiskLevelFeatureAverage(models.Model):
     def __str__(self):
         return f"{self.risk_lvl_name} — AggData {self.agg_id}"
 
+class GameLocationBehavior(models.Model):
+    loc_behavior_id = models.AutoField(primary_key=True)
+    loc_behavior_name = models.CharField(max_length=100)
+    loc_behavior_features_json = models.JSONField()
+
+    # JSON structure per feature:
+        # {
+        #     "condom_refusals": { "rate": 0.38, "times_chosen": 45, "total_opportunities": 120 },
+        #     "casual_encounters": { ... },
+        #     ...
+        # }
+
+    agg = models.ForeignKey(
+        AggregatedData,
+        on_delete=models.CASCADE,
+        related_name='game_location_behaviors'
+    )
+
+    class Meta:
+        verbose_name = "Game Location Behavior"
+        verbose_name_plural = "Game Location Behaviors"
+        unique_together = [['agg', 'loc_behavior_name']]
+
+    def __str__(self):
+        return f"{self.loc_behavior_name} — AggData {self.agg_id}"
 
 
 class LlmInsight(models.Model):
