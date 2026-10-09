@@ -69,6 +69,7 @@ def generate_report_pdf(report):
             'sexes',
             'locations',
             'risk_level_feature_averages',
+            'game_location_behaviors',
         ).select_related('thread').all(),
         'insight_json': insight_json,
         'feature_averages': feature_averages,

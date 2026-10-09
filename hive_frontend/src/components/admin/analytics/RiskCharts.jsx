@@ -160,6 +160,92 @@ export function buildFeatureData(riskLevelFeatureAverages) {
     };
 }
 
+export const LOCATION_BEHAVIOR_COLORS = [
+    "#8A1B1B", "#D4A017", "#317C40", "#1B5E8A", "#6A1B8A", "#8A5B1B"
+];
+
+export const EMPTY_LOCATION_BEHAVIOR = [
+    { location: "No Data", condom_refusals: 0, casual_encounters: 0, skip_testing: 0,
+      peer_pressure: 0, substance_use: 0, delay_help: 0 }
+];
+
+const LOCATION_BEHAVIOR_FEATURE_KEYS = [
+    { key: "condom_refusals",   label: "Condom Refusals" },
+    { key: "casual_encounters", label: "Casual Encounters" },
+    { key: "skip_testing",      label: "Skip Testing" },
+    { key: "peer_pressure",     label: "Peer Pressure" },
+    { key: "substance_use",     label: "Substance Use" },
+    { key: "delay_help",        label: "Delay Help" },
+];
+
+export function buildLocationBehaviorData(gameLocationBehaviors) {
+    if (!gameLocationBehaviors?.length) return { chartData: EMPTY_LOCATION_BEHAVIOR, locations: [], hasData: false };
+
+    const locations = gameLocationBehaviors.map(g => g.loc_behavior_name);
+
+    // One entry per feature, one bar per location
+    const chartData = LOCATION_BEHAVIOR_FEATURE_KEYS.map(({ key, label }) => {
+        const entry = { feature: label };
+        gameLocationBehaviors.forEach(g => {
+            entry[g.loc_behavior_name] = parseFloat(
+                (g.loc_behavior_features_json?.[key]?.rate || 0).toFixed(4)
+            );
+        });
+        return entry;
+    });
+
+    return { chartData, locations, hasData: true };
+}
+
+export function LocationBehaviorTooltip({ active, payload, label }) {
+    if (!active || !payload?.length) return null;
+    return (
+        <div className="bg-[#222] text-white text-xs rounded-lg px-3 py-2 shadow-xl space-y-1">
+            <p className="font-bold mb-1">{label}</p>
+            {payload.map((p) => (
+                <p key={p.name}>
+                    {p.name}: <span className="font-semibold">{(p.value * 100).toFixed(1)}%</span>
+                </p>
+            ))}
+        </div>
+    );
+}
+
+export function LocationBehaviorChart({ data, locations, hasData }) {
+    return (
+        <ResponsiveContainer width="100%" height={380}>
+            <BarChart
+                data={data}
+                margin={{ top: 10, right: 20, left: 0, bottom: 80 }}
+            >
+                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                <XAxis
+                    dataKey="feature"
+                    tick={{ fontSize: 11, fill: "#555" }}
+                    angle={-35}
+                    textAnchor="end"
+                    interval={0}
+                />
+                <YAxis
+                    domain={[0, 1]}
+                    tick={{ fontSize: 12, fill: "#555" }}
+                    tickFormatter={(v) => `${(v * 100).toFixed(0)}%`}
+                />
+                <Tooltip content={<LocationBehaviorTooltip />} />
+                <Legend verticalAlign="top" wrapperStyle={{ paddingBottom: 10 }} />
+                {locations.map((loc, i) => (
+                    <Bar
+                        key={loc}
+                        dataKey={loc}
+                        fill={LOCATION_BEHAVIOR_COLORS[i % LOCATION_BEHAVIOR_COLORS.length]}
+                        opacity={hasData ? 1 : 0.2}
+                    />
+                ))}
+            </BarChart>
+        </ResponsiveContainer>
+    );
+}
+
 // ── Custom Tooltip ─────────────────────────────────────────────────────────
 
 export function RiskTooltip({ active, payload, label }) {

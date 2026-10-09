@@ -392,6 +392,45 @@
         {% endwith %}
     </table>
 
+
+    <!-- Behavioral Feature Rates by In-Game Location -->
+    <h2>Behavioral Feature Rates by In-Game Location</h2>
+    <table>
+        <tr>
+            <th>Scene</th>
+            <th>Condom Refusals</th>
+            <th>Casual Encounters</th>
+            <th>Skip Testing</th>
+            <th>Peer Pressure</th>
+            <th>Substance Use</th>
+            <th>Delay Help</th>
+            <th>Safe Choice</th>
+        </tr>
+        {% for glb in agg.game_location_behaviors.all %}
+        <tr>
+            <td>{{ glb.loc_behavior_name }}</td>
+            <td>{{ glb.loc_behavior_features_json.condom_refusals.rate|floatformat:2 }}</td>
+            <td>{{ glb.loc_behavior_features_json.casual_encounters.rate|floatformat:2 }}</td>
+            <td>{{ glb.loc_behavior_features_json.skip_testing.rate|floatformat:2 }}</td>
+            <td>{{ glb.loc_behavior_features_json.peer_pressure.rate|floatformat:2 }}</td>
+            <td>{{ glb.loc_behavior_features_json.substance_use.rate|floatformat:2 }}</td>
+            <td>{{ glb.loc_behavior_features_json.delay_help.rate|floatformat:2 }}</td>
+            <td>{{ glb.loc_behavior_features_json.safe_choice_count.rate|floatformat:2 }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+    <div class="insight-box">
+        <div class="insight-label">AI-Generated Analysis</div>
+        <div class="insight-text">
+            <span>Insight:</span> {{ thread.graphs.location_behavior.insight }}
+        </div>
+        {% if thread.graphs.location_behavior.recommendation %}
+        <div class="insight-recommendation">
+            <span>Recommendation:</span> {{ thread.graphs.location_behavior.recommendation }}
+        </div>
+        {% endif %}
+    </div>
+
     {% if insight_json %}
         {% for thread in insight_json.threads %}
             {% if thread.thread_id == agg.thread_id %}
