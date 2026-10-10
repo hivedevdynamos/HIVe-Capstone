@@ -10,12 +10,14 @@ import {
     buildSexData,
     buildLocationData,
     buildFeatureData,
+    buildLocationBehaviorData, 
     DistributionChart,
     TrendChart,
     AgeGroupChart,
     SexChart,
     LocationChart,
     FeatureChart,
+    LocationBehaviorChart,       
 } from "../analytics/RiskCharts";
 
 // ── Insight Box ────────────────────────────────────────────────────────────
@@ -83,6 +85,7 @@ function ThreadSection({ agg, threadInsight, insightDate }) {
     const sex      = buildSexData(agg.sexes);
     const location = buildLocationData(agg.locations);
     const features = buildFeatureData(agg.risk_level_feature_averages);
+    const locationBehavior = buildLocationBehaviorData(agg.game_location_behaviors);
 
     return (
         <div className="border border-[#ead8d8] rounded-xl overflow-hidden">
@@ -161,6 +164,19 @@ function ThreadSection({ agg, threadInsight, insightDate }) {
                     <ChartSection title="Average Behavioral Feature Values by Risk Level" insight={graphs.average_features} generatedAt={insightDate}>
                         {!features.hasData && <p className="text-xs text-[#aaa] italic text-center mb-2">No feature data available yet.</p>}
                         <FeatureChart data={features.chartData} hasData={features.hasData} />
+                    </ChartSection>
+
+                    <ChartSection title="Behavioral Feature Rates by In-Game Location" insight={graphs.location_behavior} generatedAt={insightDate}>
+                        {!locationBehavior.hasData && (
+                            <p className="text-xs text-[#aaa] italic text-center mb-2">
+                                No in-game location behavior data available yet.
+                            </p>
+                        )}
+                        <LocationBehaviorChart
+                            data={locationBehavior.chartData}
+                            locations={locationBehavior.locations}
+                            hasData={locationBehavior.hasData}
+                        />
                     </ChartSection>
 
                 </div>

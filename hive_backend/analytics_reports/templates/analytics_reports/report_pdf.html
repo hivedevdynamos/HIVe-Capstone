@@ -391,6 +391,23 @@
         {% endwith %}
         {% endwith %}
     </table>
+    {% if insight_json %}
+        {% for thread in insight_json.threads %}
+            {% if thread.thread_id == agg.thread_id %}
+                <div class="insight-box">
+                    <div class="insight-label">AI-Generated Analysis</div>
+                    <div class="insight-text">
+                        <span>Insight:</span> {{ thread.graphs.average_features.insight }}
+                    </div>
+                    {% if thread.graphs.average_features.recommendation %}
+                    <div class="insight-recommendation">
+                        <span>Recommendation:</span> {{ thread.graphs.average_features.recommendation }}
+                    </div>
+                    {% endif %}
+                </div>
+            {% endif %}
+        {% endfor %}
+    {% endif %}
 
     <!-- Behavioral Feature Rates by In-Game Location -->
     <h2>Behavioral Feature Rates by In-Game Location</h2>
@@ -418,23 +435,9 @@
         </tr>
         {% endfor %}
     </table>
-
     {% if insight_json %}
         {% for thread in insight_json.threads %}
             {% if thread.thread_id == agg.thread_id %}
-
-                <div class="insight-box">
-                    <div class="insight-label">AI-Generated Analysis</div>
-                    <div class="insight-text">
-                        <span>Insight:</span> {{ thread.graphs.average_features.insight }}
-                    </div>
-                    {% if thread.graphs.average_features.recommendation %}
-                    <div class="insight-recommendation">
-                        <span>Recommendation:</span> {{ thread.graphs.average_features.recommendation }}
-                    </div>
-                    {% endif %}
-                </div>
-
                 <div class="insight-box">
                     <div class="insight-label">AI-Generated Analysis</div>
                     <div class="insight-text">

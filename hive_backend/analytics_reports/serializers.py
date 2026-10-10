@@ -138,7 +138,9 @@ class AggregatedDataSerializer(serializers.ModelSerializer):
     risk_level_feature_averages = RiskLevelFeatureAverageSerializer(
         many=True, read_only=True
     )
-
+    game_location_behaviors = GameLocationBehaviorSerializer(  # new
+        many=True, read_only=True
+    )
     class Meta:
         model = AggregatedData
         fields = [

@@ -272,6 +272,7 @@ def get_report_detail(request, report_id):
                 'aggregated_data__sexes',
                 'aggregated_data__locations',
                 'aggregated_data__risk_level_feature_averages',
+                'aggregated_data__game_location_behaviors',
                 'aggregated_data__thread',
             ).get(report_id=report_id)
         except Report.DoesNotExist:
@@ -716,6 +717,7 @@ def export_report_pdf(request, report_id):
                 'aggregated_data__sexes',
                 'aggregated_data__locations',
                 'aggregated_data__risk_level_feature_averages',
+                'aggregated_data__game_location_behaviors',
                 'aggregated_data__thread',
             ).get(report_id=report_id)
         except Report.DoesNotExist:
