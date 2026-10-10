@@ -392,12 +392,11 @@
         {% endwith %}
     </table>
 
-
     <!-- Behavioral Feature Rates by In-Game Location -->
     <h2>Behavioral Feature Rates by In-Game Location</h2>
     <table>
         <tr>
-            <th>Scene</th>
+            <th>Location</th>
             <th>Condom Refusals</th>
             <th>Casual Encounters</th>
             <th>Skip Testing</th>
@@ -419,21 +418,11 @@
         </tr>
         {% endfor %}
     </table>
-    <div class="insight-box">
-        <div class="insight-label">AI-Generated Analysis</div>
-        <div class="insight-text">
-            <span>Insight:</span> {{ thread.graphs.location_behavior.insight }}
-        </div>
-        {% if thread.graphs.location_behavior.recommendation %}
-        <div class="insight-recommendation">
-            <span>Recommendation:</span> {{ thread.graphs.location_behavior.recommendation }}
-        </div>
-        {% endif %}
-    </div>
 
     {% if insight_json %}
         {% for thread in insight_json.threads %}
             {% if thread.thread_id == agg.thread_id %}
+
                 <div class="insight-box">
                     <div class="insight-label">AI-Generated Analysis</div>
                     <div class="insight-text">
@@ -442,6 +431,18 @@
                     {% if thread.graphs.average_features.recommendation %}
                     <div class="insight-recommendation">
                         <span>Recommendation:</span> {{ thread.graphs.average_features.recommendation }}
+                    </div>
+                    {% endif %}
+                </div>
+
+                <div class="insight-box">
+                    <div class="insight-label">AI-Generated Analysis</div>
+                    <div class="insight-text">
+                        <span>Insight:</span> {{ thread.graphs.location_behavior.insight }}
+                    </div>
+                    {% if thread.graphs.location_behavior.recommendation %}
+                    <div class="insight-recommendation">
+                        <span>Recommendation:</span> {{ thread.graphs.location_behavior.recommendation }}
                     </div>
                     {% endif %}
                 </div>

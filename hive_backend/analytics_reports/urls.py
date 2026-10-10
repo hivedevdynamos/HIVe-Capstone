@@ -6,7 +6,6 @@ urlpatterns = [
     path('generate-report/',            views.generate_report,          name='generate_report'),
     path('generate-report-auto/', views.generate_report_auto, name='generate_report_auto'),
 
-
     # Reports
     path('reports/',                    views.get_all_reports,          name='all_reports'),
     path('reports/<int:report_id>/',    views.get_report_detail,        name='report_detail'),
@@ -21,4 +20,7 @@ urlpatterns = [
 
     # Player Analytics — Report PDF Export
     path('reports/<int:report_id>/export-pdf/', views.export_report_pdf, name='export_report_pdf'),
+
+    # Player Analytics — Raw Data
+    path('raw-data/', views.get_raw_data, name='raw_data'),
 ]
