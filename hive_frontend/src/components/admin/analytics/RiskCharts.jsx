@@ -176,6 +176,7 @@ const LOCATION_BEHAVIOR_FEATURE_KEYS = [
     { key: "peer_pressure",     label: "Peer Pressure" },
     { key: "substance_use",     label: "Substance Use" },
     { key: "delay_help",        label: "Delay Help" },
+    { key: "safe_choice_count", label: "Safe Choice" },  // new
 ];
 
 export function buildLocationBehaviorData(gameLocationBehaviors) {
@@ -183,13 +184,18 @@ export function buildLocationBehaviorData(gameLocationBehaviors) {
 
     const locations = gameLocationBehaviors.map(g => g.loc_behavior_name);
 
-    // One entry per feature, one bar per location
     const chartData = LOCATION_BEHAVIOR_FEATURE_KEYS.map(({ key, label }) => {
         const entry = { feature: label };
         gameLocationBehaviors.forEach(g => {
+            const featureData = g.loc_behavior_features_json?.[key];
             entry[g.loc_behavior_name] = parseFloat(
-                (g.loc_behavior_features_json?.[key]?.rate || 0).toFixed(4)
+                (featureData?.rate || 0).toFixed(4)
             );
+            // Store raw counts as hidden fields for tooltip
+            entry[`_raw_${g.loc_behavior_name}`] = featureData ? {
+                times_chosen: featureData.times_chosen,
+                total_opportunities: featureData.total_opportunities,
+            } : null;
         });
         return entry;
     });
@@ -202,11 +208,19 @@ export function LocationBehaviorTooltip({ active, payload, label }) {
     return (
         <div className="bg-[#222] text-white text-xs rounded-lg px-3 py-2 shadow-xl space-y-1">
             <p className="font-bold mb-1">{label}</p>
-            {payload.map((p) => (
-                <p key={p.name}>
-                    {p.name}: <span className="font-semibold">{(p.value * 100).toFixed(1)}%</span>
-                </p>
-            ))}
+            {payload.map((p) => {
+                const locData = p.payload[`_raw_${p.name}`];
+                return (
+                    <p key={p.name}>
+                        {p.name}: <span className="font-semibold">{(p.value * 100).toFixed(1)}%</span>
+                        {locData && (
+                            <span className="opacity-70 ml-1">
+                                ({locData.times_chosen}/{locData.total_opportunities})
+                            </span>
+                        )}
+                    </p>
+                );
+            })}
         </div>
     );
 }

@@ -22,7 +22,56 @@ const FEATURE_KEYS = [
     { key: "delay_help",         label: "Delay Help" },
 ];
 
+const LOCATION_FEATURE_KEYS = [
+    { key: "condom_refusals",   label: "Condom Refusals" },
+    { key: "casual_encounters", label: "Casual Encounters" },
+    { key: "skip_testing",      label: "Skip Testing" },
+    { key: "substance_use",     label: "Substance Use" },
+    { key: "peer_pressure",     label: "Peer Pressure" },
+    { key: "delay_help",        label: "Delay Help" },
+    { key: "safe_choice_count", label: "Safe Choice" },
+];
+
 const AGE_GROUP_OPTIONS = ["<15", "15-24", "25-34", "35-49", "50+"];
+
+// ── Features List (toggleable vertical) ───────────────────────────────────
+
+function FeaturesList({ features }) {
+    const [open, setOpen] = useState(false);
+
+    if (!features) return <span className="text-xs text-[#aaa] italic">No data</span>;
+
+    const entries = FEATURE_KEYS.map(f => ({
+        label: f.label,
+        value: features[f.key] !== undefined && features[f.key] !== null
+            ? features[f.key].toFixed(2)
+            : "—"
+    }));
+
+    const preview = entries.slice(0, 2);
+
+    return (
+        <div>
+            <div className="space-y-0.5">
+                {(open ? entries : preview).map(f => (
+                    <p key={f.label} className="text-xs text-[#555]">
+                        <span className="text-[#333] font-medium">{f.label}: </span>
+                        {f.value}
+                    </p>
+                ))}
+            </div>
+            <button
+                onClick={() => setOpen(v => !v)}
+                className="mt-1 text-xs text-[#8A1B1B] font-semibold hover:underline flex items-center gap-1"
+            >
+                {open
+                    ? <><ChevronUp className="w-3 h-3" /> Show less</>
+                    : <><ChevronDown className="w-3 h-3" /> +{entries.length - 2} more</>
+                }
+            </button>
+        </div>
+    );
+}
 
 // ── Location Behavior Expand Row ───────────────────────────────────────────
 
@@ -50,7 +99,7 @@ function LocationBehaviorRow({ featuresByLocation }) {
                         <thead>
                             <tr className="bg-[#f9f0f0]">
                                 <th className="text-left px-2 py-1.5 font-semibold text-[#8A1B1B]">Location</th>
-                                {FEATURE_KEYS.filter(f => f.key !== "safe_risk").map(f => (
+                                {LOCATION_FEATURE_KEYS.map(f => (
                                     <th key={f.key} className="text-left px-2 py-1.5 font-semibold text-[#8A1B1B]">
                                         {f.label}
                                     </th>
@@ -63,7 +112,7 @@ function LocationBehaviorRow({ featuresByLocation }) {
                                 return (
                                     <tr key={loc} className={i % 2 === 0 ? "bg-white" : "bg-[#fdf8f8]"}>
                                         <td className="px-2 py-1.5 font-medium text-[#333]">{loc}</td>
-                                        {FEATURE_KEYS.filter(f => f.key !== "safe_risk").map(f => (
+                                        {LOCATION_FEATURE_KEYS.map(f => (
                                             <td key={f.key} className="px-2 py-1.5 text-[#555]">
                                                 {features[f.key]
                                                     ? `${features[f.key].times_chosen}/${features[f.key].total_opportunities}`
@@ -122,6 +171,15 @@ function RawDataTable({ thread, onBack }) {
 
     return (
         <div className="space-y-8">
+
+            {/* Thread label */}
+            <div>
+                <h2 className="text-xl font-bold text-[#8A1B1B]">{thread.thread_name}</h2>
+                {thread.thread_desc && (
+                    <p className="text-sm text-[#666] mt-1">{thread.thread_desc}</p>
+                )}
+            </div>
+
             {/* Filters */}
             <div className={DS.filterRow}>
                 <Filter className={DS.filterIcon} />
@@ -181,11 +239,17 @@ function RawDataTable({ thread, onBack }) {
                                         {[
                                             "#", "NICKNAME", "AGE", "SEX", "LOCATION",
                                             "RISK LEVEL", "L / M / H PROB",
-                                            "INPUT FEATURES (COUNT)",
+                                            "INPUT FEATURES",
                                             "BY IN-GAME LOCATION",
                                             "COMPLETED AT",
                                         ].map(h => (
-                                            <th key={h} className={DS.tableHeadCell}>{h}</th>
+                                            <th
+                                                key={h}
+                                                className={DS.tableHeadCell}
+                                                style={h === "NICKNAME" ? { width: "100px" } : {}}
+                                            >
+                                                {h}
+                                            </th>
                                         ))}
                                     </tr>
                                 </thead>
@@ -198,8 +262,10 @@ function RawDataTable({ thread, onBack }) {
                                             <td className={DS.tableCellMuted}>
                                                 {startIndex + index + 1}
                                             </td>
-                                            <td className={DS.tableCell}>
-                                                {record.sess_nickname}
+                                            <td className={DS.tableCell} style={{ maxWidth: "100px" }}>
+                                                <span className="block truncate" title={record.sess_nickname}>
+                                                    {record.sess_nickname}
+                                                </span>
                                             </td>
                                             <td className={DS.tableCellMuted}>
                                                 {record.sess_age}
@@ -234,21 +300,10 @@ function RawDataTable({ thread, onBack }) {
                                                     {record.assess_high_prob?.toFixed(2) ?? "—"}
                                                 </span>
                                             </td>
-                                            <td className={DS.tableCell} style={{ minWidth: "220px" }}>
-                                                <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
-                                                    {FEATURE_KEYS.map(f => {
-                                                        const feat = record.assess_normalized_features_json?.[f.key];
-                                                        return (
-                                                            <p key={f.key} className="text-xs text-[#555]">
-                                                                <span className="text-[#333] font-medium">{f.label}: </span>
-                                                                {feat !== undefined && feat !== null
-                                                                    ? feat.toFixed(2)
-                                                                    : "—"
-                                                                }
-                                                            </p>
-                                                        );
-                                                    })}
-                                                </div>
+                                            <td className={DS.tableCell} style={{ minWidth: "160px" }}>
+                                                <FeaturesList
+                                                    features={record.assess_normalized_features_json}
+                                                />
                                             </td>
                                             <td className={DS.tableCell} style={{ minWidth: "180px" }}>
                                                 <LocationBehaviorRow
