@@ -124,11 +124,13 @@ class LlmInsightSerializer(serializers.ModelSerializer):
         fields = [
             'insight_id',
             'insight_json',
+            'insight_edited_json',    # new
+            'insight_edited_at',      # new
+            'insight_edited_by_id',   # new — returns the up_id FK value
             'insight_period_value',
             'insight_created_at',
             'insight_is_success',
         ]
-
 
 
 class AggregatedDataSerializer(serializers.ModelSerializer):

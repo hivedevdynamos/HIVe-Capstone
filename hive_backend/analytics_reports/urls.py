@@ -13,6 +13,7 @@ urlpatterns = [
     # Player Analytics — threads
     path('threads/',                    views.get_threads,              name='all_threads'),
     path('threads/<int:thread_id>/',    views.get_thread_analytics,     name='thread_analytics'),
+    path('reports/<int:report_id>/edit-insight/', views.edit_insight,   name='edit_insight'),
 
     # Player Analytics — ML models
     path('ml-models/',                  views.get_all_ml_models,        name='all_ml_models'),

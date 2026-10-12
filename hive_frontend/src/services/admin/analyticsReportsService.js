@@ -171,6 +171,20 @@ const analyticsReportsService = {
             throw error;
         }
     },
+
+    editInsight: async (reportId, insightEditedJson) => {
+        try {
+            const response = await axiosClient.patch(
+                `/analytics_reports/reports/${reportId}/edit-insight/`,
+                { insight_edited_json: insightEditedJson }
+            );
+            return response.data;
+        } catch (error) {
+            const errorMsg = error.response?.data?.error || error.message;
+            console.error(`Error editing insight for report ${reportId}:`, errorMsg);
+            throw error;
+        }
+    },
 };
 
 export default analyticsReportsService;

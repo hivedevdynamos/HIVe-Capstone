@@ -287,6 +287,7 @@ class LlmInsight(models.Model):
 
     # Structured JSON — insights per chart per thread + overall summary
     insight_json = models.JSONField(blank=True, null=True)
+    insight_edited_json = models.JSONField(blank=True, null=True)       # new
 
     # Cache key format: report_<report_id>_prompt_<prompt_id>
     insight_cache_key = models.CharField(max_length=255, unique=True)
@@ -295,6 +296,7 @@ class LlmInsight(models.Model):
     insight_period_value = models.CharField(max_length=50)
 
     insight_created_at = models.DateTimeField(auto_now_add=True)
+    insight_edited_at = models.DateTimeField(blank=True, null=True)     # new 
     insight_is_success = models.BooleanField(default=False)
 
     # FKs
@@ -308,6 +310,14 @@ class LlmInsight(models.Model):
         on_delete=models.PROTECT,
         related_name='insights'
     )
+
+    insight_edited_by = models.ForeignKey(    
+            'auth_system.UserProfile',
+            on_delete=models.SET_NULL,
+            null=True,
+            blank=True,
+            related_name='edited_insights'
+        )      
 
     class Meta:
         verbose_name = "LLM Insight"

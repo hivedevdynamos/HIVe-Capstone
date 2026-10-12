@@ -1,5 +1,6 @@
 import math
 from django.conf import settings
+from django.utils import timezone
 from django.db.models import Q, Sum
 from rest_framework.decorators import api_view, permission_classes, authentication_classes
 from rest_framework.response import Response
@@ -7,7 +8,7 @@ from rest_framework import status
 
 from admin_account.views import IsAdminUser
 from risk_pipeline.models import MlModel, Assessment, Session
-from .models import Period, Report, AggregatedData
+from .models import Period, Report, AggregatedData, LlmInsight
 from .serializers import (
     ReportListSerializer,
     ReportDetailSerializer,
@@ -472,7 +473,7 @@ def get_raw_data(request):
             assess_is_success=True,
             assess_final_risk_level__isnull=False,
             sess__thread_id=thread_id,
-            sess__sess_is_synthetic=False,
+            # sess__sess_is_synthetic=False,
         ).order_by('-assess_completed_at')
 
         # --- Period filter → maps to date range ---
@@ -750,5 +751,66 @@ def export_report_pdf(request, report_id):
     except Exception as e:
         return Response(
             {'error': f'An error occurred during PDF export: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+
+
+# ============================================================================
+# EDIT INSIGHT
+# ============================================================================
+
+@api_view(['PATCH'])
+@permission_classes([IsAdminUser])
+def edit_insight(request, report_id):
+    """
+    Allows admin to edit the AI-generated insight for a specific report.
+    Saves edited content to insight_edited_json, preserving the original insight_json.
+
+    Path Parameters:
+        - report_id: ID of the report whose insight to edit
+
+    Request Body:
+        - insight_edited_json: the full edited insight JSON (same shape as insight_json)
+    """
+    try:
+        try:
+            llm_insight = LlmInsight.objects.get(report_id=report_id)
+        except LlmInsight.DoesNotExist:
+            return Response(
+                {'error': 'LLM insight not found for this report.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        edited_json = request.data.get('insight_edited_json')
+        if not edited_json:
+            return Response(
+                {'error': 'insight_edited_json is required.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        actor = get_actor(request)
+
+        llm_insight.insight_edited_json = edited_json
+        llm_insight.insight_edited_at = timezone.now()
+        llm_insight.insight_edited_by = actor
+        llm_insight.save()
+
+        return Response(
+            {
+                'data': {
+                    'insight_id':          llm_insight.insight_id,
+                    'insight_edited_at':   llm_insight.insight_edited_at,
+                    'insight_edited_by':   str(actor) if actor else None,
+                },
+                'message': 'Insight updated successfully.',
+                'success': True,
+            },
+            status=status.HTTP_200_OK
+        )
+
+    except Exception as e:
+        return Response(
+            {'error': f'An error occurred while editing insight: {str(e)}'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
