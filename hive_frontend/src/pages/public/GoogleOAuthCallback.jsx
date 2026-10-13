@@ -11,12 +11,31 @@ function GoogleOAuthCallback() {
   const [shouldFetchUser, setShouldFetchUser] = useState(false);
   const [hasNavigated, setHasNavigated] = useState(false);
 
+  const notifyOpener = (message) => {
+    if (window.opener && !window.opener.closed) {
+      window.opener.postMessage(message, window.location.origin);
+      window.close();
+      return true;
+    }
+
+    return false;
+  };
+
   // Handle OAuth callback once
   useEffect(() => {
     const error = searchParams.get("error");
     const success = searchParams.get("success");
 
     if (error) {
+      if (
+        notifyOpener({
+          type: "google-oauth-error",
+          message: decodeURIComponent(error),
+        })
+      ) {
+        return;
+      }
+
       navigate("/", {
         replace: true,
         state: {
@@ -64,6 +83,15 @@ function GoogleOAuthCallback() {
       return;
     }
 
+    if (
+      notifyOpener({
+        type: "google-oauth-success",
+        user: userData,
+      })
+    ) {
+      return;
+    }
+
     setUser?.(userData);
 
     const isCommunity =
@@ -81,6 +109,15 @@ function GoogleOAuthCallback() {
   // Handle fetch errors
   useEffect(() => {
     if (isError && shouldFetchUser && !hasNavigated) {
+      if (
+        notifyOpener({
+          type: "google-oauth-error",
+          message: "Failed to complete Google login. Please try again.",
+        })
+      ) {
+        return;
+      }
+
       navigate("/", {
         replace: true,
         state: { error: "Failed to complete Google login. Please try again." },

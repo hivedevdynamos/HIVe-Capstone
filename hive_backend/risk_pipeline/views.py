@@ -4,13 +4,13 @@ import pandas as pd
 import numpy as np
 from django.utils import timezone
 
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
-from .serializers import GameSessionSerializer
-from .models import Assessment, PilotData, MlModel
+from .serializers import GameSessionSerializer, BehavioralDataSerializer
+from .models import Assessment, PilotData, MlModel, Session
 from rule_based_feedback.models import Rule
 from rule_based_feedback.views import evaluate_rule
 
@@ -485,9 +485,9 @@ def predict_session(request):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
 
-
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@api_view(['POST']) 
+@authentication_classes([])
+@permission_classes([AllowAny])
 def run_pipeline(request):
     """
     API endpoint that runs the full assessment pipeline in a single call.
@@ -511,8 +511,26 @@ def run_pipeline(request):
         - 400: Invalid payload or session not found
         - 500: Pipeline failed at any step
     """
+    sess_token = request.query_params.get('sess_token')
+    thread_id = request.query_params.get('threadId')
+    player_tone = request.query_params.get('tone')
+
+    if not sess_token:
+        return Response({'error': 'sess_token query parameter is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
     try:
-        serializer = GameSessionSerializer(data=request.data)
+        session = Session.objects.get(sess_token=sess_token, thread_id=thread_id, sess_is_active=True)
+        session.sess_tone = player_tone
+        session.sess_is_active = False
+        session.sess_ended_at = timezone.now()
+        session.save()
+    except Session.DoesNotExist:
+        return Response({'error': 'Session not found for the given token.'}, status=status.HTTP_400_BAD_REQUEST)
+    
+    try:
+        overall_metrics_data = request.data.get('overall_metrics', request.data)
+
+        serializer = BehavioralDataSerializer(data=overall_metrics_data)
 
         if not serializer.is_valid():
             return Response(
@@ -523,14 +541,18 @@ def run_pipeline(request):
         # ----------------------------------------------------------------
         # Step 1: Save raw input + create Assessment record
         # ----------------------------------------------------------------
-        assessment = serializer.save()
+        assessment = Assessment.objects.create(
+            sess=session,
+            assess_input_features_json=serializer.validated_data,
+            assess_is_success=False
+        )
 
         try:
             # ----------------------------------------------------------------
             # Step 2: Normalize behavioral data
             # ----------------------------------------------------------------
             normalized_features = normalize_behavioral_data(
-                serializer.validated_data['behavioral_data']
+                serializer.validated_data
             )
             assessment.assess_normalized_features_json = normalized_features
             assessment.save()
@@ -578,7 +600,7 @@ def run_pipeline(request):
                 {
                     'data': {
                         'assess_id': assessment.assess_id,
-                        'session_id': str(serializer.validated_data['session_id']),
+                        'session_id': str(session.sess_id),
                         'normalized_features': normalized_features,
                         'probabilities': {
                             'low':      low_prob,

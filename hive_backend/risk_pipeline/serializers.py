@@ -13,7 +13,6 @@ class BehavioralVariableSerializer(serializers.Serializer):
             )
         return data
 
-
 class BehavioralDataSerializer(serializers.Serializer):
     condom_refusals = BehavioralVariableSerializer()
     casual_encounters = BehavioralVariableSerializer()
