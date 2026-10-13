@@ -255,6 +255,31 @@ class RiskLevelFeatureAverage(models.Model):
     def __str__(self):
         return f"{self.risk_lvl_name} — AggData {self.agg_id}"
 
+class GameLocationBehavior(models.Model):
+    loc_behavior_id = models.AutoField(primary_key=True)
+    loc_behavior_name = models.CharField(max_length=100)
+    loc_behavior_features_json = models.JSONField()
+
+    # JSON structure per feature:
+        # {
+        #     "condom_refusals": { "rate": 0.38, "times_chosen": 45, "total_opportunities": 120 },
+        #     "casual_encounters": { ... },
+        #     ...
+        # }
+
+    agg = models.ForeignKey(
+        AggregatedData,
+        on_delete=models.CASCADE,
+        related_name='game_location_behaviors'
+    )
+
+    class Meta:
+        verbose_name = "Game Location Behavior"
+        verbose_name_plural = "Game Location Behaviors"
+        unique_together = [['agg', 'loc_behavior_name']]
+
+    def __str__(self):
+        return f"{self.loc_behavior_name} — AggData {self.agg_id}"
 
 
 class LlmInsight(models.Model):
@@ -262,6 +287,7 @@ class LlmInsight(models.Model):
 
     # Structured JSON — insights per chart per thread + overall summary
     insight_json = models.JSONField(blank=True, null=True)
+    insight_edited_json = models.JSONField(blank=True, null=True)       # new
 
     # Cache key format: report_<report_id>_prompt_<prompt_id>
     insight_cache_key = models.CharField(max_length=255, unique=True)
@@ -270,6 +296,7 @@ class LlmInsight(models.Model):
     insight_period_value = models.CharField(max_length=50)
 
     insight_created_at = models.DateTimeField(auto_now_add=True)
+    insight_edited_at = models.DateTimeField(blank=True, null=True)     # new 
     insight_is_success = models.BooleanField(default=False)
 
     # FKs
@@ -283,6 +310,14 @@ class LlmInsight(models.Model):
         on_delete=models.PROTECT,
         related_name='insights'
     )
+
+    insight_edited_by = models.ForeignKey(    
+            'auth_system.UserProfile',
+            on_delete=models.SET_NULL,
+            null=True,
+            blank=True,
+            related_name='edited_insights'
+        )      
 
     class Meta:
         verbose_name = "LLM Insight"

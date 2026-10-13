@@ -13,7 +13,9 @@ def generate_report_pdf(report):
     """
     # Prepare context
     llm_insight = getattr(report, 'llm_insight', None)
-    insight_json = llm_insight.insight_json if llm_insight and llm_insight.insight_is_success else None
+    insight_json = None
+    if llm_insight and llm_insight.insight_is_success:
+        insight_json = llm_insight.insight_edited_json or llm_insight.insight_json
 
     # Build feature averages lookup: {risk_level: {feature: value}}
     feature_averages = {}
@@ -69,6 +71,7 @@ def generate_report_pdf(report):
             'sexes',
             'locations',
             'risk_level_feature_averages',
+            'game_location_behaviors',
         ).select_related('thread').all(),
         'insight_json': insight_json,
         'feature_averages': feature_averages,

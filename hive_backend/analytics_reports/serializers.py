@@ -10,6 +10,7 @@ from .models import (
     Location,
     RiskLevelFeatureAverage,
     LlmInsight,
+    GameLocationBehavior,
 )
 
 
@@ -108,6 +109,14 @@ class RiskLevelFeatureAverageSerializer(serializers.ModelSerializer):
         ]
 
 
+class GameLocationBehaviorSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = GameLocationBehavior
+        fields = [
+            'loc_behavior_name',
+            'loc_behavior_features_json',
+        ]
+
 
 class LlmInsightSerializer(serializers.ModelSerializer):
     class Meta:
@@ -115,11 +124,13 @@ class LlmInsightSerializer(serializers.ModelSerializer):
         fields = [
             'insight_id',
             'insight_json',
+            'insight_edited_json',    # new
+            'insight_edited_at',      # new
+            'insight_edited_by_id',   # new — returns the up_id FK value
             'insight_period_value',
             'insight_created_at',
             'insight_is_success',
         ]
-
 
 
 class AggregatedDataSerializer(serializers.ModelSerializer):
@@ -129,7 +140,9 @@ class AggregatedDataSerializer(serializers.ModelSerializer):
     risk_level_feature_averages = RiskLevelFeatureAverageSerializer(
         many=True, read_only=True
     )
-
+    game_location_behaviors = GameLocationBehaviorSerializer(  # new
+        many=True, read_only=True
+    )
     class Meta:
         model = AggregatedData
         fields = [
@@ -149,6 +162,7 @@ class AggregatedDataSerializer(serializers.ModelSerializer):
             'sexes',
             'locations',
             'risk_level_feature_averages',
+            'game_location_behaviors',
         ]
 
 
@@ -212,4 +226,5 @@ class ThreadAnalyticsSerializer(serializers.Serializer):
     sexes = SexSerializer(many=True)
     locations = LocationSerializer(many=True)
     risk_level_feature_averages = RiskLevelFeatureAverageSerializer(many=True)
+    game_location_behaviors = GameLocationBehaviorSerializer(many=True)  # new
     llm_insight = serializers.DictField(required=False, allow_null=True)

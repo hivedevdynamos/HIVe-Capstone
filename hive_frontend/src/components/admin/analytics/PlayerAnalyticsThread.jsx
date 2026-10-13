@@ -10,12 +10,14 @@ import {
     buildSexData,
     buildLocationData,
     buildFeatureData,
+    buildLocationBehaviorData,
     DistributionChart,
     TrendChart,
     AgeGroupChart,
     SexChart,
     LocationChart,
     FeatureChart,
+    LocationBehaviorChart,
 } from "./RiskCharts";
 
 // ── Insight box ────────────────────────────────────────────────────────────
@@ -87,7 +89,7 @@ function StatCard({ label, value, sub, color }) {
 
 // ── Main Component ─────────────────────────────────────────────────────────
 
-function PlayerAnalyticsThread({ thread, onBack, onViewReport }) {
+function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) {
     const [period, setPeriod] = useState("");
     const [dateStart, setDateStart] = useState("");
     const [dateEnd, setDateEnd] = useState("");
@@ -122,6 +124,7 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport }) {
     const sex      = buildSexData(analytics?.sexes);
     const location = buildLocationData(analytics?.locations);
     const features = buildFeatureData(analytics?.risk_level_feature_averages);
+    const locationBehavior = buildLocationBehaviorData(analytics?.game_location_behaviors);
 
     const handleApply = () => setFilters({ period, dateStart, dateEnd });
 
@@ -187,15 +190,27 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport }) {
                         <RotateCcw className="w-4 h-4" /> Reset
                     </button>
                 </div>
-                {onViewReport && reportId && (
-                    <button
-                        onClick={() => onViewReport(reportId)}
-                        className="whitespace-nowrap px-4 py-2 bg-[#317C40] hover:bg-[#255e30]
-                            text-white text-sm font-semibold rounded-lg transition"
-                    >
-                        View Full Report
-                    </button>
-                )}
+                <div className="flex items-center gap-2">
+                    {onViewRawData && (
+                        <button
+                            onClick={onViewRawData}
+                            className="whitespace-nowrap px-4 py-2 bg-white hover:bg-[#f9f0f0]
+                                text-[#8A1B1B] text-sm font-semibold rounded-lg border
+                                border-[#8A1B1B] transition"
+                        >
+                            View Raw Data
+                        </button>
+                    )}
+                    {onViewReport && reportId && (
+                        <button
+                            onClick={() => onViewReport(reportId)}
+                            className="whitespace-nowrap px-4 py-2 bg-[#317C40] hover:bg-[#255e30]
+                                text-white text-sm font-semibold rounded-lg transition"
+                        >
+                            View Full Report
+                        </button>
+                    )}
+                </div>
             </div>
 
             {/* Loading / Error */}
@@ -255,6 +270,20 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport }) {
             <ChartSection title="Average Behavioral Feature Values by Risk Level" insight={graphs.average_features} generatedAt={insightDate}>
                 {!features.hasData && <p className="text-xs text-[#aaa] italic text-center mb-2">No feature data available yet.</p>}
                 <FeatureChart data={features.chartData} hasData={features.hasData} />
+            </ChartSection>
+
+            {/* ── Chart 7 ── */}
+            <ChartSection title="Behavioral Feature Rates by In-Game Location" insight={graphs.location_behavior} generatedAt={insightDate}>
+                {!locationBehavior.hasData && (
+                    <p className="text-xs text-[#aaa] italic text-center mb-2">
+                        No in-game location behavior data available yet.
+                    </p>
+                )}
+                <LocationBehaviorChart
+                    data={locationBehavior.chartData}
+                    locations={locationBehavior.locations}
+                    hasData={locationBehavior.hasData}
+                />
             </ChartSection>
 
             {/* Thread Summary */}

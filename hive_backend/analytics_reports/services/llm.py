@@ -14,8 +14,12 @@ from doh_data.models import CasesProvince, CasesAgeGroup
 # ============================================================================
 
 class GraphInsightItem(BaseModel):
-    insight: str = Field(description="Data insight describing what the chart shows.")
-    recommendation: str = Field(description="Actionable recommendation based on the chart data.")
+    insight: str = Field(
+        description="Data insight describing what the chart shows. Where relevant, may reference DOH HIV/AIDS case data as correlational public health context. 2-3 sentences."
+    )
+    recommendation: str = Field(
+        description="Actionable public health recommendation addressed to DOH decision-makers and public health workers. Where relevant, may reference DOH data to strengthen the recommendation. 2-3 sentences."
+    )
 
 
 class GraphInsights(BaseModel):
@@ -23,50 +27,55 @@ class GraphInsights(BaseModel):
         description="Insight and recommendation for Distribution of Behavioral Risk Levels chart."
     )
     risk_trend: GraphInsightItem = Field(
-        description="Insight and recommendation for Behavioral Risk Trend Over Time chart."
+        description="Insight and recommendation for Behavioral Risk Trend Over Time chart. If only one report period is available, insight must state 'Insufficient data across report periods to establish a trend.' and recommendation must state 'Generate reports consistently each period to build trend data for longitudinal behavioral risk analysis.'"
     )
     age_group_vs_risk: GraphInsightItem = Field(
-        description="Insight and recommendation for Risk Level Distribution by Age Group chart."
+        description="Insight and recommendation for Risk Level Distribution by Age Group chart. Reference DOH age group case data where relevant to strengthen the public health recommendation."
     )
     sex_vs_risk: GraphInsightItem = Field(
-        description="Insight and recommendation for Risk Level Distribution by Sex chart."
+        description="Insight and recommendation for Risk Level Distribution by Sex chart. Reference DOH sex distribution data where relevant to strengthen the public health recommendation."
     )
     location_vs_risk: GraphInsightItem = Field(
-        description="Insight and recommendation for Risk Level Distribution by Location chart."
+        description="Insight and recommendation for Risk Level Distribution by Location chart. Reference DOH province case data where relevant to strengthen the public health recommendation."
     )
     average_features: GraphInsightItem = Field(
         description="Insight and recommendation for Average Behavioral Feature Values by Risk Level chart."
+    )
+    location_behavior: GraphInsightItem = Field(
+        description="Insight and recommendation for Behavioral Feature Rates by In-Game Scene chart. Identifies which game scenes (School, Home, Park, Clinic, Bar / Club, Lodge / Motel) are associated with the highest risky behavioral choice rates and recommends targeted public health interventions for those real-world environments."
     )
 
 
 class ThreadInsight(BaseModel):
     thread_id: int = Field(description="The game thread ID.")
-    graphs: GraphInsights = Field(description="Insights for each of the 6 charts.")
+    graphs: GraphInsights = Field(description="Insights for each of the 7 charts.")
     thread_summary: str = Field(
         description="2-3 sentence summary of overall risk findings for this thread."
     )
 
 
-
 class DohInsightItem(BaseModel):
-    insight: str = Field(description="Data insight describing what the chart shows.")
-    recommendation: str = Field(description="Actionable recommendation based on the chart data.")
+    insight: str = Field(
+        description="Standalone data insight describing what the DOH chart shows in isolation. Do not reference game findings. 2-3 sentences."
+    )
+    recommendation: str = Field(
+        description="Standalone actionable public health recommendation based only on the DOH data shown. Do not reference game findings. 2-3 sentences."
+    )
 
 
 class DohInsight(BaseModel):
     province_trend: DohInsightItem = Field(
         description=(
             "Standalone insight and recommendation for the Distribution of HIV/AIDS Cases "
-            "by Province chart. Describe only the data — do not connect to game findings."
+            "by Province chart. Describe only the DOH data — do not reference game findings."
         )
     )
     age_sex_distribution: DohInsightItem = Field(
         description=(
             "Standalone insight and recommendation for the Age Group and Sex Distribution "
-            "of HIV/AIDS Cases chart. Describe only the data — do not connect to game findings."
+            "of HIV/AIDS Cases chart. Describe only the DOH data — do not reference game findings."
         )
     )
-
 
 
 class ReportInsight(BaseModel):
@@ -76,14 +85,15 @@ class ReportInsight(BaseModel):
     doh_data: DohInsight = Field(
         description=(
             "Supplementary DOH chart insights — standalone context only, "
-            "no connection drawn to game behavioral findings."
+            "describing what the DOH data shows in isolation. "
+            "Do not connect DOH findings to game behavioral findings."
         )
     )
     overall_summary: str = Field(
         description="3-4 sentence overall summary across all threads."
     )
     overall_recommendation: str = Field(
-        description="2-3 sentence overall recommendation for HIV risk reduction."
+        description="2-3 sentence overall public health recommendation for HIV risk reduction addressed to DOH decision-makers."
     )
 
 
@@ -172,6 +182,13 @@ def build_aggregated_payload(aggregated_data_qs):
                     "features": rlf.risk_lvl_features_ave_json,
                 }
                 for rlf in agg.risk_level_feature_averages.all()
+            ],
+            "game_location_behavior": [
+                {
+                    "scene": glb.loc_behavior_name,
+                    "features": glb.loc_behavior_features_json,
+                }
+                for glb in agg.game_location_behaviors.all()
             ],
         }
         payload.append(thread_data)
@@ -280,6 +297,7 @@ def generate_report_insights(report):
         'sexes',
         'locations',
         'risk_level_feature_averages',
+        'game_location_behaviors',
     )
 
     if not aggregated_data_qs.exists():

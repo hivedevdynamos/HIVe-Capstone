@@ -8,6 +8,7 @@ const API_ENDPOINTS = {
 
     // Player Analytics
     THREAD_ANALYTICS:    (threadId) => `/analytics_reports/threads/${threadId}/`,
+    RAW_DATA:            "/analytics_reports/raw-data/",   // new
     ML_MODELS:           "/analytics_reports/ml-models/",
     ML_MODEL_DETAIL:     (modelId)  => `/analytics_reports/ml-models/${modelId}/`,
 
@@ -48,6 +49,30 @@ const analyticsReportsService = {
         } catch (error) {
             const errorMsg = error.response?.data?.error || error.message;
             console.error(`Error fetching thread analytics ${threadId}:`, errorMsg);
+            throw error;
+        }
+    },
+
+    // ── Raw Data ─────────────────────────────────────────────────────────────
+
+    getRawData: async (threadId, params = {}) => {
+        try {
+            const queryParams = new URLSearchParams();
+            queryParams.append("thread_id", threadId);
+            if (params.period)    queryParams.append("period",     params.period);
+            if (params.riskLevel) queryParams.append("risk_level", params.riskLevel);
+            if (params.ageGroup)  queryParams.append("age_group",  params.ageGroup);
+            if (params.sex)       queryParams.append("sex",        params.sex);
+            if (params.location)  queryParams.append("location",   params.location);
+            if (params.page)      queryParams.append("page",       params.page);
+
+            const response = await axiosClient.get(
+                `${API_ENDPOINTS.RAW_DATA}?${queryParams.toString()}`
+            );
+            return response.data;
+        } catch (error) {
+            const errorMsg = error.response?.data?.error || error.message;
+            console.error(`Error fetching raw data for thread ${threadId}:`, errorMsg);
             throw error;
         }
     },
@@ -143,6 +168,20 @@ const analyticsReportsService = {
         } catch (error) {
             const errorMsg = error.response?.data?.error || error.message;
             console.error(`Error exporting report PDF ${reportId}:`, errorMsg);
+            throw error;
+        }
+    },
+
+    editInsight: async (reportId, insightEditedJson) => {
+        try {
+            const response = await axiosClient.patch(
+                `/analytics_reports/reports/${reportId}/edit-insight/`,
+                { insight_edited_json: insightEditedJson }
+            );
+            return response.data;
+        } catch (error) {
+            const errorMsg = error.response?.data?.error || error.message;
+            console.error(`Error editing insight for report ${reportId}:`, errorMsg);
             throw error;
         }
     },

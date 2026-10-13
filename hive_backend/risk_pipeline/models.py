@@ -72,7 +72,8 @@ class Assessment(models.Model):
     # Phase 1 fields
     assess_input_features_json = models.JSONField()
     assess_normalized_features_json = models.JSONField(blank=True, null=True)
-
+    assess_features_by_location_json = models.JSONField(blank=True, null=True) 
+    
     # Phase 4 fields — nullable until OLR is trained
     assess_low_prob = models.FloatField(blank=True, null=True)
     assess_moderate_prob = models.FloatField(blank=True, null=True)
