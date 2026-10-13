@@ -391,11 +391,13 @@ def get_thread_analytics(request, thread_id):
         thread_insight = None
         try:
             llm = agg.report.llm_insight
-            if llm and llm.insight_json and llm.insight_is_success:
-                for t in llm.insight_json.get('threads', []):
-                    if t.get('thread_id') == thread_id:
-                        thread_insight = t
-                        break
+            if llm and llm.insight_is_success:
+                active_json = llm.insight_edited_json or llm.insight_json
+                if active_json:
+                    for t in active_json.get('threads', []):
+                        if t.get('thread_id') == thread_id:
+                            thread_insight = t
+                            break
         except Exception:
             pass
 

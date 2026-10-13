@@ -87,7 +87,7 @@ def aggregate_report(report):
         assess_is_success=True,
         assess_final_risk_level__isnull=False,
         assess_normalized_features_json__isnull=False,
-        sess__sess_is_synthetic=False,
+        # sess__sess_is_synthetic=False,
         sess__thread__isnull=False,  # only sessions with a thread
     )
 
