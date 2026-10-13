@@ -37,7 +37,7 @@ function InsightBox({ text, generatedAt }) {
             <div className="flex items-center gap-2 mb-2">
                 <span className="inline-flex items-center gap-1.5 bg-[#317C40] text-white
                     text-xs font-semibold px-2.5 py-1 rounded-full">
-                    Google Gemini 3.5 Flash
+                    Google Gemini 3.6 Flash
                     {generatedAt && (
                         <span className="opacity-80 font-normal">
                             · {formatDate(generatedAt)}

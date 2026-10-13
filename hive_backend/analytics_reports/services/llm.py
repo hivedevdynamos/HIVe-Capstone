@@ -335,7 +335,7 @@ def generate_report_insights(report):
         client = genai.Client(api_key=settings.GEMINI_API_KEY)
 
         interaction = client.interactions.create(
-            model="gemini-3.5-flash",
+            model="gemini-3.6-flash",
             input=full_prompt,
             response_format={
                 "type": "text",
