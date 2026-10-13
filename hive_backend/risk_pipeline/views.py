@@ -9,7 +9,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
-from .serializers import GameSessionSerializer, BehavioralDataSerializer
+from .serializers import GameSessionSerializer, BehavioralDataSerializer, FeatsByLocationSerializer
 from .models import Assessment, PilotData, MlModel, Session
 from rule_based_feedback.models import Rule
 from rule_based_feedback.views import evaluate_rule
@@ -529,6 +529,16 @@ def run_pipeline(request):
     
     try:
         overall_metrics_data = request.data.get('overall_metrics', request.data)
+        features_by_location = request.data.get('features_by_location', None)
+
+        if features_by_location is not None:
+            loc_serializer = FeatsByLocationSerializer(data=features_by_location)
+            if not loc_serializer.is_valid():
+                return Response(
+                    {'error': loc_serializer.errors},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            features_by_location = loc_serializer.validated_data
 
         serializer = BehavioralDataSerializer(data=overall_metrics_data)
 
@@ -544,6 +554,7 @@ def run_pipeline(request):
         assessment = Assessment.objects.create(
             sess=session,
             assess_input_features_json=serializer.validated_data,
+            assess_features_by_location_json=features_by_location,  # new
             assess_is_success=False
         )
 
