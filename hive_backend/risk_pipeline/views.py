@@ -3,6 +3,7 @@ import joblib
 import pandas as pd
 import numpy as np
 from django.utils import timezone
+from django.conf import settings
 
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -268,22 +269,19 @@ def generate_label(request):
 # ============================================================================
 
 def load_active_model():
-    """
-    Loads the active OLR model from disk.
-    Raises ValueError if no active model exists.
-    """
-    try:
-        ml_model = MlModel.objects.get(ml_model_is_active=True)
-    except MlModel.DoesNotExist:
-        raise ValueError('No active OLR model found. Run train_olr_model first.')
+    ml_model = MlModel.objects.get(ml_model_is_active=True)
+    
+    # Resolve absolute path at runtime so it works across machines
+    file_path = ml_model.ml_model_file_path
+    if not os.path.isabs(file_path):
+        file_path = os.path.join(settings.BASE_DIR, file_path)
 
-    if not os.path.exists(ml_model.ml_model_file_path):
+    if not os.path.exists(file_path):
         raise ValueError(
-            f'Model file not found at: {ml_model.ml_model_file_path}. '
+            f'Model file not found at: {file_path}. '
             f'Ensure the .pkl file exists on disk.'
         )
-
-    result = joblib.load(ml_model.ml_model_file_path)
+    result = joblib.load(file_path)
     return result, ml_model
 
 

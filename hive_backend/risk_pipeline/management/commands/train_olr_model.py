@@ -3,6 +3,7 @@ import joblib
 import numpy as np
 import pandas as pd
 from datetime import date
+from django.conf import settings
 from django.utils import timezone
 from django.core.management.base import BaseCommand
 
@@ -25,10 +26,8 @@ FEATURE_ORDER = [
     'delay_help',
 ]
 
-MODEL_DIR = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-    'ml_models'
-)
+
+MODEL_DIR = os.path.join(settings.BASE_DIR, 'risk_pipeline', 'ml_models')
 
 
 class Command(BaseCommand):
@@ -164,6 +163,9 @@ class Command(BaseCommand):
         os.makedirs(MODEL_DIR, exist_ok=True)
         file_name = f'olr_model_{new_ver}.pkl'
         file_path = os.path.join(MODEL_DIR, file_name)
+        relative_path = os.path.join(
+            'risk_pipeline', 'ml_models', file_name
+        )
 
         joblib.dump(result, file_path)
         self.stdout.write(f'\n  Model saved to: {file_path}')
@@ -185,7 +187,7 @@ class Command(BaseCommand):
             ml_model_confidence_metrics=confidence_metrics,
             ml_model_is_active=True,
             ml_model_deployed_at=timezone.now(),
-            ml_model_file_path=file_path,
+            ml_model_file_path=relative_path,
             ml_model_data_used=data_used,
         )
 
@@ -198,6 +200,6 @@ class Command(BaseCommand):
         self.stdout.write(f'  Data used    : {data_used}')
         self.stdout.write(f'  Records      : {total_records}')
         self.stdout.write(f'  Accuracy     : {accuracy * 100:.2f}%')
-        self.stdout.write(f'  File         : {file_path}')
+        self.stdout.write(f'  File         : {relative_path}')
         self.stdout.write(f'  MlModel ID   : {ml_model.ml_model_id}')
         self.stdout.write('=' * 60 + '\n')
