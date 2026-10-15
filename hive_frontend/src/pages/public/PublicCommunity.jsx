@@ -128,13 +128,13 @@ function PublicCommunity() {
                 }}
               >
                 <span className="block">CONNECT.</span>
-                <span className="block mt-8 ml-24 sm:ml-32 lg:ml-40">LEARN.</span>
-                <span className="block mt-8 ml-40 sm:ml-52 lg:ml-64">SUPPORT.</span>
+                <span className="block mt-8 ml-24 sm:ml-32 lg:ml-80">LEARN.</span>
+                <span className="block mt-8 ml-40 sm:ml-52 lg:ml-120">SUPPORT.</span>
               </h1>
             </div>
           </div>
 
-          <div className="absolute left-1/2 bottom-0 z-50 w-[94%] max-w-[1700px] -translate-x-1/2 translate-y-0 px-4">
+          <div className="absolute left-1/2 bottom-6 z-50 w-[94%] max-w-[1700px] -translate-x-1/2 px-4 sm:bottom-8 lg:bottom-10">
             <div className="rounded-[28px] border-2 border-[#d96b6b] bg-[#f9d4d4] px-5 py-4 shadow-xl">
               <div className="flex items-center gap-4">
                 <img

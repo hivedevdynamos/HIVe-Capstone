@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import communityHero from "../../assets/pub-com 1st.png";
 import logoBg from "../../assets/logo-x bg.png";
 import doctorImage from "../../assets/Com-doc char.png";
@@ -20,7 +20,21 @@ const graphBars = [
   { label: "50 & older", female: 34, male: 86 },
 ];
 
+const postCategories = [
+  "Awareness",
+  "Prevention",
+  "Support",
+  "Testing",
+  "General",
+  "Others",
+];
+
 function Community() {
+  const [isNewPostOpen, setIsNewPostOpen] = useState(false);
+  const [isCategoryOpen, setIsCategoryOpen] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState("Category");
+  const [isAnonymous, setIsAnonymous] = useState(true);
+
   useEffect(() => {
     document.title = "Community | HIVe";
   }, []);
@@ -59,13 +73,13 @@ function Community() {
                 }}
               >
                 <span className="block">CONNECT.</span>
-                <span className="block mt-8 ml-24 sm:ml-32 lg:ml-40">LEARN.</span>
-                <span className="block mt-8 ml-40 sm:ml-52 lg:ml-64">SUPPORT.</span>
+                <span className="block mt-8 ml-24 sm:ml-32 lg:ml-80">LEARN.</span>
+                <span className="block mt-8 ml-40 sm:ml-52 lg:ml-120">SUPPORT.</span>
               </h1>
             </div>
           </div>
 
-          <div className="absolute left-1/2 bottom-0 z-50 w-[94%] max-w-[1700px] -translate-x-1/2 translate-y-1/2 px-4">
+          <div className="absolute left-1/2 bottom-6 z-50 w-[94%] max-w-[1700px] -translate-x-1/2 px-4 sm:bottom-8 lg:bottom-10">
             <div className="rounded-[28px] border-2 border-[#d96b6b] bg-[#f9d4d4] px-5 py-4 shadow-xl">
               <div className="flex items-center gap-4">
                 <img
@@ -84,7 +98,7 @@ function Community() {
         </div>
       </section>
 
-      <section className="border-t-[8px] border-[#c8c8c8] bg-[#f6dfdf] px-4 py-10 sm:px-6 lg:px-10 lg:py-14">
+       <section className="border-t-[8px] border-[#c8c8c8] bg-[#f6dfdf] px-4 py-10 sm:px-6 lg:px-10 lg:py-14">
         <div className="mx-auto max-w-[1600px] rounded-[28px] border-2 border-[#f3a3a3] bg-[#f9e8e8] p-4 shadow-[0_10px_24px_rgba(0,0,0,0.08)] sm:p-5 lg:p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-4 px-2 sm:px-4">
             <div className="flex gap-3 sm:gap-4">
@@ -192,6 +206,281 @@ function Community() {
           </div>
         </div>
       </section>
+
+
+      <section className="border-t-[8px] border-[#c8c8c8] bg-[#f6dfdf] px-4 py-10 sm:px-6 lg:px-10 lg:py-14">
+        <div className="mx-auto max-w-[1600px] rounded-[28px] border-2 border-[#f3a3a3] bg-[#fff9f9] p-5 shadow-[0_10px_24px_rgba(0,0,0,0.08)] sm:p-6 lg:p-8">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <p className="text-xs font-black uppercase tracking-[0.3em] text-[#b23a3a]">
+                Community Posting
+              </p>
+              <h2 className="mt-2 text-2xl font-black text-[#8b3131] sm:text-3xl">
+                Where do you want to post?
+              </h2>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#8e6464] sm:text-base">
+                This is the first pass of the post composer UI. The layout mirrors the mockup,
+                but submission and backend wiring will be added separately.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsNewPostOpen(true)}
+              className="inline-flex items-center justify-center rounded-full bg-[#cc2c2c] px-6 py-3 text-sm font-extrabold uppercase tracking-wide text-white shadow-[0_8px_18px_rgba(204,44,44,0.3)] transition-transform hover:scale-[1.02] sm:text-base"
+            >
+              New Post
+            </button>
+          </div>
+
+          <div className="mt-6 grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
+            <div className="rounded-[24px] border-2 border-[#f1b2b2] bg-white p-5 shadow-[0_10px_24px_rgba(0,0,0,0.05)]">
+              <div className="flex items-center justify-between gap-4 border-b border-[#f0d1d1] pb-4">
+                <div>
+                  <h3 className="text-lg font-black text-[#9f2f2f] sm:text-xl">
+                    Draft a new post
+                  </h3>
+                  <p className="text-sm text-[#a37979]">
+                    Choose a category and prepare your post before publishing.
+                  </p>
+                </div>
+
+                <div className="rounded-full bg-[#fbe2e2] px-4 py-2 text-xs font-bold uppercase tracking-[0.24em] text-[#b23a3a]">
+                  Preview
+                </div>
+              </div>
+
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                {postCategories.map((category) => (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => setSelectedCategory(category)}
+                    className={`rounded-full border px-4 py-3 text-sm font-bold transition-colors ${
+                      selectedCategory === category
+                        ? "border-[#cc2c2c] bg-[#ffe1e1] text-[#9f2f2f]"
+                        : "border-[#f0c3c3] bg-[#fff6f6] text-[#8f6f6f] hover:bg-[#fff0f0]"
+                    }`}
+                  >
+                    {category}
+                  </button>
+                ))}
+              </div>
+
+              <div className="mt-5 rounded-[22px] border-2 border-dashed border-[#efb0b0] bg-[#fffafa] p-5 text-sm text-[#9b7171]">
+                This area will later show the selected posting destination and content summary.
+              </div>
+            </div>
+
+            <div className="rounded-[24px] border-2 border-[#f1b2b2] bg-[#fff7f7] p-5 shadow-[0_10px_24px_rgba(0,0,0,0.05)]">
+              <h3 className="text-lg font-black text-[#9f2f2f] sm:text-xl">
+                Quick settings
+              </h3>
+
+              <div className="mt-5 space-y-4">
+                <div>
+                  <label className="mb-2 block text-xs font-extrabold uppercase tracking-[0.18em] text-[#b23a3a]">
+                    Audience
+                  </label>
+                  <div className="rounded-[18px] border border-[#e6b8b8] bg-white px-4 py-3 text-sm font-semibold text-[#7b6060]">
+                    Community members only
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-xs font-extrabold uppercase tracking-[0.18em] text-[#b23a3a]">
+                    Visibility
+                  </label>
+                  <div className="flex items-center justify-between rounded-[18px] border border-[#e6b8b8] bg-white px-4 py-3">
+                    <div>
+                      <p className="text-sm font-semibold text-[#7b6060]">Post anonymously</p>
+                      <p className="text-xs text-[#a37979]">Your name will be hidden in the final version.</p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsAnonymous((value) => !value)}
+                      className={`relative h-7 w-12 rounded-full transition-colors ${
+                        isAnonymous ? "bg-[#cc2c2c]" : "bg-[#d9b4b4]"
+                      }`}
+                      aria-pressed={isAnonymous}
+                      aria-label="Toggle anonymous post"
+                    >
+                      <span
+                        className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                          isAnonymous ? "left-6" : "left-1"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-xs font-extrabold uppercase tracking-[0.18em] text-[#b23a3a]">
+                    Author name
+                  </label>
+                  <input
+                    type="text"
+                    value={isAnonymous ? "Anonymous" : "Your name"}
+                    readOnly
+                    className="w-full rounded-[18px] border border-[#e6b8b8] bg-white px-4 py-3 text-sm font-semibold text-[#7b6060] outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {isNewPostOpen && (
+            <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 px-4 py-6 backdrop-blur-sm">
+              <div className="relative w-full max-w-[560px] overflow-hidden rounded-[28px] border-2 border-[#f14d4d] bg-[#fffdfd] px-5 py-6 shadow-[0_24px_60px_rgba(0,0,0,0.25)] sm:px-7 sm:py-7">
+                <button
+                  type="button"
+                  onClick={() => setIsNewPostOpen(false)}
+                  aria-label="Close new post modal"
+                  className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-[#f14d4d] text-2xl leading-none text-white shadow-md transition-transform hover:scale-105"
+                >
+                  ×
+                </button>
+
+                <div className="text-center">
+                  <h3 className="text-3xl font-black uppercase tracking-wide text-[#f12727] sm:text-[2.2rem]">
+                    New Post
+                  </h3>
+                </div>
+
+                <div className="mt-7 space-y-5">
+                  <div>
+                    <label className="mb-2 block text-sm font-extrabold uppercase tracking-[0.12em] text-[#c34242]">
+                      Title
+                    </label>
+                    <input
+                      type="text"
+                      className="h-11 w-full rounded-[14px] border-2 border-[#f0a8a8] bg-white px-4 text-sm font-medium text-[#6d5353] outline-none shadow-[0_4px_10px_rgba(0,0,0,0.08)]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-extrabold uppercase tracking-[0.12em] text-[#c34242]">
+                      Content
+                    </label>
+                    <textarea
+                      rows={3}
+                      className="w-full rounded-[14px] border-2 border-[#f0a8a8] bg-white px-4 py-3 text-sm font-medium text-[#6d5353] outline-none shadow-[0_4px_10px_rgba(0,0,0,0.08)]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-extrabold uppercase tracking-[0.12em] text-[#c34242]">
+                      Photo / Video
+                    </label>
+                    <button
+                      type="button"
+                      className="flex h-12 w-full items-center gap-3 rounded-[14px] border-2 border-dashed border-[#f0a8a8] bg-[#fff7f7] px-4 text-left text-sm font-semibold text-[#8a6a6a]"
+                    >
+                      <span className="text-lg">🖼️</span>
+                      <span>Choose media to attach later</span>
+                    </button>
+                  </div>
+
+                  <div className="relative">
+                    <label className="mb-2 block text-sm font-extrabold uppercase tracking-[0.12em] text-[#c34242]">
+                      Category
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setIsCategoryOpen((value) => !value)}
+                      className="flex h-12 w-full items-center justify-between rounded-[14px] border-2 border-[#f0a8a8] bg-[#f7a9a9] px-4 text-sm font-bold text-[#7b3b3b] shadow-[0_8px_16px_rgba(0,0,0,0.14)]"
+                    >
+                      <span>{selectedCategory === "Category" ? "Select category" : selectedCategory}</span>
+                      <span className="text-xl leading-none">▼</span>
+                    </button>
+
+                    {isCategoryOpen && (
+                      <div className="absolute left-0 right-0 top-[78px] z-10 overflow-hidden rounded-[14px] border border-[#f0a8a8] bg-white shadow-[0_16px_28px_rgba(0,0,0,0.16)]">
+                        <div className="grid grid-cols-2 divide-x divide-[#f1d0d0]">
+                          <div className="p-3">
+                            {["Awareness", "Prevention", "Support"].map((category) => (
+                              <button
+                                key={category}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedCategory(category);
+                                  setIsCategoryOpen(false);
+                                }}
+                                className="block w-full rounded-lg px-3 py-2 text-left text-sm font-bold text-[#7b3b3b] hover:bg-[#fff0f0]"
+                              >
+                                {category}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="p-3">
+                            {["Testing", "General", "Others"].map((category) => (
+                              <button
+                                key={category}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedCategory(category);
+                                  setIsCategoryOpen(false);
+                                }}
+                                className="block w-full rounded-lg px-3 py-2 text-left text-sm font-bold text-[#7b3b3b] hover:bg-[#fff0f0]"
+                              >
+                                {category}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-[18px] bg-[#fff1f1] px-4 py-3">
+                    <div>
+                      <p className="text-sm font-bold text-[#9f2f2f]">Post Anonymously</p>
+                      <p className="text-xs text-[#a37979]">your name won’t be shown</p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsAnonymous((value) => !value)}
+                      className={`relative h-7 w-12 rounded-full transition-colors ${
+                        isAnonymous ? "bg-[#f12727]" : "bg-[#d9b4b4]"
+                      }`}
+                      aria-pressed={isAnonymous}
+                      aria-label="Toggle anonymous mode"
+                    >
+                      <span
+                        className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                          isAnonymous ? "left-6" : "left-1"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-extrabold uppercase tracking-[0.12em] text-[#c34242]">
+                      Your Name
+                    </label>
+                    <input
+                      type="text"
+                      readOnly
+                      value={isAnonymous ? "Anonymous" : "Your name"}
+                      className="h-11 w-full rounded-[14px] border-2 border-[#f0a8a8] bg-white px-4 text-sm font-medium text-[#6d5353] outline-none shadow-[0_4px_10px_rgba(0,0,0,0.08)]"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    className="mx-auto flex h-11 min-w-[180px] items-center justify-center rounded-[10px] bg-[#f12727] px-6 text-sm font-black uppercase tracking-wide text-white shadow-[0_8px_14px_rgba(0,0,0,0.18)] transition-transform hover:scale-[1.01]"
+                  >
+                    Public Post
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+      
 
       <footer className="w-full bg-[#0f0f0f] text-[#d9d9d9]">
         <div className="mx-auto w-full max-w-[1600px] px-6 py-12 sm:px-8 lg:px-12">
