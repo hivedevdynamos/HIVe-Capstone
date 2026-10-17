@@ -44,7 +44,7 @@ class GameSessionSerializer(serializers.Serializer):
 
 class LocationFeatureVariableSerializer(serializers.Serializer):
     times_chosen = serializers.IntegerField(min_value=0)
-    total_opportunities = serializers.IntegerField(min_value=1)
+    total_opportunities = serializers.IntegerField(min_value=0)
 
     def validate(self, data):
         if data['times_chosen'] > data['total_opportunities']:

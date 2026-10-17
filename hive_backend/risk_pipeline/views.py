@@ -488,34 +488,40 @@ def predict_session(request):
 @permission_classes([AllowAny])
 def run_pipeline(request):
     """
-    API endpoint that runs the full assessment pipeline in a single call.
-    Intended for live game sessions — not for pilot data label generation.
+        API endpoint that runs the full assessment pipeline in a single call.
+        Intended for live game sessions — not for pilot data label generation.
 
-    Request Body:
-        - session_id:      UUID of the existing session — REQUIRED
-        - behavioral_data: Dict of 7 behavioral variables, each with
-                           times_chosen and total_opportunities — REQUIRED
+        Query Parameters:
+            - sess_token: Token of the active session — REQUIRED
+            - threadId:   ID of the game thread — REQUIRED
+            - tone:       Player tone from the game — OPTIONAL
 
-    Pipeline steps:
-    1. Validate sess_token and resolve active session
-    2. Validate features_by_location (if provided)
-    3. Validate overall_metrics behavioral data
-    4. Save raw input features + create Assessment record
-    5. Normalize behavioral data
-    6. Load active OLR model
-        - If no active model: fall back to rule-based risk level label
-        and feedback, mark assessment as complete, return fallback response
-    7. Build feature vector + predict probabilities + final risk level
-    8. Get rule-based feedback
-    9. Mark assessment as complete
+        Request Body:
+            - overall_metrics:      Dict of 7 behavioral variables, each with
+                                    times_chosen and total_opportunities — REQUIRED
+            - features_by_location: Dict keyed by in-game location name, each containing
+                                    the same 7 behavioral variables with times_chosen
+                                    and total_opportunities — OPTIONAL
 
-    Returns:
-        - 201: Full pipeline completed successfully
-        - 400: Invalid payload or session not found
-        - 500: Pipeline failed at any step
+        Pipeline steps:
+            1. Validate sess_token and resolve active session
+            2. Validate features_by_location (if provided)
+            3. Validate overall_metrics behavioral data
+            4. Save raw input features + create Assessment record
+            5. Normalize behavioral data
+            6. Load active OLR model
+            7. Build feature vector + predict probabilities + final risk level
+            8. Get rule-based feedback
+            9. Mark assessment as complete
+
+        Returns:
+            - 201: Full pipeline completed successfully
+            - 400: Invalid payload, missing sess_token, or session not found
+            - 500: Pipeline failed at any step
     """
     sess_token = request.query_params.get('sess_token')
-    thread_id = request.query_params.get('threadId')
+    thread_id_raw = request.query_params.get('threadId')
+    thread_id = int(thread_id_raw) if thread_id_raw else None
     player_tone = request.query_params.get('tone')
 
     if not sess_token:
@@ -531,8 +537,8 @@ def run_pipeline(request):
         return Response({'error': 'Session not found for the given token.'}, status=status.HTTP_400_BAD_REQUEST)
     
     try:
-        overall_metrics_data = request.data.get('overall_metrics', request.data)
-        features_by_location = request.data.get('features_by_location', None)
+        overall_metrics_data = request.data.get('overall_metrics', {})
+        features_by_location = request.data.get('location_breakdown', {})
 
         if features_by_location is not None:
             loc_serializer = FeatsByLocationSerializer(data=features_by_location)
