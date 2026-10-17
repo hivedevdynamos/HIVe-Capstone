@@ -504,15 +504,18 @@ def run_pipeline(request):
                                     and total_opportunities — OPTIONAL
 
         Pipeline steps:
-            1. Validate sess_token and resolve active session
-            2. Validate features_by_location (if provided)
-            3. Validate overall_metrics behavioral data
-            4. Save raw input features + create Assessment record
-            5. Normalize behavioral data
-            6. Load active OLR model
-            7. Build feature vector + predict probabilities + final risk level
-            8. Get rule-based feedback
-            9. Mark assessment as complete
+        1. Validate sess_token and resolve active session
+        2. Validate features_by_location (if provided)
+        3. Validate overall_metrics behavioral data
+        4. Save raw input features + create Assessment record
+        5. Normalize behavioral data
+        6. Load active OLR model
+        - If no active model: fall back to rule-based risk level,
+            assign binary probabilities, get rule-based feedback,
+            mark assessment as complete, return fallback response
+        7. Build feature vector + predict probabilities + final risk level
+        8. Get rule-based feedback
+        9. Mark assessment as complete
 
         Returns:
             - 201: Full pipeline completed successfully
