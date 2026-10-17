@@ -497,12 +497,17 @@ def run_pipeline(request):
                            times_chosen and total_opportunities — REQUIRED
 
     Pipeline steps:
-        1. Validate payload
-        2. Save raw input features
-        3. Normalize behavioral data
-        4. Run OLR prediction → probabilities + final risk level
-        5. Get rule-based feedback
-        6. Mark assessment as complete
+    1. Validate sess_token and resolve active session
+    2. Validate features_by_location (if provided)
+    3. Validate overall_metrics behavioral data
+    4. Save raw input features + create Assessment record
+    5. Normalize behavioral data
+    6. Load active OLR model
+        - If no active model: fall back to rule-based risk level label
+        and feedback, mark assessment as complete, return fallback response
+    7. Build feature vector + predict probabilities + final risk level
+    8. Get rule-based feedback
+    9. Mark assessment as complete
 
     Returns:
         - 201: Full pipeline completed successfully
@@ -626,14 +631,62 @@ def run_pipeline(request):
             )
 
         except ValueError as e:
-            # load_active_model() raised — no active model found
-            assessment.assess_is_success = False
-            assessment.save()
-            return Response(
-                {'error': str(e)},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
+            # ----------------------------------------------------------------
+            # No active OLR model — fall back to rule-based risk level
+            # ----------------------------------------------------------------
+            try:
+                weighted_score   = compute_weighted_score(normalized_features)
+                training_label   = generate_training_label(weighted_score)
+                final_risk_level = LABEL_MAP[training_label]
 
+                # Assign binary probs based on rule-based label
+                prob_map = {
+                    'low':      (1.0, 0.0, 0.0),
+                    'moderate': (0.0, 1.0, 0.0),
+                    'high':     (0.0, 0.0, 1.0),
+                }
+                low_prob, moderate_prob, high_prob = prob_map[final_risk_level]
+
+                feedback = get_rule_feedback(final_risk_level, normalized_features)
+
+                assessment.assess_low_prob         = low_prob
+                assessment.assess_moderate_prob    = moderate_prob
+                assessment.assess_high_prob        = high_prob
+                assessment.assess_final_risk_level = final_risk_level
+                assessment.assess_feedback         = feedback
+                assessment.assess_completed_at     = timezone.now()
+                assessment.assess_is_success       = True
+                assessment.save()
+
+                return Response(
+                    {
+                        'data': {
+                            'assess_id':        assessment.assess_id,
+                            'session_id':       str(session.sess_id),
+                            'normalized_features': normalized_features,
+                            'probabilities': {
+                                'low':      low_prob,
+                                'moderate': moderate_prob,
+                                'high':     high_prob,
+                            },
+                            'final_risk_level': final_risk_level,
+                            'feedback':         feedback,
+                            'model_status':     'no_active_model',
+                        },
+                        'message': 'Pipeline completed using rule-based fallback. No active OLR model found.',
+                        'success': True,
+                    },
+                    status=status.HTTP_201_CREATED
+                )
+
+            except Exception as fallback_error:
+                assessment.assess_is_success = False
+                assessment.save()
+                return Response(
+                    {'error': f'Fallback risk assessment failed: {str(fallback_error)}'},
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                )
+    
         except Exception as e:
             assessment.assess_is_success = False
             assessment.save()
