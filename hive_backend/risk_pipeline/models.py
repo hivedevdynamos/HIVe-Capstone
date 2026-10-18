@@ -86,7 +86,7 @@ class Assessment(models.Model):
     )
     assess_feedback = models.TextField(blank=True, null=True)
 
-    # Meta
+    assess_is_rulebased = models.BooleanField(default=False)
     assess_completed_at = models.DateTimeField(blank=True, null=True)
     assess_is_success = models.BooleanField(default=False)
 

@@ -658,6 +658,7 @@ def run_pipeline(request):
 
                 feedback = get_rule_feedback(final_risk_level, normalized_features)
 
+                assessment.assess_is_rulebased = True  # new
                 assessment.assess_low_prob         = low_prob
                 assessment.assess_moderate_prob    = moderate_prob
                 assessment.assess_high_prob        = high_prob
