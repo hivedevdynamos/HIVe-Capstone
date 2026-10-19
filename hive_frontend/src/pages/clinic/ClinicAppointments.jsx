@@ -18,6 +18,20 @@ function ClinicAppointments() {
     cancelled: 0,
   });
   const [activeSection, setActiveSection] = useState("appointments");
+
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+
+  const [filters, setFilters] = useState({
+    month: "",
+    day: "",
+    year: "",
+  });
+
+  const [draftFilters, setDraftFilters] = useState({
+    month: "",
+    day: "",
+    year: "",
+  });   
   const [isBookingOpen, setIsBookingOpen] = useState(false);
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState("");
@@ -496,80 +510,87 @@ function ClinicAppointments() {
 
       <div ref={appointmentsSectionRef} />
 
-      <footer className="mt-10 border-t-[4px] border-[#0b7a1b] bg-[#eef8e8] text-[#2f4a2b]">
-        <div className="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-10">
-          <div className="grid gap-10 lg:grid-cols-[1.1fr_0.8fr_1fr] lg:gap-16">
-            <div className="space-y-5">
-              <div className="flex items-center gap-3">
-                <div className="flex h-[96px] w-[120px] items-center justify-center overflow-hidden border border-[#ff3b3b] bg-[#FFCECE]">
-                  <img
-                    src={ribbon}
-                    alt="HIVe ribbon icon"
-                    className="h-[76px] w-[76px] object-contain"
-                  />
+      <footer className="mt-10 min-h-[320px] w-full border-t-[4px] border-[#0b7a1b] bg-[#eef8e8] text-[#2f4a2b]">
+              <div className="mx-auto max-w-[1600px] px-4 py-10 sm:px-6 lg:px-10">
+                <div className="grid gap-10 lg:grid-cols-[1.1fr_0.8fr_1fr] lg:gap-16">
+                  {/* HIVe Logo and Description */}
+                  <div className="space-y-5">
+                   <div className="flex flex-wrap items-center gap-3">
+                        {/* HIVe Ribbon */}
+                        <div className="flex h-[50px] w-[50px] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#ff3b3b] bg-[#FFCECE] p-1.5">
+                          <img
+                            src={ribbon}
+                            alt="HIVe ribbon icon"
+                            className="h-full w-full object-contain"
+                          />
+                        </div>
+      
+                        {/* HIVe Logo */}
+                        <div className="flex items-center justify-center overflow-hidden">
+                          <img
+                            src={logoXBg}
+                            alt="HIVe wordmark"
+                            className="h-auto max-h-[40px] w-auto max-w-[150px] object-contain"
+                          />
+                        </div>
+                      </div>
+      
+                    <p className="max-w-[320px] text-[0.92rem] leading-relaxed text-[#466243]">
+                      A comprehensive clinic portal supporting HIV education,
+                      testing services, and patient care management.
+                    </p>
+                  </div>
+      
+                  {/* Quick Links */}
+                  <div>
+                    <h3 className="text-[1.25rem] font-medium uppercase tracking-[0.04em] text-[#1f3f1f]">
+                      Quick Links
+                    </h3>
+      
+                    <ul className="mt-6 space-y-2 text-[0.92rem] text-[#2f4a2b]">
+                      {quickLinks.map((item) => (
+                        <li key={item.label}>
+                          <button
+                            type="button"
+                            onClick={() => navigate(item.path)}
+                            className="text-left transition-colors hover:text-[#0b7a1b] hover:underline"
+                          >
+                            {item.label}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+      
+                  {/* Health Resources */}
+                  <div>
+                    <h3 className="text-[1.25rem] font-medium uppercase tracking-[0.04em] text-[#1f3f1f]">
+                      Health Resources
+                    </h3>
+      
+                    <ul className="mt-6 space-y-2 text-[0.92rem] text-[#2f4a2b]">
+                      {healthResources.map((item) => (
+                        <li key={item.label}>
+                          <a
+                            href={item.href}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 transition-colors hover:text-[#0b7a1b] hover:underline"
+                          >
+                            <span>{item.label}</span>
+                            <span aria-hidden="true">↗</span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 </div>
-                <div className="flex items-center justify-center overflow-hidden">
-                  <img
-                    src={logoXBg}
-                    alt="HIVe wordmark"
-                    className="h-[74px] w-auto object-contain"
-                  />
+      
+                <div className="mt-10 border-t border-[#0b7a1b] pt-5 text-center text-[0.88rem] text-[#4e694a]">
+                  © 2026 Hive Public Health Platform. All rights reserved.
                 </div>
               </div>
-
-              <p className="max-w-[320px] text-[0.92rem] leading-relaxed text-[#466243]">
-                A comprehensive clinic portal supporting HIV education, testing services, and patient care management.
-              </p>
-            </div>
-
-            <div>
-              <h3 className="text-[1.25rem] font-medium uppercase tracking-[0.04em] text-[#1f3f1f]">
-                Quick Links
-              </h3>
-
-              <ul className="mt-6 space-y-1.5 text-[0.92rem] text-[#2f4a2b]">
-                {quickLinks.map((item) => (
-                  <li key={item.label}>
-                    <button
-                      type="button"
-                      onClick={() => navigate(item.path)}
-                      className="text-left transition-colors hover:text-[#0b7a1b] hover:underline"
-                    >
-                      {item.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div>
-              <h3 className="text-[1.25rem] font-medium uppercase tracking-[0.04em] text-[#1f3f1f]">
-                Health Resources
-              </h3>
-
-              <ul className="mt-6 space-y-1.5 text-[0.92rem] text-[#2f4a2b]">
-                {healthResources.map((item) => (
-                  <li key={item.label}>
-                    <a
-                      href={item.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 transition-colors hover:text-[#0b7a1b] hover:underline"
-                    >
-                      <span>{item.label}</span>
-                      <span aria-hidden="true">↗</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          <div className="mt-8 border-t border-[#0b7a1b] pt-5 text-center text-[0.88rem] text-[#4e694a]">
-            © 2026 Hive Public Health Platform. All rights reserved.
-          </div>
-        </div>
-      </footer>
+            </footer>
 
       {isBookingOpen && (
         <div
@@ -788,7 +809,7 @@ function ClinicAppointments() {
                   </label>
 
                   <div className="block">
-                    <span className="mb-2 block text-[0.95rem] font-semibold text-[#1f2a22]">Date &amp; Time:</span>
+                    <span className="mb-2 block text-[0.95rem] font-semibold text-[#1f2a22]">Date & Time:</span>
                     <div className="rounded-[18px] border border-[#8ae0af] bg-[#f8fbff] px-4 py-4 text-[0.95rem] text-[#1f2a22]">
                       <div className="flex items-center gap-2 text-[#198f44]">
                         <span aria-hidden="true">📅</span>

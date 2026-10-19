@@ -9,6 +9,7 @@ function ClinicNavbar() {
   const navigate = useNavigate();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const profileMenuRef = useRef(null);
 
   useEffect(() => {
@@ -69,35 +70,101 @@ function ClinicNavbar() {
             Appointments
           </NavLink>
           <NavLink to="/clinic/services" className={navItemClasses}>
-            Services
+            Clinics
           </NavLink>
           <NavLink to="/clinic/profile" className={navItemClasses}>
             Profile
           </NavLink>
         </nav>
 
-        <div className="flex items-center gap-2 shrink-0 sm:gap-3">
-          <button
-            type="button"
-            aria-label="Notifications"
-            className="relative flex h-11 w-11 items-center justify-center rounded-full border border-[#EEF7D7] bg-[#F4FFD9] text-[#304F42] shadow-[0_4px_10px_rgba(0,0,0,0.06)] transition hover:bg-[#EFFAD0]"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="h-5 w-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
+        <div className="flex items-center gap-3">
+
+                    
+          {/* Notification */}
+          <div className="relative">
+            <button
+              type="button"
+              aria-label="Notifications"
+              aria-expanded={isNotificationOpen}
+              onClick={() => setIsNotificationOpen((prev) => !prev)}
+              className="relative flex h-11 w-11 items-center justify-center rounded-full border border-[#EEF7D7] bg-[#F4FFD9] text-[#304F42] shadow-[0_4px_10px_rgba(0,0,0,0.06)] transition hover:bg-[#EFFAD0]"
             >
-              <path
-                d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path d="M10 17a2 2 0 004 0" strokeLinecap="round" />
-            </svg>
-            <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-[#304F42] ring-2 ring-[#F4FFD9]" />
-          </button>
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path
+                  d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path d="M10 17a2 2 0 004 0" strokeLinecap="round" />
+              </svg>
+
+              {/* Notification indicator */}
+              <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-[#E53935] ring-2 ring-[#F4FFD9]" />
+            </button>
+
+            {isNotificationOpen && (
+              <div className="absolute right-0 top-full z-50 mt-3 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#DCE8D6] bg-white shadow-[0_18px_40px_rgba(0,0,0,0.15)]">
+                <div className="flex items-center justify-between border-b border-[#E6EFE1] px-4 py-3">
+                  <h3 className="font-bold text-[#304F42]">
+                    Notifications
+                  </h3>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsNotificationOpen(false)}
+                    aria-label="Close notifications"
+                    className="rounded-full px-2 py-1 text-lg text-gray-500 hover:bg-gray-100"
+                  >
+                    &times;
+                  </button>
+                </div>
+
+                <div className="p-4">
+                  <div className="flex gap-3 rounded-xl bg-[#F4FAEE] p-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#2D5A33]">
+                      <svg
+                        viewBox="0 0 24 24"
+                        className="h-5 w-5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                      >
+                        <rect x="3" y="5" width="18" height="14" rx="2" />
+                        <path d="m3 7 9 6 9-6" />
+                      </svg>
+                    </div>
+
+                    <div>
+                      <p className="text-sm font-bold text-[#304F42]">
+                        Welcome to HIVe Clinic
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-gray-600">
+                        Check your dashboard for clinic updates and appointment requests.
+                      </p>
+                      <p className="mt-2 text-[11px] text-gray-400">
+                        Sample notification
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsNotificationOpen(false)}
+                    className="mt-3 w-full rounded-xl bg-[#304F42] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#2D5A33]"
+                  >
+                    Close notifications
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
 
           <div
             className="relative hidden items-center gap-2 md:flex"
@@ -216,7 +283,7 @@ function ClinicNavbar() {
                 ].join(" ")
               }
             >
-              Services
+              Clinics
             </NavLink>
 
             <NavLink

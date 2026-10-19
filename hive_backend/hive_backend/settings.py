@@ -103,6 +103,8 @@ INSTALLED_APPS = [
     'official_posts',
     'analytics_reports',
     'gameplay_data',
+    
+    'public_hive',
 ]
 
 MIDDLEWARE = [
