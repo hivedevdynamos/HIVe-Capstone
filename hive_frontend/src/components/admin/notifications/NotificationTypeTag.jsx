@@ -5,6 +5,10 @@ export const TYPE_GROUP_MAP = {
     clinic_user_approved:    "Clinic",
     clinic_user_disapproved: "Clinic",
     clinic_user_verified:    "Clinic",
+    clinic_update_approved:  "Clinic",   // new
+    clinic_update_rejected:  "Clinic",   // new
+    clinic_deactivated:      "Clinic",   // new
+    clinic_reactivated:      "Clinic",   // new
     flagged_content:         "Community",
     user_disabled:           "Community",
     user_enabled:            "Community",

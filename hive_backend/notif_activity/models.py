@@ -15,7 +15,13 @@ class Notification(models.Model):
         CLINIC_USER_DISAPPROVED = 'clinic_user_disapproved', 'Clinic User Disapproved'
         CLINIC_USER_VERIFIED    = 'clinic_user_verified', 'Clinic User Verified'
         CLINIC_REGISTRATION     = 'clinic_registration', 'New Clinic Registration Pending'
-        FLAGGED_CONTENT         = 'flagged_content', 'Flagged Community Content'  
+        FLAGGED_CONTENT         = 'flagged_content', 'Flagged Community Content' 
+
+        # Clinic Management
+        CLINIC_UPDATE_APPROVED = 'clinic_update_approved', 'Clinic Update Approved'
+        CLINIC_UPDATE_REJECTED = 'clinic_update_rejected', 'Clinic Update Rejected'
+        CLINIC_DEACTIVATED     = 'clinic_deactivated',     'Clinic Deactivated'
+        CLINIC_REACTIVATED     = 'clinic_reactivated',     'Clinic Reactivated'
 
         # DOH Public Data
         DOH_DATA_ADDED       = 'doh_data_added',       'DOH Dataset Added'

@@ -226,7 +226,7 @@ function AdminClinicUsers() {
                             </div>
                             <div className={DS.paginationWrapper}>
                                 <span className={DS.paginationText}>
-                                    Showing {startIndex + 1}–{Math.min(startIndex + itemsPerPage, totalCount)} of {totalCount}
+                                    Showing {startIndex + 1}-{Math.min(startIndex + itemsPerPage, totalCount)} of {totalCount}
                                 </span>
                                 <div className="flex gap-2">
                                     <button
