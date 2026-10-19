@@ -26,6 +26,12 @@ CEBU_LOCATIONS = [
 ]
 
 # ============================================================================
+# IN-GAME LOCATIONS
+# ============================================================================
+
+GAME_LOCATIONS = ['School', 'Home', 'Park', 'Clinic', 'Bar / Club', 'Lodge / Motel']
+
+# ============================================================================
 # AGE GROUPS (weighted toward 15-34)
 # ============================================================================
 
@@ -84,6 +90,78 @@ def generate_behavioral_payload(target_label):
             return behavioral_data, normalized, score, label
 
 
+def generate_features_by_location(behavioral_data):
+    """
+    Distributes the times_chosen and total_opportunities from behavioral_data
+    across a random subset of game locations.
+    Constraint: sum of times_chosen per feature across all locations
+    equals times_chosen in behavioral_data.
+    """
+    # Each session visits 2-4 locations
+    visited = random.sample(GAME_LOCATIONS, k=random.randint(2, 4))
+
+    result = {loc: {} for loc in visited}
+
+    for feature, counts in behavioral_data.items():
+        total_chosen = counts['times_chosen']
+        total_opp = counts['total_opportunities']
+
+        # Distribute total_opportunities across visited locations (min 1 each)
+        opp_splits = _distribute(total_opp, len(visited), min_val=1)
+
+        # Distribute times_chosen across visited locations
+        # Each location's times_chosen cannot exceed its total_opportunities
+        chosen_splits = _distribute_constrained(total_chosen, opp_splits)
+
+        for i, loc in enumerate(visited):
+            result[loc][feature] = {
+                'times_chosen': chosen_splits[i],
+                'total_opportunities': opp_splits[i],
+            }
+
+    return result
+
+
+def _distribute(total, n, min_val=0):
+    """Splits total into n parts, each at least min_val."""
+    if total < n * min_val:
+        return [min_val] * n
+    splits = [min_val] * n
+    remainder = total - (min_val * n)
+    for i in range(remainder):
+        splits[random.randint(0, n - 1)] += 1
+    return splits
+
+
+def _distribute_constrained(total_chosen, opp_splits):
+    """
+    Splits total_chosen across n locations where each location's
+    chosen cannot exceed its corresponding opp_split.
+    """
+    n = len(opp_splits)
+    chosen_splits = [0] * n
+    remaining = total_chosen
+
+    indices = list(range(n))
+    random.shuffle(indices)
+
+    for i in indices:
+        max_possible = min(remaining, opp_splits[i])
+        chosen_splits[i] = random.randint(0, max_possible)
+        remaining -= chosen_splits[i]
+        if remaining == 0:
+            break
+
+    # If there's still remainder (due to randomness), add to any location that has room
+    for i in range(n):
+        if remaining == 0:
+            break
+        room = opp_splits[i] - chosen_splits[i]
+        add = min(remaining, room)
+        chosen_splits[i] += add
+        remaining -= add
+
+    return chosen_splits
 class Command(BaseCommand):
     help = 'Generates synthetic player sessions for OLR model training.'
 
@@ -123,7 +201,7 @@ class Command(BaseCommand):
             # ----------------------------------------------------------------
             age = generate_age()
             sex = random.choice(['male', 'female'])
-            location = random.choice(CEBU_LOCATIONS)
+            location = random.choice(CEBU_LOCATIONS) if random.random() > 0.2 else None
             started_at = timezone.now() - timedelta(
                 minutes=random.randint(30, 90)
             )
@@ -142,6 +220,7 @@ class Command(BaseCommand):
                 sess_started_at=started_at,
                 sess_ended_at=ended_at,
                 sess_is_synthetic=True,
+                thread_id=1,
             )
 
             # ----------------------------------------------------------------
@@ -158,6 +237,7 @@ class Command(BaseCommand):
                 sess=session,
                 assess_input_features_json=behavioral_data,
                 assess_normalized_features_json=normalized,
+                assess_features_by_location_json=generate_features_by_location(behavioral_data),
                 assess_is_success=False,
             )
 

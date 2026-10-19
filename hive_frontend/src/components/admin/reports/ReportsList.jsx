@@ -10,12 +10,6 @@ const PERIOD_BADGE = {
     yearly: "bg-[#dcfce7] text-[#166534] px-2 py-1 rounded-full text-xs font-semibold",
 };
 
-const PERIOD_LABEL = {
-    monthly: "Monthly",
-    half_yearly: "Half-Yearly",
-    yearly: "Yearly",
-};
-
 function ReportsList({ onViewReport }) {
     const [search, setSearch] = useState("");
     const [periodFilter, setPeriodFilter] = useState("");
@@ -37,8 +31,9 @@ function ReportsList({ onViewReport }) {
     const totalPages = response?.total_pages || 1;
     const totalCount = response?.count || 0;
     const startIndex = (currentPage - 1) * itemsPerPage;
+
     const getPeriodKey = (periodName) =>
-            periodName?.toLowerCase().replace(/[\s-]/g, "_") || "";
+        periodName?.toLowerCase().replace(/[\s-]/g, "_") || "";
 
     const handleReset = () => {
         setSearch(""); setPeriodFilter(""); setCurrentPage(1);
@@ -46,14 +41,6 @@ function ReportsList({ onViewReport }) {
 
     return (
         <div className="space-y-4">
-
-            {/* Header */}
-            {/* <div>
-                <h1 className="text-2xl font-bold text-[#8A1B1B]">Reports</h1>
-                <p className="text-sm text-[#666] mt-1">
-                    Automatically generated periodic behavioral risk reports.
-                </p>
-            </div> */}
 
             {/* Search */}
             <div className={`${DS.searchWrapper}`}>
@@ -102,38 +89,41 @@ function ReportsList({ onViewReport }) {
                             <table className={DS.table}>
                                 <thead>
                                     <tr className={DS.tableHeadRow}>
-                                        {["ID", "NAME", "PERIOD", "THREADS", "DATE GENERATED", "ACTIONS"].map((h) => (
+                                        {["#", "NAME", "PERIOD", "THREADS", "DATE GENERATED", "ACTIONS"].map((h) => (
                                             <th key={h} className={DS.tableHeadCell}>{h}</th>
                                         ))}
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {reports.map((report, index) => (
-                                        <tr
-                                            key={report.report_id}
-                                            className={index % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd}
-                                        >
-                                            <td className={DS.tableCell}>{startIndex + index + 1}</td>
-                                            <td className={DS.tableCell}>
-                                                {formatDate(report.report_date_start)} - {formatDate(report.report_date_end)}
-                                            </td>
-                                            <td className={DS.tableCell}>
-                                                <span className={PERIOD_BADGE[getPeriodKey(report.period_name)] || PERIOD_BADGE.monthly}>
-                                                    {report.period_name}
-                                                </span>
-                                            </td>
-                                            <td className={DS.tableCellMuted}>{report.thread_count}</td>
-                                            <td className={DS.tableCellMuted}>{formatDate(report.report_created_at)}</td>
-                                            <td className={DS.tableCell}>
-                                                <button
-                                                    onClick={() => onViewReport(report)}
-                                                    className={DS.btnView}
-                                                >
-                                                    View
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                    {reports.map((report, index) => {
+                                        const sequentialNumber = startIndex + index + 1;
+                                        return (
+                                            <tr
+                                                key={report.report_id}
+                                                className={index % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd}
+                                            >
+                                                <td className={DS.tableCell}>{sequentialNumber}</td>
+                                                <td className={DS.tableCell}>
+                                                    {formatDate(report.report_date_start)} - {formatDate(report.report_date_end)}
+                                                </td>
+                                                <td className={DS.tableCell}>
+                                                    <span className={PERIOD_BADGE[getPeriodKey(report.period_name)] || PERIOD_BADGE.monthly}>
+                                                        {report.period_name}
+                                                    </span>
+                                                </td>
+                                                <td className={DS.tableCellMuted}>{report.thread_count}</td>
+                                                <td className={DS.tableCellMuted}>{formatDate(report.report_created_at)}</td>
+                                                <td className={DS.tableCell}>
+                                                    <button
+                                                        onClick={() => onViewReport(report, sequentialNumber)}
+                                                        className={DS.btnView}
+                                                    >
+                                                        View
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         </div>

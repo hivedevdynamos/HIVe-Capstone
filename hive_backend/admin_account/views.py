@@ -11,8 +11,10 @@ from django.contrib.auth.models import User, Group
 from auth_system.models import UserProfile, Clinic, ClinicUpdates, Proof
 from allauth.account.models import EmailAddress
 from .serializers import UserProfileSerializer, ClinicSerializer, ClinicUpdatesSerializer
-from notif_activity.services import log_activity, create_notification
+from notif_activity.services import log_activity_and_notify, log_activity, create_notification
 from notif_activity.models import Notification, ActivityLog
+from django.conf import settings
+from django.core.mail import send_mail
 
 # Group IDs (consistent with auth_group table)
 ADMIN_GROUP_ID = 1
@@ -765,153 +767,242 @@ def get_clinic_detail(request, clinic_id):
         )
 
 
-# @api_view(['POST'])
-# @permission_classes([IsAdminUser])
-# def approve_clinic_update(request, update_id):
-#     """
-#     API endpoint to approve a pending clinic update.
-#     First approval automatically activates the clinic.
-    
-#     Path Parameters:
-#         - update_id: The ID of the clinic update to approve
-    
-#     Returns:
-#         - 200: Update approved successfully
-#         - 401: Unauthorized
-#         - 404: Update not found
-#         - 500: Internal server error
-#     """
-#     try:
-#         try:
-#             clinic_update = ClinicUpdates.objects.select_related('clinic_id').get(update_id=update_id)
-#         except ClinicUpdates.DoesNotExist:
-#             return Response(
-#                 {'error': 'Clinic update not found'},
-#                 status=status.HTTP_404_NOT_FOUND
-#             )
-        
-#         if clinic_update.update_status != 'pending':
-#             return Response(
-#                 {'error': f'Cannot approve update with status: {clinic_update.update_status}'},
-#                 status=status.HTTP_400_BAD_REQUEST
-#             )
-        
-#         clinic_update.approve()
-        
-#         serializer = ClinicUpdatesSerializer(clinic_update)
-        
-#         return Response(
-#             {
-#                 'data': serializer.data,
-#                 'message': 'Clinic update approved successfully',
-#                 'success': True
-#             },
-#             status=status.HTTP_200_OK
-#         )
-    
-#     except Exception as e:
-#         return Response(
-#             {'error': f'An error occurred while approving clinic update: {str(e)}'},
-#             status=status.HTTP_500_INTERNAL_SERVER_ERROR
-#         )
+@api_view(['POST'])
+@permission_classes([IsAdminUser])
+def approve_clinic_update(request, update_id):
+    try:
+        try:
+            clinic_update = ClinicUpdates.objects.select_related('clinic_id').get(update_id=update_id)
+        except ClinicUpdates.DoesNotExist:
+            return Response(
+                {'error': 'Clinic update not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if clinic_update.update_status != 'pending':
+            return Response(
+                {'error': f'Cannot approve update with status: {clinic_update.update_status}'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        was_first_approval = clinic_update.clinic_id.clinic_status == 'pending'
+        clinic_update.reviewed_by = request.user
+        clinic_update.approve()
+
+        actor = get_actor(request)
+        clinic = clinic_update.clinic_id
+
+        log_activity_and_notify(
+            action=ActivityLog.Action.APPROVE,
+            object_repr=str(clinic),
+            notif_type=Notification.NotifType.CLINIC_UPDATE_APPROVED,
+            recipients=get_all_admins(),
+            message=f'Clinic "{clinic.clinic_name}" update has been approved.',
+            actor=actor,
+            obj=clinic,
+            details={'update_id': update_id, 'first_approval': was_first_approval},
+        )
+        if clinic.user_profile:
+            create_notification(
+                notif_type=Notification.NotifType.CLINIC_UPDATE_APPROVED,
+                recipient=clinic.user_profile,
+                message=f'Your clinic "{clinic.clinic_name}" update has been approved.',
+                actor=actor,
+                obj=clinic,
+            )
+
+        serializer = ClinicUpdatesSerializer(clinic_update)
+
+        return Response(
+            {
+                'data': serializer.data,
+                'message': 'Clinic update approved successfully',
+                'success': True
+            },
+            status=status.HTTP_200_OK
+        )
+
+    except Exception as e:
+        return Response(
+            {'error': f'An error occurred while approving clinic update: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
 
 
-# @api_view(['POST'])
-# @permission_classes([IsAdminUser])
-# def reject_clinic_update(request, update_id):
-#     """
-#     API endpoint to reject a pending clinic update.
-    
-#     Path Parameters:
-#         - update_id: The ID of the clinic update to reject
-    
-#     Returns:
-#         - 200: Update rejected successfully
-#         - 401: Unauthorized
-#         - 404: Update not found
-#         - 500: Internal server error
-#     """
-#     try:
-#         try:
-#             clinic_update = ClinicUpdates.objects.get(update_id=update_id)
-#         except ClinicUpdates.DoesNotExist:
-#             return Response(
-#                 {'error': 'Clinic update not found'},
-#                 status=status.HTTP_404_NOT_FOUND
-#             )
-        
-#         if clinic_update.update_status != 'pending':
-#             return Response(
-#                 {'error': f'Cannot reject update with status: {clinic_update.update_status}'},
-#                 status=status.HTTP_400_BAD_REQUEST
-#             )
-        
-#         clinic_update.reject()
-        
-#         serializer = ClinicUpdatesSerializer(clinic_update)
-        
-#         return Response(
-#             {
-#                 'data': serializer.data,
-#                 'message': 'Clinic update rejected successfully',
-#                 'success': True
-#             },
-#             status=status.HTTP_200_OK
-#         )
-    
-#     except Exception as e:
-#         return Response(
-#             {'error': f'An error occurred while rejecting clinic update: {str(e)}'},
-#             status=status.HTTP_500_INTERNAL_SERVER_ERROR
-#         )
+@api_view(['POST'])
+@permission_classes([IsAdminUser])
+def reject_clinic_update(request, update_id):
+    try:
+        try:
+            clinic_update = ClinicUpdates.objects.select_related('clinic_id').get(update_id=update_id)
+        except ClinicUpdates.DoesNotExist:
+            return Response(
+                {'error': 'Clinic update not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if clinic_update.update_status != 'pending':
+            return Response(
+                {'error': f'Cannot reject update with status: {clinic_update.update_status}'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        clinic_update.reviewed_by = request.user
+        clinic_update.reject()
+
+        actor = get_actor(request)
+        clinic = clinic_update.clinic_id
+
+        log_activity_and_notify(
+            action=ActivityLog.Action.DISAPPROVE,
+            object_repr=str(clinic),
+            notif_type=Notification.NotifType.CLINIC_UPDATE_REJECTED,
+            recipients=get_all_admins(),
+            message=f'Clinic "{clinic.clinic_name}" update has been rejected.',
+            actor=actor,
+            obj=clinic,
+            details={'update_id': update_id},
+        )
+        if clinic.user_profile:
+            create_notification(
+                notif_type=Notification.NotifType.CLINIC_UPDATE_REJECTED,
+                recipient=clinic.user_profile,
+                message=f'Your clinic "{clinic.clinic_name}" update has been rejected.',
+                actor=actor,
+                obj=clinic,
+            )
+
+        serializer = ClinicUpdatesSerializer(clinic_update)
+
+        return Response(
+            {
+                'data': serializer.data,
+                'message': 'Clinic update rejected successfully',
+                'success': True
+            },
+            status=status.HTTP_200_OK
+        )
+
+    except Exception as e:
+        return Response(
+            {'error': f'An error occurred while rejecting clinic update: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
 
 
-# @api_view(['POST'])
-# @permission_classes([IsAdminUser])
-# def deactivate_clinic(request, clinic_id):
-#     """
-#     API endpoint to deactivate a clinic.
-#     Only admin can deactivate clinics to prevent user disruption.
-    
-#     Path Parameters:
-#         - clinic_id: The ID of the clinic to deactivate
-    
-#     Returns:
-#         - 200: Clinic deactivated successfully
-#         - 401: Unauthorized
-#         - 404: Clinic not found
-#         - 500: Internal server error
-#     """
-#     try:
-#         try:
-#             clinic = Clinic.objects.get(clinic_id=clinic_id)
-#         except Clinic.DoesNotExist:
-#             return Response(
-#                 {'error': 'Clinic not found'},
-#                 status=status.HTTP_404_NOT_FOUND
-#             )
-        
-#         if clinic.clinic_status == 'deactivated':
-#             return Response(
-#                 {'error': 'Clinic is already deactivated'},
-#                 status=status.HTTP_400_BAD_REQUEST
-#             )
-        
-#         clinic.deactivate_by_admin()
-        
-#         serializer = ClinicSerializer(clinic)
-        
-#         return Response(
-#             {
-#                 'data': serializer.data,
-#                 'message': f'Clinic "{clinic.clinic_name}" has been deactivated',
-#                 'success': True
-#             },
-#             status=status.HTTP_200_OK
-#         )
-    
-#     except Exception as e:
-#         return Response(
-#             {'error': f'An error occurred while deactivating clinic: {str(e)}'},
-#             status=status.HTTP_500_INTERNAL_SERVER_ERROR
-#         )
+@api_view(['POST'])
+@permission_classes([IsAdminUser])
+def deactivate_clinic(request, clinic_id):
+    try:
+        try:
+            clinic = Clinic.objects.get(clinic_id=clinic_id)
+        except Clinic.DoesNotExist:
+            return Response(
+                {'error': 'Clinic not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if clinic.clinic_status == 'deactivated':
+            return Response(
+                {'error': 'Clinic is already deactivated'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        clinic.deactivate_by_admin()
+
+        actor = get_actor(request)
+
+        log_activity_and_notify(
+            action=ActivityLog.Action.DEACTIVATE,
+            object_repr=str(clinic),
+            notif_type=Notification.NotifType.CLINIC_DEACTIVATED,
+            recipients=get_all_admins(),
+            message=f'Clinic "{clinic.clinic_name}" has been deactivated.',
+            actor=actor,
+            obj=clinic,
+            details={'entity_type': 'clinic'},
+        )
+        if clinic.user_profile:
+            create_notification(
+                notif_type=Notification.NotifType.CLINIC_DEACTIVATED,
+                recipient=clinic.user_profile,
+                message=f'Your clinic "{clinic.clinic_name}" has been deactivated by an administrator.',
+                actor=actor,
+                obj=clinic,
+            )
+
+        serializer = ClinicSerializer(clinic)
+
+        return Response(
+            {
+                'data': serializer.data,
+                'message': f'Clinic "{clinic.clinic_name}" has been deactivated.',
+                'success': True
+            },
+            status=status.HTTP_200_OK
+        )
+
+    except Exception as e:
+        return Response(
+            {'error': f'An error occurred while deactivating clinic: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+
+@api_view(['POST'])
+@permission_classes([IsAdminUser])
+def reactivate_clinic(request, clinic_id):
+    try:
+        try:
+            clinic = Clinic.objects.get(clinic_id=clinic_id)
+        except Clinic.DoesNotExist:
+            return Response(
+                {'error': 'Clinic not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if clinic.clinic_status != 'deactivated':
+            return Response(
+                {'error': f'Clinic is not deactivated. Current status: {clinic.clinic_status}'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        clinic.reactivate_by_admin()
+
+        actor = get_actor(request)
+
+        log_activity_and_notify(
+            action=ActivityLog.Action.ACTIVATE,
+            object_repr=str(clinic),
+            notif_type=Notification.NotifType.CLINIC_REACTIVATED,
+            recipients=get_all_admins(),
+            message=f'Clinic "{clinic.clinic_name}" has been reactivated.',
+            actor=actor,
+            obj=clinic,
+            details={'entity_type': 'clinic'},
+        )
+        if clinic.user_profile:
+            create_notification(
+                notif_type=Notification.NotifType.CLINIC_REACTIVATED,
+                recipient=clinic.user_profile,
+                message=f'Your clinic "{clinic.clinic_name}" has been reactivated.',
+                actor=actor,
+                obj=clinic,
+            )
+
+        serializer = ClinicSerializer(clinic)
+
+        return Response(
+            {
+                'data': serializer.data,
+                'message': f'Clinic "{clinic.clinic_name}" has been reactivated.',
+                'success': True
+            },
+            status=status.HTTP_200_OK
+        )
+
+    except Exception as e:
+        return Response(
+            {'error': f'An error occurred while reactivating clinic: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )

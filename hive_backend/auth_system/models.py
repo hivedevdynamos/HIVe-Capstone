@@ -202,6 +202,12 @@ class Clinic(models.Model):
         self.clinic_status = 'deactivated'
         self.clinic_deactivated_at = timezone.now()
         self.save()
+
+    def reactivate_by_admin(self):
+        """Admin reactivates a deactivated clinic"""
+        self.clinic_status = 'active'
+        self.clinic_deactivated_at = None
+        self.save()
     
     def has_pending_updates(self):
         """Check if clinic has pending updates awaiting approval"""

@@ -52,6 +52,19 @@ function AdminClinicDetail({ clinicId, onBack }) {
         }
     };
 
+    const handleReactivate = async () => {
+        setIsUpdating(true);
+        try {
+            await userManagementService.reactivateClinic(clinicId);
+            await fetchClinicDetail();
+            queryClient.invalidateQueries({ queryKey: ["clinics"] });
+        } catch {
+            setError("Failed to reactivate clinic.");
+        } finally {
+            setIsUpdating(false);
+        }
+    };
+
     const handleApproveUpdate = async (updateId) => {
         setApprovingUpdateId(updateId);
         try {
@@ -231,9 +244,9 @@ function AdminClinicDetail({ clinicId, onBack }) {
                     </div>
                 )}
 
-                {/* Deactivate action */}
-                {clinicData.clinic_status !== "deactivated" && (
-                    <div className="pt-4 flex justify-end">
+                {/* Deactivate / Reactivate action */}
+                <div className="pt-4 flex justify-end">
+                    {clinicData.clinic_status !== "deactivated" ? (
                         <button
                             onClick={() => setShowDeactivateModal(true)}
                             disabled={isUpdating}
@@ -241,8 +254,16 @@ function AdminClinicDetail({ clinicId, onBack }) {
                         >
                             {isUpdating ? "Deactivating..." : "Deactivate Clinic"}
                         </button>
-                    </div>
-                )}
+                    ) : (
+                        <button
+                            onClick={handleReactivate}
+                            disabled={isUpdating}
+                            className={DS.btnEnable}
+                        >
+                            {isUpdating ? "Reactivating..." : "Reactivate Clinic"}
+                        </button>
+                    )}
+                </div>
             </div>
 
             <ConfirmModal
@@ -255,7 +276,7 @@ function AdminClinicDetail({ clinicId, onBack }) {
                     "This action will deactivate the clinic.",
                     "Users will no longer be able to access it.",
                 ]}
-                note="This action is permanent and cannot be undone."
+                note="You can reactivate the clinic at any time."
                 itemLabel="Clinic"
                 itemName={clinicData?.clinic_name}
                 confirmLabel="Deactivate"

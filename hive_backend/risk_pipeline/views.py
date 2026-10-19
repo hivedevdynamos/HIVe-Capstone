@@ -3,14 +3,15 @@ import joblib
 import pandas as pd
 import numpy as np
 from django.utils import timezone
+from django.conf import settings
 
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
-from .serializers import GameSessionSerializer
-from .models import Assessment, PilotData, MlModel
+from .serializers import GameSessionSerializer, BehavioralDataSerializer, FeatsByLocationSerializer
+from .models import Assessment, PilotData, MlModel, Session
 from rule_based_feedback.models import Rule
 from rule_based_feedback.views import evaluate_rule
 
@@ -268,22 +269,19 @@ def generate_label(request):
 # ============================================================================
 
 def load_active_model():
-    """
-    Loads the active OLR model from disk.
-    Raises ValueError if no active model exists.
-    """
-    try:
-        ml_model = MlModel.objects.get(ml_model_is_active=True)
-    except MlModel.DoesNotExist:
-        raise ValueError('No active OLR model found. Run train_olr_model first.')
+    ml_model = MlModel.objects.get(ml_model_is_active=True)
+    
+    # Resolve absolute path at runtime so it works across machines
+    file_path = ml_model.ml_model_file_path
+    if not os.path.isabs(file_path):
+        file_path = os.path.join(settings.BASE_DIR, file_path)
 
-    if not os.path.exists(ml_model.ml_model_file_path):
+    if not os.path.exists(file_path):
         raise ValueError(
-            f'Model file not found at: {ml_model.ml_model_file_path}. '
+            f'Model file not found at: {file_path}. '
             f'Ensure the .pkl file exists on disk.'
         )
-
-    result = joblib.load(ml_model.ml_model_file_path)
+    result = joblib.load(file_path)
     return result, ml_model
 
 
@@ -310,7 +308,7 @@ def get_rule_feedback(risk_level, normalized_features):
     for rule in matched_rules:
         template = rule.feedback_templates.filter(
             feed_risk_level=risk_level
-        ).first()  # one template per rule per risk level
+        ).first()
         if template:
             feedback.append({
                 'rule_id': rule.rule_id,
@@ -321,6 +319,33 @@ def get_rule_feedback(risk_level, normalized_features):
                 'feed_cause': template.feed_cause,
                 'feed_reco': template.feed_reco,
             })
+
+    # Fallback — no rules matched, return generic feedback based on risk level
+    if not feedback:
+        fallback_map = {
+            'low': {
+                'feed_cause': 'Your behavioral choices during this session reflect generally safe and informed decision-making.',
+                'feed_reco':  'Continue practicing safe behaviors and stay informed about HIV prevention.',
+            },
+            'moderate': {
+                'feed_cause': 'Your behavioral choices during this session show a mix of safe and risky decisions.',
+                'feed_reco':  'Consider seeking more information about HIV prevention and practice consistent safe behaviors.',
+            },
+            'high': {
+                'feed_cause': 'Your behavioral choices during this session reflect a pattern of high-risk decisions.',
+                'feed_reco':  'It is strongly recommended to seek HIV testing, counseling, and adopt safer behavioral practices.',
+            },
+        }
+        fallback = fallback_map.get(risk_level, {})
+        feedback.append({
+            'rule_id':        None,
+            'rule_name':      'General Feedback',
+            'rule_priority':  99,
+            'feed_id':        None,
+            'feed_risk_level': risk_level,
+            'feed_cause':     fallback.get('feed_cause', ''),
+            'feed_reco':      fallback.get('feed_reco', ''),
+        })
 
     return feedback
 
@@ -458,34 +483,76 @@ def predict_session(request):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
 
-
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@api_view(['POST']) 
+@authentication_classes([])
+@permission_classes([AllowAny])
 def run_pipeline(request):
     """
-    API endpoint that runs the full assessment pipeline in a single call.
-    Intended for live game sessions — not for pilot data label generation.
+        API endpoint that runs the full assessment pipeline in a single call.
+        Intended for live game sessions — not for pilot data label generation.
 
-    Request Body:
-        - session_id:      UUID of the existing session — REQUIRED
-        - behavioral_data: Dict of 7 behavioral variables, each with
-                           times_chosen and total_opportunities — REQUIRED
+        Query Parameters:
+            - sess_token: Token of the active session — REQUIRED
+            - threadId:   ID of the game thread — REQUIRED
+            - tone:       Player tone from the game — OPTIONAL
 
-    Pipeline steps:
-        1. Validate payload
-        2. Save raw input features
-        3. Normalize behavioral data
-        4. Run OLR prediction → probabilities + final risk level
-        5. Get rule-based feedback
-        6. Mark assessment as complete
+        Request Body:
+            - overall_metrics:      Dict of 7 behavioral variables, each with
+                                    times_chosen and total_opportunities — REQUIRED
+            - features_by_location: Dict keyed by in-game location name, each containing
+                                    the same 7 behavioral variables with times_chosen
+                                    and total_opportunities — OPTIONAL
 
-    Returns:
-        - 201: Full pipeline completed successfully
-        - 400: Invalid payload or session not found
-        - 500: Pipeline failed at any step
+        Pipeline steps:
+        1. Validate sess_token and resolve active session
+        2. Validate features_by_location (if provided)
+        3. Validate overall_metrics behavioral data
+        4. Save raw input features + create Assessment record
+        5. Normalize behavioral data
+        6. Load active OLR model
+        - If no active model: fall back to rule-based risk level,
+            assign binary probabilities, get rule-based feedback,
+            mark assessment as complete, return fallback response
+        7. Build feature vector + predict probabilities + final risk level
+        8. Get rule-based feedback
+        9. Mark assessment as complete
+
+        Returns:
+            - 201: Full pipeline completed successfully
+            - 400: Invalid payload, missing sess_token, or session not found
+            - 500: Pipeline failed at any step
     """
+    sess_token = request.query_params.get('sess_token')
+    thread_id_raw = request.query_params.get('threadId')
+    thread_id = int(thread_id_raw) if thread_id_raw else None
+    player_tone = request.query_params.get('tone')
+
+    if not sess_token:
+        return Response({'error': 'sess_token query parameter is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
     try:
-        serializer = GameSessionSerializer(data=request.data)
+        session = Session.objects.get(sess_token=sess_token, thread_id=thread_id, sess_is_active=True)
+        session.sess_tone = player_tone
+        session.sess_is_active = False
+        session.sess_ended_at = timezone.now()
+        session.save()
+    except Session.DoesNotExist:
+        return Response({'error': 'Session not found for the given token.'}, status=status.HTTP_400_BAD_REQUEST)
+    
+    try:
+        overall_metrics_data = request.data.get('overall_metrics', {})
+        features_by_location = request.data.get('location_breakdown', {})
+
+        if features_by_location is not None:
+            loc_serializer = FeatsByLocationSerializer(data=features_by_location)
+            if not loc_serializer.is_valid():
+                return Response(
+                    {'error': loc_serializer.errors},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            features_by_location = loc_serializer.validated_data
+
+        serializer = BehavioralDataSerializer(data=overall_metrics_data)
 
         if not serializer.is_valid():
             return Response(
@@ -496,14 +563,19 @@ def run_pipeline(request):
         # ----------------------------------------------------------------
         # Step 1: Save raw input + create Assessment record
         # ----------------------------------------------------------------
-        assessment = serializer.save()
+        assessment = Assessment.objects.create(
+            sess=session,
+            assess_input_features_json=serializer.validated_data,
+            assess_features_by_location_json=features_by_location,  # new
+            assess_is_success=False
+        )
 
         try:
             # ----------------------------------------------------------------
             # Step 2: Normalize behavioral data
             # ----------------------------------------------------------------
             normalized_features = normalize_behavioral_data(
-                serializer.validated_data['behavioral_data']
+                serializer.validated_data
             )
             assessment.assess_normalized_features_json = normalized_features
             assessment.save()
@@ -551,7 +623,7 @@ def run_pipeline(request):
                 {
                     'data': {
                         'assess_id': assessment.assess_id,
-                        'session_id': str(serializer.validated_data['session_id']),
+                        'session_id': str(session.sess_id),
                         'normalized_features': normalized_features,
                         'probabilities': {
                             'low':      low_prob,
@@ -568,14 +640,63 @@ def run_pipeline(request):
             )
 
         except ValueError as e:
-            # load_active_model() raised — no active model found
-            assessment.assess_is_success = False
-            assessment.save()
-            return Response(
-                {'error': str(e)},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
+            # ----------------------------------------------------------------
+            # No active OLR model — fall back to rule-based risk level
+            # ----------------------------------------------------------------
+            try:
+                weighted_score   = compute_weighted_score(normalized_features)
+                training_label   = generate_training_label(weighted_score)
+                final_risk_level = LABEL_MAP[training_label]
 
+                # Assign binary probs based on rule-based label
+                prob_map = {
+                    'low':      (1.0, 0.0, 0.0),
+                    'moderate': (0.0, 1.0, 0.0),
+                    'high':     (0.0, 0.0, 1.0),
+                }
+                low_prob, moderate_prob, high_prob = prob_map[final_risk_level]
+
+                feedback = get_rule_feedback(final_risk_level, normalized_features)
+
+                assessment.assess_is_rulebased = True  # new
+                assessment.assess_low_prob         = low_prob
+                assessment.assess_moderate_prob    = moderate_prob
+                assessment.assess_high_prob        = high_prob
+                assessment.assess_final_risk_level = final_risk_level
+                assessment.assess_feedback         = feedback
+                assessment.assess_completed_at     = timezone.now()
+                assessment.assess_is_success       = True
+                assessment.save()
+
+                return Response(
+                    {
+                        'data': {
+                            'assess_id':        assessment.assess_id,
+                            'session_id':       str(session.sess_id),
+                            'normalized_features': normalized_features,
+                            'probabilities': {
+                                'low':      low_prob,
+                                'moderate': moderate_prob,
+                                'high':     high_prob,
+                            },
+                            'final_risk_level': final_risk_level,
+                            'feedback':         feedback,
+                            'model_status':     'no_active_model',
+                        },
+                        'message': 'Pipeline completed using rule-based fallback. No active OLR model found.',
+                        'success': True,
+                    },
+                    status=status.HTTP_201_CREATED
+                )
+
+            except Exception as fallback_error:
+                assessment.assess_is_success = False
+                assessment.save()
+                return Response(
+                    {'error': f'Fallback risk assessment failed: {str(fallback_error)}'},
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                )
+    
         except Exception as e:
             assessment.assess_is_success = False
             assessment.save()

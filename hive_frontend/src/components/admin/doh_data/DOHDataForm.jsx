@@ -587,7 +587,7 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
                     "This dataset will be marked as archived.",
                     "It will no longer be visible to the public.",
                 ]}
-                note="This action can be reversed by contacting a superuser."
+                note="This action can be reversed by reactivating the dataset."
                 itemLabel="Dataset"
                 itemName={datasetTitle}
                 confirmLabel="Archive"

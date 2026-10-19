@@ -1,13 +1,14 @@
 import math
 from django.conf import settings
+from django.utils import timezone
 from django.db.models import Q, Sum
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, authentication_classes
 from rest_framework.response import Response
 from rest_framework import status
 
 from admin_account.views import IsAdminUser
-from risk_pipeline.models import MlModel
-from .models import Period, Report, AggregatedData
+from risk_pipeline.models import MlModel, Assessment, Session
+from .models import Period, Report, AggregatedData, LlmInsight
 from .serializers import (
     ReportListSerializer,
     ReportDetailSerializer,
@@ -18,36 +19,87 @@ from .serializers import (
 from .services.aggregation import aggregate_report
 from .services.llm import generate_report_insights
 from .pdf_export import generate_report_pdf
+from notif_activity.services import log_activity_and_notify, create_notification
+from notif_activity.models import Notification, ActivityLog
+from admin_account.views import IsAdminUser, get_all_admins
 
 # ============================================================================
 # REPORT GENERATION — called by cron-job.org on last day of period
 # ============================================================================
+def get_actor(request):
+    return getattr(request.user, 'userprofile', None)
 
+def _run_report_generation(request, period_name, report_date_start, report_date_end):
+    """
+    Internal shared logic for report generation.
+    Called by both generate_report and generate_report_auto.
+    """
+    try:
+        period = Period.objects.get(period_name=period_name, period_is_active=True)
+    except Period.DoesNotExist:
+        return Response(
+            {'error': f'Active period "{period_name}" not found.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    report = Report.objects.create(
+        period=period,
+        report_date_start=report_date_start,
+        report_date_end=report_date_end,
+    )
+    report.refresh_from_db()
+
+    try:
+        agg_result = aggregate_report(report)
+
+        if not agg_result['success']:
+            report.delete()
+            return Response(
+                {'error': agg_result['message']},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        llm_insight = generate_report_insights(report)
+
+        admins = get_all_admins()
+        for admin in admins:
+            create_notification(
+                notif_type=Notification.NotifType.REPORT_GENERATED,
+                recipient=admin,
+                message=f'A new {period_name} report has been generated for {report_date_start} to {report_date_end}.',
+                actor=None,
+                obj=report,
+            )
+
+        return Response(
+            {
+                'data': {
+                    'report_id':          report.report_id,
+                    'period':             period_name,
+                    'report_date_start':  str(report_date_start),
+                    'report_date_end':    str(report_date_end),
+                    'threads_aggregated': agg_result['threads_aggregated'],
+                    'llm_insight_id':     llm_insight.insight_id,
+                    'llm_is_success':     llm_insight.insight_is_success,
+                },
+                'message': 'Report generated successfully.',
+                'success': True,
+            },
+            status=status.HTTP_201_CREATED
+        )
+
+    except Exception as e:
+        report.delete()
+        return Response(
+            {'error': f'Report generation failed: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
 
 # generate_report — intentionally no auth, secured by secret key header
 @api_view(['POST'])
+@authentication_classes([])
 @permission_classes([])
-@api_view(['POST'])
 def generate_report(request):
-    """
-    Generates a periodic report — triggered by external cron service.
-    Secured with a secret key header instead of user authentication.
-
-    Headers:
-        X-Report-Secret: must match settings.REPORT_GENERATION_SECRET
-
-    Request Body:
-        - period_name:        monthly / half_yearly / yearly — REQUIRED
-        - report_date_start:  YYYY-MM-DD — REQUIRED
-        - report_date_end:    YYYY-MM-DD — REQUIRED
-
-    Returns:
-        - 201: Report generated successfully
-        - 400: Missing or invalid fields
-        - 403: Invalid or missing secret key
-        - 500: Aggregation or LLM generation failed
-    """
-    # Secret key authentication
     secret = request.headers.get('X-Report-Secret', '')
     if secret != settings.REPORT_GENERATION_SECRET:
         return Response(
@@ -55,76 +107,69 @@ def generate_report(request):
             status=status.HTTP_403_FORBIDDEN
         )
 
-    try:
-        period_name       = request.data.get('period_name')
-        report_date_start = request.data.get('report_date_start')
-        report_date_end   = request.data.get('report_date_end')
+    period_name       = request.data.get('period_name')
+    report_date_start = request.data.get('report_date_start')
+    report_date_end   = request.data.get('report_date_end')
 
-        if not all([period_name, report_date_start, report_date_end]):
-            return Response(
-                {'error': 'period_name, report_date_start and report_date_end are required.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        try:
-            period = Period.objects.get(period_name=period_name, period_is_active=True)
-        except Period.DoesNotExist:
-            return Response(
-                {'error': f'Active period "{period_name}" not found.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        # Create report record
-        report = Report.objects.create(
-            period=period,
-            report_date_start=report_date_start,
-            report_date_end=report_date_end,
+    if not all([period_name, report_date_start, report_date_end]):
+        return Response(
+            {'error': 'period_name, report_date_start and report_date_end are required.'},
+            status=status.HTTP_400_BAD_REQUEST
         )
 
-        try:
-            # Step 1: Aggregate data
-            agg_result = aggregate_report(report)
+    return _run_report_generation(request, period_name, report_date_start, report_date_end)
 
-            if not agg_result['success']:
-                report.delete()
-                return Response(
-                    {'error': agg_result['message']},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
 
-            # Step 2: Generate LLM insights
-            llm_insight = generate_report_insights(report)
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([])
+def generate_report_auto(request):
+    from datetime import date, timedelta
 
+    secret = request.headers.get('X-Report-Secret', '')
+    if secret != settings.REPORT_GENERATION_SECRET:
+        return Response(
+            {'error': 'Invalid or missing report generation secret.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    period_name = request.data.get('period_name')
+    if not period_name:
+        return Response(
+            {'error': 'period_name is required.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    today = date.today()
+
+    try:
+        if period_name == 'monthly':
+            first_of_this_month = today.replace(day=1)
+            last_month_end = first_of_this_month - timedelta(days=1)
+            start = last_month_end.replace(day=1)
+            end = last_month_end
+        elif period_name == 'half_yearly':
+            if today.month <= 6:
+                start = date(today.year - 1, 7, 1)
+                end = date(today.year - 1, 12, 31)
+            else:
+                start = date(today.year, 1, 1)
+                end = date(today.year, 6, 30)
+        elif period_name == 'yearly':
+            start = date(today.year - 1, 1, 1)
+            end = date(today.year - 1, 12, 31)
+        else:
             return Response(
-                {
-                    'data': {
-                        'report_id':         report.report_id,
-                        'period':            period_name,
-                        'report_date_start': str(report_date_start),
-                        'report_date_end':   str(report_date_end),
-                        'threads_aggregated': agg_result['threads_aggregated'],
-                        'llm_insight_id':    llm_insight.insight_id,
-                        'llm_is_success':    llm_insight.insight_is_success,
-                    },
-                    'message': 'Report generated successfully.',
-                    'success': True,
-                },
-                status=status.HTTP_201_CREATED
+                {'error': f'Invalid period_name: {period_name}.'},
+                status=status.HTTP_400_BAD_REQUEST
             )
-
-        except Exception as e:
-            report.delete()
-            return Response(
-                {'error': f'Report generation failed: {str(e)}'},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
-
     except Exception as e:
         return Response(
-            {'error': f'An error occurred during report generation: {str(e)}'},
+            {'error': f'Date calculation failed: {str(e)}'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
 
+    return _run_report_generation(request, period_name, str(start), str(end))
 
 # ============================================================================
 # REPORTS LIST
@@ -228,6 +273,8 @@ def get_report_detail(request, report_id):
                 'aggregated_data__sexes',
                 'aggregated_data__locations',
                 'aggregated_data__risk_level_feature_averages',
+                'aggregated_data__game_location_behaviors',
+                'aggregated_data__thread',
             ).get(report_id=report_id)
         except Report.DoesNotExist:
             return Response(
@@ -309,12 +356,13 @@ def get_thread_analytics(request, thread_id):
     """
     try:
         agg_qs = AggregatedData.objects.select_related(
-            'report__period'
+            'report__period', 'thread'
         ).prefetch_related(
             'age_groups',
             'sexes',
             'locations',
             'risk_level_feature_averages',
+            'game_location_behaviors',
         ).filter(thread_id=thread_id)
 
         # --- Period filter ---
@@ -343,16 +391,22 @@ def get_thread_analytics(request, thread_id):
         thread_insight = None
         try:
             llm = agg.report.llm_insight
-            if llm and llm.insight_json and llm.insight_is_success:
-                for t in llm.insight_json.get('threads', []):
-                    if t.get('thread_id') == thread_id:
-                        thread_insight = t
-                        break
+            if llm and llm.insight_is_success:
+                active_json = llm.insight_edited_json or llm.insight_json
+                if active_json:
+                    for t in active_json.get('threads', []):
+                        if t.get('thread_id') == thread_id:
+                            thread_insight = t
+                            break
         except Exception:
             pass
 
         data = {
             'thread_id':                  agg.thread_id,
+            'thread_name':                agg.thread.thread_name if agg.thread else None,
+            'thread_desc':                agg.thread.thread_desc if agg.thread else None,
+            'report_id':                  agg.report.report_id,
+            'period_name':       agg.report.period.period_name if agg.report.period else None,
             'date_start':                 agg.agg_date_start,
             'date_end':                   agg.agg_date_end,
             'total_session':              agg.agg_total_session,
@@ -362,11 +416,12 @@ def get_thread_analytics(request, thread_id):
             'high_risk_prob_avg':         agg.agg_high_risk_prob_avg,
             'moderate_risk_prob_avg':     agg.agg_moderate_risk_prob_avg,
             'low_risk_prob_avg':          agg.agg_low_risk_prob_avg,
-            'average_ai_score':           agg.agg_average_ai_score,
+            'mean_risk_index':            agg.agg_mean_risk_index,
             'age_groups':                 list(agg.age_groups.all()),
             'sexes':                      list(agg.sexes.all()),
             'locations':                  list(agg.locations.all()),
             'risk_level_feature_averages': list(agg.risk_level_feature_averages.all()),
+            'game_location_behaviors':    list(agg.game_location_behaviors.all()), 
             'llm_insight':                thread_insight,
         }
 
@@ -386,7 +441,158 @@ def get_thread_analytics(request, thread_id):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
 
+# ============================================================================
+# PLAYER ANALYTICS — RAW DATA TABLE
+# ============================================================================
 
+@api_view(['GET'])
+@permission_classes([IsAdminUser])
+def get_raw_data(request):
+    """
+    Returns paginated raw session + assessment records for a specific thread.
+
+    Query Parameters:
+        - thread_id:  REQUIRED — filter by thread
+        - period:     monthly / half_yearly / yearly
+        - risk_level: low / moderate / high
+        - age_group:  <15 / 15-24 / 25-34 / 35-49 / 50+
+        - sex:        male / female
+        - location:   city name string (partial match)
+        - page:       page number (default: 1)
+        - page_size:  results per page (default: 20, max: 100)
+    """
+    try:
+        thread_id = request.query_params.get('thread_id', '').strip()
+        if not thread_id:
+            return Response(
+                {'error': 'thread_id is required.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        assessments = Assessment.objects.select_related(
+            'sess', 'sess__thread'
+        ).filter(
+            assess_is_success=True,
+            assess_final_risk_level__isnull=False,
+            sess__thread_id=thread_id,
+            # sess__sess_is_synthetic=False,
+        ).order_by('-assess_completed_at')
+
+        # --- Period filter → maps to date range ---
+        period = request.query_params.get('period', '').strip()
+        if period:
+            from datetime import date, timedelta
+            import calendar
+            today = date.today()
+            if period == 'monthly':
+                first_of_this_month = today.replace(day=1)
+                last_month_end = first_of_this_month - timedelta(days=1)
+                start = last_month_end.replace(day=1)
+                end = last_month_end
+            elif period == 'half_yearly':
+                if today.month <= 6:
+                    start = date(today.year - 1, 7, 1)
+                    end = date(today.year - 1, 12, 31)
+                else:
+                    start = date(today.year, 1, 1)
+                    end = date(today.year, 6, 30)
+            elif period == 'yearly':
+                start = date(today.year - 1, 1, 1)
+                end = date(today.year - 1, 12, 31)
+            else:
+                start = end = None
+
+            if start and end:
+                assessments = assessments.filter(
+                    assess_completed_at__date__gte=start,
+                    assess_completed_at__date__lte=end,
+                )
+
+        # --- Risk level filter ---
+        risk_level = request.query_params.get('risk_level', '').strip()
+        if risk_level:
+            assessments = assessments.filter(assess_final_risk_level=risk_level)
+
+        # --- Sex filter ---
+        sex = request.query_params.get('sex', '').strip()
+        if sex:
+            assessments = assessments.filter(sess__sess_sex__iexact=sex)
+
+        # --- Location filter ---
+        location = request.query_params.get('location', '').strip()
+        if location:
+            assessments = assessments.filter(sess__sess_location__icontains=location)
+
+        # --- Age group filter ---
+        age_group = request.query_params.get('age_group', '').strip()
+        if age_group:
+            AGE_GROUP_RANGES = {
+                '<15':   (0,  14),
+                '15-24': (15, 24),
+                '25-34': (25, 34),
+                '35-49': (35, 49),
+                '50+':   (50, 999),
+            }
+            if age_group in AGE_GROUP_RANGES:
+                min_age, max_age = AGE_GROUP_RANGES[age_group]
+                assessments = assessments.filter(
+                    sess__sess_age__gte=min_age,
+                    sess__sess_age__lte=max_age,
+                )
+
+        # --- Pagination ---
+        try:
+            page      = max(1, int(request.query_params.get('page', 1)))
+            page_size = min(100, max(1, int(request.query_params.get('page_size', 20))))
+        except (ValueError, TypeError):
+            return Response(
+                {'error': 'page and page_size must be valid integers.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        total_count = assessments.count()
+        total_pages = math.ceil(total_count / page_size) if total_count > 0 else 1
+        page        = min(page, total_pages)
+        offset      = (page - 1) * page_size
+        paginated   = assessments[offset: offset + page_size]
+
+        # --- Serialize ---
+        results = []
+        for a in paginated:
+            results.append({
+                'assess_id':                      a.assess_id,
+                'sess_nickname':                  a.sess.sess_nickname,
+                'sess_age':                       a.sess.sess_age,
+                'sess_sex':                       a.sess.sess_sex,
+                'sess_location':                  a.sess.sess_location,
+                'assess_final_risk_level':         a.assess_final_risk_level,
+                'assess_low_prob':                 a.assess_low_prob,
+                'assess_moderate_prob':            a.assess_moderate_prob,
+                'assess_high_prob':                a.assess_high_prob,
+                'assess_normalized_features_json': a.assess_normalized_features_json,
+                'assess_features_by_location_json': a.assess_features_by_location_json,
+                'assess_completed_at':             a.assess_completed_at,
+            })
+
+        return Response(
+            {
+                'count':        total_count,
+                'total_pages':  total_pages,
+                'current_page': page,
+                'page_size':    page_size,
+                'results':      results,
+                'success':      True,
+            },
+            status=status.HTTP_200_OK
+        )
+
+    except Exception as e:
+        return Response(
+            {'error': f'An error occurred while retrieving raw data: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+    
 # ============================================================================
 # PLAYER ANALYTICS — ML MODELS LIST
 # ============================================================================
@@ -514,6 +720,8 @@ def export_report_pdf(request, report_id):
                 'aggregated_data__sexes',
                 'aggregated_data__locations',
                 'aggregated_data__risk_level_feature_averages',
+                'aggregated_data__game_location_behaviors',
+                'aggregated_data__thread',
             ).get(report_id=report_id)
         except Report.DoesNotExist:
             return Response(
@@ -522,6 +730,17 @@ def export_report_pdf(request, report_id):
             )
 
         pdf_response = generate_report_pdf(report)
+        
+        actor = get_actor(request)
+        log_activity_and_notify(
+            action=ActivityLog.Action.EXPORT,
+            object_repr=f'{report.period.get_period_name_display()} Report ({report.report_date_start} to {report.report_date_end})',
+            notif_type=Notification.NotifType.REPORT_EXPORTED,
+            recipients=get_all_admins(),
+            message=f'Report exported: {report.period.get_period_name_display()} ({report.report_date_start} to {report.report_date_end}).',
+            actor=actor,
+            obj=report,
+        )
 
         if pdf_response is None:
             return Response(
@@ -534,5 +753,66 @@ def export_report_pdf(request, report_id):
     except Exception as e:
         return Response(
             {'error': f'An error occurred during PDF export: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+
+
+# ============================================================================
+# EDIT INSIGHT
+# ============================================================================
+
+@api_view(['PATCH'])
+@permission_classes([IsAdminUser])
+def edit_insight(request, report_id):
+    """
+    Allows admin to edit the AI-generated insight for a specific report.
+    Saves edited content to insight_edited_json, preserving the original insight_json.
+
+    Path Parameters:
+        - report_id: ID of the report whose insight to edit
+
+    Request Body:
+        - insight_edited_json: the full edited insight JSON (same shape as insight_json)
+    """
+    try:
+        try:
+            llm_insight = LlmInsight.objects.get(report_id=report_id)
+        except LlmInsight.DoesNotExist:
+            return Response(
+                {'error': 'LLM insight not found for this report.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        edited_json = request.data.get('insight_edited_json')
+        if not edited_json:
+            return Response(
+                {'error': 'insight_edited_json is required.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        actor = get_actor(request)
+
+        llm_insight.insight_edited_json = edited_json
+        llm_insight.insight_edited_at = timezone.now()
+        llm_insight.insight_edited_by = actor
+        llm_insight.save()
+
+        return Response(
+            {
+                'data': {
+                    'insight_id':          llm_insight.insight_id,
+                    'insight_edited_at':   llm_insight.insight_edited_at,
+                    'insight_edited_by':   str(actor) if actor else None,
+                },
+                'message': 'Insight updated successfully.',
+                'success': True,
+            },
+            status=status.HTTP_200_OK
+        )
+
+    except Exception as e:
+        return Response(
+            {'error': f'An error occurred while editing insight: {str(e)}'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )

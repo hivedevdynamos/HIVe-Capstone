@@ -13,42 +13,48 @@ function AdminNavbar({ onOpenSidebar }) {
   const routeMap = {
     "/admin/dashboard": {
       title: "Admin Dashboard",
-      subtitle: "Overview and quick stats",
+      subtitle: "Monitor system activity and notifications",
     },
     "/admin/analytics": {
       title: "Player Analytics",
-      subtitle: "Player behavior and metrics",
+      subtitle: "Explore behavioral risk assessments and session insights",
     },
-    "/admin/data": { title: "Public Data", subtitle: "Manage public datasets" },
-    "/admin/reports": { title: "Reports", subtitle: "View generated reports" },
+    "/admin/data": {
+      title: "Public Data",
+      subtitle: "Manage DOH HIV/AIDS case datasets",
+    },
+    "/admin/reports": {
+      title: "Reports",
+      subtitle: "View and export aggregated behavioral risk reports",
+    },
     "/admin/submission": {
       title: "Submissions",
-      subtitle: "User submissions and moderation",
+      subtitle: "Review data requests and user feedback",
     },
     "/admin/post": {
       title: "Official Posts",
-      subtitle: "Create and manage posts",
+      subtitle: "Publish and manage health advisories and announcements",
     },
     "/admin/invite": {
       title: "Add Admin Account",
-      subtitle: "Invite new admin accounts",
+      subtitle: "Invite and register new administrator accounts",
     },
     "/admin/settings": {
       title: "Settings",
-      subtitle: "App and account settings",
+      subtitle: "Configure app and account preferences",
     },
     "/admin/accounts/clinic": {
       title: "Accounts",
-      subtitle: "Clinic accounts management",
+      subtitle: "Manage clinic account registrations and approvals",
     },
     "/admin/accounts/community": {
       title: "Accounts",
-      subtitle: "Community accounts management",
+      subtitle: "Manage community user accounts and access",
     },
   };
 
   let title = "Admin Dashboard";
-  let subtitle = "Overview and quick stats";
+  let subtitle = "Monitor system activity and notifications";
 
   // exact match first
   if (routeMap[path]) {
@@ -57,8 +63,8 @@ function AdminNavbar({ onOpenSidebar }) {
   } else if (path.startsWith("/admin/accounts")) {
     title = "Accounts";
     subtitle = path.includes("clinic")
-      ? "Clinic accounts management"
-      : "Community accounts management";
+      ? "Manage clinic account registrations and approvals"
+      : "Manage community user accounts and access";
   } else {
     // try partial matches
     for (const key of Object.keys(routeMap)) {
@@ -107,30 +113,6 @@ function AdminNavbar({ onOpenSidebar }) {
         </div>
 
         <div className="flex items-center gap-3 md:gap-4">
-          {/* <button
-            aria-label="Notifications"
-            type="button"
-            className="relative bg-[#F7DCDC] p-2 rounded-lg flex items-center justify-center cursor-default"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              className="h-5 w-5 text-[#8A1B1B]"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-              />
-            </svg>
-            <span className="absolute -top-1 -right-1 bg-[#8A1B1B] text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
-              2
-            </span>
-          </button> */}
-
           <NotificationBell />
           <span className="hidden sm:inline text-sm">{user?.email}</span>
 

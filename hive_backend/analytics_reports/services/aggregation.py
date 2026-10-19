@@ -7,6 +7,7 @@ from analytics_reports.models import (
     Sex,
     Location,
     RiskLevelFeatureAverage,
+    GameLocationBehavior,  
 )
 
 # ============================================================================
@@ -33,12 +34,23 @@ AGE_GROUP_MAP = [
 
 RISK_LEVELS = ['low', 'moderate', 'high']
 
+LOCATION_FEATURE_KEYS = [
+    'condom_refusals',
+    'casual_encounters',
+    'skip_testing',
+    'substance_use',
+    'peer_pressure',
+    'delay_help',
+    'safe_choice_count',
+]
+
 PROB_FIELD_MAP = {
     'low':      'assess_low_prob',
     'moderate': 'assess_moderate_prob',
     'high':     'assess_high_prob',
 }
 
+RISK_LEVEL_SCORE = {'low': 0, 'moderate': 1, 'high': 2}
 
 # ============================================================================
 # HELPERS
@@ -55,17 +67,6 @@ def get_age_group(age):
 def safe_avg(values):
     """Returns rounded average of a list, 0.0 if empty."""
     return round(sum(values) / len(values), 4) if values else 0.0
-
-
-def get_ai_score(assessment):
-    """
-    Returns the probability of the final risk level for this assessment.
-    e.g. final_risk_level='high' → assess_high_prob
-    """
-    prob_field = PROB_FIELD_MAP.get(assessment.assess_final_risk_level)
-    if prob_field:
-        return getattr(assessment, prob_field) or 0.0
-    return 0.0
 
 
 # ============================================================================
@@ -86,7 +87,7 @@ def aggregate_report(report):
         assess_is_success=True,
         assess_final_risk_level__isnull=False,
         assess_normalized_features_json__isnull=False,
-        sess__sess_is_synthetic=False,
+        # sess__sess_is_synthetic=False,
         sess__thread__isnull=False,  # only sessions with a thread
     )
 
@@ -120,7 +121,7 @@ def aggregate_report(report):
 
         risk_counts = {'low': 0, 'moderate': 0, 'high': 0}
         risk_probs  = {'low': [], 'moderate': [], 'high': []}
-        ai_scores   = []
+        risk_index_scores = []
 
         for a in thread_assessments:
             level = a.assess_final_risk_level
@@ -129,7 +130,13 @@ def aggregate_report(report):
                 risk_probs[level].append(
                     getattr(a, PROB_FIELD_MAP[level]) or 0.0
                 )
-                ai_scores.append(get_ai_score(a))
+                level = a.assess_final_risk_level
+                low_prob  = a.assess_low_prob or 0.0
+                mod_prob  = a.assess_moderate_prob or 0.0
+                high_prob = a.assess_high_prob or 0.0
+                risk_index_scores.append(
+                    (0 * low_prob) + (1 * mod_prob) + (2 * high_prob)
+                )
 
         agg = AggregatedData.objects.create(
             report=report,
@@ -143,7 +150,7 @@ def aggregate_report(report):
             agg_high_risk_prob_avg=safe_avg(risk_probs['high']),
             agg_moderate_risk_prob_avg=safe_avg(risk_probs['moderate']),
             agg_low_risk_prob_avg=safe_avg(risk_probs['low']),
-            agg_average_ai_score=safe_avg(ai_scores),
+            agg_mean_risk_index=safe_avg(risk_index_scores),
         )
 
         # ----------------------------------------------------------------
@@ -276,6 +283,39 @@ def aggregate_report(report):
             )
 
         threads_aggregated += 1
+
+        # ----------------------------------------------------------------
+        # 6. Game Location Behavior
+        # ----------------------------------------------------------------
+        loc_behavior_map = defaultdict(lambda: {
+            key: {'times_chosen': 0, 'total_opportunities': 0}
+            for key in LOCATION_FEATURE_KEYS
+        })
+
+        for a in thread_assessments:
+            by_location = a.assess_features_by_location_json or {}
+
+            for scene_name, features in by_location.items():
+                for key in LOCATION_FEATURE_KEYS:
+                    if key in features:
+                        loc_behavior_map[scene_name][key]['times_chosen'] += features[key].get('times_chosen', 0)
+                        loc_behavior_map[scene_name][key]['total_opportunities'] += features[key].get('total_opportunities', 0)
+
+        for scene_name, features in loc_behavior_map.items():
+            features_json = {}
+            for key, counts in features.items():
+                total_opp = counts['total_opportunities']
+                features_json[key] = {
+                    'times_chosen': counts['times_chosen'],
+                    'total_opportunities': total_opp,
+                    'rate': round(counts['times_chosen'] / total_opp, 4) if total_opp > 0 else 0.0,
+                }
+
+            GameLocationBehavior.objects.create(
+                agg=agg,
+                loc_behavior_name=scene_name,
+                loc_behavior_features_json=features_json,
+            )
 
     return {
         'success': True,

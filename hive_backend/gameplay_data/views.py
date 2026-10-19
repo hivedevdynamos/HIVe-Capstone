@@ -56,8 +56,14 @@ def resolve_session(request):
             status=status.HTTP_200_OK,
         )
 
-    # Branch B: No active session
-    return Response({'found': False}, status=status.HTTP_200_OK)
+    # Branch B: No active session -> Fetch all completed thread IDs for this token
+    completed_threads = list(
+        Session.objects.filter(sess_token=sess_token, sess_is_active=False)
+        .values_list('thread_id', flat=True)
+        .distinct()
+    )
+
+    return Response({'found': False, 'completed_threads': completed_threads}, status=status.HTTP_200_OK)
 
 # ==========================================
 # STEP 2: STARTING THE GAME THREAD
@@ -133,7 +139,7 @@ def save_player_demographics(request):
 
     # 1. Branch C Check: Finished session lookup
     finished_session = (
-        Session.objects.filter(sess_token=sess_token, thread_id=thread_id, sess_is_active=False)
+        Session.objects.filter(sess_token=sess_token, thread_id=thread_id, sess_is_active=True)
         .order_by('-sess_started_at')
         .first()
     )
@@ -161,7 +167,6 @@ def save_player_demographics(request):
                     sess_sex=sex,
                     sess_location=clean_location,
                     sess_is_active=True,
-                    sess_is_sythetic=False,
                     thread_id=thread_id
                 )
 

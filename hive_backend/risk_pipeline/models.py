@@ -72,7 +72,8 @@ class Assessment(models.Model):
     # Phase 1 fields
     assess_input_features_json = models.JSONField()
     assess_normalized_features_json = models.JSONField(blank=True, null=True)
-
+    assess_features_by_location_json = models.JSONField(blank=True, null=True) 
+    
     # Phase 4 fields — nullable until OLR is trained
     assess_low_prob = models.FloatField(blank=True, null=True)
     assess_moderate_prob = models.FloatField(blank=True, null=True)
@@ -85,7 +86,7 @@ class Assessment(models.Model):
     )
     assess_feedback = models.TextField(blank=True, null=True)
 
-    # Meta
+    assess_is_rulebased = models.BooleanField(default=False)
     assess_completed_at = models.DateTimeField(blank=True, null=True)
     assess_is_success = models.BooleanField(default=False)
 

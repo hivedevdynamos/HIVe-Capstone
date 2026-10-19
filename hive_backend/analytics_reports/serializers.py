@@ -10,6 +10,7 @@ from .models import (
     Location,
     RiskLevelFeatureAverage,
     LlmInsight,
+    GameLocationBehavior,
 )
 
 
@@ -108,6 +109,14 @@ class RiskLevelFeatureAverageSerializer(serializers.ModelSerializer):
         ]
 
 
+class GameLocationBehaviorSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = GameLocationBehavior
+        fields = [
+            'loc_behavior_name',
+            'loc_behavior_features_json',
+        ]
+
 
 class LlmInsightSerializer(serializers.ModelSerializer):
     class Meta:
@@ -115,11 +124,13 @@ class LlmInsightSerializer(serializers.ModelSerializer):
         fields = [
             'insight_id',
             'insight_json',
+            'insight_edited_json',    # new
+            'insight_edited_at',      # new
+            'insight_edited_by_id',   # new — returns the up_id FK value
             'insight_period_value',
             'insight_created_at',
             'insight_is_success',
         ]
-
 
 
 class AggregatedDataSerializer(serializers.ModelSerializer):
@@ -129,7 +140,9 @@ class AggregatedDataSerializer(serializers.ModelSerializer):
     risk_level_feature_averages = RiskLevelFeatureAverageSerializer(
         many=True, read_only=True
     )
-
+    game_location_behaviors = GameLocationBehaviorSerializer(  # new
+        many=True, read_only=True
+    )
     class Meta:
         model = AggregatedData
         fields = [
@@ -144,11 +157,12 @@ class AggregatedDataSerializer(serializers.ModelSerializer):
             'agg_high_risk_prob_avg',
             'agg_moderate_risk_prob_avg',
             'agg_low_risk_prob_avg',
-            'agg_average_ai_score',
+            'agg_mean_risk_index',
             'age_groups',
             'sexes',
             'locations',
             'risk_level_feature_averages',
+            'game_location_behaviors',
         ]
 
 
@@ -193,12 +207,11 @@ class ReportDetailSerializer(serializers.ModelSerializer):
 
 
 class ThreadAnalyticsSerializer(serializers.Serializer):
-    """
-    Not model-backed — assembles data from AggregatedData
-    for a specific thread across a date range.
-    Used by the thread analytics endpoint.
-    """
     thread_id = serializers.IntegerField()
+    thread_name = serializers.CharField(allow_null=True)
+    thread_desc = serializers.CharField(allow_null=True)
+    report_id = serializers.IntegerField(allow_null=True)
+    period_name = serializers.CharField(allow_null=True) 
     date_start = serializers.DateField()
     date_end = serializers.DateField()
     total_session = serializers.IntegerField()
@@ -208,9 +221,10 @@ class ThreadAnalyticsSerializer(serializers.Serializer):
     high_risk_prob_avg = serializers.FloatField()
     moderate_risk_prob_avg = serializers.FloatField()
     low_risk_prob_avg = serializers.FloatField()
-    average_ai_score = serializers.FloatField()
+    mean_risk_index = serializers.FloatField()
     age_groups = AgeGroupSerializer(many=True)
     sexes = SexSerializer(many=True)
     locations = LocationSerializer(many=True)
     risk_level_feature_averages = RiskLevelFeatureAverageSerializer(many=True)
+    game_location_behaviors = GameLocationBehaviorSerializer(many=True)  # new
     llm_insight = serializers.DictField(required=False, allow_null=True)

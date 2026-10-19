@@ -156,9 +156,68 @@ function PublicLoginModal({
   }, [initialError, location]);
 
   const handleGoogleLogin = () => {
-    // Redirect to Django's Google OAuth URL
-    window.location.href = `${API_BASE}/auth_system/google/login/`;
+    setError("");
+
+    const popupWidth = 500;
+    const popupHeight = 600;
+    const left = window.screenX + (window.outerWidth - popupWidth) / 2;
+    const top = window.screenY + (window.outerHeight - popupHeight) / 2;
+
+    const popup = window.open(
+      `${API_BASE}/auth_system/google/login/`,
+      "google-oauth",
+      `width=${popupWidth},height=${popupHeight},left=${Math.max(0, left)},top=${Math.max(0, top)},menubar=no,toolbar=no,location=yes,status=no,resizable=yes,scrollbars=yes`,
+    );
+
+    if (!popup) {
+      setError(
+        "Unable to open Google sign-in. Please allow pop-ups and try again.",
+      );
+    }
   };
+
+  useEffect(() => {
+    const handleGoogleOAuthMessage = (event) => {
+      if (event.origin !== window.location.origin) {
+        return;
+      }
+
+      if (event.data?.type === "google-oauth-error") {
+        setError(
+          event.data.message || "Google login was not completed successfully.",
+        );
+        return;
+      }
+
+      if (event.data?.type !== "google-oauth-success" || !event.data.user) {
+        return;
+      }
+
+      const loggedInUser = event.data.user;
+      const isCommunity =
+        Boolean(loggedInUser?.is_superuser) ||
+        (Array.isArray(loggedInUser?.roles)
+          ? loggedInUser.roles.some((role) =>
+              String(role).toLowerCase().includes("community"),
+            )
+          : false);
+
+      if (!isCommunity) {
+        setError(
+          "This account is not authorized to access the Community Portal.",
+        );
+        return;
+      }
+
+      setUser?.(loggedInUser);
+      onClose?.();
+      navigate("/community/home");
+    };
+
+    window.addEventListener("message", handleGoogleOAuthMessage);
+    return () =>
+      window.removeEventListener("message", handleGoogleOAuthMessage);
+  }, [navigate, onClose, setUser]);
 
   useEffect(() => {
     if (!open) {
