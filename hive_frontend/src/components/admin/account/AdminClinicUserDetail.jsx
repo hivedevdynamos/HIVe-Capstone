@@ -227,7 +227,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
             {/* Clinics Table Card */}
             <div className={`${DS.cardClinic} mt-4`}>
                 <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-4`}>
-                    Registered Clinics
+                    Clinic Management
                 </h3>
 
                 {/* Search + count */}
@@ -261,7 +261,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                     <table className={DS.table}>
                         <thead>
                             <tr className={DS.tableHeadRow}>
-                                {["ID", "CLINIC", "ADDRESS", "CREATED DATE", "STATUS", "ACTIONS"].map((h) => (
+                                {["#", "CLINIC", "ADDRESS", "CREATED DATE", "STATUS", "ACTIONS"].map((h) => (
                                     <th key={h} className={DS.tableHeadCell}>{h}</th>
                                 ))}
                             </tr>
@@ -281,7 +281,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                                             key={clinic.clinic_id}
                                             className={index % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd}
                                         >
-                                            <td className={DS.tableCell}>{clinic.clinic_id}</td>
+                                            <td className={DS.tableCell}>{index + 1}</td>
                                             <td className={`${DS.tableCell} font-medium`}>
                                                 {clinic.clinic_name}
                                             </td>

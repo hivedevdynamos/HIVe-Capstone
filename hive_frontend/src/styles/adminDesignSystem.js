@@ -247,6 +247,7 @@ export const CLINIC_STATUS_DISPLAY = {
     pending:         'Pending Approval',
     active:          'Active',
     pending_changes: 'Pending Changes',
+    disabled:    "Disabled",
     deactivated:     'Deactivated',
 };
 

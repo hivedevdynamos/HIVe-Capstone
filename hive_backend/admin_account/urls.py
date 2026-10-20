@@ -13,8 +13,8 @@ urlpatterns = [
     # Clinic management endpoints
     path('clinics/', views.get_all_clinics, name='all_clinics'),
     path('clinics/<int:clinic_id>/', views.get_clinic_detail, name='clinic_detail'),
-    path('clinics/<int:clinic_id>/deactivate/', views.deactivate_clinic, name='deactivate_clinic'),
-    path('clinics/<int:clinic_id>/reactivate/', views.reactivate_clinic, name='reactivate_clinic'),
+    # path('clinics/<int:clinic_id>/deactivate/', views.deactivate_clinic, name='deactivate_clinic'),
+    # path('clinics/<int:clinic_id>/reactivate/', views.reactivate_clinic, name='reactivate_clinic'),
     
     # Clinic updates endpoints
     path('clinic-updates/<int:update_id>/approve/', views.approve_clinic_update, name='approve_clinic_update'),

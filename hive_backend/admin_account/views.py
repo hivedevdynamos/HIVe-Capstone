@@ -632,7 +632,7 @@ def disapprove_clinic_user(request, user_id):
 # CLINIC MANAGEMENT ENDPOINTS
 # ============================================================================
 
-CLINIC_STATUS_CHOICES = ['pending', 'active', 'deactivated']
+CLINIC_STATUS_CHOICES = ['pending', 'active', 'disabled', 'deactivated']
 CLINIC_SORT_FIELD_MAP = {
     'date_created': 'clinic_created_at',
     'clinic_name': 'clinic_name',
@@ -890,119 +890,119 @@ def reject_clinic_update(request, update_id):
         )
 
 
-@api_view(['POST'])
-@permission_classes([IsAdminUser])
-def deactivate_clinic(request, clinic_id):
-    try:
-        try:
-            clinic = Clinic.objects.get(clinic_id=clinic_id)
-        except Clinic.DoesNotExist:
-            return Response(
-                {'error': 'Clinic not found'},
-                status=status.HTTP_404_NOT_FOUND
-            )
+# @api_view(['POST'])
+# @permission_classes([IsAdminUser])
+# def deactivate_clinic(request, clinic_id):
+#     try:
+#         try:
+#             clinic = Clinic.objects.get(clinic_id=clinic_id)
+#         except Clinic.DoesNotExist:
+#             return Response(
+#                 {'error': 'Clinic not found'},
+#                 status=status.HTTP_404_NOT_FOUND
+#             )
 
-        if clinic.clinic_status == 'deactivated':
-            return Response(
-                {'error': 'Clinic is already deactivated'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+#         if clinic.clinic_status == 'deactivated':
+#             return Response(
+#                 {'error': 'Clinic is already deactivated'},
+#                 status=status.HTTP_400_BAD_REQUEST
+#             )
 
-        clinic.deactivate_by_admin()
+#         clinic.deactivate_by_admin()
 
-        actor = get_actor(request)
+#         actor = get_actor(request)
 
-        log_activity_and_notify(
-            action=ActivityLog.Action.DEACTIVATE,
-            object_repr=str(clinic),
-            notif_type=Notification.NotifType.CLINIC_DEACTIVATED,
-            recipients=get_all_admins(),
-            message=f'Clinic "{clinic.clinic_name}" has been deactivated.',
-            actor=actor,
-            obj=clinic,
-            details={'entity_type': 'clinic'},
-        )
-        if clinic.user_profile:
-            create_notification(
-                notif_type=Notification.NotifType.CLINIC_DEACTIVATED,
-                recipient=clinic.user_profile,
-                message=f'Your clinic "{clinic.clinic_name}" has been deactivated by an administrator.',
-                actor=actor,
-                obj=clinic,
-            )
+#         log_activity_and_notify(
+#             action=ActivityLog.Action.DEACTIVATE,
+#             object_repr=str(clinic),
+#             notif_type=Notification.NotifType.CLINIC_DEACTIVATED,
+#             recipients=get_all_admins(),
+#             message=f'Clinic "{clinic.clinic_name}" has been deactivated.',
+#             actor=actor,
+#             obj=clinic,
+#             details={'entity_type': 'clinic'},
+#         )
+#         if clinic.user_profile:
+#             create_notification(
+#                 notif_type=Notification.NotifType.CLINIC_DEACTIVATED,
+#                 recipient=clinic.user_profile,
+#                 message=f'Your clinic "{clinic.clinic_name}" has been deactivated by an administrator.',
+#                 actor=actor,
+#                 obj=clinic,
+#             )
 
-        serializer = ClinicSerializer(clinic)
+#         serializer = ClinicSerializer(clinic)
 
-        return Response(
-            {
-                'data': serializer.data,
-                'message': f'Clinic "{clinic.clinic_name}" has been deactivated.',
-                'success': True
-            },
-            status=status.HTTP_200_OK
-        )
+#         return Response(
+#             {
+#                 'data': serializer.data,
+#                 'message': f'Clinic "{clinic.clinic_name}" has been deactivated.',
+#                 'success': True
+#             },
+#             status=status.HTTP_200_OK
+#         )
 
-    except Exception as e:
-        return Response(
-            {'error': f'An error occurred while deactivating clinic: {str(e)}'},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
-        )
+#     except Exception as e:
+#         return Response(
+#             {'error': f'An error occurred while deactivating clinic: {str(e)}'},
+#             status=status.HTTP_500_INTERNAL_SERVER_ERROR
+#         )
 
 
-@api_view(['POST'])
-@permission_classes([IsAdminUser])
-def reactivate_clinic(request, clinic_id):
-    try:
-        try:
-            clinic = Clinic.objects.get(clinic_id=clinic_id)
-        except Clinic.DoesNotExist:
-            return Response(
-                {'error': 'Clinic not found'},
-                status=status.HTTP_404_NOT_FOUND
-            )
+# @api_view(['POST'])
+# @permission_classes([IsAdminUser])
+# def reactivate_clinic(request, clinic_id):
+#     try:
+#         try:
+#             clinic = Clinic.objects.get(clinic_id=clinic_id)
+#         except Clinic.DoesNotExist:
+#             return Response(
+#                 {'error': 'Clinic not found'},
+#                 status=status.HTTP_404_NOT_FOUND
+#             )
 
-        if clinic.clinic_status != 'deactivated':
-            return Response(
-                {'error': f'Clinic is not deactivated. Current status: {clinic.clinic_status}'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+#         if clinic.clinic_status != 'deactivated':
+#             return Response(
+#                 {'error': f'Clinic is not deactivated. Current status: {clinic.clinic_status}'},
+#                 status=status.HTTP_400_BAD_REQUEST
+#             )
 
-        clinic.reactivate_by_admin()
+#         clinic.reactivate_by_admin()
 
-        actor = get_actor(request)
+#         actor = get_actor(request)
 
-        log_activity_and_notify(
-            action=ActivityLog.Action.ACTIVATE,
-            object_repr=str(clinic),
-            notif_type=Notification.NotifType.CLINIC_REACTIVATED,
-            recipients=get_all_admins(),
-            message=f'Clinic "{clinic.clinic_name}" has been reactivated.',
-            actor=actor,
-            obj=clinic,
-            details={'entity_type': 'clinic'},
-        )
-        if clinic.user_profile:
-            create_notification(
-                notif_type=Notification.NotifType.CLINIC_REACTIVATED,
-                recipient=clinic.user_profile,
-                message=f'Your clinic "{clinic.clinic_name}" has been reactivated.',
-                actor=actor,
-                obj=clinic,
-            )
+#         log_activity_and_notify(
+#             action=ActivityLog.Action.ACTIVATE,
+#             object_repr=str(clinic),
+#             notif_type=Notification.NotifType.CLINIC_REACTIVATED,
+#             recipients=get_all_admins(),
+#             message=f'Clinic "{clinic.clinic_name}" has been reactivated.',
+#             actor=actor,
+#             obj=clinic,
+#             details={'entity_type': 'clinic'},
+#         )
+#         if clinic.user_profile:
+#             create_notification(
+#                 notif_type=Notification.NotifType.CLINIC_REACTIVATED,
+#                 recipient=clinic.user_profile,
+#                 message=f'Your clinic "{clinic.clinic_name}" has been reactivated.',
+#                 actor=actor,
+#                 obj=clinic,
+#             )
 
-        serializer = ClinicSerializer(clinic)
+#         serializer = ClinicSerializer(clinic)
 
-        return Response(
-            {
-                'data': serializer.data,
-                'message': f'Clinic "{clinic.clinic_name}" has been reactivated.',
-                'success': True
-            },
-            status=status.HTTP_200_OK
-        )
+#         return Response(
+#             {
+#                 'data': serializer.data,
+#                 'message': f'Clinic "{clinic.clinic_name}" has been reactivated.',
+#                 'success': True
+#             },
+#             status=status.HTTP_200_OK
+#         )
 
-    except Exception as e:
-        return Response(
-            {'error': f'An error occurred while reactivating clinic: {str(e)}'},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
-        )
+#     except Exception as e:
+#         return Response(
+#             {'error': f'An error occurred while reactivating clinic: {str(e)}'},
+#             status=status.HTTP_500_INTERNAL_SERVER_ERROR
+#         )
