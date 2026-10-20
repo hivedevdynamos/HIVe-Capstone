@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Phone, MapPin, Calendar, Building2, FileText } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import ConfirmModal from "../shared/ConfirmModal.jsx";
+// import ConfirmModal from "../shared/ConfirmModal.jsx";
 import userManagementService from "../../../services/admin/userManagementService.js";
 import { DS, CLINIC_STATUS_DISPLAY, formatDate } from "../../../styles/adminDesignSystem.js";
 
@@ -15,8 +15,8 @@ function AdminClinicDetail({ clinicId, onBack }) {
     const [clinicData, setClinicData]         = useState(null);
     const [isLoading, setIsLoading]           = useState(false);
     const [error, setError]                   = useState(null);
-    const [showDeactivateModal, setShowDeactivateModal] = useState(false);
-    const [isUpdating, setIsUpdating]         = useState(false);
+    // const [showDeactivateModal, setShowDeactivateModal] = useState(false);
+    // const [isUpdating, setIsUpdating]         = useState(false);
     const [approvingUpdateId, setApprovingUpdateId] = useState(null);
     const [rejectingUpdateId, setRejectingUpdateId] = useState(null);
     const queryClient = useQueryClient();
@@ -38,32 +38,32 @@ function AdminClinicDetail({ clinicId, onBack }) {
         }
     };
 
-    const handleDeactivate = async () => {
-        setIsUpdating(true);
-        try {
-            await userManagementService.deactivateClinic(clinicId);
-            setShowDeactivateModal(false);
-            await fetchClinicDetail();
-            queryClient.invalidateQueries({ queryKey: ["clinics"] });
-        } catch {
-            setError("Failed to deactivate clinic.");
-        } finally {
-            setIsUpdating(false);
-        }
-    };
+    // const handleDeactivate = async () => {
+    //     setIsUpdating(true);
+    //     try {
+    //         await userManagementService.deactivateClinic(clinicId);
+    //         setShowDeactivateModal(false);
+    //         await fetchClinicDetail();
+    //         queryClient.invalidateQueries({ queryKey: ["clinics"] });
+    //     } catch {
+    //         setError("Failed to deactivate clinic.");
+    //     } finally {
+    //         setIsUpdating(false);
+    //     }
+    // };
 
-    const handleReactivate = async () => {
-        setIsUpdating(true);
-        try {
-            await userManagementService.reactivateClinic(clinicId);
-            await fetchClinicDetail();
-            queryClient.invalidateQueries({ queryKey: ["clinics"] });
-        } catch {
-            setError("Failed to reactivate clinic.");
-        } finally {
-            setIsUpdating(false);
-        }
-    };
+    // const handleReactivate = async () => {
+    //     setIsUpdating(true);
+    //     try {
+    //         await userManagementService.reactivateClinic(clinicId);
+    //         await fetchClinicDetail();
+    //         queryClient.invalidateQueries({ queryKey: ["clinics"] });
+    //     } catch {
+    //         setError("Failed to reactivate clinic.");
+    //     } finally {
+    //         setIsUpdating(false);
+    //     }
+    // };
 
     const handleApproveUpdate = async (updateId) => {
         setApprovingUpdateId(updateId);
@@ -245,7 +245,7 @@ function AdminClinicDetail({ clinicId, onBack }) {
                 )}
 
                 {/* Deactivate / Reactivate action */}
-                <div className="pt-4 flex justify-end">
+                {/* <div className="pt-4 flex justify-end">
                     {clinicData.clinic_status !== "deactivated" ? (
                         <button
                             onClick={() => setShowDeactivateModal(true)}
@@ -263,10 +263,10 @@ function AdminClinicDetail({ clinicId, onBack }) {
                             {isUpdating ? "Reactivating..." : "Reactivate Clinic"}
                         </button>
                     )}
-                </div>
-            </div>
+                </div> */}
+            </div> 
 
-            <ConfirmModal
+            {/* <ConfirmModal
                 isOpen={showDeactivateModal}
                 onClose={() => setShowDeactivateModal(false)}
                 onConfirm={handleDeactivate}
@@ -281,7 +281,8 @@ function AdminClinicDetail({ clinicId, onBack }) {
                 itemName={clinicData?.clinic_name}
                 confirmLabel="Deactivate"
                 loadingLabel="Deactivating..."
-            />
+            /> */}
+
         </>
     );
 }

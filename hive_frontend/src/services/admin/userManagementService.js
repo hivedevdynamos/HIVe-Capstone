@@ -12,8 +12,8 @@ const API_ENDPOINTS = {
     // Clinic management
     GET_ALL_CLINICS: "/admin_account/clinics/",
     GET_CLINIC_DETAIL: (clinicId) => `/admin_account/clinics/${clinicId}/`,
-    DEACTIVATE_CLINIC: (clinicId) => `/admin_account/clinics/${clinicId}/deactivate/`,
-    REACTIVATE_CLINIC: (clinicId) => `/admin_account/clinics/${clinicId}/reactivate/`,
+    // DEACTIVATE_CLINIC: (clinicId) => `/admin_account/clinics/${clinicId}/deactivate/`,
+    // REACTIVATE_CLINIC: (clinicId) => `/admin_account/clinics/${clinicId}/reactivate/`,
 
     // Clinic updates
     APPROVE_CLINIC_UPDATE: (updateId) => `/admin_account/clinic-updates/${updateId}/approve/`,
@@ -313,37 +313,37 @@ export const userManagementService = {
      * @param {number} clinicId - The ID of the clinic to deactivate/reactivate
      * @returns {Promise} Response with updated clinic data
      */
-    deactivateClinic: async (clinicId) => {
-        try {
-            const response = await axiosClient.post(
-                API_ENDPOINTS.DEACTIVATE_CLINIC(clinicId)
-            );
-            return response.data;
-        } catch (error) {
-            const errorMsg =
-                error.response?.status === 403
-                    ? "You do not have admin permissions to deactivate clinics"
-                    : error.response?.data?.error || error.message;
-            console.error(`Error deactivating clinic ${clinicId}:`, errorMsg);
-            throw error;
-        }
-    },
+    // deactivateClinic: async (clinicId) => {
+    //     try {
+    //         const response = await axiosClient.post(
+    //             API_ENDPOINTS.DEACTIVATE_CLINIC(clinicId)
+    //         );
+    //         return response.data;
+    //     } catch (error) {
+    //         const errorMsg =
+    //             error.response?.status === 403
+    //                 ? "You do not have admin permissions to deactivate clinics"
+    //                 : error.response?.data?.error || error.message;
+    //         console.error(`Error deactivating clinic ${clinicId}:`, errorMsg);
+    //         throw error;
+    //     }
+    // },
 
-        reactivateClinic: async (clinicId) => {
-        try {
-            const response = await axiosClient.post(
-                API_ENDPOINTS.REACTIVATE_CLINIC(clinicId)
-            );
-            return response.data;
-        } catch (error) {
-            const errorMsg =
-                error.response?.status === 403
-                    ? "You do not have admin permissions to reactivate clinics"
-                    : error.response?.data?.error || error.message;
-            console.error(`Error reactivating clinic ${clinicId}:`, errorMsg);
-            throw error;
-        }
-    },
+    //     reactivateClinic: async (clinicId) => {
+    //     try {
+    //         const response = await axiosClient.post(
+    //             API_ENDPOINTS.REACTIVATE_CLINIC(clinicId)
+    //         );
+    //         return response.data;
+    //     } catch (error) {
+    //         const errorMsg =
+    //             error.response?.status === 403
+    //                 ? "You do not have admin permissions to reactivate clinics"
+    //                 : error.response?.data?.error || error.message;
+    //         console.error(`Error reactivating clinic ${clinicId}:`, errorMsg);
+    //         throw error;
+    //     }
+    // },
 };
 
 export default userManagementService;

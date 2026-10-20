@@ -68,27 +68,30 @@ class UserProfile(models.Model):
         return 2 in self.get_role_ids()
     
     def disable_by_admin(self):
-        """Admin disables user account and deactivates all associated clinics"""
+        """Admin disables user account and disables all associated active clinics"""
         self.user_id.is_active = False
         self.user_id.save()
-        
+
         self.user_status = 'disabled'
         self.user_deactivated_at = timezone.now()
         self.save()
-        
-        # Cascade deactivate all clinics associated with this user
+
         if self.is_clinic():
             for clinic in self.clinics.filter(clinic_status='active'):
-                clinic.deactivate_by_admin()
+                clinic.disable_by_admin()
     
     def enable_by_admin(self):
-        """Admin enables user account"""
+        """Admin enables user account and re-enables all admin-disabled clinics"""
         self.user_id.is_active = True
         self.user_id.save()
 
         self.user_status = 'active'
         self.user_deactivated_at = None
         self.save()
+
+        if self.is_clinic():
+            for clinic in self.clinics.filter(clinic_status='disabled'):
+                clinic.enable_by_admin()
     
     def deactivate_self(self):
         """User self-deactivates (only if no active clinics)"""
@@ -166,7 +169,8 @@ class Clinic(models.Model):
     STATUS_CHOICES = [
         ('pending', 'Pending Approval'),
         ('active', 'Active'),
-        ('deactivated', 'Deactivated by Admin'),
+        ('disabled', 'Disabled by Admin'),
+        ('deactivated', 'Deactivated by User'),
     ]
     
     clinic_id = models.AutoField(primary_key=True)
@@ -197,14 +201,26 @@ class Clinic(models.Model):
         self.clinic_deactivated_at = None
         self.save()
     
-    def deactivate_by_admin(self):
-        """Admin deactivates clinic"""
+    def disable_by_admin(self):
+        self.clinic_status = 'disabled'
+        self.clinic_deactivated_at = timezone.now()
+        self.save()
+
+    def enable_by_admin(self):
+        self.clinic_status = 'active'
+        self.clinic_deactivated_at = None
+        self.save()
+
+    def deactivate_by_user(self):
+        if self.clinic_status == 'disabled':
+            raise ValueError("This clinic has been disabled by an administrator.")
         self.clinic_status = 'deactivated'
         self.clinic_deactivated_at = timezone.now()
         self.save()
 
-    def reactivate_by_admin(self):
-        """Admin reactivates a deactivated clinic"""
+    def reactivate_by_user(self):
+        if self.clinic_status == 'disabled':
+            raise ValueError("This clinic has been disabled by an administrator.")
         self.clinic_status = 'active'
         self.clinic_deactivated_at = None
         self.save()
