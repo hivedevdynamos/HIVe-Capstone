@@ -280,7 +280,7 @@ function PublicNavbar() {
             <nav className="flex flex-col gap-2 text-sm font-extrabold uppercase tracking-wide text-[#1f1f1f]/90">
               {[
                 ["Home", "/"],
-                ["Community", "/community"],
+                ["Community", "/public-community"],
                 ["Play Game", "/play"],
                 ["Learn HIV", "/learn"],
                 ["Clinic Directory", "/clinics"],

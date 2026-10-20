@@ -1,5 +1,6 @@
 
 import os
+import mimetypes
 
 from django.conf import settings
 from django.db import transaction
@@ -19,7 +20,7 @@ from rest_framework.response import Response
 
 from supabase import create_client
 
-from auth_system.models import Clinic, Proof, UserProfile
+from auth_system.models import Clinic, ClinicUpdates, Proof, UserProfile
 from auth_system.views import _upload_proof_file
 from admin_account.views import get_all_admins
 from notif_activity.models import Notification
@@ -40,6 +41,10 @@ from .serializers import (
 )
 
 
+# =========================================================
+# HOME
+# =========================================================
+
 @require_GET
 def home(request):
     return JsonResponse({
@@ -57,20 +62,35 @@ def home(request):
 @parser_classes([MultiPartParser, FormParser])
 def add_clinic(request):
     """
-    Submit clinic information and a verification document.
-    The clinic remains pending until an administrator reviews it.
+    Submit a clinic registration for administrator review.
+
+    Creates:
+    1. A Clinic with its default pending status.
+    2. An optional Proof linked to the user's UserProfile.
+    3. An initial ClinicUpdates record.
+
+    The clinic becomes active only after administrator approval.
     """
 
-    clinic_name = request.data.get("clinic_name", "").strip()
-    clinic_desc = request.data.get("clinic_desc", "").strip()
-    clinic_address = request.data.get("clinic_address", "").strip()
-    clinic_contact_info = request.data.get(
-        "clinic_contact_info", ""
+    # 1. Read clinic information.
+    clinic_name = str(
+        request.data.get("clinic_name", "")
+    ).strip()
+
+    clinic_desc = str(
+        request.data.get("clinic_desc", "")
+    ).strip()
+
+    clinic_address = str(
+        request.data.get("clinic_address", "")
+    ).strip()
+
+    clinic_contact_info = str(
+        request.data.get("clinic_contact_info", "")
     ).strip()
 
     proof_file = request.FILES.get("proof_document")
 
-    # Validate required information.
     if not all([
         clinic_name,
         clinic_desc,
@@ -80,7 +100,9 @@ def add_clinic(request):
         return Response(
             {
                 "success": False,
-                "message": "Please complete all clinic information fields.",
+                "message": (
+                    "Please complete all clinic information fields."
+                ),
             },
             status=status.HTTP_400_BAD_REQUEST,
         )
@@ -89,7 +111,9 @@ def add_clinic(request):
         return Response(
             {
                 "success": False,
-                "message": "Clinic name must not exceed 255 characters.",
+                "message": (
+                    "Clinic name must not exceed 255 characters."
+                ),
             },
             status=status.HTTP_400_BAD_REQUEST,
         )
@@ -98,159 +122,141 @@ def add_clinic(request):
         return Response(
             {
                 "success": False,
-                "message": "Contact information must not exceed 20 characters.",
+                "message": (
+                    "Contact information must not exceed 20 characters."
+                ),
             },
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    # Require a verification document.
-    if not proof_file:
-        return Response(
-            {
-                "success": False,
-                "message": "A clinic verification document is required.",
-            },
-            status=status.HTTP_400_BAD_REQUEST,
+    # 2. Validate the optional verification document.
+    if proof_file:
+        allowed_extensions = {
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".webp",
+            ".pdf",
+        }
+
+        allowed_content_types = {
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "application/pdf",
+        }
+
+        extension = os.path.splitext(proof_file.name)[1].lower()
+
+        content_type = (
+            getattr(proof_file, "content_type", None)
+            or mimetypes.guess_type(proof_file.name)[0]
+            or ""
         )
 
-    allowed_extensions = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
-    allowed_content_types = {
-        "image/jpeg",
-        "image/png",
-        "image/webp",
-        "application/pdf",
-    }
+        if (
+            extension not in allowed_extensions
+            or content_type not in allowed_content_types
+        ):
+            return Response(
+                {
+                    "success": False,
+                    "message": (
+                        "Upload a JPG, PNG, WEBP, or PDF file."
+                    ),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-    extension = os.path.splitext(proof_file.name)[1].lower()
+        if proof_file.size > 10 * 1024 * 1024:
+            return Response(
+                {
+                    "success": False,
+                    "message": (
+                        "The proof document must not exceed 10 MB."
+                    ),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-    if (
-        extension not in allowed_extensions
-        or proof_file.content_type not in allowed_content_types
-    ):
-        return Response(
-            {
-                "success": False,
-                "message": "Upload a JPG, PNG, WEBP, or PDF file.",
-            },
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    if proof_file.size > 10 * 1024 * 1024:
-        return Response(
-            {
-                "success": False,
-                "message": "The proof document must not exceed 10 MB.",
-            },
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    # Get the profile of the logged-in user.
+    # 3. Get the authenticated user's profile.
     try:
         user_profile = request.user.userprofile
+
     except UserProfile.DoesNotExist:
         return Response(
             {
                 "success": False,
-                "message": "Your account does not have a user profile.",
+                "message": (
+                    "Your account does not have a user profile."
+                ),
             },
             status=status.HTTP_400_BAD_REQUEST,
         )
 
+    # 4. Prepare Supabase upload cleanup information.
     uploaded_bucket = None
     uploaded_path = None
     supabase = None
 
     try:
-        supabase = create_client(
-            settings.SUPABASE_URL,
-            settings.SUPABASE_SERVICE_ROLE_KEY,
-        )
-
-        # Save the clinic and proof record together.
-        with transaction.atomic():
-            uploaded_bucket, uploaded_path = _upload_proof_file(
-                supabase,
-                user_profile,
-                proof_file,
+        if proof_file:
+            supabase = create_client(
+                settings.SUPABASE_URL,
+                settings.SUPABASE_SERVICE_ROLE_KEY,
             )
 
+        # 5. Create the clinic records in a database transaction.
+        with transaction.atomic():
+            proof = None
+
+            if proof_file:
+                uploaded_bucket, uploaded_path = _upload_proof_file(
+                    supabase,
+                    user_profile,
+                    proof_file,
+                )
+
+                proof = Proof.objects.create(
+                    proof_name=proof_file.name,
+                    proof_document=(
+                        f"{uploaded_bucket}/{uploaded_path}"
+                    ),
+                    proof_is_signup=False,
+                    up_id=user_profile,
+                )
+
+            # Keep the model's default clinic status.
             clinic = Clinic.objects.create(
                 clinic_name=clinic_name,
                 clinic_desc=clinic_desc,
                 clinic_address=clinic_address,
                 clinic_contact_info=clinic_contact_info,
-                clinic_status="pending",
                 user_profile=user_profile,
             )
 
-            proof = Proof.objects.create(
-                proof_name=proof_file.name,
-                proof_document=f"{uploaded_bucket}/{uploaded_path}",
-                proof_is_signup=False,
-                up_id=user_profile,
-            )
-
-        # Notify administrators after the clinic is saved.
-        try:
-            admins = get_all_admins()
-
-            for admin in admins:
-                try:
-                    create_notification(
-                        notif_type=Notification.NotifType.CLINIC_REGISTRATION,
-                        recipient=admin,
-                        message=(
-                            "New clinic listing submitted for review: "
-                            f"{clinic.clinic_name}."
-                        ),
-                        actor=None,
-                        obj=clinic,
-                    )
-                except Exception as notification_error:
-                    print(
-                        "Clinic notification failed:",
-                        notification_error,
-                    )
-
-        except Exception as admin_error:
-            # Notification problems should not undo the submission.
-            print(
-                "Could not retrieve administrator accounts:",
-                admin_error,
-            )
-
-        return Response(
-            {
-                "success": True,
-                "message": (
-                    "Clinic information and verification proof were saved. "
-                    "Your submission is pending administrator review."
+            # Initial registration update remains pending by default.
+            clinic_update = ClinicUpdates.objects.create(
+                clinic_id=clinic,
+                proof_id=proof,
+                update_desc=(
+                    "Initial clinic registration submission: "
+                    f"{clinic.clinic_name}."
                 ),
-                "clinic": {
-                    "clinic_id": clinic.clinic_id,
-                    "clinic_name": clinic.clinic_name,
-                    "clinic_desc": clinic.clinic_desc,
-                    "clinic_address": clinic.clinic_address,
-                    "clinic_contact_info": clinic.clinic_contact_info,
-                    "clinic_status": clinic.clinic_status,
-                    "clinic_created_at": (
-                        clinic.clinic_created_at.isoformat()
-                    ),
-                    "proof_name": proof.proof_name,
-                },
-            },
-            status=status.HTTP_201_CREATED,
-        )
+            )
 
     except Exception as error:
-        # Clean up the uploaded document if saving fails.
+        # A database rollback cannot undo a Supabase upload.
         if uploaded_bucket and uploaded_path and supabase:
             try:
                 supabase.storage.from_(uploaded_bucket).remove(
                     [uploaded_path]
                 )
             except Exception as cleanup_error:
-                print("Uploaded-file cleanup failed:", cleanup_error)
+                print(
+                    "Clinic proof cleanup failed:",
+                    cleanup_error,
+                )
 
         print("Clinic submission failed:", error)
 
@@ -265,6 +271,61 @@ def add_clinic(request):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
+    # 6. Notify administrators after the database commit.
+    try:
+        admins = get_all_admins()
+
+        for admin in admins:
+            try:
+                create_notification(
+                    notif_type=Notification.NotifType.CLINIC_REGISTRATION,
+                    recipient=admin,
+                    message=(
+                        "New clinic registration submitted for review: "
+                        f"{clinic.clinic_name}."
+                    ),
+                    actor=None,
+                    obj=clinic,
+                )
+
+            except Exception as notification_error:
+                print(
+                    "Clinic notification failed:",
+                    notification_error,
+                )
+
+    except Exception as admin_error:
+        print(
+            "Could not retrieve administrator accounts:",
+            admin_error,
+        )
+
+    # 7. Return the existing response structure.
+    return Response(
+        {
+            "success": True,
+            "message": (
+                "Clinic information has been saved successfully. "
+                "Your submission is pending administrator review."
+            ),
+            "clinic": {
+                "clinic_id": clinic.clinic_id,
+                "clinic_name": clinic.clinic_name,
+                "clinic_desc": clinic.clinic_desc,
+                "clinic_address": clinic.clinic_address,
+                "clinic_contact_info": clinic.clinic_contact_info,
+                "clinic_status": clinic.clinic_status,
+                "clinic_created_at": (
+                    clinic.clinic_created_at.isoformat()
+                ),
+                "proof_name": (
+                    proof.proof_name if proof else None
+                ),
+            },
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
 
 # =========================================================
 # CLINIC APPOINTMENTS
@@ -273,6 +334,7 @@ def add_clinic(request):
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def clinic_appointments(request):
+
     if request.method == "GET":
         appointments = ClinicAppointment.objects.all()
 
@@ -285,51 +347,75 @@ def clinic_appointments(request):
                 year = int(year)
             except (TypeError, ValueError):
                 return Response(
-                    {"success": False, "message": "Year must be a valid number."},
+                    {
+                        "success": False,
+                        "message": "Year must be a valid number.",
+                    },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
             if year < 1 or year > 9999:
                 return Response(
-                    {"success": False, "message": "Year must be between 1 and 9999."},
+                    {
+                        "success": False,
+                        "message": "Year must be between 1 and 9999.",
+                    },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            appointments = appointments.filter(appointment_date__year=year)
+            appointments = appointments.filter(
+                appointment_date__year=year
+            )
 
         if month not in (None, ""):
             try:
                 month = int(month)
             except (TypeError, ValueError):
                 return Response(
-                    {"success": False, "message": "Month must be a valid number."},
+                    {
+                        "success": False,
+                        "message": "Month must be a valid number.",
+                    },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
             if month < 1 or month > 12:
                 return Response(
-                    {"success": False, "message": "Month must be between 1 and 12."},
+                    {
+                        "success": False,
+                        "message": "Month must be between 1 and 12.",
+                    },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            appointments = appointments.filter(appointment_date__month=month)
+            appointments = appointments.filter(
+                appointment_date__month=month
+            )
 
         if day not in (None, ""):
             try:
                 day = int(day)
             except (TypeError, ValueError):
                 return Response(
-                    {"success": False, "message": "Day must be a valid number."},
+                    {
+                        "success": False,
+                        "message": "Day must be a valid number.",
+                    },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
             if day < 1 or day > 31:
                 return Response(
-                    {"success": False, "message": "Day must be between 1 and 31."},
+                    {
+                        "success": False,
+                        "message": "Day must be between 1 and 31.",
+                    },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            appointments = appointments.filter(appointment_date__day=day)
+            appointments = appointments.filter(
+                appointment_date__day=day
+            )
 
         serializer = ClinicAppointmentSerializer(
             appointments,
@@ -366,14 +452,19 @@ def clinic_appointments(request):
                     ).count(),
                 },
                 "status_options": [
-                    {"value": choice[0], "label": choice[1]}
+                    {
+                        "value": choice[0],
+                        "label": choice[1],
+                    }
                     for choice in ClinicAppointment.STATUS_CHOICES
                 ],
             },
             status=status.HTTP_200_OK,
         )
 
-    serializer = ClinicAppointmentCreateSerializer(data=request.data)
+    serializer = ClinicAppointmentCreateSerializer(
+        data=request.data
+    )
     serializer.is_valid(raise_exception=True)
     appointment = serializer.save()
 
@@ -381,7 +472,9 @@ def clinic_appointments(request):
         {
             "success": True,
             "message": "Clinic appointment saved successfully.",
-            "appointment": ClinicAppointmentSerializer(appointment).data,
+            "appointment": ClinicAppointmentSerializer(
+                appointment
+            ).data,
         },
         status=status.HTTP_201_CREATED,
     )
@@ -391,10 +484,15 @@ def clinic_appointments(request):
 @permission_classes([IsAuthenticated])
 def clinic_appointment_detail(request, appointment_id):
     try:
-        appointment = ClinicAppointment.objects.get(pk=appointment_id)
+        appointment = ClinicAppointment.objects.get(
+            pk=appointment_id
+        )
     except ClinicAppointment.DoesNotExist:
         return Response(
-            {"success": False, "message": "Appointment not found."},
+            {
+                "success": False,
+                "message": "Appointment not found.",
+            },
             status=status.HTTP_404_NOT_FOUND,
         )
 
@@ -410,7 +508,9 @@ def clinic_appointment_detail(request, appointment_id):
         {
             "success": True,
             "message": "Appointment updated successfully.",
-            "appointment": ClinicAppointmentSerializer(appointment).data,
+            "appointment": ClinicAppointmentSerializer(
+                appointment
+            ).data,
         },
         status=status.HTTP_200_OK,
     )
@@ -423,16 +523,25 @@ def clinic_appointment_detail(request, appointment_id):
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def community_posts(request):
+
     if request.method == "GET":
         posts = CommunityPost.objects.all()
-        serializer = CommunityPostSerializer(posts, many=True)
+        serializer = CommunityPostSerializer(
+            posts,
+            many=True,
+        )
 
         return Response(
-            {"success": True, "posts": serializer.data},
+            {
+                "success": True,
+                "posts": serializer.data,
+            },
             status=status.HTTP_200_OK,
         )
 
-    serializer = CommunityPostSerializer(data=request.data)
+    serializer = CommunityPostSerializer(
+        data=request.data
+    )
     serializer.is_valid(raise_exception=True)
 
     post = serializer.save(
@@ -461,10 +570,48 @@ def community_posts(request):
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def clinic_services(request):
+    """
+    Retrieve or submit services belonging to the authenticated
+    clinic account. New services require administrator approval.
+    """
+
+    # 1. Verify that the account has a linked user profile.
+    try:
+        user_profile = request.user.userprofile
+
+    except UserProfile.DoesNotExist:
+        return Response(
+            {
+                "success": False,
+                "message": "Your account does not have a user profile.",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    # 2. Only allow accounts linked to an active clinic.
+    approved_clinic_exists = Clinic.objects.filter(
+        user_profile=user_profile,
+        clinic_status="active",
+    ).exists()
+
+    if not approved_clinic_exists:
+        return Response(
+            {
+                "success": False,
+                "message": (
+                    "Only approved clinics can manage clinic services."
+                ),
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    # 3. Retrieve services belonging to the authenticated account.
     if request.method == "GET":
-        services = ClinicService.objects.filter(
-            clinic=request.user
-        ).prefetch_related("documents")
+        services = (
+            ClinicService.objects
+            .filter(clinic=request.user)
+            .prefetch_related("documents")
+        )
 
         serializer = ClinicServiceSerializer(
             services,
@@ -473,26 +620,42 @@ def clinic_services(request):
         )
 
         return Response(
-            {"success": True, "services": serializer.data},
+            {
+                "success": True,
+                "services": serializer.data,
+            },
             status=status.HTTP_200_OK,
         )
 
+    # 4. Prepare submitted data and optional uploaded documents.
+    payload = request.data.copy()
+
+    if hasattr(payload, "setlist"):
+        # Multipart form data.
+        payload.setlist(
+            "documents",
+            request.FILES.getlist("documents"),
+        )
+    else:
+        # JSON request data.
+        payload["documents"] = request.FILES.getlist("documents")
+
+    # 5. Validate service data.
     serializer = ClinicServiceCreateSerializer(
-        data={
-            **request.data.dict(),
-            "documents": request.FILES.getlist("documents"),
-        }
+        data=payload
     )
     serializer.is_valid(raise_exception=True)
 
-    files = serializer.validated_data.pop("documents")
+    validated_data = serializer.validated_data.copy()
+    files = validated_data.pop("documents", [])
 
+    # 6. Save the service and uploaded documents together.
     with transaction.atomic():
         service = ClinicService.objects.create(
             clinic=request.user,
-            title=serializer.validated_data["title"],
-            category=serializer.validated_data["category"],
-            description=serializer.validated_data["description"],
+            title=validated_data["title"],
+            category=validated_data["category"],
+            description=validated_data["description"],
             status=ClinicService.STATUS_PENDING,
         )
 
@@ -503,12 +666,13 @@ def clinic_services(request):
                 original_name=uploaded_file.name,
             )
 
+    # 7. Return the newly submitted service.
     return Response(
         {
             "success": True,
             "message": (
                 "Service submitted successfully and is pending "
-                "admin approval."
+                "administrator approval."
             ),
             "service": ClinicServiceSerializer(
                 service,
@@ -519,9 +683,14 @@ def clinic_services(request):
     )
 
 
+# =========================================================
+# ADMINISTRATOR CLINIC SERVICE APPROVAL
+# =========================================================
+
 @api_view(["GET", "PATCH"])
 @permission_classes([IsAuthenticated])
 def admin_clinic_services(request):
+
     if not request.user.is_staff:
         return Response(
             {
@@ -531,8 +700,14 @@ def admin_clinic_services(request):
             status=status.HTTP_403_FORBIDDEN,
         )
 
+    # Retrieve services for administrator review.
     if request.method == "GET":
-        services = ClinicService.objects.all().prefetch_related("documents")
+        services = (
+            ClinicService.objects
+            .all()
+            .prefetch_related("documents")
+        )
+
         requested_status = request.query_params.get("status")
 
         if requested_status:
@@ -544,11 +719,16 @@ def admin_clinic_services(request):
 
             if requested_status not in allowed_statuses:
                 return Response(
-                    {"success": False, "message": "Invalid service status."},
+                    {
+                        "success": False,
+                        "message": "Invalid service status.",
+                    },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            services = services.filter(status=requested_status)
+            services = services.filter(
+                status=requested_status
+            )
 
         return Response(
             {
@@ -565,15 +745,27 @@ def admin_clinic_services(request):
             status=status.HTTP_200_OK,
         )
 
+    # Process administrator approval or rejection.
     service_id = request.data.get("service_id")
     decision = request.data.get("decision", "")
-    rejection_reason = request.data.get("rejection_reason", "").strip()
+    rejection_reason = (
+        request.data.get("rejection_reason", "").strip()
+    )
 
     try:
-        service = ClinicService.objects.get(pk=service_id)
-    except (ClinicService.DoesNotExist, ValueError, TypeError):
+        service = ClinicService.objects.get(
+            pk=service_id
+        )
+    except (
+        ClinicService.DoesNotExist,
+        ValueError,
+        TypeError,
+    ):
         return Response(
-            {"success": False, "message": "Service submission not found."},
+            {
+                "success": False,
+                "message": "Service submission not found.",
+            },
             status=status.HTTP_404_NOT_FOUND,
         )
 
@@ -622,6 +814,61 @@ def admin_clinic_services(request):
                 service,
                 context={"request": request},
             ).data,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+# =========================================================
+# CLINIC LIST
+# =========================================================
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def clinic_list(request):
+    """
+    Retrieve registered clinics for the Clinics table.
+    Uses the existing Clinic model and database.
+    """
+
+    clinics = Clinic.objects.all().order_by(
+        "-clinic_created_at"
+    )
+
+    search_query = request.query_params.get(
+        "search",
+        "",
+    ).strip()
+
+    if search_query:
+        from django.db.models import Q
+
+        clinics = clinics.filter(
+            Q(clinic_name__icontains=search_query)
+            | Q(clinic_address__icontains=search_query)
+            | Q(clinic_status__icontains=search_query)
+        )
+
+    clinic_records = []
+
+    for clinic in clinics:
+        clinic_records.append({
+            "clinic_id": clinic.clinic_id,
+            "clinic_name": clinic.clinic_name,
+            "clinic_address": clinic.clinic_address,
+            "clinic_created_at": (
+                clinic.clinic_created_at.isoformat()
+                if clinic.clinic_created_at
+                else None
+            ),
+            "clinic_status": clinic.clinic_status,
+        })
+
+    return Response(
+        {
+            "success": True,
+            "total_clinics": len(clinic_records),
+            "clinics": clinic_records,
         },
         status=status.HTTP_200_OK,
     )

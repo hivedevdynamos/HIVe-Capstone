@@ -98,7 +98,7 @@ function PublicLoginModal({
 
         setUser?.(loggedInUser);
         onClose?.();
-        navigate("/community/home");
+        navigate("/community");
       } else {
         setError(res?.data?.message || "Unexpected response from server.");
       }
@@ -156,25 +156,16 @@ function PublicLoginModal({
   }, [initialError, location]);
 
   const handleGoogleLogin = () => {
-    setError("");
+  setError("");
 
-    const popupWidth = 500;
-    const popupHeight = 600;
-    const left = window.screenX + (window.outerWidth - popupWidth) / 2;
-    const top = window.screenY + (window.outerHeight - popupHeight) / 2;
+  if (!API_BASE) {
+    setError("Server URL is not configured. Please try again.");
+    return;
+  }
 
-    const popup = window.open(
-      `${API_BASE}/auth_system/google/login/`,
-      "google-oauth",
-      `width=${popupWidth},height=${popupHeight},left=${Math.max(0, left)},top=${Math.max(0, top)},menubar=no,toolbar=no,location=yes,status=no,resizable=yes,scrollbars=yes`,
-    );
-
-    if (!popup) {
-      setError(
-        "Unable to open Google sign-in. Please allow pop-ups and try again.",
-      );
-    }
-  };
+  // Open Google login in the current tab instead of a new tab.
+  window.location.href = `${API_BASE}/auth_system/google/login/`;
+};
 
   useEffect(() => {
     const handleGoogleOAuthMessage = (event) => {
@@ -211,7 +202,7 @@ function PublicLoginModal({
 
       setUser?.(loggedInUser);
       onClose?.();
-      navigate("/community/home");
+      navigate("/community");
     };
 
     window.addEventListener("message", handleGoogleOAuthMessage);

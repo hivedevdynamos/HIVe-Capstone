@@ -1,37 +1,47 @@
-from rest_framework import serializers
-from .models import ClinicAppointment, CommunityPost
+
 from pathlib import Path
+
 from rest_framework import serializers
-from .models import ClinicService, ClinicServiceDocument
+
+from .models import (
+    ClinicAppointment,
+    CommunityPost,
+    ClinicService,
+    ClinicServiceDocument,
+)
+
 
 class ClinicAppointmentSerializer(serializers.ModelSerializer):
-	status_label = serializers.CharField(source="get_status_display", read_only=True)
+    status_label = serializers.CharField(
+        source="get_status_display",
+        read_only=True,
+    )
 
-	class Meta:
-		model = ClinicAppointment
-		fields = [
-			"id",
-			"patient_name",
-			"appointment_date",
-			"appointment_time",
-			"service",
-			"status",
-			"status_label",
-			"created_at",
-			"updated_at",
-		]
+    class Meta:
+        model = ClinicAppointment
+        fields = [
+            "id",
+            "patient_name",
+            "appointment_date",
+            "appointment_time",
+            "service",
+            "status",
+            "status_label",
+            "created_at",
+            "updated_at",
+        ]
 
 
 class ClinicAppointmentCreateSerializer(serializers.ModelSerializer):
-	class Meta:
-		model = ClinicAppointment
-		fields = [
-			"patient_name",
-			"appointment_date",
-			"appointment_time",
-			"service",
-			"status",
-		]
+    class Meta:
+        model = ClinicAppointment
+        fields = [
+            "patient_name",
+            "appointment_date",
+            "appointment_time",
+            "service",
+            "status",
+        ]
 
 
 class CommunityPostSerializer(serializers.ModelSerializer):
@@ -74,26 +84,37 @@ class CommunityPostSerializer(serializers.ModelSerializer):
 
     def validate_title(self, value):
         if not value.strip():
-            raise serializers.ValidationError("Please enter a post title.")
+            raise serializers.ValidationError(
+                "Please enter a post title."
+            )
         return value.strip()
 
     def validate_content(self, value):
         if not value.strip():
-            raise serializers.ValidationError("Please enter post content.")
+            raise serializers.ValidationError(
+                "Please enter post content."
+            )
         return value.strip()
-    
 
 
 class ClinicServiceDocumentSerializer(serializers.ModelSerializer):
     class Meta:
         model = ClinicServiceDocument
-        fields = ["id", "file", "original_name", "uploaded_at"]
+        fields = [
+            "id",
+            "file",
+            "original_name",
+            "uploaded_at",
+        ]
         read_only_fields = fields
 
 
 class ClinicServiceSerializer(serializers.ModelSerializer):
-    documents = ClinicServiceDocumentSerializer(many=True, read_only=True)
     clinic_name = serializers.SerializerMethodField()
+    documents = ClinicServiceDocumentSerializer(
+        many=True,
+        read_only=True,
+    )
 
     class Meta:
         model = ClinicService
@@ -109,21 +130,15 @@ class ClinicServiceSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
-        read_only_fields = [
-            "id",
-            "clinic_name",
-            "status",
-            "rejection_reason",
-            "documents",
-            "created_at",
-            "updated_at",
-        ]
+        read_only_fields = fields
 
     def get_clinic_name(self, obj):
+        clinic_user = obj.clinic
+
         return (
-            obj.clinic.get_full_name()
-            or getattr(obj.clinic, "username", "")
-            or str(obj.clinic)
+            clinic_user.get_full_name()
+            or getattr(clinic_user, "username", "")
+            or "Clinic"
         )
 
 
@@ -137,7 +152,12 @@ class ClinicServiceCreateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ClinicService
-        fields = ["title", "category", "description", "documents"]
+        fields = [
+            "title",
+            "category",
+            "description",
+            "documents",
+        ]
 
     def validate_title(self, value):
         if not value.strip():
@@ -175,7 +195,11 @@ class ClinicServiceCreateSerializer(serializers.ModelSerializer):
                     "Each photo must be 5 MB or smaller."
                 )
 
-            content_type = getattr(uploaded_file, "content_type", "")
+            content_type = getattr(
+                uploaded_file,
+                "content_type",
+                "",
+            )
 
             if content_type not in {
                 "image/jpeg",
@@ -186,4 +210,3 @@ class ClinicServiceCreateSerializer(serializers.ModelSerializer):
                 )
 
         return files
-

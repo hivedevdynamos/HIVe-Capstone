@@ -49,7 +49,7 @@ function PublicHome() {
             <img
               src={charImage}
               alt="Character Left"
-              className="h-full w-auto object-contain object-left"
+              className="h-full w-auto object-contain object-left animate-kid-float-left"
             />
           </div>
 
@@ -127,7 +127,7 @@ function PublicHome() {
             <img
               src={character1}
               alt="Character Right"
-              className="h-full w-auto object-contain object-right"
+              className="h-full w-auto object-contain object-right animate-kid-float-right"
             />
           </div>
         </div>

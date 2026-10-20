@@ -6,8 +6,10 @@ urlpatterns = [
     # Home
     path("", views.home, name="home"),
 
-    # Clinic information submission
+    # Clinic registration and listing
+    path("clinics/", views.clinic_list, name="clinic_list"),
     path("clinics/add/", views.add_clinic, name="add_clinic"),
+    path("add-clinic/", views.add_clinic, name="add_clinic_legacy"),
 
     # Clinic appointments
     path(
@@ -39,6 +41,4 @@ urlpatterns = [
         views.admin_clinic_services,
         name="admin_clinic_services",
     ),
-    
-    path("add-clinic/", views.add_clinic, name="add_clinic"),
 ]
