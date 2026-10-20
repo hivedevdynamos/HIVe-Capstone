@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Phone, MapPin, Calendar, Building2, FileText } from "lucide-react";
+import { Phone, MapPin, Calendar, AlignLeft, Building2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 // import ConfirmModal from "../shared/ConfirmModal.jsx";
 import userManagementService from "../../../services/admin/userManagementService.js";
@@ -8,6 +8,7 @@ import { DS, CLINIC_STATUS_DISPLAY, formatDate } from "../../../styles/adminDesi
 const CLINIC_STATUS_COLORS = {
     pending:     "bg-[#9d5d1a] text-white px-3 py-1 rounded-full text-xs font-semibold",
     active:      "bg-[#2d5016] text-white px-3 py-1 rounded-full text-xs font-semibold",
+    disabled:    "bg-[#8A1B1B] text-white px-3 py-1 rounded-full text-xs font-semibold",
     deactivated: "bg-[#333333] text-white px-3 py-1 rounded-full text-xs font-semibold",
 };
 
@@ -113,39 +114,18 @@ function AdminClinicDetail({ clinicId, onBack }) {
                 </div>
 
                 {/* Clinic header */}
-                <div className={`flex items-start gap-4 pb-5 ${DS.dividerClinic}`}>
+                <div className={`flex items-start gap-4 pt-5 pb-5 ${DS.dividerClinic}`}>
                     <div className={DS.profileAvatarClinic}>
                         <Building2 className="w-10 h-10 text-[#2d5016]" />
                     </div>
                     <div className="flex-1 min-w-0">
                         <h2 className={DS.profileName}>{clinicData.clinic_name}</h2>
-                        <p className={DS.profileUsername}>ID: {clinicData.clinic_id}</p>
-                        <span className={CLINIC_STATUS_COLORS[clinicData.clinic_status] || CLINIC_STATUS_COLORS.pending}>
+                        <span className={`${CLINIC_STATUS_COLORS[clinicData.clinic_status] || CLINIC_STATUS_COLORS.pending} mt-2 inline-block`}>
                             {CLINIC_STATUS_DISPLAY[clinicData.clinic_status] || clinicData.clinic_status}
                         </span>
                     </div>
                 </div>
 
-                {/* Clinic Owner */}
-                <div className="py-5">
-                    <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>
-                        Clinic Owner
-                    </h3>
-                    <div className={DS.infoGrid}>
-                        {[
-                            { label: "Owner Name",  value: clinicData.user_name,  icon: Building2 },
-                            { label: "Owner Email", value: clinicData.user_email, icon: Phone },
-                        ].filter((f) => f.value).map(({ label, value, icon: Icon }) => (
-                            <div key={label} className={DS.infoItem}>
-                                <Icon className={`${DS.infoIcon} text-[#2d5016]`} />
-                                <div className="min-w-0">
-                                    <p className={DS.infoLabel}>{label}</p>
-                                    <p className={DS.infoValue}>{value}</p>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
 
                 {/* Clinic Information */}
                 <div className={`py-5 ${DS.dividerClinic}`}>
@@ -167,7 +147,7 @@ function AdminClinicDetail({ clinicId, onBack }) {
                         ))}
                         {clinicData.clinic_desc && (
                             <div className={`${DS.infoItem} md:col-span-2`}>
-                                <FileText className={`${DS.infoIcon} text-[#2d5016]`} />
+                                <AlignLeft className={`${DS.infoIcon} text-[#2d5016]`} />
                                 <div className="min-w-0">
                                     <p className={DS.infoLabel}>Description</p>
                                     <p className="text-sm text-[#333]">{clinicData.clinic_desc}</p>

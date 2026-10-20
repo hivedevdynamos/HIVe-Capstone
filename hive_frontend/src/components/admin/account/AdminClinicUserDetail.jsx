@@ -261,7 +261,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                     <table className={DS.table}>
                         <thead>
                             <tr className={DS.tableHeadRow}>
-                                {["ID", "CLINIC", "ADDRESS", "CREATED DATE", "STATUS", "ACTIONS"].map((h) => (
+                                {["#", "CLINIC", "ADDRESS", "CREATED DATE", "STATUS", "ACTIONS"].map((h) => (
                                     <th key={h} className={DS.tableHeadCell}>{h}</th>
                                 ))}
                             </tr>
