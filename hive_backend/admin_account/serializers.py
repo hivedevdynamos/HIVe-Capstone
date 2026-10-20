@@ -63,9 +63,8 @@ class UserProfileSerializer(serializers.Serializer):
         return []
     
     def get_clinics_count(self, obj):
-        """Get the count of clinics for clinic users"""
         if hasattr(obj, 'userprofile') and obj.userprofile:
-            return obj.userprofile.clinics.count()
+            return obj.userprofile.clinics.filter(clinic_status='active').count()
         return 0
     
     def get_clinics(self, obj):
