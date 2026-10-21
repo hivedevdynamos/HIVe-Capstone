@@ -83,6 +83,11 @@ class ClinicUpdatesSerializer(serializers.ModelSerializer):
     # Include reviewer (admin who approved/rejected) full name and username
     reviewed_by_username = serializers.CharField(source='reviewed_by.username', read_only=True, allow_null=True)
     reviewed_by_email = serializers.CharField(source='reviewed_by.email', read_only=True, allow_null=True)
+
+    # Flattened proof fields
+    proof_name       = serializers.CharField(source='proof_id.proof_name',        read_only=True, allow_null=True)
+    proof_document   = serializers.CharField(source='proof_id.proof_document',    read_only=True, allow_null=True)
+    proof_created_at = serializers.DateTimeField(source='proof_id.proof_created_at', read_only=True, allow_null=True)
     
     class Meta:
         model = ClinicUpdates
@@ -96,6 +101,9 @@ class ClinicUpdatesSerializer(serializers.ModelSerializer):
             'clinic_id',
             'reviewed_by_username',
             'reviewed_by_email',
+            'proof_name', 
+            'proof_document', 
+            'proof_created_at',
         ]
         read_only_fields = fields
 
@@ -106,6 +114,7 @@ class ClinicSerializer(serializers.ModelSerializer):
     user_email = serializers.SerializerMethodField(read_only=True)
     has_pending_updates = serializers.SerializerMethodField(read_only=True)
     pending_updates = serializers.SerializerMethodField(read_only=True)
+    activation_approval = serializers.SerializerMethodField(read_only=True)  
     
     class Meta:
         model = Clinic
@@ -123,6 +132,7 @@ class ClinicSerializer(serializers.ModelSerializer):
             'user_email',
             'has_pending_updates',
             'pending_updates',
+            'activation_approval',  
         ]
         read_only_fields = fields
     
@@ -149,4 +159,19 @@ class ClinicSerializer(serializers.ModelSerializer):
         """Get pending updates for this clinic"""
         updates = obj.updates.filter(update_status='pending')
         return ClinicUpdatesSerializer(updates, many=True).data
+
+    def get_activation_approval(self, obj):
+        first = (
+            obj.updates
+            .filter(update_status='approved')
+            .select_related('reviewed_by')
+            .order_by('update_created_at')
+            .first()
+        )
+        if not first or not first.reviewed_by:
+            return None
+        return {
+            'reviewed_by_username': first.reviewed_by.username,
+            'reviewed_at': first.update_reviewed_at,
+        }
 

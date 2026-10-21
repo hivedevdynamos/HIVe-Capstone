@@ -10,10 +10,11 @@ from rest_framework import status
 from django.contrib.auth.models import User, Group
 from auth_system.models import UserProfile, Clinic, ClinicUpdates, Proof
 from allauth.account.models import EmailAddress
-from .serializers import UserProfileSerializer, ClinicSerializer, ClinicUpdatesSerializer
+from .serializers import UserProfileSerializer, ClinicSerializer, ClinicUpdatesSerializer, ProofSerializer
 from notif_activity.services import log_activity_and_notify, log_activity, create_notification
 from notif_activity.models import Notification, ActivityLog
 from django.conf import settings
+from django.core.paginator import Paginator
 from django.core.mail import send_mail
 
 # Group IDs (consistent with auth_group table)
@@ -889,6 +890,69 @@ def reject_clinic_update(request, update_id):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
 
+@api_view(['GET'])
+@permission_classes([IsAdminUser])
+def get_clinic_updates(request, clinic_id):
+    try:
+        clinic = Clinic.objects.get(pk=clinic_id)
+    except Clinic.DoesNotExist:
+        return Response({'error': 'Clinic not found.'}, status=404)
+
+    updates = clinic.updates.select_related('reviewed_by', 'proof_id').all()
+
+    status = request.query_params.get('status')
+    if status and status != 'all':
+        updates = updates.filter(update_status=status)
+
+    search = request.query_params.get('search', '').strip()
+    if search:
+        updates = updates.filter(update_desc__icontains=search)
+
+    sort = request.query_params.get('sort', 'newest')
+    updates = updates.order_by('update_created_at' if sort == 'oldest' else '-update_created_at')
+
+    page_size = int(request.query_params.get('page_size', 10))
+    page_num  = int(request.query_params.get('page', 1))
+    paginator = Paginator(updates, page_size)
+    page      = paginator.get_page(page_num)
+
+    return Response({
+        'count':        paginator.count,
+        'total_pages':  paginator.num_pages,
+        'current_page': page_num,
+        'page_size':    page_size,
+        'results':      ClinicUpdatesSerializer(page.object_list, many=True).data,
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAdminUser])
+def get_clinic_proofs(request, clinic_id):
+    try:
+        clinic = Clinic.objects.get(pk=clinic_id)
+    except Clinic.DoesNotExist:
+        return Response({'error': 'Clinic not found.'}, status=404)
+
+    proof_ids = (
+        clinic.updates
+        .filter(proof_id__isnull=False)
+        .values_list('proof_id', flat=True)
+        .distinct()
+    )
+    proofs = Proof.objects.filter(pk__in=proof_ids).order_by('-proof_created_at')
+
+    page_size = int(request.query_params.get('page_size', 10))
+    page_num  = int(request.query_params.get('page', 1))
+    paginator = Paginator(proofs, page_size)
+    page      = paginator.get_page(page_num)
+
+    return Response({
+        'count':        paginator.count,
+        'total_pages':  paginator.num_pages,
+        'current_page': page_num,
+        'page_size':    page_size,
+        'results':      ProofSerializer(page.object_list, many=True).data,
+    })
 
 # @api_view(['POST'])
 # @permission_classes([IsAdminUser])

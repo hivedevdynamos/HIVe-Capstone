@@ -1,32 +1,347 @@
-import { useState, useEffect } from "react";
-import { Phone, MapPin, Calendar, AlignLeft, Building2 } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import {
+    Phone, MapPin, Calendar, AlignLeft, Building2,
+    FileText, ChevronLeft, ChevronRight, X, Clock, Eye,
+} from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-// import ConfirmModal from "../shared/ConfirmModal.jsx";
+import ConfirmModal from "../shared/ConfirmModal.jsx";
+import ProofViewModal from "./ProofViewModal.jsx";
 import userManagementService from "../../../services/admin/userManagementService.js";
-import { DS, CLINIC_STATUS_DISPLAY, formatDate } from "../../../styles/adminDesignSystem.js";
+import {
+    DS,
+    CLINIC_STATUS_DISPLAY,
+    formatDate,
+} from "../../../styles/adminDesignSystem.js";
 
-const CLINIC_STATUS_COLORS = {
-    pending:     "bg-[#9d5d1a] text-white px-3 py-1 rounded-full text-xs font-semibold",
-    active:      "bg-[#2d5016] text-white px-3 py-1 rounded-full text-xs font-semibold",
-    disabled:    "bg-[#8A1B1B] text-white px-3 py-1 rounded-full text-xs font-semibold",
-    deactivated: "bg-[#333333] text-white px-3 py-1 rounded-full text-xs font-semibold",
+const UPDATE_STATUS_BADGE = {
+    pending:  "bg-[#9d5d1a] text-white px-2 py-0.5 rounded-full text-xs font-semibold",
+    approved: "bg-[#317C40] text-white px-2 py-0.5 rounded-full text-xs font-semibold",
+    rejected: "bg-[#8A1B1B] text-white px-2 py-0.5 rounded-full text-xs font-semibold",
 };
 
+const UPDATE_STATUS_LABEL = {
+    pending:  "Pending",
+    approved: "Approved",
+    rejected: "Rejected",
+};
+
+const UPDATES_PAGE_SIZE = 5;
+const PROOFS_PAGE_SIZE  = 5;
+
+// ─── Clinic Change Modal ──────────────────────────────────────────────────────
+
+function ClinicChangeModal({
+    isOpen, onClose, update,
+    onApprove, onReject, isApproving, isRejecting,
+}) {
+    if (!isOpen || !update) return null;
+    const isPending = update.update_status === "pending";
+
+    return (
+        <div className="fixed inset-0 backdrop-blur-sm bg-black/40 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg border border-[#dae8dd]">
+
+                <div className="flex items-center justify-between px-6 py-4 bg-[#2d5016] rounded-t-xl">
+                    <h2 className="text-base font-semibold text-white">Clinic Change Request</h2>
+                    <button onClick={onClose} className="p-1 hover:bg-[#1f3510] rounded transition">
+                        <X className="w-5 h-5 text-white" />
+                    </button>
+                </div>
+
+                <div className="px-6 py-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                        <span className={UPDATE_STATUS_BADGE[update.update_status] || UPDATE_STATUS_BADGE.pending}>
+                            {UPDATE_STATUS_LABEL[update.update_status] || update.update_status}
+                        </span>
+                        <span className="text-xs text-[#666]">
+                            Submitted {formatDate(update.update_created_at, true)}
+                        </span>
+                    </div>
+
+                    <div>
+                        <p className={DS.infoLabel}>Change Description</p>
+                        <p className="text-sm text-[#333] mt-1 leading-relaxed">
+                            {update.update_desc || "—"}
+                        </p>
+                    </div>
+
+                    {update.proof_name && (
+                        <div className="bg-[#f9f9f9] border border-[#dae8dd] rounded-lg p-3 flex items-start gap-3">
+                            <FileText className="w-5 h-5 text-[#2d5016] flex-shrink-0 mt-0.5" />
+                            <div className="min-w-0">
+                                <p className={DS.infoLabel}>Attached Proof</p>
+                                <p className="text-sm font-semibold text-[#333] truncate">{update.proof_name}</p>
+                                {update.proof_created_at && (
+                                    <p className="text-xs text-[#666] mt-0.5">
+                                        Uploaded {formatDate(update.proof_created_at)}
+                                    </p>
+                                )}
+                                {update.proof_document && (
+                                    <a
+                                        href={
+                                            update.proof_document.startsWith("http")
+                                                ? update.proof_document
+                                                : `${import.meta.env.VITE_SUPABASE_STORAGE_URL}/${update.proof_document}`
+                                        }
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-xs text-[#2d5016] underline mt-1 inline-block"
+                                    >
+                                        View document ↗
+                                    </a>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {!isPending && update.reviewed_by_username && (
+                        <p className="text-xs text-[#666]">
+                            {UPDATE_STATUS_LABEL[update.update_status]} by{" "}
+                            <span className="font-semibold text-[#333]">{update.reviewed_by_username}</span>
+                            {update.update_reviewed_at && <> on {formatDate(update.update_reviewed_at, true)}</>}
+                        </p>
+                    )}
+                </div>
+
+                <div className="px-6 py-4 border-t border-[#dae8dd] bg-[#f9faf9] rounded-b-xl flex justify-between items-center gap-3">
+                    <button
+                        onClick={onClose}
+                        className="px-4 py-2 rounded-lg border border-[#ccc] text-sm text-[#555] hover:bg-[#f0f0f0] transition"
+                    >
+                        Close
+                    </button>
+                    {isPending && (
+                        <div className="flex gap-2">
+                            <button
+                                onClick={() => onReject(update.update_id)}
+                                disabled={isRejecting || isApproving}
+                                className={DS.btnPrimary}
+                            >
+                                {isRejecting ? "Rejecting…" : "Reject"}
+                            </button>
+                            <button
+                                onClick={() => onApprove(update.update_id)}
+                                disabled={isApproving || isRejecting}
+                                className={DS.btnClinic}
+                            >
+                                {isApproving ? "Approving…" : "Approve"}
+                            </button>
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ─── All Changes sub-view ─────────────────────────────────────────────────────
+
+function AllChangesView({ clinicId, onSelectUpdate }) {
+    const [updates, setUpdates]       = useState([]);
+    const [isLoading, setIsLoading]   = useState(false);
+    const [error, setError]           = useState(null);
+    const [statusFilter, setStatus]   = useState("all");
+    const [page, setPage]             = useState(1);
+    const [totalPages, setTotalPages] = useState(1);
+    const [total, setTotal]           = useState(0);
+
+    const fetchUpdates = useCallback(async () => {
+        setIsLoading(true);
+        setError(null);
+        try {
+            const res = await userManagementService.getClinicUpdates(clinicId, {
+                status: statusFilter,
+                sort: "newest",
+                page,
+                page_size: UPDATES_PAGE_SIZE,
+            });
+            setUpdates(res.results ?? []);
+            setTotalPages(res.total_pages ?? 1);
+            setTotal(res.count ?? 0);
+        } catch {
+            setError("Failed to load change history.");
+        } finally {
+            setIsLoading(false);
+        }
+    }, [clinicId, statusFilter, page]);
+
+    useEffect(() => { fetchUpdates(); }, [fetchUpdates]);
+    useEffect(() => { setPage(1); }, [statusFilter]);
+
+    return (
+        <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+                {["all", "pending", "approved", "rejected"].map((s) => (
+                    <button
+                        key={s}
+                        onClick={() => setStatus(s)}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold transition border ${
+                            statusFilter === s
+                                ? "bg-[#2d5016] text-white border-[#2d5016]"
+                                : "bg-white text-[#555] border-[#ccc] hover:border-[#2d5016] hover:text-[#2d5016]"
+                        }`}
+                    >
+                        {s === "all" ? "All" : UPDATE_STATUS_LABEL[s]}
+                    </button>
+                ))}
+                <span className="ml-auto text-xs text-[#666]">{total} record{total !== 1 ? "s" : ""}</span>
+            </div>
+
+            {isLoading ? (
+                <p className={DS.tableLoading}>Loading changes…</p>
+            ) : error ? (
+                <p className="text-sm text-red-500">{error}</p>
+            ) : updates.length === 0 ? (
+                <p className={DS.tableEmpty}>No change records found.</p>
+            ) : (
+                <div className="space-y-2">
+                    {updates.map((u) => (
+                        <button
+                            key={u.update_id}
+                            onClick={() => onSelectUpdate(u)}
+                            className="w-full text-left bg-white border border-[#dae8dd] rounded-lg p-3 hover:bg-[#f0f5f1] transition"
+                        >
+                            <div className="flex items-start justify-between gap-2">
+                                <p className="text-sm text-[#333] line-clamp-2 flex-1">{u.update_desc || "—"}</p>
+                                <span className={UPDATE_STATUS_BADGE[u.update_status] || UPDATE_STATUS_BADGE.pending}>
+                                    {UPDATE_STATUS_LABEL[u.update_status] || u.update_status}
+                                </span>
+                            </div>
+                            <p className="text-xs text-[#666] mt-1">{formatDate(u.update_created_at, true)}</p>
+                        </button>
+                    ))}
+                </div>
+            )}
+
+            {totalPages > 1 && (
+                <div className="flex items-center justify-between pt-1">
+                    <span className="text-xs text-[#666]">Page {page} of {totalPages}</span>
+                    <div className="flex gap-1">
+                        <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className={DS.paginationBtn}>
+                            <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages} className={DS.paginationBtn}>
+                            <ChevronRight className="w-4 h-4" />
+                        </button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+// ─── Proof Documents table ────────────────────────────────────────────────────
+
+function ProofDocumentsTable({ clinicId, onViewProof }) {
+    const [proofs, setProofs]         = useState([]);
+    const [isLoading, setIsLoading]   = useState(false);
+    const [error, setError]           = useState(null);
+    const [page, setPage]             = useState(1);
+    const [totalPages, setTotalPages] = useState(1);
+    const [total, setTotal]           = useState(0);
+
+    const fetchProofs = useCallback(async () => {
+        setIsLoading(true);
+        setError(null);
+        try {
+            const res = await userManagementService.getClinicProofs(clinicId, {
+                page,
+                page_size: PROOFS_PAGE_SIZE,
+            });
+            setProofs(res.results ?? []);
+            setTotalPages(res.total_pages ?? 1);
+            setTotal(res.count ?? 0);
+        } catch {
+            setError("Failed to load proof documents.");
+        } finally {
+            setIsLoading(false);
+        }
+    }, [clinicId, page]);
+
+    useEffect(() => { fetchProofs(); }, [fetchProofs]);
+
+    if (isLoading) return <p className={DS.tableLoading}>Loading proof documents…</p>;
+    if (error)     return <p className="text-sm text-red-500">{error}</p>;
+    if (proofs.length === 0) return <p className={DS.tableEmpty}>No proof documents on file.</p>;
+
+    return (
+        <div className="space-y-2">
+            <span className="text-xs text-[#666]">{total} document{total !== 1 ? "s" : ""}</span>
+            <div className={DS.tableWrapper}>
+                <div className={DS.tableScroll}>
+                    <table className={DS.table}>
+                        <thead>
+                            <tr className={DS.tableHeadRow}>
+                                <th className={DS.tableHeadCell}>Document Name</th>
+                                <th className={DS.tableHeadCell}>Uploaded</th>
+                                <th className={DS.tableHeadCell}></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {proofs.map((proof, idx) => (
+                                <tr key={proof.proof_id} className={idx % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd}>
+                                    <td className={DS.tableCell}>
+                                        <div className="flex items-center gap-2">
+                                            <FileText className="w-4 h-4 text-[#2d5016] flex-shrink-0" />
+                                            <span className="font-medium">{proof.proof_name || "—"}</span>
+                                        </div>
+                                    </td>
+                                    <td className={DS.tableCellMuted}>{formatDate(proof.proof_created_at)}</td>
+                                    <td className={DS.tableCell}>
+                                        <button onClick={() => onViewProof(proof)} className={DS.btnView}>
+                                            <Eye className="w-3 h-3 inline mr-1" />
+                                            View
+                                        </button>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+
+                {totalPages > 1 && (
+                    <div className={DS.paginationWrapper}>
+                        <span className={DS.paginationText}>Page {page} of {totalPages}</span>
+                        <div className="flex gap-1">
+                            <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className={DS.paginationBtn}>
+                                <ChevronLeft className="w-4 h-4" />
+                            </button>
+                            <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages} className={DS.paginationBtn}>
+                                <ChevronRight className="w-4 h-4" />
+                            </button>
+                        </div>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+// ─── Main component ───────────────────────────────────────────────────────────
+
 function AdminClinicDetail({ clinicId, onBack }) {
-    const [clinicData, setClinicData]         = useState(null);
-    const [isLoading, setIsLoading]           = useState(false);
-    const [error, setError]                   = useState(null);
-    // const [showDeactivateModal, setShowDeactivateModal] = useState(false);
-    // const [isUpdating, setIsUpdating]         = useState(false);
-    const [approvingUpdateId, setApprovingUpdateId] = useState(null);
-    const [rejectingUpdateId, setRejectingUpdateId] = useState(null);
     const queryClient = useQueryClient();
 
-    useEffect(() => {
-        if (clinicId) fetchClinicDetail();
-    }, [clinicId]);
+    const [clinicData, setClinicData] = useState(null);
+    const [isLoading, setIsLoading]   = useState(false);
+    const [error, setError]           = useState(null);
+    const [activeTab, setActiveTab]   = useState("overview");
 
-    const fetchClinicDetail = async () => {
+    const [selectedUpdate, setSelectedUpdate]   = useState(null);
+    const [showChangeModal, setShowChangeModal] = useState(false);
+    const [approvingUpdateId, setApprovingUpdateId] = useState(null);
+    const [rejectingUpdateId, setRejectingUpdateId] = useState(null);
+
+    const [confirmAction, setConfirmAction]       = useState(null);
+    const [showConfirmModal, setShowConfirmModal] = useState(false);
+    const [isActioning, setIsActioning]           = useState(false);
+
+    const [proofToView, setProofToView]       = useState(null);
+    const [showProofModal, setShowProofModal] = useState(false);
+
+    const [changesRefreshKey, setChangesRefreshKey] = useState(0);
+
+    const fetchClinicDetail = useCallback(async () => {
         setIsLoading(true);
         setError(null);
         try {
@@ -37,64 +352,63 @@ function AdminClinicDetail({ clinicId, onBack }) {
         } finally {
             setIsLoading(false);
         }
+    }, [clinicId]);
+
+    useEffect(() => {
+        if (clinicId) fetchClinicDetail();
+    }, [clinicId, fetchClinicDetail]);
+
+    const openApproveConfirm = (updateId) => {
+        setConfirmAction({ type: "approve", updateId });
+        setShowConfirmModal(true);
     };
 
-    // const handleDeactivate = async () => {
-    //     setIsUpdating(true);
-    //     try {
-    //         await userManagementService.deactivateClinic(clinicId);
-    //         setShowDeactivateModal(false);
-    //         await fetchClinicDetail();
-    //         queryClient.invalidateQueries({ queryKey: ["clinics"] });
-    //     } catch {
-    //         setError("Failed to deactivate clinic.");
-    //     } finally {
-    //         setIsUpdating(false);
-    //     }
-    // };
+    const openRejectConfirm = (updateId) => {
+        setConfirmAction({ type: "reject", updateId });
+        setShowConfirmModal(true);
+    };
 
-    // const handleReactivate = async () => {
-    //     setIsUpdating(true);
-    //     try {
-    //         await userManagementService.reactivateClinic(clinicId);
-    //         await fetchClinicDetail();
-    //         queryClient.invalidateQueries({ queryKey: ["clinics"] });
-    //     } catch {
-    //         setError("Failed to reactivate clinic.");
-    //     } finally {
-    //         setIsUpdating(false);
-    //     }
-    // };
+    const handleConfirmAction = async () => {
+        if (!confirmAction) return;
+        const { type, updateId } = confirmAction;
 
-    const handleApproveUpdate = async (updateId) => {
-        setApprovingUpdateId(updateId);
+        setIsActioning(true);
+        if (type === "approve") setApprovingUpdateId(updateId);
+        else                    setRejectingUpdateId(updateId);
+
         try {
-            await userManagementService.approveClinicUpdate(updateId);
+            if (type === "approve") {
+                await userManagementService.approveClinicUpdate(updateId);
+            } else {
+                await userManagementService.rejectClinicUpdate(updateId);
+            }
+            setShowConfirmModal(false);
+            setShowChangeModal(false);
+            setSelectedUpdate(null);
             await fetchClinicDetail();
+            setChangesRefreshKey((k) => k + 1);
             queryClient.invalidateQueries({ queryKey: ["clinics"] });
         } catch {
-            setError("Failed to approve clinic update.");
+            setError(`Failed to ${type} clinic update.`);
         } finally {
+            setIsActioning(false);
             setApprovingUpdateId(null);
-        }
-    };
-
-    const handleRejectUpdate = async (updateId) => {
-        setRejectingUpdateId(updateId);
-        try {
-            await userManagementService.rejectClinicUpdate(updateId);
-            await fetchClinicDetail();
-            queryClient.invalidateQueries({ queryKey: ["clinics"] });
-        } catch {
-            setError("Failed to reject clinic update.");
-        } finally {
             setRejectingUpdateId(null);
+            setConfirmAction(null);
         }
     };
 
-    if (isLoading) return (
-        <p className={DS.tableLoading}>Loading clinic details...</p>
-    );
+    const handleSelectUpdate = (update) => {
+        setSelectedUpdate(update);
+        setShowChangeModal(true);
+    };
+
+    const handleViewProof = (proof) => {
+        setProofToView(proof);
+        setShowProofModal(true);
+    };
+
+    if (isLoading) return <p className={DS.tableLoading}>Loading clinic details…</p>;
 
     if (error) return (
         <div className={DS.cardClinic}>
@@ -105,164 +419,261 @@ function AdminClinicDetail({ clinicId, onBack }) {
 
     if (!clinicData) return null;
 
+    const hasPending = clinicData.has_pending_updates && clinicData.pending_updates?.length > 0;
+    const approval   = clinicData.activation_approval;
+
+    const TABS = [
+        { key: "overview", label: "Overview" },
+        { key: "changes",  label: `Changes${hasPending ? ` (${clinicData.pending_updates.length} pending)` : ""}` },
+        { key: "proofs",   label: "Proof Documents" },
+    ];
+
     return (
         <>
             <div className={DS.cardClinic}>
-                {/* Role badge */}
                 <div className="flex items-center justify-end mb-4">
                     <span className={DS.roleBadgeClinic}>Clinic Details</span>
                 </div>
 
-                {/* Clinic header */}
+                {/* Header */}
                 <div className={`flex items-start gap-4 pt-5 pb-5 ${DS.dividerClinic}`}>
                     <div className={DS.profileAvatarClinic}>
                         <Building2 className="w-10 h-10 text-[#2d5016]" />
                     </div>
                     <div className="flex-1 min-w-0">
                         <h2 className={DS.profileName}>{clinicData.clinic_name}</h2>
-                        <span className={`${CLINIC_STATUS_COLORS[clinicData.clinic_status] || CLINIC_STATUS_COLORS.pending} mt-2 inline-block`}>
-                            {CLINIC_STATUS_DISPLAY[clinicData.clinic_status] || clinicData.clinic_status}
-                        </span>
-                    </div>
-                </div>
-
-
-                {/* Clinic Information */}
-                <div className={`py-5 ${DS.dividerClinic}`}>
-                    <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>
-                        Clinic Information
-                    </h3>
-                    <div className={DS.infoGrid}>
-                        {[
-                            { label: "Address",        value: clinicData.clinic_address,      icon: MapPin },
-                            { label: "Contact Number", value: clinicData.clinic_contact_info, icon: Phone },
-                        ].filter((f) => f.value).map(({ label, value, icon: Icon }) => (
-                            <div key={label} className={DS.infoItem}>
-                                <Icon className={`${DS.infoIcon} text-[#2d5016]`} />
-                                <div className="min-w-0">
-                                    <p className={DS.infoLabel}>{label}</p>
-                                    <p className={DS.infoValue}>{value}</p>
-                                </div>
-                            </div>
-                        ))}
-                        {clinicData.clinic_desc && (
-                            <div className={`${DS.infoItem} md:col-span-2`}>
-                                <AlignLeft className={`${DS.infoIcon} text-[#2d5016]`} />
-                                <div className="min-w-0">
-                                    <p className={DS.infoLabel}>Description</p>
-                                    <p className="text-sm text-[#333]">{clinicData.clinic_desc}</p>
-                                </div>
-                            </div>
+                        <div className="flex flex-wrap items-center gap-2 mt-2">
+                            <span className={DS.clinicStatus[clinicData.clinic_status] || DS.clinicStatus.pending}>
+                                {CLINIC_STATUS_DISPLAY[clinicData.clinic_status] || clinicData.clinic_status}
+                            </span>
+                            {hasPending && (
+                                <span className="flex items-center gap-1 text-xs font-semibold text-[#9d5d1a]">
+                                    <Clock className="w-3 h-3" />
+                                    {clinicData.pending_updates.length} pending change{clinicData.pending_updates.length !== 1 ? "s" : ""}
+                                </span>
+                            )}
+                        </div>
+                        {approval && (
+                            <p className="text-xs text-[#666] mt-1">
+                                Activated by{" "}
+                                <span className="font-semibold text-[#333]">{approval.reviewed_by_username}</span>
+                                {approval.reviewed_at && <> on {formatDate(approval.reviewed_at)}</>}
+                            </p>
                         )}
                     </div>
                 </div>
 
-                {/* Timeline */}
-                <div className={`py-5 ${DS.dividerClinic}`}>
-                    <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>
-                        Timeline
-                    </h3>
-                    <div className={DS.infoGrid}>
-                        {[
-                            { label: "Created Date",     value: formatDate(clinicData.clinic_created_at, true) },
-                            { label: "Deactivated Date", value: formatDate(clinicData.clinic_deactivated_at, true) },
-                        ].filter((f) => f.value !== "—").map(({ label, value }) => (
-                            <div key={label} className={DS.infoItem}>
-                                <Calendar className={`${DS.infoIcon} text-[#2d5016]`} />
-                                <div className="min-w-0">
-                                    <p className={DS.infoLabel}>{label}</p>
-                                    <p className={DS.infoValue}>{value}</p>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
+                {/* Tabs */}
+                <div className="flex gap-0 border-b border-[#dae8dd] mt-1 -mx-5 px-5">
+                    {TABS.map((tab) => (
+                        <button
+                            key={tab.key}
+                            onClick={() => setActiveTab(tab.key)}
+                            className={`px-4 py-2.5 text-sm font-semibold transition border-b-2 -mb-px ${
+                                activeTab === tab.key
+                                    ? "border-[#2d5016] text-[#2d5016]"
+                                    : "border-transparent text-[#666] hover:text-[#2d5016]"
+                            }`}
+                        >
+                            {tab.label}
+                        </button>
+                    ))}
                 </div>
 
-                {/* Pending Updates */}
-                {clinicData.has_pending_updates && clinicData.pending_updates?.length > 0 && (
-                    <div className={`py-5 ${DS.dividerClinic}`}>
-                        <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>
-                            Pending Updates ({clinicData.pending_updates.length})
-                        </h3>
-                        <div className="space-y-3">
-                            {clinicData.pending_updates.map((update) => (
-                                <div
-                                    key={update.update_id}
-                                    className="bg-[#f9f9f9] border border-[#dae8dd] rounded-lg p-4"
-                                >
-                                    <div className="mb-2">
-                                        <p className={DS.infoLabel}>Description</p>
-                                        <p className="text-sm font-semibold text-[#333]">
-                                            {update.update_desc}
-                                        </p>
+                {/* Overview */}
+                {activeTab === "overview" && (
+                    <div className="space-y-0 mt-1">
+                        <div className={`py-5 ${DS.dividerClinic}`}>
+                            <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>Clinic Information</h3>
+                            <div className={DS.infoGrid}>
+                                {[
+                                    { label: "Address",        value: clinicData.clinic_address,      icon: MapPin },
+                                    { label: "Contact Number", value: clinicData.clinic_contact_info, icon: Phone },
+                                ]
+                                    .filter((f) => f.value)
+                                    .map(({ label, value, icon: Icon }) => (
+                                        <div key={label} className={DS.infoItem}>
+                                            <Icon className={`${DS.infoIcon} text-[#2d5016]`} />
+                                            <div className="min-w-0">
+                                                <p className={DS.infoLabel}>{label}</p>
+                                                <p className={DS.infoValue}>{value}</p>
+                                            </div>
+                                        </div>
+                                    ))}
+                                {clinicData.clinic_desc && (
+                                    <div className={`${DS.infoItem} md:col-span-2`}>
+                                        <AlignLeft className={`${DS.infoIcon} text-[#2d5016]`} />
+                                        <div className="min-w-0">
+                                            <p className={DS.infoLabel}>Description</p>
+                                            <p className="text-sm text-[#333]">{clinicData.clinic_desc}</p>
+                                        </div>
                                     </div>
-                                    <div className="mb-3">
-                                        <p className={DS.infoLabel}>Submitted</p>
-                                        <p className="text-sm font-semibold text-[#333]">
-                                            {formatDate(update.update_created_at, true)}
-                                        </p>
-                                    </div>
-                                    <div className="flex gap-2 justify-end">
-                                        <button
-                                            onClick={() => handleRejectUpdate(update.update_id)}
-                                            disabled={rejectingUpdateId === update.update_id}
-                                            className={DS.btnPrimary}
-                                        >
-                                            {rejectingUpdateId === update.update_id ? "Rejecting..." : "Reject"}
-                                        </button>
-                                        <button
-                                            onClick={() => handleApproveUpdate(update.update_id)}
-                                            disabled={approvingUpdateId === update.update_id}
-                                            className={DS.btnClinic}
-                                        >
-                                            {approvingUpdateId === update.update_id ? "Approving..." : "Approve"}
-                                        </button>
-                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        {(clinicData.user_name || clinicData.user_email) && (
+                            <div className={`py-5 ${DS.dividerClinic}`}>
+                                <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>Clinic Owner</h3>
+                                <div className={DS.infoGrid}>
+                                    {clinicData.user_name && (
+                                        <div className={DS.infoItem}>
+                                            <Building2 className={`${DS.infoIcon} text-[#2d5016]`} />
+                                            <div className="min-w-0">
+                                                <p className={DS.infoLabel}>Name</p>
+                                                <p className={DS.infoValue}>{clinicData.user_name}</p>
+                                            </div>
+                                        </div>
+                                    )}
+                                    {clinicData.user_email && (
+                                        <div className={DS.infoItem}>
+                                            <Phone className={`${DS.infoIcon} text-[#2d5016]`} />
+                                            <div className="min-w-0">
+                                                <p className={DS.infoLabel}>Email</p>
+                                                <p className={DS.infoValue}>{clinicData.user_email}</p>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
-                            ))}
+                            </div>
+                        )}
+
+                        <div className="py-5">
+                            <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>Timeline</h3>
+                            <div className={DS.infoGrid}>
+                                {[
+                                    { label: "Created Date",     value: formatDate(clinicData.clinic_created_at, true) },
+                                    { label: "Deactivated Date", value: formatDate(clinicData.clinic_deactivated_at, true) },
+                                ]
+                                    .filter((f) => f.value !== "—")
+                                    .map(({ label, value }) => (
+                                        <div key={label} className={DS.infoItem}>
+                                            <Calendar className={`${DS.infoIcon} text-[#2d5016]`} />
+                                            <div className="min-w-0">
+                                                <p className={DS.infoLabel}>{label}</p>
+                                                <p className={DS.infoValue}>{value}</p>
+                                            </div>
+                                        </div>
+                                    ))}
+                            </div>
                         </div>
                     </div>
                 )}
 
-                {/* Deactivate / Reactivate action */}
-                {/* <div className="pt-4 flex justify-end">
-                    {clinicData.clinic_status !== "deactivated" ? (
-                        <button
-                            onClick={() => setShowDeactivateModal(true)}
-                            disabled={isUpdating}
-                            className={DS.btnPrimary}
-                        >
-                            {isUpdating ? "Deactivating..." : "Deactivate Clinic"}
-                        </button>
-                    ) : (
-                        <button
-                            onClick={handleReactivate}
-                            disabled={isUpdating}
-                            className={DS.btnEnable}
-                        >
-                            {isUpdating ? "Reactivating..." : "Reactivate Clinic"}
-                        </button>
-                    )}
-                </div> */}
-            </div> 
+                {/* Changes */}
+                {activeTab === "changes" && (
+                    <div className="py-5 space-y-6">
+                        {hasPending && (
+                            <div className="space-y-3">
+                                <h3 className={`${DS.sectionHeader} text-[#9d5d1a]`}>
+                                    Pending Changes ({clinicData.pending_updates.length})
+                                </h3>
+                                {clinicData.pending_updates.map((update) => (
+                                    <div key={update.update_id} className="bg-[#fffbf5] border border-[#f0d5a0] rounded-lg p-4">
+                                        <div className="flex items-start justify-between gap-3 mb-2">
+                                            <div className="flex-1 min-w-0">
+                                                <p className={DS.infoLabel}>Description</p>
+                                                <p className="text-sm font-semibold text-[#333] mt-0.5">{update.update_desc}</p>
+                                            </div>
+                                            <span className={UPDATE_STATUS_BADGE.pending}>Pending</span>
+                                        </div>
 
-            {/* <ConfirmModal
-                isOpen={showDeactivateModal}
-                onClose={() => setShowDeactivateModal(false)}
-                onConfirm={handleDeactivate}
-                isLoading={isUpdating}
-                title="Deactivate this clinic?"
-                description={[
-                    "This action will deactivate the clinic.",
-                    "Users will no longer be able to access it.",
-                ]}
-                note="You can reactivate the clinic at any time."
+                                        {update.proof_name && (
+                                            <div className="flex items-center gap-2 text-xs text-[#666] mb-3">
+                                                <FileText className="w-3.5 h-3.5 text-[#2d5016]" />
+                                                <span>{update.proof_name}</span>
+                                            </div>
+                                        )}
+
+                                        <div className="flex items-center justify-between">
+                                            <p className="text-xs text-[#666]">
+                                                Submitted {formatDate(update.update_created_at, true)}
+                                            </p>
+                                            <div className="flex gap-2">
+                                                <button
+                                                    onClick={() => handleSelectUpdate(update)}
+                                                    className="text-xs text-[#2d5016] underline"
+                                                >
+                                                    View detail
+                                                </button>
+                                                <button
+                                                    onClick={() => openRejectConfirm(update.update_id)}
+                                                    disabled={rejectingUpdateId === update.update_id}
+                                                    className={DS.btnPrimary}
+                                                    style={{ padding: "4px 12px", fontSize: "0.75rem" }}
+                                                >
+                                                    {rejectingUpdateId === update.update_id ? "Rejecting…" : "Reject"}
+                                                </button>
+                                                <button
+                                                    onClick={() => openApproveConfirm(update.update_id)}
+                                                    disabled={approvingUpdateId === update.update_id}
+                                                    className={DS.btnClinic}
+                                                    style={{ padding: "4px 12px", fontSize: "0.75rem" }}
+                                                >
+                                                    {approvingUpdateId === update.update_id ? "Approving…" : "Approve"}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        <div className="space-y-3">
+                            <h3 className={`${DS.sectionHeader} text-[#2d5016]`}>All Changes</h3>
+                            <AllChangesView
+                                key={changesRefreshKey}
+                                clinicId={clinicId}
+                                onSelectUpdate={handleSelectUpdate}
+                            />
+                        </div>
+                    </div>
+                )}
+
+                {/* Proofs */}
+                {activeTab === "proofs" && (
+                    <div className="py-5">
+                        <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>Proof Documents</h3>
+                        <ProofDocumentsTable clinicId={clinicId} onViewProof={handleViewProof} />
+                    </div>
+                )}
+            </div>
+
+            <ClinicChangeModal
+                isOpen={showChangeModal}
+                onClose={() => { setShowChangeModal(false); setSelectedUpdate(null); }}
+                update={selectedUpdate}
+                onApprove={openApproveConfirm}
+                onReject={openRejectConfirm}
+                isApproving={isActioning && confirmAction?.type === "approve"}
+                isRejecting={isActioning && confirmAction?.type === "reject"}
+            />
+
+            <ConfirmModal
+                isOpen={showConfirmModal}
+                onClose={() => { setShowConfirmModal(false); setConfirmAction(null); }}
+                onConfirm={handleConfirmAction}
+                isLoading={isActioning}
+                title={confirmAction?.type === "approve" ? "Approve this change?" : "Reject this change?"}
+                description={
+                    confirmAction?.type === "approve"
+                        ? ["The clinic's update will be applied immediately.", "This action cannot be undone."]
+                        : ["The clinic's change request will be rejected.", "This action cannot be undone."]
+                }
                 itemLabel="Clinic"
                 itemName={clinicData?.clinic_name}
-                confirmLabel="Deactivate"
-                loadingLabel="Deactivating..."
-            /> */}
+                confirmLabel={confirmAction?.type === "approve" ? "Approve" : "Reject"}
+                loadingLabel={confirmAction?.type === "approve" ? "Approving…" : "Rejecting…"}
+            />
 
+            {proofToView && (
+                <ProofViewModal
+                    isOpen={showProofModal}
+                    onClose={() => { setShowProofModal(false); setProofToView(null); }}
+                    proofs={[proofToView]}
+                    userStatus="active"
+                />
+            )}
         </>
     );
 }

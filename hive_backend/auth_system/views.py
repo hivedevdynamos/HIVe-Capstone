@@ -552,7 +552,11 @@ def signin(request):
                 ).exists()
                 if not is_verified:
                     return Response({"success": False, "message": "Email not verified. Please check your inbox for the verification."}, status=status.HTTP_401_UNAUTHORIZED)
-            
+
+        # ── Update last_login manually (JWT auth bypasses Django's login()) ──
+        user.last_login = timezone.now()
+        user.save(update_fields=['last_login'])
+
         # Create JWT tokens (access + refresh). We'll store the access token in an HttpOnly cookie.
         refresh = RefreshToken.for_user(user)
         access_token = str(refresh.access_token)
