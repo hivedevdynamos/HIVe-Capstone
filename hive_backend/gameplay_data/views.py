@@ -6,18 +6,14 @@ from rest_framework.decorators import (
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
 from django.db import transaction
-from django.utils import timezone
 from rest_framework import status
 import json
 from geopy.geocoders import Nominatim
 from geopy.exc import GeocoderTimedOut, GeocoderServiceError
 
-from risk_pipeline.models import Session
-from .models import GameThread, GameBeat, BeatProgress
+from risk_pipeline.models import Session, Assessment
+from .models import GameThread
 
-# ==========================================
-# STEP 1: RESOLVE SESSION
-# ==========================================
 @api_view(['GET'])
 @authentication_classes([])
 @permission_classes([AllowAny])
@@ -30,7 +26,7 @@ def resolve_session(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    # Branch A Check: Active session lookup
+    # Active session lookup
     session = (
         Session.objects.filter(sess_token=sess_token, sess_is_active=True)
         .order_by('-sess_started_at')
@@ -38,25 +34,16 @@ def resolve_session(request):
     )
 
     if session:
-        # Find active incomplete beat_id
-        active_progress = BeatProgress.objects.filter(
-            sess_id=session.pk, prog_is_completed=False
-        ).first()
-
-        current_beat_id = active_progress.beat_id_id if active_progress else None
-
         return Response(
             {
                 'found': True,
                 'sess_id': session.pk,
                 'thread_id': session.thread_id_id if hasattr(session, 'thread_id_id') else session.thread_id,
-                'sess_tone': getattr(session, 'sess_tone', 'NEUTRAL'),
-                'current_beat_id': current_beat_id,
             },
             status=status.HTTP_200_OK,
         )
 
-    # Branch B: No active session -> Fetch all completed thread IDs for this token
+    # No active session -> Fetch all completed thread IDs for this token
     completed_threads = list(
         Session.objects.filter(sess_token=sess_token, sess_is_active=False)
         .values_list('thread_id', flat=True)
@@ -65,9 +52,6 @@ def resolve_session(request):
 
     return Response({'found': False, 'completed_threads': completed_threads}, status=status.HTTP_200_OK)
 
-# ==========================================
-# STEP 2: STARTING THE GAME THREAD
-# ==========================================
 @api_view(['GET'])
 @authentication_classes([])
 @permission_classes([AllowAny])
@@ -137,7 +121,7 @@ def save_player_demographics(request):
 
     clean_location = resolve_location_name(raw_location)
 
-    # 1. Branch C Check: Finished session lookup
+    # Finished session lookup
     finished_session = (
         Session.objects.filter(sess_token=sess_token, thread_id=thread_id, sess_is_active=True)
         .order_by('-sess_started_at')
@@ -145,17 +129,7 @@ def save_player_demographics(request):
     )
 
     if finished_session:
-        return Response({'branch': 'C', 'sess_id': finished_session.pk}, status=status.HTTP_200_OK,)
-
-    # 2. Branch D: Fresh Session Creation
-    entry_beat = (
-        GameBeat.objects.filter(thread_id=thread_id)
-        .order_by('beat_order_index')
-        .first()
-    )
-
-    if not entry_beat:
-        return Response({'error': 'Selected thread has no configured beats.'}, status=status.HTTP_400_BAD_REQUEST,)
+        return Response({'Finished Session ID': finished_session.pk}, status=status.HTTP_200_OK,)
 
     try:
         with transaction.atomic():
@@ -169,75 +143,40 @@ def save_player_demographics(request):
                     sess_is_active=True,
                     thread_id=thread_id
                 )
-
-            BeatProgress.objects.create(
-                prog_is_completed=False,
-                sess_id=session,
-                beat_id=entry_beat
-            )
     except Exception as e:
         return Response({"status": False, "error": f"Failed to save player demographics: {e}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR,)
 
-    return Response({'branch': 'D', 'sess_id': session.pk, 'first_beat_id': entry_beat.pk,}, status=status.HTTP_201_CREATED,)
+    return Response({'sess_id': session.pk}, status=status.HTTP_201_CREATED,)
 
-# ==========================================
-# STEP 3: RESOLVE ACTIVE BEAT PROGRESS
-# ==========================================
-@api_view(['GET'])
+@api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
-def get_or_create_beat_progress(request):
-    sess_id = request.query_params.get('sess_id')
-    if not sess_id:
-        return Response(
-            {'error': 'sess_id is required'},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+def get_assessment_feedback(request):
+    sess_token = request.data.get('sess_token')
+    thread_id = request.data.get('thread_id')
 
-    try:
-        session = Session.objects.get(pk=sess_id, sess_is_active=True)
-    except Session.DoesNotExist:
-        return Response(
-            {'error': 'Active session not found'},
-            status=status.HTTP_404_NOT_FOUND,
-        )
+    if sess_token is None:
+        return Response({'error': 'sess_token is required'}, status=status.HTTP_400_BAD_REQUEST,)
 
-    progress = (
-        BeatProgress.objects.filter(sess_id=session, prog_is_completed=False)
-        .select_related('beat_id', 'beat_id__game_loc_id')
+    if thread_id is None:
+        return Response({'error': 'thread_id is required'}, status=status.HTTP_400_BAD_REQUEST,)
+
+    completed_session = (
+        Session.objects.filter(sess_token=sess_token, thread_id=thread_id, sess_is_active=False)
+        .order_by('-sess_started_at')
         .first()
     )
 
-    if not progress:
-        entry_beat = (
-            GameBeat.objects.filter(thread_id=session.thread_id)
-            .order_by('beat_order_index')
-            .first()
-        )
+    if not completed_session:
+        return Response({'error': 'No completed session found'}, status=status.HTTP_404_NOT_FOUND)
 
-        if not entry_beat:
-            return Response(
-                {'error': 'No beats configured for this thread'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+    # Fetch the assessment matching the completed session
+    assessment = Assessment.objects.filter(sess=completed_session).first()
 
-        with transaction.atomic():
-            progress = BeatProgress.objects.create(
-                sess_id=session, beat_id=entry_beat, prog_is_completed=False
-            )
+    if not assessment:
+        return Response({'error': 'Assessment feedback not found'}, status=status.HTTP_404_NOT_FOUND)
 
-    beat = progress.beat_id
-    location = beat.game_loc_id
+    # Get the assess_feedback column value
+    feedback_text = assessment.assess_feedback
 
-    return Response(
-        {
-            'prog_id': progress.pk,
-            'sess_id': session.pk,
-            'beat_id': beat.pk,
-            'beat_name': beat.beat_name,
-            'beat_objective': beat.beat_objective,
-            'game_loc_id': location.pk,
-            'game_loc_name': location.game_loc_name,
-        },
-        status=status.HTTP_200_OK,
-    )
+    return Response({'assessment_feedback': feedback_text}, status=status.HTTP_200_OK)
