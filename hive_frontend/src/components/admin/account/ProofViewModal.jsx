@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { X, Download, ExternalLink, Check, XCircle, ChevronLeft, ChevronRight } from "lucide-react";
 
-function ProofViewModal({ isOpen, onClose, proofs, onApprove, onDisapprove, isApproving, isDisapproving, userStatus }) {
+function ProofViewModal({ isOpen, onClose, proofs, onApprove, onDisapprove, isApproving, isDisapproving, userStatus, title = "Sign-up Proof Document", showAccountStatus = true }) {
     const [currentIndex, setCurrentIndex] = useState(0);
 
     // Reset index when modal opens
@@ -107,7 +107,7 @@ function ProofViewModal({ isOpen, onClose, proofs, onApprove, onDisapprove, isAp
 
                 {/* Header */}
                 <div className="sticky top-0 bg-[#8A1B1B] text-white px-6 py-4 flex items-center justify-between border-b border-[#6d1515]">
-                    <h2 className="text-lg font-semibold">Sign-up Proof Document</h2>
+                    <h2 className="text-lg font-semibold">{title}</h2>
                     <div className="flex items-center gap-4">
                         {/* Proof Navigator */}
                         {total > 1 && (
@@ -150,7 +150,7 @@ function ProofViewModal({ isOpen, onClose, proofs, onApprove, onDisapprove, isAp
                         </div>
                     </div>
 
-                    {/* Account Status Notice */}
+                    {showAccountStatus && (
                     <div className={`rounded-lg p-4 border ${
                         isPending
                             ? "bg-[#fff8f0] border-[#9d5d1a]"
@@ -167,6 +167,7 @@ function ProofViewModal({ isOpen, onClose, proofs, onApprove, onDisapprove, isAp
                             {isAlreadyActioned && userStatus !== 'approved' && `Account has already been actioned (${userStatus}).`}
                         </p>
                     </div>
+                )}
 
                     {/* Document Preview */}
                     <div>

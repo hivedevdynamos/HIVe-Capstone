@@ -99,20 +99,6 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
         return clinic.clinic_status;
     };
 
-    const getApprovalInfo = () => {
-        if (!userData) return null;
-        const proofs = userData.signup_proof || [];
-        if (proofs.length > 0 && proofs[0].clinic_updates?.length > 0) {
-            const update = proofs[0].clinic_updates[0];
-            if (update.update_status === "approved") {
-                return {
-                    reviewedBy: update.reviewed_by_username || "Admin",
-                    reviewedAt: formatDate(update.update_reviewed_at),
-                };
-            }
-        }
-        return null;
-    };
 
     const filteredClinics = (userData?.clinics || []).filter((c) =>
         c.clinic_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -132,7 +118,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
 
     if (!userData) return null;
 
-    const approvalInfo = getApprovalInfo();
+    const approvedBy = userData?.approved_by;
 
     return (
         <>
@@ -222,11 +208,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                     <div className={DS.infoGrid}>
                         {[
                             { label: "Date Joined", value: formatDate(userData.date_joined, true) },
-                            { label: "Last Login",  value: formatDate(userData.last_login, true) },
-                            ...(approvalInfo ? [{
-                                label: `Approved by ${approvalInfo.reviewedBy}`,
-                                value: approvalInfo.reviewedAt,
-                            }] : []),
+                            { label: "Last Login",  value: formatDate(userData.last_login,  true) },
                         ].filter((f) => f.value !== "—").map(({ label, value }) => (
                             <div key={label} className={DS.infoItem}>
                                 <Calendar className={`${DS.infoIcon} text-[#2d5016]`} />
@@ -236,6 +218,23 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                                 </div>
                             </div>
                         ))}
+                        {approvedBy && (
+                            <div className={DS.infoItem}>
+                                <Calendar className={`${DS.infoIcon} text-[#2d5016]`} />
+                                <div className="min-w-0">
+                                    <p className={DS.infoLabel}>Approved by</p>
+                                    <p className={DS.infoValue}>
+                                        {approvedBy.role}{" "}
+                                        <span className="font-semibold">{approvedBy.full_name}</span>
+                                    </p>
+                                    {approvedBy.reviewed_at && (
+                                        <p className="text-xs text-[#666]">
+                                            {formatDate(approvedBy.reviewed_at, true)}
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </div>
 

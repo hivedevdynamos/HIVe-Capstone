@@ -94,10 +94,10 @@ function ClinicChangeModal({
                         </div>
                     )}
 
-                    {!isPending && update.reviewed_by_username && (
+                    {!isPending && update.reviewed_by_full_name && (
                         <p className="text-xs text-[#666]">
-                            {UPDATE_STATUS_LABEL[update.update_status]} by{" "}
-                            <span className="font-semibold text-[#333]">{update.reviewed_by_username}</span>
+                            {UPDATE_STATUS_LABEL[update.update_status]} by {update.reviewed_by_role}{" "}
+                            <span className="font-semibold text-[#333]">{update.reviewed_by_full_name}</span>
                             {update.update_reviewed_at && <> on {formatDate(update.update_reviewed_at, true)}</>}
                         </p>
                     )}
@@ -455,9 +455,9 @@ function AdminClinicDetail({ clinicId, onBack }) {
                         </div>
                         {approval && (
                             <p className="text-xs text-[#666] mt-1">
-                                Activated by{" "}
-                                <span className="font-semibold text-[#333]">{approval.reviewed_by_username}</span>
-                                {approval.reviewed_at && <> on {formatDate(approval.reviewed_at)}</>}
+                                Activated by {approval.role}{" "}
+                                <span className="font-semibold text-[#333]">{approval.full_name}</span>
+                                {approval.reviewed_at && <> · {formatDate(approval.reviewed_at)}</>}
                             </p>
                         )}
                     </div>
@@ -672,6 +672,8 @@ function AdminClinicDetail({ clinicId, onBack }) {
                     onClose={() => { setShowProofModal(false); setProofToView(null); }}
                     proofs={[proofToView]}
                     userStatus="active"
+                    title="Clinic Update Proof"
+                    showAccountStatus={false}
                 />
             )}
         </>
