@@ -437,31 +437,28 @@ function AdminClinicDetail({ clinicId, onBack }) {
 
                 {/* Header */}
                 <div className={`flex items-start gap-4 pt-5 pb-5 ${DS.dividerClinic}`}>
-                    <div className={DS.profileAvatarClinic}>
-                        <Building2 className="w-10 h-10 text-[#2d5016]" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                        <h2 className={DS.profileName}>{clinicData.clinic_name}</h2>
-                        <div className="flex flex-wrap items-center gap-2 mt-2">
-                            <span className={DS.clinicStatus[clinicData.clinic_status] || DS.clinicStatus.pending}>
-                                {CLINIC_STATUS_DISPLAY[clinicData.clinic_status] || clinicData.clinic_status}
+                {/* Initials avatar instead of icon */}
+                <div className="w-20 h-20 rounded-xl bg-[#e8f3eb] flex items-center justify-center flex-shrink-0">
+                    <span className="text-2xl font-bold text-[#2d5016]">
+                        {clinicData.clinic_name?.charAt(0).toUpperCase() || "C"}
+                    </span>
+                </div>
+
+                <div className="flex-1 min-w-0 space-y-1.5">
+                    <h2 className={DS.profileName}>{clinicData.clinic_name}</h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className={DS.clinicStatus[clinicData.clinic_status] || DS.clinicStatus.pending}>
+                            {CLINIC_STATUS_DISPLAY[clinicData.clinic_status] || clinicData.clinic_status}
+                        </span>
+                        {hasPending && (
+                            <span className="flex items-center gap-1 text-xs font-semibold text-[#9d5d1a]">
+                                <Clock className="w-3 h-3" />
+                                {clinicData.pending_updates.length} pending change{clinicData.pending_updates.length !== 1 ? "s" : ""}
                             </span>
-                            {hasPending && (
-                                <span className="flex items-center gap-1 text-xs font-semibold text-[#9d5d1a]">
-                                    <Clock className="w-3 h-3" />
-                                    {clinicData.pending_updates.length} pending change{clinicData.pending_updates.length !== 1 ? "s" : ""}
-                                </span>
-                            )}
-                        </div>
-                        {approval && (
-                            <p className="text-xs text-[#666] mt-1">
-                                Activated by {approval.role}{" "}
-                                <span className="font-semibold text-[#333]">{approval.full_name}</span>
-                                {approval.reviewed_at && <> · {formatDate(approval.reviewed_at)}</>}
-                            </p>
                         )}
                     </div>
                 </div>
+            </div>
 
                 {/* Tabs */}
                 <div className="flex gap-0 border-b border-[#dae8dd] mt-1 -mx-5 px-5">
@@ -512,7 +509,7 @@ function AdminClinicDetail({ clinicId, onBack }) {
                             </div>
                         </div>
 
-                        {(clinicData.user_name || clinicData.user_email) && (
+                        {/* {(clinicData.user_name || clinicData.user_email) && (
                             <div className={`py-5 ${DS.dividerClinic}`}>
                                 <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>Clinic Owner</h3>
                                 <div className={DS.infoGrid}>
@@ -536,7 +533,7 @@ function AdminClinicDetail({ clinicId, onBack }) {
                                     )}
                                 </div>
                             </div>
-                        )}
+                        )} */}
 
                         {/* Timeline */}
                         <div className="py-5">
@@ -544,7 +541,6 @@ function AdminClinicDetail({ clinicId, onBack }) {
                             <div className={DS.infoGrid}>
                                 {[
                                     // { label: "Created Date",    value: formatDate(clinicData.clinic_created_at, true) },
-                                    { label: "Approved Date",   value: approval ? formatDate(approval.reviewed_at, true) : null },
                                     { label: "Deactivated Date", value: formatDate(clinicData.clinic_deactivated_at, true) },
                                 ].filter((f) => f.value && f.value !== "—").map(({ label, value }) => (
                                     <div key={label} className={DS.infoItem}>
@@ -555,6 +551,19 @@ function AdminClinicDetail({ clinicId, onBack }) {
                                         </div>
                                     </div>
                                 ))}
+                                {approval && (
+                                    <div className={DS.infoItem}>
+                                        <Calendar className={`${DS.infoIcon} text-[#2d5016]`} />
+                                        <div className="min-w-0">
+                                            <p className={DS.infoLabel}>Approved Date</p>
+                                            <p className={DS.infoValue}>{formatDate(approval.reviewed_at, true)}</p>
+                                            <p className="text-xs text-[#666] mt-0.5">
+                                                by {approval.role}{" "}
+                                                <span className="font-semibold text-[#333]">{approval.full_name}</span>
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>
