@@ -154,8 +154,9 @@ function RawDataTable({ thread, onBack }) {
 
     const records    = response?.results || [];
     const totalCount = response?.count || 0;
+    const pageSize   = response?.page_size || 20;
     const totalPages = response?.total_pages || 1;
-    const startIndex = (currentPage - 1) * itemsPerPage;
+    const startIndex = (currentPage - 1) * pageSize;
 
     const handleApply = () => {
         setCurrentPage(1);
@@ -322,7 +323,7 @@ function RawDataTable({ thread, onBack }) {
                         {/* Pagination */}
                         <div className={DS.paginationWrapper}>
                             <span className={DS.paginationText}>
-                                Showing {startIndex + 1}–{Math.min(startIndex + itemsPerPage, totalCount)} of {totalCount}
+                                Showing {startIndex + 1}-{Math.min(startIndex + pageSize, totalCount)} of {totalCount}
                             </span>
                             <div className="flex gap-2">
                                 <button

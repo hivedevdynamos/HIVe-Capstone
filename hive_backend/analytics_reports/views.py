@@ -387,6 +387,29 @@ def get_thread_analytics(request, thread_id):
                 status=status.HTTP_404_NOT_FOUND
             )
 
+        # Validate the result matches the requested period/date filters
+        if period_filter and agg.report.period.period_name != period_filter:
+            return Response(
+                {'error': f'No analytics found for thread {thread_id}.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        if date_start and str(agg.agg_date_start) < date_start:
+            return Response(
+                {'error': f'No analytics found for thread {thread_id}.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        if date_end and str(agg.agg_date_end) > date_end:
+            return Response(
+                {'error': f'No analytics found for thread {thread_id}.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if not agg:
+            return Response(
+                {'error': f'No analytics found for thread {thread_id}.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
         # Extract thread-specific LLM insight from report's insight_json
         thread_insight = None
         try:

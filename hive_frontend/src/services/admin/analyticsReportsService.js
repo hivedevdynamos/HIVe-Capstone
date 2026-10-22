@@ -47,6 +47,7 @@ const analyticsReportsService = {
             );
             return response.data;
         } catch (error) {
+            if (error.response?.status === 404) return null;  // ← add this
             const errorMsg = error.response?.data?.error || error.message;
             console.error(`Error fetching thread analytics ${threadId}:`, errorMsg);
             throw error;
