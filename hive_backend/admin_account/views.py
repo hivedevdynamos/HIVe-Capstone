@@ -1,5 +1,5 @@
 import math
-from django.db.models import Q
+from django.db.models import Q, Case, When, IntegerField
 from rest_framework.decorators import (
     api_view,
     permission_classes
@@ -28,7 +28,7 @@ USER_TYPE_GROUP_MAP = {
     'clinic': CLINIC_GROUP_ID,
 }
 
-VALID_STATUSES = ['pending', 'approved', 'active', 'disabled', 'deactivated']
+VALID_STATUSES = ['pending', 'approved', 'active', 'disabled', 'deactivated', 'disapproved']
 SORT_FIELD_MAP = {
     'date_joined': 'date_joined',
     'full_name':   'userprofile__user_fname',   # sorts by first name
@@ -98,7 +98,13 @@ def get_all_users(request):
 
         users = User.objects.filter(
             groups=group
-        ).select_related('userprofile').prefetch_related('userprofile__proofs')
+        ).select_related('userprofile').prefetch_related('userprofile__proofs').annotate(
+            status_order=Case(
+                When(userprofile__user_status='disapproved', then=1),
+                default=0,
+                output_field=IntegerField(),
+            )
+        ).order_by()  # clear Meta.ordering
 
         # --- Search ---
         search_query = request.query_params.get('search', '').strip()
@@ -136,6 +142,7 @@ def get_all_users(request):
 
         db_sort_field = SORT_FIELD_MAP[sort_field]
         users = users.order_by(
+            'status_order',
             f'-{db_sort_field}' if sort_by.startswith('-') else db_sort_field
         )
 
@@ -633,7 +640,7 @@ def disapprove_clinic_user(request, user_id):
 # CLINIC MANAGEMENT ENDPOINTS
 # ============================================================================
 
-CLINIC_STATUS_CHOICES = ['pending', 'active', 'disabled', 'deactivated']
+CLINIC_STATUS_CHOICES = ['pending', 'active', 'disabled', 'deactivated', 'disapproved']
 CLINIC_SORT_FIELD_MAP = {
     'date_created': 'clinic_created_at',
     'clinic_name': 'clinic_name',
@@ -643,19 +650,15 @@ CLINIC_SORT_FIELD_MAP = {
 @api_view(['GET'])
 @permission_classes([IsAdminUser])
 def get_all_clinics(request):
-    """
-    API endpoint to retrieve all clinics with filtering and pagination.
-    
-    Query Parameters:
-        - status:     Filter by clinic status (pending, active, deactivated)
-        - search:     Search by clinic name (case-insensitive, partial match)
-        - sort:       Sort by field (clinic_name, date_created) — prefix with '-' for descending
-        - page:       Page number (default: 1)
-        - page_size:  Number of results per page (default: 10, max: 100)
-    """
     try:
-        clinics = Clinic.objects.select_related('user_profile__user_id')
-        
+        clinics = Clinic.objects.select_related('user_profile__user_id').annotate(
+            status_order=Case(
+                When(clinic_status='disapproved', then=1),
+                default=0,
+                output_field=IntegerField(),
+            )
+        ).order_by()  # clear Meta.ordering
+
         # --- Search ---
         search_query = request.query_params.get('search', '').strip()
         if search_query:
@@ -663,7 +666,7 @@ def get_all_clinics(request):
                 Q(clinic_name__icontains=search_query) |
                 Q(clinic_address__icontains=search_query)
             )
-        
+
         # --- Status filter ---
         status_filter = request.query_params.get('status', None)
         if status_filter:
@@ -673,22 +676,23 @@ def get_all_clinics(request):
                     status=status.HTTP_400_BAD_REQUEST
                 )
             clinics = clinics.filter(clinic_status=status_filter)
-        
+
         # --- Sorting ---
         sort_by = request.query_params.get('sort', '-clinic_created_at')
         sort_field = sort_by.lstrip('-')
-        
+
         if sort_field not in CLINIC_SORT_FIELD_MAP:
             return Response(
                 {'error': f'Invalid sort field. Must be one of: {", ".join(CLINIC_SORT_FIELD_MAP)}'},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        
+
         db_sort_field = CLINIC_SORT_FIELD_MAP[sort_field]
         clinics = clinics.order_by(
+            'status_order',
             f'-{db_sort_field}' if sort_by.startswith('-') else db_sort_field
         )
-        
+
         # --- Pagination ---
         try:
             page = max(1, int(request.query_params.get('page', 1)))
@@ -698,16 +702,16 @@ def get_all_clinics(request):
                 {'error': 'page and page_size must be valid integers'},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        
+
         total_count = clinics.count()
         total_pages = math.ceil(total_count / page_size) if total_count > 0 else 1
         page = min(page, total_pages)
-        
+
         offset = (page - 1) * page_size
         paginated_clinics = clinics[offset: offset + page_size]
-        
+
         serializer = ClinicSerializer(paginated_clinics, many=True)
-        
+
         return Response(
             {
                 'count': total_count,
@@ -719,7 +723,7 @@ def get_all_clinics(request):
             },
             status=status.HTTP_200_OK
         )
-    
+
     except Exception as e:
         return Response(
             {'error': f'An error occurred while retrieving clinics: {str(e)}'},
@@ -900,9 +904,10 @@ def get_clinic_updates(request, clinic_id):
 
     updates = clinic.updates.select_related('reviewed_by', 'proof_id').all()
 
-    status = request.query_params.get('status')
-    if status and status != 'all':
-        updates = updates.filter(update_status=status)
+    # renamed from 'status' to avoid shadowing the DRF status import
+    status_filter = request.query_params.get('status')
+    if status_filter and status_filter != 'all':
+        updates = updates.filter(update_status=status_filter)
 
     search = request.query_params.get('search', '').strip()
     if search:

@@ -173,6 +173,7 @@ export const DS = {
         active:          'bg-[#317C40] text-white px-3 py-1 rounded-full text-xs font-semibold',
         pending_changes: 'bg-[#F59E0B] text-white px-3 py-1 rounded-full text-xs font-semibold',
         deactivated:     'bg-[#555555] text-white px-3 py-1 rounded-full text-xs font-semibold',
+        disapproved: 'bg-[#8A1B1B] text-white px-3 py-1 rounded-full text-xs font-semibold',
     },
 
     // ── Role Label (top-right badge on detail pages) ───────────────────────
@@ -247,8 +248,9 @@ export const CLINIC_STATUS_DISPLAY = {
     pending:         'Pending Approval',
     active:          'Active',
     pending_changes: 'Pending Changes',
-    disabled:    "Disabled",
+    disabled:    'Disabled',
     deactivated:     'Deactivated',
+    disapproved: 'Disapproved',
 };
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────────

@@ -538,23 +538,23 @@ function AdminClinicDetail({ clinicId, onBack }) {
                             </div>
                         )}
 
+                        {/* Timeline */}
                         <div className="py-5">
                             <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>Timeline</h3>
                             <div className={DS.infoGrid}>
                                 {[
-                                    { label: "Created Date",     value: formatDate(clinicData.clinic_created_at, true) },
+                                    // { label: "Created Date",    value: formatDate(clinicData.clinic_created_at, true) },
+                                    { label: "Approved Date",   value: approval ? formatDate(approval.reviewed_at, true) : null },
                                     { label: "Deactivated Date", value: formatDate(clinicData.clinic_deactivated_at, true) },
-                                ]
-                                    .filter((f) => f.value !== "—")
-                                    .map(({ label, value }) => (
-                                        <div key={label} className={DS.infoItem}>
-                                            <Calendar className={`${DS.infoIcon} text-[#2d5016]`} />
-                                            <div className="min-w-0">
-                                                <p className={DS.infoLabel}>{label}</p>
-                                                <p className={DS.infoValue}>{value}</p>
-                                            </div>
+                                ].filter((f) => f.value && f.value !== "—").map(({ label, value }) => (
+                                    <div key={label} className={DS.infoItem}>
+                                        <Calendar className={`${DS.infoIcon} text-[#2d5016]`} />
+                                        <div className="min-w-0">
+                                            <p className={DS.infoLabel}>{label}</p>
+                                            <p className={DS.infoValue}>{value}</p>
                                         </div>
-                                    ))}
+                                    </div>
+                                ))}
                             </div>
                         </div>
                     </div>

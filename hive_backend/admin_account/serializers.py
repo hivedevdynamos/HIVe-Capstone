@@ -1,6 +1,10 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
+from django.db.models import Case, When, IntegerField
+from django.contrib.contenttypes.models import ContentType
 from auth_system.models import Proof, UserProfile, Clinic, ClinicUpdates
+from notif_activity.models import ActivityLog
+        
 
 class ProofSerializer(serializers.ModelSerializer):
     class Meta:
@@ -64,9 +68,6 @@ class UserProfileSerializer(serializers.Serializer):
         return []
     
     def get_approved_by(self, obj):
-        from notif_activity.models import ActivityLog
-        from django.contrib.contenttypes.models import ContentType
-
         if not hasattr(obj, 'userprofile') or not obj.userprofile:
             return None
 
@@ -105,15 +106,17 @@ class UserProfileSerializer(serializers.Serializer):
         return 0
     
     def get_clinics(self, obj):
-        """
-        Get all clinics associated with this user.
-        For clinic users, includes clinic details with pending updates info.
-        """
         if hasattr(obj, 'userprofile') and obj.userprofile:
-            clinics = obj.userprofile.clinics.all()
+            clinics = obj.userprofile.clinics.all().order_by(
+                Case(
+                    When(clinic_status='disapproved', then=1),
+                    default=0,
+                    output_field=IntegerField(),
+                ),
+                '-clinic_created_at'
+            )
             return ClinicSerializer(clinics, many=True).data
         return []
-
 
 class ClinicUpdatesSerializer(serializers.ModelSerializer):
     """Serializer for Clinic Updates with reviewer information"""
