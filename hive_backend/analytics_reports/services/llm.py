@@ -18,7 +18,7 @@ class GraphInsightItem(BaseModel):
         description="Data insight describing what the chart shows. Where relevant, may reference DOH HIV/AIDS case data as correlational public health context. 2-3 sentences."
     )
     recommendation: str = Field(
-        description="Actionable public health recommendation addressed to DOH decision-makers and public health workers. Where relevant, may reference DOH data to strengthen the recommendation. 2-3 sentences."
+        description="Actionable recommendation addressed to public health workers, DOH decision-makers, and education sector stakeholders (DepEd, CHED, school administrators, guidance counselors) where relevant. Where applicable, include both public health and education-sector actions. 2-3 sentences."
     )
 
 
@@ -30,19 +30,19 @@ class GraphInsights(BaseModel):
         description="Insight and recommendation for Behavioral Risk Trend Over Time chart. If only one report period is available, insight must state 'Insufficient data across report periods to establish a trend.' and recommendation must state 'Generate reports consistently each period to build trend data for longitudinal behavioral risk analysis.'"
     )
     age_group_vs_risk: GraphInsightItem = Field(
-        description="Insight and recommendation for Risk Level Distribution by Age Group chart. Reference DOH age group case data where relevant to strengthen the public health recommendation."
+        description="Insight and recommendation for Risk Level Distribution by Age Group chart. If <15 or 15-24 age groups show elevated risk, include education-sector recommendations to DepEd, CHED, school administrators, or guidance counselors alongside public health actions. Note that age groups are broad and may include both in-school and out-of-school youth — recommendations should cover both formal education channels and community-based youth outreach. Reference DOH age group case data where relevant."
     )
     sex_vs_risk: GraphInsightItem = Field(
-        description="Insight and recommendation for Risk Level Distribution by Sex chart. Reference DOH sex distribution data where relevant to strengthen the public health recommendation."
+        description="Insight and recommendation for Risk Level Distribution by Sex chart. Keep focused on public health. Reference DOH sex distribution data where relevant."
     )
     location_vs_risk: GraphInsightItem = Field(
-        description="Insight and recommendation for Risk Level Distribution by Location chart. Reference DOH province case data where relevant to strengthen the public health recommendation."
+        description="Insight and recommendation for Risk Level Distribution by Location chart. Keep recommendations focused on public health geographic targeting — recommend deploying outreach or testing resources to high-risk cities. Do not infer school or youth environments from city-level location data alone. Reference DOH province case data where relevant."
     )
     average_features: GraphInsightItem = Field(
-        description="Insight and recommendation for Average Behavioral Feature Values by Risk Level chart."
+        description="Insight and recommendation for Average Behavioral Feature Values by Risk Level chart. Keep focused on public health."
     )
     location_behavior: GraphInsightItem = Field(
-        description="Insight and recommendation for Behavioral Feature Rates by In-Game Scene chart. Identifies which game scenes (School, Home, Park, Clinic, Bar / Club, Lodge / Motel) are associated with the highest risky behavioral choice rates and recommends targeted public health interventions for those real-world environments."
+        description="Insight and recommendation for Behavioral Feature Rates by In-Game Scene chart. Identifies which game scenes (School, Home, Park, Clinic, Bar/Club, Lodge/Motel) are associated with the highest risky behavioral choice rates and recommends targeted public health interventions for those real-world environments."
     )
 
 
@@ -93,9 +93,9 @@ class ReportInsight(BaseModel):
         description="3-4 sentence overall summary across all threads."
     )
     overall_recommendation: str = Field(
-        description="2-3 sentence overall public health recommendation for HIV risk reduction addressed to DOH decision-makers."
+        description="2-3 sentence overall recommendation for HIV risk reduction addressed to DOH decision-makers and education sector stakeholders (DepEd, CHED, school administrators, guidance counselors)."
     )
-
+    
 
 # ============================================================================
 # HELPERS

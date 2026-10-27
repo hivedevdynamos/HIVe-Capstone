@@ -839,3 +839,80 @@ def edit_insight(request, report_id):
             {'error': f'An error occurred while editing insight: {str(e)}'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
+
+
+# ============================================================================
+# REGENERATE INSIGHT
+# ============================================================================
+
+@api_view(['POST'])
+@permission_classes([IsAdminUser])
+def regenerate_insight(request, report_id):
+    """
+    Deletes the existing LlmInsight for a report and regenerates it
+    using the currently active PromptVersion.
+
+    Use this after creating a new PromptVersion to refresh insights
+    without creating a duplicate Report.
+
+    Path Parameters:
+        - report_id: ID of the report to regenerate insight for
+    """
+    try:
+        try:
+            report = Report.objects.select_related('period').get(report_id=report_id)
+        except Report.DoesNotExist:
+            return Response(
+                {'error': 'Report not found.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        # Delete existing insight so the guard and cache don't block regeneration
+        LlmInsight.objects.filter(report=report).delete()
+
+        # Refresh to clear the cached reverse relation on the in-memory report object
+        report.refresh_from_db()
+
+        try:
+            llm_insight = generate_report_insights(report)
+        except ValueError as e:
+            return Response(
+                {'error': str(e)},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        except RuntimeError as e:
+            return Response(
+                {'error': str(e)},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+        actor = get_actor(request)
+        log_activity_and_notify(
+            action=ActivityLog.Action.UPDATE,
+            object_repr=f'{report.period.get_period_name_display()} Report ({report.report_date_start} to {report.report_date_end})',
+            notif_type=Notification.NotifType.REPORT_GENERATED,
+            recipients=get_all_admins(),
+            message=f'Insight regenerated for {report.period.get_period_name_display()} report ({report.report_date_start} to {report.report_date_end}).',
+            actor=actor,
+            obj=report,
+        )
+
+        return Response(
+            {
+                'data': {
+                    'report_id':      report.report_id,
+                    'insight_id':     llm_insight.insight_id,
+                    'llm_is_success': llm_insight.insight_is_success,
+                    'prompt_id':      llm_insight.prompt_id,
+                },
+                'message': 'Insight regenerated successfully.',
+                'success': True,
+            },
+            status=status.HTTP_200_OK
+        )
+
+    except Exception as e:
+        return Response(
+            {'error': f'An error occurred during insight regeneration: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )

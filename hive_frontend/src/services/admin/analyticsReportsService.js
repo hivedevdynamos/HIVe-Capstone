@@ -16,6 +16,8 @@ const API_ENDPOINTS = {
     REPORTS:             "/analytics_reports/reports/",
     REPORT_DETAIL:       (reportId) => `/analytics_reports/reports/${reportId}/`,
     REPORT_EXPORT_PDF:   (reportId) => `/analytics_reports/reports/${reportId}/export-pdf/`,
+    REPORT_EDIT_INSIGHT: (reportId) => `/analytics_reports/reports/${reportId}/edit-insight/`,
+    REPORT_REGENERATE_INSIGHT: (reportId) => `/analytics_reports/reports/${reportId}/regenerate-insight/`,
 };
 
 const analyticsReportsService = {
@@ -176,13 +178,26 @@ const analyticsReportsService = {
     editInsight: async (reportId, insightEditedJson) => {
         try {
             const response = await axiosClient.patch(
-                `/analytics_reports/reports/${reportId}/edit-insight/`,
+                API_ENDPOINTS.REPORT_EDIT_INSIGHT(reportId),
                 { insight_edited_json: insightEditedJson }
             );
             return response.data;
         } catch (error) {
             const errorMsg = error.response?.data?.error || error.message;
             console.error(`Error editing insight for report ${reportId}:`, errorMsg);
+            throw error;
+        }
+    },
+
+    regenerateInsight: async (reportId) => {
+        try {
+            const response = await axiosClient.post(
+                API_ENDPOINTS.REPORT_REGENERATE_INSIGHT(reportId)
+            );
+            return response.data;
+        } catch (error) {
+            const errorMsg = error.response?.data?.error || error.message;
+            console.error(`Error regenerating insight for report ${reportId}:`, errorMsg);
             throw error;
         }
     },

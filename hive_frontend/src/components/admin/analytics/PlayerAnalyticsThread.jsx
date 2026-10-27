@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Filter, RotateCcw } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem";
 import analyticsService from "../../../services/admin/analyticsReportsService";
+import ConfirmModal from "../shared/ConfirmModal";
 import {
     RISK_COLORS,
     buildDistData,
@@ -95,6 +96,9 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
     const [dateEnd, setDateEnd] = useState("");
     const [filters, setFilters] = useState({});
     const [initialized, setInitialized] = useState(false);
+    const [isRegenerating, setIsRegenerating] = useState(false);
+    const [showRegenerateModal, setShowRegenerateModal] = useState(false);
+    const queryClient = useQueryClient();
 
     const { data: response, isLoading, isError } = useQuery({
         queryKey: ["threadAnalytics", thread.thread_id, filters],
@@ -108,6 +112,7 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
     const insightDate = analytics?.llm_insight?.insight_created_at || null;
     const reportId = response?.data?.report_id || null;
     const initialReportRef = useRef(null);
+    const isDefaultReport = reportId === initialReportRef.current?.reportId;
 
     useEffect(() => {
         if (analytics && !initialized) {
@@ -115,6 +120,7 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
                 period:    analytics.period_name || "",
                 dateStart: analytics.date_start  || "",
                 dateEnd:   analytics.date_end    || "",
+                reportId:  analytics.report_id, 
             };
             setPeriod(initialReportRef.current.period);
             setDateStart(initialReportRef.current.dateStart);
@@ -123,6 +129,22 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
         }
     }, [analytics, initialized]);
 
+    const handleRegenerateInsight = async () => {
+        try {
+            setIsRegenerating(true);
+            await analyticsService.regenerateInsight(reportId);
+            setShowRegenerateModal(false);
+            queryClient.invalidateQueries(["threadAnalytics", thread.thread_id]);
+        } catch (err) {
+            setShowRegenerateModal(false);
+            alert("Failed to regenerate insight. Please try again.");
+        } finally {
+            setIsRegenerating(false);
+        }
+    };
+
+    const handleApply = () => setFilters({ period, dateStart, dateEnd });
+
     // Build chart datasets
     const dist     = buildDistData(analytics);
     const ageGroup = buildAgeGroupData(analytics?.age_groups);
@@ -130,8 +152,6 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
     const location = buildLocationData(analytics?.locations);
     const features = buildFeatureData(analytics?.risk_level_feature_averages);
     const locationBehavior = buildLocationBehaviorData(analytics?.game_location_behaviors);
-
-    const handleApply = () => setFilters({ period, dateStart, dateEnd });
 
     const total   = analytics?.total_session || 0;
     const highCnt = analytics?.high_risk_count || 0;
@@ -218,6 +238,15 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
                                 text-white text-sm font-semibold rounded-lg transition"
                         >
                             View Full Report
+                        </button>
+                    )}
+                    {isDefaultReport && reportId && (
+                        <button
+                            onClick={() => setShowRegenerateModal(true)}
+                            className="whitespace-nowrap px-4 py-2 bg-[#1B3A5C] hover:bg-[#142d47]
+                                text-white text-sm font-semibold rounded-lg transition"
+                        >
+                            Regenerate Insight
                         </button>
                     )}
                 </div>
@@ -316,6 +345,23 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
                     )}
                 </>
             )}
+
+            <ConfirmModal
+                isOpen={showRegenerateModal}
+                onClose={() => !isRegenerating && setShowRegenerateModal(false)}
+                onConfirm={handleRegenerateInsight}
+                isLoading={isRegenerating}
+                title="Regenerate AI Insight?"
+                description={[
+                    "This will delete the current AI-generated insight and regenerate it using the latest active prompt version.",
+                    "The original insight cannot be recovered after regeneration.",
+                ]}
+                note="Make sure the new prompt version is already active before proceeding."
+                itemLabel="Report"
+                itemName={`${analytics?.period_name || ""} · ${analytics?.date_start} to ${analytics?.date_end}`}
+                confirmLabel="Regenerate"
+                loadingLabel="Regenerating..."
+            />
         </div>
     );
 }
