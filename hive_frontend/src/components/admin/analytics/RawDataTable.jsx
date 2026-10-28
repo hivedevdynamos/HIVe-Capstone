@@ -34,6 +34,14 @@ const LOCATION_FEATURE_KEYS = [
 
 const AGE_GROUP_OPTIONS = ["<15", "15-24", "25-34", "35-49", "50+"];
 
+const LOCATION_DISPLAY_NAMES = {
+    "Bar / Club":    "Nightclub",
+    "Lodge / Motel": "Motel",
+    "Bar":   "Nightclub",
+    "Lodge": "Motel",
+};
+
+
 // ── Features List (toggleable vertical) ───────────────────────────────────
 
 function FeaturesList({ features }) {
@@ -109,9 +117,10 @@ function LocationBehaviorRow({ featuresByLocation }) {
                         <tbody>
                             {locations.map((loc, i) => {
                                 const features = featuresByLocation[loc];
+                                const displayName = LOCATION_DISPLAY_NAMES[loc] || loc;
                                 return (
                                     <tr key={loc} className={i % 2 === 0 ? "bg-white" : "bg-[#fdf8f8]"}>
-                                        <td className="px-2 py-1.5 font-medium text-[#333]">{loc}</td>
+                                        <td className="px-2 py-1.5 font-medium text-[#333]">{displayName}</td>
                                         {LOCATION_FEATURE_KEYS.map(f => (
                                             <td key={f.key} className="px-2 py-1.5 text-[#555]">
                                                 {features[f.key]
