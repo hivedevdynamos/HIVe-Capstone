@@ -192,7 +192,9 @@ const analyticsReportsService = {
     regenerateInsight: async (reportId) => {
         try {
             const response = await axiosClient.post(
-                API_ENDPOINTS.REPORT_REGENERATE_INSIGHT(reportId)
+                API_ENDPOINTS.REPORT_REGENERATE_INSIGHT(reportId),
+                {},
+                { timeout: 120000 }  // 120 seconds — Gemini calls can be slow
             );
             return response.data;
         } catch (error) {

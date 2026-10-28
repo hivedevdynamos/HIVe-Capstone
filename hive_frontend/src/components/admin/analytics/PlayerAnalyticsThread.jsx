@@ -134,7 +134,7 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
             setIsRegenerating(true);
             await analyticsService.regenerateInsight(reportId);
             setShowRegenerateModal(false);
-            queryClient.invalidateQueries(["threadAnalytics", thread.thread_id]);
+            await queryClient.refetchQueries(["threadAnalytics", thread.thread_id]);
         } catch (err) {
             setShowRegenerateModal(false);
             alert("Failed to regenerate insight. Please try again.");
@@ -234,21 +234,23 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
                     {onViewReport && reportId && (
                         <button
                             onClick={() => onViewReport(reportId)}
-                            className="whitespace-nowrap px-4 py-2 bg-[#317C40] hover:bg-[#255e30]
-                                text-white text-sm font-semibold rounded-lg transition"
+                            className="whitespace-nowrap px-4 py-2 bg-white hover:bg-[#f0f7f0]
+                                text-[#317C40] text-sm font-semibold rounded-lg border
+                                border-[#317C40] transition"
                         >
                             View Full Report
                         </button>
                     )}
-                    {isDefaultReport && reportId && (
+                    {/* {isDefaultReport && reportId && (
                         <button
                             onClick={() => setShowRegenerateModal(true)}
-                            className="whitespace-nowrap px-4 py-2 bg-[#1B3A5C] hover:bg-[#142d47]
-                                text-white text-sm font-semibold rounded-lg transition"
+                            className="whitespace-nowrap px-3 py-1.5 bg-white hover:bg-[#f0f4f8]
+                                text-[#1B3A5C] text-xs font-semibold rounded-lg border
+                                border-[#1B3A5C] transition"
                         >
                             Regenerate Insight
                         </button>
-                    )}
+                    )} */}
                 </div>
             </div>
 
