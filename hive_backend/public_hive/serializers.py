@@ -1,4 +1,3 @@
-
 from pathlib import Path
 
 from rest_framework import serializers
@@ -6,6 +5,11 @@ from rest_framework import serializers
 from .models import (
     ClinicAppointment,
     CommunityPost,
+    CommunityPostMedia,
+    CommunityComment,
+    CommunityReaction,
+    CommunityCommentReaction,
+    CommunityPostReport,
     ClinicService,
     ClinicServiceDocument,
 )
@@ -43,9 +47,39 @@ class ClinicAppointmentCreateSerializer(serializers.ModelSerializer):
             "status",
         ]
 
+class CommunityPostMediaSerializer(serializers.ModelSerializer):
+    media_type = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CommunityPostMedia
+        fields = [
+            "id",
+            "media_link",
+            "media_type",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+    def get_media_type(self, obj):
+        media_link = (obj.media_link or "").lower().split("?")[0]
+
+        video_extensions = (".mp4", ".webm", ".mov", ".m4v")
+
+        if media_link.endswith(video_extensions):
+            return "video"
+
+        return "image"
+
 
 class CommunityPostSerializer(serializers.ModelSerializer):
     author_display = serializers.SerializerMethodField()
+    likes_count = serializers.SerializerMethodField()
+    user_reacted = serializers.SerializerMethodField()
+    flagged_count = serializers.IntegerField(read_only=True)
+    media_items = CommunityPostMediaSerializer(
+        many=True,
+        read_only=True,
+    )
 
     class Meta:
         model = CommunityPost
@@ -57,6 +91,10 @@ class CommunityPostSerializer(serializers.ModelSerializer):
             "is_anonymous",
             "author_name",
             "author_display",
+            "likes_count",
+            "user_reacted",
+            "flagged_count",
+            "media_items",
             "created_at",
             "updated_at",
         ]
@@ -64,6 +102,10 @@ class CommunityPostSerializer(serializers.ModelSerializer):
             "id",
             "author_name",
             "author_display",
+            "likes_count",
+            "user_reacted",
+            "flagged_count",
+            "media_items",
             "created_at",
             "updated_at",
         ]
@@ -82,11 +124,23 @@ class CommunityPostSerializer(serializers.ModelSerializer):
 
         return obj.author_name or "Community Member"
 
+    def get_likes_count(self, obj):
+        return obj.reactions.count()
+
+    def get_user_reacted(self, obj):
+        request = self.context.get("request")
+
+        if not request or not request.user.is_authenticated:
+            return False
+
+        return obj.reactions.filter(user=request.user).exists()
+
     def validate_title(self, value):
         if not value.strip():
             raise serializers.ValidationError(
                 "Please enter a post title."
             )
+
         return value.strip()
 
     def validate_content(self, value):
@@ -94,8 +148,24 @@ class CommunityPostSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "Please enter post content."
             )
-        return value.strip()
 
+        return value.strip()
+    
+    
+class CommunityReactionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CommunityReaction
+        fields = [
+            "id",
+            "post",
+            "user",
+            "created_at",
+        ]
+        read_only_fields = [
+            "id",
+            "user",
+            "created_at",
+        ]
 
 class ClinicServiceDocumentSerializer(serializers.ModelSerializer):
     class Meta:
@@ -210,3 +280,124 @@ class ClinicServiceCreateSerializer(serializers.ModelSerializer):
                 )
 
         return files
+
+class CommunityCommentSerializer(serializers.ModelSerializer):
+    author_display = serializers.SerializerMethodField()
+    reply_count = serializers.SerializerMethodField()
+    likes_count = serializers.SerializerMethodField()
+    user_liked = serializers.SerializerMethodField()
+    replies = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CommunityComment
+        fields = [
+            "id",
+            "post",
+            "parent_comment",
+            "text",
+            "is_anonymous",
+            "author_display",
+            "reply_count",
+            "likes_count",
+            "user_liked",
+            "replies",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "post",
+            "author_display",
+            "reply_count",
+            "likes_count",
+            "user_liked",
+            "replies",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_author_display(self, obj):
+        if obj.is_anonymous:
+            return "Anonymous"
+
+        if obj.author:
+            return (
+                obj.author.get_full_name()
+                or getattr(obj.author, "username", "")
+                or "Community Member"
+            )
+
+        return "Community Member"
+
+    def get_reply_count(self, obj):
+        return obj.replies.filter(deleted_at__isnull=True).count()
+
+    def get_likes_count(self, obj):
+        return obj.reactions.count()
+
+    def get_user_liked(self, obj):
+        request = self.context.get("request")
+
+        if not request or not request.user.is_authenticated:
+            return False
+
+        return obj.reactions.filter(user=request.user).exists()
+
+    def get_replies(self, obj):
+        replies = obj.replies.filter(
+            deleted_at__isnull=True,
+            archived_at__isnull=True,
+        ).order_by("created_at")
+
+        return CommunityCommentSerializer(
+            replies,
+            many=True,
+            context=self.context,
+        ).data
+
+    def validate_text(self, value):
+        value = value.strip()
+
+        if not value:
+            raise serializers.ValidationError(
+                "Please enter a comment."
+            )
+
+        if len(value) > 5000:
+            raise serializers.ValidationError(
+                "Comments must not exceed 5,000 characters."
+            )
+
+        return value
+
+class CommunityPostReportSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CommunityPostReport
+        fields = "__all__"
+        read_only_fields = ["id", "created_at"]
+        
+# =========================================================
+# COMMUNITY POST REACTIONS
+# =========================================================
+
+class CommunityReactionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CommunityReaction
+        fields = "__all__"
+        read_only_fields = ["id", "user", "created_at"]
+
+
+# =========================================================
+# COMMUNITY POST REPORTS
+# =========================================================
+
+class CommunityPostReportSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CommunityPostReport
+        fields = "__all__"
+        read_only_fields = [
+            "id",
+            "post",
+            "reported_by",
+            "created_at",
+        ]

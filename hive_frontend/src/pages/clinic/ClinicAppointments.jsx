@@ -433,8 +433,8 @@ function ClinicAppointments() {
           </div>
         )}
 
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,680px)_160px]">
-          <div className="w-full max-w-[680px] overflow-hidden rounded-[18px] border border-[#31c34d] bg-[#dff0dc] shadow-[0_4px_0_rgba(0,0,0,0.12)]">
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1480px)_160px]">
+          <div className="w-full max-w-[1470px] overflow-hidden rounded-[18px] border border-[#31c34d] bg-[#dff0dc] shadow-[0_4px_0_rgba(0,0,0,0.12)]">
             <div className="flex items-center justify-between border-b border-[#31c34d] bg-[#cfe8cf] px-4 py-3">
               <button
                 type="button"

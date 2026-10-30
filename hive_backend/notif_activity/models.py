@@ -22,6 +22,12 @@ class Notification(models.Model):
         CLINIC_UPDATE_REJECTED = 'clinic_update_rejected', 'Clinic Update Rejected'
         CLINIC_DEACTIVATED     = 'clinic_deactivated',     'Clinic Deactivated'
         CLINIC_REACTIVATED     = 'clinic_reactivated',     'Clinic Reactivated'
+        
+        #michelle add
+        CLINIC_SERVICE_SUBMITTED = 'clinic_service_submitted', 'New Clinic Service Pending Review'
+        CLINIC_SERVICE_APPROVED = 'clinic_service_approved', 'Clinic Service Approved'
+        CLINIC_SERVICE_REJECTED = 'clinic_service_rejected', 'Clinic Service Rejected'
+
 
         # DOH Public Data
         DOH_DATA_ADDED       = 'doh_data_added',       'DOH Dataset Added'
@@ -96,3 +102,4 @@ class ActivityLog(models.Model):
         verbose_name = "Activity Log"
         verbose_name_plural = "Activity Logs"
         ordering = ['-log_created_at']
+        

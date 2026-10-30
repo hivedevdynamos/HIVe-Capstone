@@ -132,7 +132,7 @@
 
 /* ========================================
    HIVe - Playful Hero Character Animations
-   ======================================== */
+   ======================================== 
 
 @keyframes kidFloatLeft {
   0%,
@@ -183,7 +183,7 @@
   animation-delay: 0.3s;
   transform-origin: bottom center;
   will-change: transform;
-}
+}*/
 
 /* Respect visitors who prefer reduced motion */
 @media (prefers-reduced-motion: reduce) {
@@ -192,3 +192,93 @@
     animation: none;
   }
 }
+
+
+
+/* ==========================================
+   HIVe Prevention Note Animations
+   ========================================== */
+
+.prevention-note {
+  transform-origin: center;
+  animation: preventionCardEnter 800ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transition:
+    box-shadow 300ms ease,
+    border-color 300ms ease;
+}
+
+.prevention-note:hover {
+  border-color: #d96b6b;
+  box-shadow: 0 20px 48px rgba(138, 27, 27, 0.26);
+}
+
+.prevention-ribbon {
+  animation: ribbonFloat 3s ease-in-out infinite;
+  transition: transform 300ms ease;
+}
+
+.prevention-note:hover .prevention-ribbon {
+  transform: rotate(-5deg) scale(1.06);
+}
+
+.prevention-tip {
+  animation: preventionTipEnter 600ms ease-out both;
+  transition:
+    transform 250ms ease,
+    background-color 250ms ease,
+    border-color 250ms ease,
+    box-shadow 250ms ease;
+}
+
+.prevention-tip:hover {
+  transform: translateX(4px);
+  border-color: #efb0b0;
+  background-color: #fff7f7;
+  box-shadow: 0 5px 12px rgba(138, 27, 27, 0.08);
+}
+
+@keyframes preventionCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes preventionTipEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ribbonFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prevention-note,
+  .prevention-ribbon,
+  .prevention-tip {
+    animation: none;
+    transition: none;
+  }
+} 
+
+

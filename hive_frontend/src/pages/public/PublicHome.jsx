@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useEffect } from "react";
 import backgroundImage from "../../assets/background.png";
-import logoBg from "../../assets/logo-x bg.png";
+import logoBg from "../../assets/new_logo.png";
 import character1 from "../../assets/character1.png";
 import appleIcon from "../../assets/apple.png";
 import playstoreIcon from "../../assets/playstore.png";
@@ -54,19 +54,19 @@ function PublicHome() {
           </div>
 
           {/* Center */}
-          <div className="relative z-20 flex-1 flex flex-col items-center justify-start text-center gap-3 px-4 pt-0">
+          <div className="relative z-20 flex-1 flex flex-col items-center justify-start text-center gap-0 px-4 pt-0">
 
             {/* Logo */}
-            <div className="-mt-56">
+            <div className="-mt-20">
               <img
                 src={logoBg}
                 alt="HIVe Logo"
-                className="h-30 w-100 object-contain"
+                className="h-80 w-150 object-contain"
               />
             </div>
 
             {/* Title */}
-            <div className="flex flex-col items-center">
+            <div className="flex flex-col items-center -mt-10">
               <h2
                 className="text-6xl md:text-6xl lg:text-7xl font-bold text-white px-6"
                 style={{
@@ -98,8 +98,8 @@ function PublicHome() {
               </svg>
             </button>
 
-            {/* Download Buttons */}
-            <div className="flex flex-col sm:flex-row gap-6 justify-center mt-6">
+                        {/* Download Buttons */}
+            <div className="relative top-1 flex flex-col sm:flex-row gap-6 justify-center mt-6">
               <button
                 className="flex items-center justify-center gap-4 px-8 py-4 bg-black text-white rounded-2xl hover:bg-gray-900 transition-colors shadow-lg"
                 style={{ fontFamily: "Poppins, sans-serif" }}
@@ -123,7 +123,7 @@ function PublicHome() {
           </div>
 
           {/* Right Character */}
-          <div className="absolute right-0 top-0 bottom-0 flex flex-1 items-center justify-end lg:flex hidden">
+          <div className="absolute right-0 top-0 bottom-0 hidden flex-1 items-center justify-end lg:flex">
             <img
               src={character1}
               alt="Character Right"
@@ -133,20 +133,20 @@ function PublicHome() {
         </div>
 
         {/* WELCOME CARD */}
-        <div className="absolute -bottom-12 left-1/2 -translate-x-1/2 z-30">
+        <div className="absolute -bottom-12 left-1/2 z-30 -translate-x-1/2">
           <div
-            className="w-[650px] rounded-2xl border-4 border-[#D28B00] shadow-2xl px-10 py-5 text-center"
+            className="w-[650px] rounded-2xl border-4 border-[#D28B00] px-10 py-5 text-center shadow-2xl"
             style={{
               background: "linear-gradient(to bottom, #F19E14)",
               fontFamily: "Inter, Poppins",
-              boxShadow: "0 0 0 2px #FFFFFF, 0 10px 20px rgba(0,0,0,0.25)"
+              boxShadow: "0 0 0 2px #FFFFFF, 0 10px 20px rgba(0,0,0,0.25)",
             }}
           >
-            <h3 className="text-3xl font-bold text-white mb-2">
+            <h3 className="mb-2 text-3xl font-bold text-white">
               WELCOME!
             </h3>
 
-            <p className="text-sm text-white leading-relaxed">
+            <p className="text-sm leading-relaxed text-white">
               Step into an interactive experience where you can explore, play,
               and learn important facts about HIV while promoting awareness and
               healthier communities.
@@ -265,17 +265,20 @@ function PublicHome() {
         </div>
       </section>
 
+      
       {/* 3rd section */}
-      <section className="bg-[#dfead8] py-20 border-t-[10px] border-[#c8c8c8]">
+      <section className="relative border-t-[10px] border-[#c8c8c8] bg-[#dfead8] py-20 lg:pb-0">
         <div className="mx-auto max-w-[1500px] px-4 sm:px-6 lg:px-10">
-          <div className="relative rounded-[36px] min-h-[560px] lg:min-h-[660px]">
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-x-7 lg:gap-y-8">
+          <div className="relative min-h-[560px] rounded-[36px] lg:min-h-[660px]">
+
+            {/* FEATURE CARDS */}
+            <div className="relative z-20 grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-x-7 lg:gap-y-8">
               <article className="flex min-h-[148px] items-center gap-4 rounded-[30px] border-[5px] border-white bg-[#f6df8e] px-5 py-5 shadow-[0_10px_0_rgba(54,54,54,0.32)]">
                 <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[18px] border-4 border-white bg-[#f7e7ac] shadow-sm">
                   <img src={gameplayIcon} alt="3D Gameplay icon" className="h-9 w-9 object-contain" />
                 </div>
                 <div className="max-w-[390px]">
-                  <h3 className="text-[1.8rem] leading-none font-extrabold text-[#5d5040]">3D Gameplay</h3>
+                  <h3 className="text-[1.8rem] font-extrabold leading-none text-[#5d5040]">3D Gameplay</h3>
                   <p className="mt-2 text-[1rem] font-semibold leading-tight text-[#4f463d]">
                     Immersive 3D environments with interactive scenarios
                   </p>
@@ -287,7 +290,7 @@ function PublicHome() {
                   <img src={scenarioIcon} alt="Scenario-Based icon" className="h-9 w-9 object-contain" />
                 </div>
                 <div className="max-w-[390px] text-white">
-                  <h3 className="text-[1.8rem] leading-none font-extrabold relative z-40">Scenario-Based</h3>
+                  <h3 className="relative z-40 text-[1.8rem] font-extrabold leading-none">Scenario-Based</h3>
                   <p className="mt-2 text-[1rem] font-semibold leading-tight text-white/95">
                     Real-life scenarios to learn HIV prevention
                   </p>
@@ -299,7 +302,7 @@ function PublicHome() {
                   <img src={assessmentIcon} alt="AI Assessment icon" className="h-9 w-9 object-contain" />
                 </div>
                 <div className="max-w-[390px] text-white">
-                  <h3 className="text-[1.8rem] leading-none font-extrabold italic">AI Assessment</h3>
+                  <h3 className="text-[1.8rem] font-extrabold italic leading-none">AI Assessment</h3>
                   <p className="mt-2 text-[1rem] font-semibold leading-tight text-white/95">
                     Behavioral risk assessment powered by artificial intelligence
                   </p>
@@ -312,7 +315,7 @@ function PublicHome() {
                   <img src={playerIcon} alt="Player icon" className="h-9 w-9 object-contain" />
                 </div>
                 <div className="relative z-30 max-w-[390px]">
-                  <h3 className="text-[1.8rem] leading-none font-extrabold text-[#5d5040]">Player</h3>
+                  <h3 className="text-[1.8rem] font-extrabold leading-none text-[#5d5040]">Player</h3>
                   <p className="mt-2 text-[1rem] font-semibold leading-tight text-[#4f463d]">
                     Engage in awareness challenges and interact with NPCs to learn more about HIV prevention.
                   </p>
@@ -320,23 +323,29 @@ function PublicHome() {
               </article>
             </div>
 
-            <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 hidden w-[340px] -translate-x-1/2 -translate-y-[60%] lg:block xl:w-[420px]">
-              <div className="absolute inset-x-10 top-10 h-40 rounded-full bg-white/35 blur-3xl" />
-              <img
-                src={charImage}
-                alt="Character"
-                className="relative z-10 mx-auto w-full object-contain drop-shadow-2xl"
-              />
+            {/* CHARACTER: BOTTOM ALIGNED WITH SECTION BORDER */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 hidden h-full items-end justify-center lg:flex">
+              <div className="relative flex h-full w-[340px] items-end justify-center xl:w-[420px]">
+                <div className="absolute bottom-10 inset-x-10 h-40 rounded-full bg-white/35 blur-3xl" />
+                <img
+                  src={charImage}
+                  alt="Character"
+                  className="relative z-10 block h-auto max-h-full w-full object-contain object-bottom drop-shadow-2xl"
+                />
+              </div>
             </div>
 
-            <div className="absolute left-1/2 bottom-40 z-20 flex -translate-x-1/2 flex-wrap justify-center gap-4 text-[0.85rem] font-semibold text-[#5f7d62] lg:bottom-44">
+            {/* PRIVACY LABELS */}
+            <div className="absolute bottom-40 left-1/2 z-30 flex w-full -translate-x-1/2 flex-wrap justify-center gap-4 px-2 text-center text-[0.85rem] font-semibold text-[#5f7d62] lg:bottom-44">
               <span className="rounded-full bg-[#e6f0e0] px-4 py-1 shadow-sm">Educational Use</span>
-              <span className="rounded-full bg-[#e6f0e0] px-4 py-1 shadow-sm relative z-50">Privacy Protected</span>
+              <span className="relative z-50 rounded-full bg-[#e6f0e0] px-4 py-1 shadow-sm">Privacy Protected</span>
               <span className="rounded-full bg-[#e6f0e0] px-4 py-1 shadow-sm">Anonymized Data</span>
             </div>
+
           </div>
         </div>
       </section>
+
 
       {/* 4th section */}
       <section
@@ -551,71 +560,90 @@ function PublicHome() {
       </section>
 
       {/* 6th section */}
-      <section
-        className="relative overflow-hidden border-t-[10px] border-[#c8c8c8] py-14"
-        style={{
-          backgroundImage: `url(${sixthSectionBg})`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-          backgroundRepeat: "no-repeat",
-        }}
-      >
-        <div className="absolute inset-0 bg-[#ecf6f8]/20" />
+<section
+  className="relative overflow-hidden border-t-[10px] border-[#c8c8c8] py-8 sm:py-10"
+  style={{
+    backgroundImage: `url(${sixthSectionBg})`,
+    backgroundSize: "cover",
+    backgroundPosition: "center",
+    backgroundRepeat: "no-repeat",
+  }}
+>
+  <div className="absolute inset-0 bg-[#ecf6f8]/30" />
 
-        <div className="relative mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-10">
-          <div className="relative overflow-hidden rounded-[24px] bg-[#F0D372] px-5 py-6 shadow-[0_10px_0_rgba(0,0,0,0.12)] sm:px-8 lg:px-10 lg:py-8">
-            <img src={sixthHive} alt="hive slant" className="absolute left-6 top-[-26px] w-[220px] -rotate-6 drop-shadow-[0_3px_0_rgba(0,0,0,0.22)] hidden lg:block" />
-            <div className="grid items-center gap-8 lg:grid-cols-[1.05fr_0.95fr]">
-              <div className="relative z-10 text-center lg:text-left">
-                <div className="mx-auto mb-4 flex w-fit items-center gap-3 rounded-full bg-white px-5 py-2 shadow-[0_4px_0_rgba(0,0,0,0.18)] lg:mx-0">
-                  <span className="h-3 w-3 rounded-full bg-[#d84a3f]" />
-                  <span className="text-[0.85rem] font-bold uppercase tracking-[0.2em] text-[#5d5d5d]">
-                    Community Resources
-                  </span>
-                </div>
+  <div className="relative mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-10">
+    <div className="relative overflow-hidden rounded-[24px] bg-[#F0D372] px-5 py-7 shadow-[0_8px_0_rgba(0,0,0,0.12)] sm:px-8 sm:py-8 lg:px-10">
 
-                <h2 className="max-w-[620px] text-[2.2rem] font-extrabold leading-none text-[#173d6b] sm:text-[2.8rem] lg:text-[3.5rem]">
-                  Learn, Connect, and Stay Supported
-                </h2>
+      {/* Decorative HIVE image */}
+      <img
+        src={sixthHive}
+        alt="HIVE decoration"
+        className="pointer-events-none absolute -right-5 -top-5 hidden w-[150px] rotate-12 opacity-20 lg:block"
+      />
 
-                <p className="mx-auto mt-5 max-w-[620px] text-[1rem] font-semibold leading-relaxed text-[#24415f] sm:text-[1.05rem] lg:mx-0">
-                  Explore trusted HIV education, health services, and community support tools in one place designed for clarity, confidence, and action.
-                </p>
+      <div className="relative z-10 mx-auto max-w-[1050px]">
 
-                <div className="mt-8 flex flex-wrap justify-center gap-4 lg:justify-start">
-                  <button className="rounded-full bg-[#d84a3f] px-8 py-3 text-[0.95rem] font-extrabold text-white shadow-[0_6px_0_rgba(0,0,0,0.18)] transition-transform hover:scale-105">
-                    Explore Support
-                  </button>
-                  <button className="rounded-full border-2 border-[#173d6b] bg-white px-8 py-3 text-[0.95rem] font-extrabold text-[#173d6b] shadow-[0_6px_0_rgba(0,0,0,0.12)] transition-transform hover:scale-105">
-                    View Services
-                  </button>
-                </div>
+        {/* Heading */}
+        <div className="mb-4 flex w-fit items-center gap-2 rounded-full bg-white px-4 py-2 shadow-[0_3px_0_rgba(0,0,0,0.15)]">
+          <span className="h-3 w-3 rounded-full bg-[#d84a3f]" />
+          <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#5d5d5d]">
+            Community Resources
+          </span>
+        </div>
 
-                <div className="mt-8 grid gap-4 sm:grid-cols-3">
-                  {[
-                    { value: "24/7", label: "Access" },
-                    { value: "100%", label: "Private" },
-                    { value: "Local", label: "Support" },
-                  ].map((item) => (
-                    <div key={item.label} className="rounded-[18px] bg-white px-4 py-4 text-center shadow-[0_6px_0_rgba(0,0,0,0.10)]">
-                      <div className="text-[1.7rem] font-extrabold text-[#173d6b]">{item.value}</div>
-                      <div className="mt-1 text-[0.8rem] font-semibold uppercase tracking-[0.12em] text-[#6b7785]">{item.label}</div>
-                    </div>
-                  ))}
-                </div>
+        <h2 className="max-w-[750px] text-[2rem] font-extrabold leading-tight text-[#173d6b] sm:text-[2.6rem] lg:text-[3rem]">
+          Learn, Connect, and Stay Supported
+        </h2>
+
+        <p className="mt-3 max-w-[760px] text-sm font-semibold leading-relaxed text-[#24415f] sm:text-base">
+          Explore trusted HIV education, health services, and community
+          support tools in one place, designed for clarity, confidence,
+          and action.
+        </p>
+
+        {/* Action buttons */}
+        <div className="mt-5 flex flex-wrap gap-3">
+          <button
+            type="button"
+            className="rounded-full bg-[#d84a3f] px-6 py-3 text-sm font-extrabold text-white shadow-[0_4px_0_rgba(0,0,0,0.18)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_6px_0_rgba(0,0,0,0.18)] active:translate-y-0"
+          >
+            Explore Support
+          </button>
+
+          <button
+            type="button"
+            className="rounded-full border-2 border-[#173d6b] bg-white px-6 py-3 text-sm font-extrabold text-[#173d6b] shadow-[0_4px_0_rgba(0,0,0,0.12)] transition-all duration-200 hover:-translate-y-1 hover:bg-[#173d6b] hover:text-white active:translate-y-0"
+          >
+            View Services
+          </button>
+        </div>
+
+        {/* Information cards */}
+        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {[
+            { value: "24/7", label: "Access" },
+            { value: "100%", label: "Privacy Focused" },
+            { value: "Local", label: "Support" },
+          ].map((item) => (
+            <div
+              key={item.label}
+              className="flex items-center gap-4 rounded-[16px] border-2 border-white/80 bg-white/90 px-4 py-3 shadow-[0_4px_0_rgba(0,0,0,0.08)] transition-transform duration-200 hover:-translate-y-1"
+            >
+              <div className="text-[1.6rem] font-extrabold leading-none text-[#173d6b]">
+                {item.value}
               </div>
 
-              <div className="relative flex min-h-[560px] items-end justify-center lg:justify-end">
-                <img
-                  src={sixthSectionCharacter}
-                  alt="Community character"
-                  className="relative z-10 w-[420px] max-w-none object-contain drop-shadow-2xl sm:w-[500px] lg:w-[680px]"
-                />
+              <div className="text-xs font-bold uppercase tracking-[0.08em] text-[#6b7785]">
+                {item.label}
               </div>
             </div>
-          </div>
+          ))}
         </div>
-      </section>
+
+      </div>
+    </div>
+  </div>
+</section>
       <footer className="w-full bg-[#0f0f0f] text-[#d9d9d9]">
           <div className="mx-auto w-full max-w-[1600px] px-6 py-12 sm:px-8 lg:px-12">
             <div className="grid grid-cols-1 gap-12 lg:grid-cols-4">

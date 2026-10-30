@@ -3,9 +3,10 @@ import { Outlet } from "react-router-dom";
 
 function PublicLayout() {
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#cfe9ff_0%,#f9fbff_46%,#fff5f2_100%)]">
+    <div className="relative min-h-screen bg-white">
       <PublicNavbar />
-      <main className="flex-1 overflow-y-auto bg-transparent p-0">
+
+      <main className="relative z-0 -mt-[88px] p-0 sm:-mt-[140px]">
         <Outlet />
       </main>
     </div>

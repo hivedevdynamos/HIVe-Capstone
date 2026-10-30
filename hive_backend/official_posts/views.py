@@ -9,6 +9,13 @@ from notif_activity.services import log_activity_and_notify
 from notif_activity.models import Notification, ActivityLog
 from admin_account.views import get_all_admins
 
+
+#MICHELLE  ADDED
+from django.db import transaction
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+from .serializers import OfficialPostSerializer
+
 # ── Permission ────────────────────────────────────────────────────────────────
 
 ADMIN_GROUP_ID = 1
@@ -191,3 +198,194 @@ def toggle_official_post_status(request, offpost_id):
             {"error": f"An error occurred: {str(e)}"},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
+
+# MICHELLE ADDED
+
+@api_view(["POST"])
+@permission_classes([IsAdminUser])
+def create_official_post(request):
+    """
+    Create a new post.
+    Supports multiple posts in the same section.
+    """
+    try:
+        data = request.data
+
+        section_key = data.get("offpost_section_key")
+        title = str(data.get("offpost_title", "")).strip()
+        content = str(data.get("offpost_text", "")).strip()
+        image = data.get("offpost_image") or None
+        post_status = data.get("offpost_status", "active")
+        lines = data.get("lines", [])
+
+        valid_sections = dict(OfficialPost.SECTION_KEYS)
+
+        if section_key not in valid_sections:
+            return Response(
+                {"error": "Please select a valid section."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not title or not content:
+            return Response(
+                {"error": "Title and text are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if post_status not in dict(OfficialPost.STATUS_CHOICES):
+            return Response(
+                {"error": "Invalid post status."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not isinstance(lines, list):
+            return Response(
+                {"error": "'lines' must be an array."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        for index, line in enumerate(lines):
+            if not isinstance(line, dict) or not str(
+                line.get("line_content", "")
+            ).strip():
+                return Response(
+                    {"error": f"Line {index + 1} cannot be empty."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        actor = get_actor(request)
+
+        with transaction.atomic():
+            post = OfficialPost.objects.create(
+                offpost_section_key=section_key,
+                offpost_image=image,
+                offpost_title=title,
+                offpost_text=content,
+                offpost_status=post_status,
+                offpost_updated_by=actor,
+            )
+
+            OfficialPostLine.objects.bulk_create([
+                OfficialPostLine(
+                    offpost=post,
+                    line_order=index + 1,
+                    line_content=str(line["line_content"]).strip(),
+                )
+                for index, line in enumerate(lines)
+            ])
+
+        log_activity_and_notify(
+            action=ActivityLog.Action.CREATE,
+            object_repr=f"Official Post: {post.offpost_title}",
+            notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
+            recipients=get_all_admins(),
+            message=f'Official post "{post.offpost_title}" was created.',
+            actor=actor,
+            obj=post,
+        )
+
+        post.refresh_from_db()
+
+        return Response(
+            {
+                "data": OfficialPostSerializer(post).data,
+                "message": "Official post created successfully.",
+                "success": True,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    except Exception as e:
+        return Response(
+            {"error": f"Unable to create official post: {str(e)}"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+
+@api_view(["PATCH"])
+@permission_classes([IsAdminUser])
+def update_official_post(request, offpost_id):
+    """Edit a post's section, image, title, text, or status."""
+    try:
+        post = OfficialPost.objects.get(
+            offpost_id=offpost_id,
+            offpost_deleted_at__isnull=True,
+        )
+    except OfficialPost.DoesNotExist:
+        return Response(
+            {"error": "Official post not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    serializer = OfficialPostSerializer(
+        post,
+        data=request.data,
+        partial=True,
+    )
+
+    if not serializer.is_valid():
+        return Response(
+            {"errors": serializer.errors},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    actor = get_actor(request)
+    serializer.save(offpost_updated_by=actor)
+
+    log_activity_and_notify(
+        action=ActivityLog.Action.UPDATE,
+        object_repr=f"Official Post: {post.offpost_title}",
+        notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
+        recipients=get_all_admins(),
+        message=f'Official post "{post.offpost_title}" was updated.',
+        actor=actor,
+        obj=post,
+    )
+
+    return Response(
+        {
+            "data": OfficialPostSerializer(post).data,
+            "message": "Official post updated successfully.",
+            "success": True,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(["DELETE"])
+@permission_classes([IsAdminUser])
+def delete_official_post(request, offpost_id):
+    """Soft-delete a post without permanently removing its data."""
+    try:
+        post = OfficialPost.objects.get(
+            offpost_id=offpost_id,
+            offpost_deleted_at__isnull=True,
+        )
+    except OfficialPost.DoesNotExist:
+        return Response(
+            {"error": "Official post not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    actor = get_actor(request)
+    post.offpost_deleted_at = timezone.now()
+    post.offpost_updated_by = actor
+    post.save()
+
+    log_activity_and_notify(
+        action=ActivityLog.Action.DEACTIVATE,
+        object_repr=f"Official Post: {post.offpost_title}",
+        notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
+        recipients=get_all_admins(),
+        message=f'Official post "{post.offpost_title}" was removed.',
+        actor=actor,
+        obj=post,
+    )
+
+    return Response(
+        {
+            "message": "Official post removed successfully.",
+            "success": True,
+        },
+        status=status.HTTP_200_OK,
+    )

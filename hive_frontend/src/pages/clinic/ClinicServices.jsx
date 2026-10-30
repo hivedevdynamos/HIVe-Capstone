@@ -116,6 +116,49 @@ function getErrorMessage(result, fallback) {
 
 function ClinicServices() {
   const navigate = useNavigate();
+   const [clinicEditForm, setClinicEditForm] = useState({
+    clinic_name: "",
+    clinic_contact_info: "",
+    clinic_address: "",
+    clinic_desc: "",
+  });
+
+  const [isSavingClinicDetails, setIsSavingClinicDetails] =
+    useState(false);
+
+  const [clinicDetailsError, setClinicDetailsError] = useState("");
+  const [clinicDetailsSuccess, setClinicDetailsSuccess] = useState("");
+
+  // Add another service form
+const handleAddServiceForm = () => {
+  setServiceForms((previousForms) => [
+    ...previousForms,
+    {
+      ...emptyServiceForm,
+      documents: [],
+    },
+  ]);
+};
+
+// Remove a service form
+const handleRemoveServiceForm = (indexToRemove) => {
+  setServiceForms((previousForms) =>
+    previousForms.filter((_, index) => index !== indexToRemove)
+  );
+};
+
+// Update a service's text fields
+const handleServiceFieldChange = (index, field, value) => {
+  setServiceForms((previousForms) =>
+    previousForms.map((service, serviceIndex) =>
+      serviceIndex === index
+        ? { ...service, [field]: value }
+        : service
+    )
+  );
+};
+
+ 
 
   // Clinic registration state
   const [form, setForm] = useState(emptyForm);
@@ -134,6 +177,9 @@ function ClinicServices() {
   const [clinicListError, setClinicListError] = useState("");
   const [selectedClinic, setSelectedClinic] = useState(null);
 
+  // Clinic list view: square cards (default) or the original table
+  const [viewMode, setViewMode] = useState("cards");
+
   // Clinic services state
   const [serviceClinic, setServiceClinic] = useState(null);
   const [clinicServices, setClinicServices] = useState([]);
@@ -142,10 +188,355 @@ function ClinicServices() {
   const [serviceError, setServiceError] = useState("");
   const [serviceSuccess, setServiceSuccess] = useState("");
   const [showAddServiceForm, setShowAddServiceForm] = useState(false);
+
+  // Clinic Updates state
+  const [showClinicUpdatesModal, setShowClinicUpdatesModal] = useState(false);
+  const [updateClinic, setUpdateClinic] = useState(null);
+  const [clinicUpdates, setClinicUpdates] = useState([]);
+  const [updateDescription, setUpdateDescription] = useState("");
+  const [updateProofFile, setUpdateProofFile] = useState(null);
+  const [isLoadingUpdates, setIsLoadingUpdates] = useState(false);
+  const [isSavingUpdate, setIsSavingUpdate] = useState(false);
+  const [updateError, setUpdateError] = useState("");
+  const [updateSuccess, setUpdateSuccess] = useState("");
+
+
   const [serviceForm, setServiceForm] = useState(emptyServiceForm);
 
-  // NEW: supporting documents for clinic services
   const [serviceDocuments, setServiceDocuments] = useState([]);
+
+  const [serviceForms, setServiceForms] = useState([
+  {
+    ...emptyServiceForm,
+    documents: [],
+  },
+  ]);
+  
+
+  const fetchClinicUpdates = useCallback(async (clinic) => {
+  if (!clinic?.clinic_id) return;
+
+  setIsLoadingUpdates(true);
+  setUpdateError("");
+
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/public_hive/clinic-updates/?clinic_id=${clinic.clinic_id}`,
+      {
+        method: "GET",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+        },
+      }
+    );
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok || !result.success) {
+      throw new Error(
+        getErrorMessage(result, "Unable to load clinic updates.")
+      );
+    }
+
+    setClinicUpdates(Array.isArray(result.updates) ? result.updates : []);
+  } catch (error) {
+    setUpdateError(error.message || "Unable to load clinic updates.");
+  } finally {
+    setIsLoadingUpdates(false);
+  }
+}, []);
+
+
+const openClinicUpdates = async (clinic) => {
+  setUpdateClinic(clinic);
+  setUpdateDescription("");
+  setUpdateProofFile(null);
+  setClinicUpdates([]);
+  setUpdateError("");
+  setUpdateSuccess("");
+
+  setClinicEditForm({
+    clinic_name: clinic.clinic_name || "",
+    clinic_contact_info: clinic.clinic_contact_info || "",
+    clinic_address: clinic.clinic_address || "",
+    clinic_desc: clinic.clinic_desc || "",
+  });
+
+  setClinicDetailsError("");
+  setClinicDetailsSuccess("");
+  setShowClinicUpdatesModal(true);
+
+  await fetchClinicUpdates(clinic);
+};
+
+const closeClinicUpdates = () => {
+  if (isSavingUpdate) return;
+
+  setShowClinicUpdatesModal(false);
+  setUpdateClinic(null);
+  setUpdateDescription("");
+  setUpdateProofFile(null);
+  setClinicUpdates([]);
+  setUpdateError("");
+  setUpdateSuccess("");
+};
+
+
+const handleSaveClinicDetails = async (event) => {
+  event?.preventDefault();
+
+  setClinicDetailsError("");
+  setClinicDetailsSuccess("");
+
+  if (!updateClinic?.clinic_id) {
+    setClinicDetailsError("Please select a clinic first.");
+    return;
+  }
+
+  if (!clinicEditForm.clinic_name.trim()) {
+    setClinicDetailsError("Clinic name is required.");
+    return;
+  }
+
+  setIsSavingClinicDetails(true);
+
+  try {
+    const updatedDetails = {
+      clinic_name: clinicEditForm.clinic_name.trim(),
+      clinic_contact_info: clinicEditForm.clinic_contact_info.trim(),
+      clinic_address: clinicEditForm.clinic_address.trim(),
+      clinic_desc: clinicEditForm.clinic_desc.trim(),
+    };
+
+    const response = await fetch(
+      `${API_BASE_URL}/public_hive/clinics/${updateClinic.clinic_id}/update/`,
+      {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "X-CSRFToken": getCookie("csrftoken"),
+        },
+        body: JSON.stringify(updatedDetails),
+      }
+    );
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(
+        getErrorMessage(result, "Failed to update clinic information.")
+      );
+    }
+
+    // Update the clinic table without requiring a page refresh.
+    setClinics((previousClinics) =>
+      previousClinics.map((clinic) =>
+        clinic.clinic_id === updateClinic.clinic_id
+          ? { ...clinic, ...updatedDetails }
+          : clinic
+      )
+    );
+
+    // Update the clinic currently open in the modal.
+    setUpdateClinic((previousClinic) => ({
+      ...previousClinic,
+      ...updatedDetails,
+    }));
+
+    // Keep the selected clinic details synchronized, if applicable.
+    setSelectedClinic((previousClinic) =>
+      previousClinic?.clinic_id === updateClinic.clinic_id
+        ? { ...previousClinic, ...updatedDetails }
+        : previousClinic
+    );
+
+    setClinicDetailsSuccess(
+      result.message || "Clinic information updated successfully!"
+    );
+  } catch (error) {
+    setClinicDetailsError(
+      error.message || "Unable to update clinic information."
+    );
+  } finally {
+    setIsSavingClinicDetails(false);
+  }
+};
+
+const handleUpdateProofChange = (event) => {
+  const file = event.target.files?.[0];
+
+  setUpdateError("");
+  setUpdateSuccess("");
+
+  if (!file) {
+    setUpdateProofFile(null);
+    return;
+  }
+
+  const extension = file.name.split(".").pop()?.toLowerCase();
+  const allowedExtensions = ["jpg", "jpeg", "png", "webp", "pdf"];
+  const allowedTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "application/pdf",
+  ];
+
+  if (
+    !allowedExtensions.includes(extension) ||
+    !allowedTypes.includes(file.type)
+  ) {
+    setUpdateError("Please upload a JPG, PNG, WEBP, or PDF document.");
+    event.target.value = "";
+    setUpdateProofFile(null);
+    return;
+  }
+
+  if (file.size > MAX_CLINIC_FILE_SIZE) {
+    setUpdateError("The supporting document must not exceed 10 MB.");
+    event.target.value = "";
+    setUpdateProofFile(null);
+    return;
+  }
+
+  setUpdateProofFile(file);
+};
+
+const handleClinicUpdateSubmit = async (event) => {
+  event.preventDefault();
+
+  if (isSavingUpdate || !updateClinic) return;
+
+  setUpdateError("");
+  setUpdateSuccess("");
+
+  if (!updateDescription.trim()) {
+    setUpdateError("Please enter a description of the clinic update.");
+    return;
+  }
+
+  
+const handleSaveClinicDetails = async (event) => {
+  event.preventDefault();
+
+  if (!updateClinic || isSavingClinicDetails) return;
+
+  setClinicDetailsError("");
+  setClinicDetailsSuccess("");
+
+  if (!clinicEditForm.clinic_name.trim()) {
+    setClinicDetailsError("Clinic name is required.");
+    return;
+  }
+
+  setIsSavingClinicDetails(true);
+
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/public_hive/clinics/${updateClinic.clinic_id}/update/`,
+      {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          "X-CSRFToken": getCookie("csrftoken") || "",
+        },
+        body: JSON.stringify({
+          clinic_name: clinicEditForm.clinic_name.trim(),
+          clinic_contact_info: clinicEditForm.clinic_contact_info.trim(),
+          clinic_address: clinicEditForm.clinic_address.trim(),
+          clinic_desc: clinicEditForm.clinic_desc.trim(),
+        }),
+      }
+    );
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok || !result.success) {
+      throw new Error(
+        getErrorMessage(result, "Unable to update clinic information.")
+      );
+    }
+
+    const updatedClinic = result.clinic;
+
+    setUpdateClinic(updatedClinic);
+
+    setClinicEditForm({
+      clinic_name: updatedClinic.clinic_name || "",
+      clinic_contact_info: updatedClinic.clinic_contact_info || "",
+      clinic_address: updatedClinic.clinic_address || "",
+      clinic_desc: updatedClinic.clinic_desc || "",
+    });
+
+    setClinicDetailsSuccess(
+      result.message || "Clinic information updated successfully."
+    );
+  } catch (error) {
+    setClinicDetailsError(
+      error.message || "Unable to update clinic information."
+    );
+  } finally {
+    setIsSavingClinicDetails(false);
+  }
+};
+
+
+  const formData = new FormData();
+  formData.append("clinic_id", updateClinic.clinic_id);
+  formData.append("update_desc", updateDescription.trim());
+
+  if (updateProofFile) {
+    formData.append("proof_document", updateProofFile);
+  }
+
+  setIsSavingUpdate(true);
+
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/public_hive/clinic-updates/`,
+      {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+          "X-CSRFToken": getCookie("csrftoken") || "",
+        },
+        body: formData,
+      }
+    );
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok || !result.success) {
+      throw new Error(
+        getErrorMessage(result, "Unable to submit the clinic update.")
+      );
+    }
+
+    setUpdateSuccess(
+      result.message ||
+        "Your clinic update was submitted for administrator review."
+    );
+    setUpdateDescription("");
+    setUpdateProofFile(null);
+
+    const fileInput = document.getElementById("clinic_update_proof");
+    if (fileInput) fileInput.value = "";
+
+    await fetchClinicUpdates(updateClinic);
+  } catch (error) {
+    setUpdateError(
+      error.message || "Unable to submit the clinic update. Please try again."
+    );
+  } finally {
+    setIsSavingUpdate(false);
+  }
+};
 
   const inputClass =
     "w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#24A83E] focus:ring-2 focus:ring-[#24A83E]/20 disabled:cursor-not-allowed disabled:bg-gray-50";
@@ -162,30 +553,55 @@ function ClinicServices() {
     };
   }, [proofPreviewUrl]);
 
-  useEffect(() => {
-    if (!showAddClinicModal && !serviceClinic) return;
+  
+useEffect(() => {
+  if (
+    !showAddClinicModal &&
+    !serviceClinic &&
+    !showClinicUpdatesModal &&
+    !selectedClinic
+  ) {
+    return;
+  }
 
-    const handleEscape = (event) => {
-      if (event.key !== "Escape") return;
+  const handleEscape = (event) => {
+    if (event.key !== "Escape") return;
 
-      if (showAddClinicModal && !isSubmitting) {
-        setShowAddClinicModal(false);
-      }
+    if (showAddClinicModal && !isSubmitting) {
+      setShowAddClinicModal(false);
+    }
 
-      if (serviceClinic && !isSavingService) {
-        closeServiceModal();
-      }
-    };
+    if (serviceClinic && !isSavingService) {
+      closeServiceModal();
+    }
 
-    window.addEventListener("keydown", handleEscape);
+    if (showClinicUpdatesModal && !isSavingUpdate) {
+      closeClinicUpdates();
+    }
 
-    return () => window.removeEventListener("keydown", handleEscape);
-  }, [
-    showAddClinicModal,
-    serviceClinic,
-    isSubmitting,
-    isSavingService,
-  ]);
+    // Close the clinic details pop-up only when no other modal is on top of it.
+    if (
+      selectedClinic &&
+      !serviceClinic &&
+      !showClinicUpdatesModal &&
+      !showAddClinicModal
+    ) {
+      setSelectedClinic(null);
+    }
+  };
+
+  window.addEventListener("keydown", handleEscape);
+
+  return () => window.removeEventListener("keydown", handleEscape);
+}, [
+  showAddClinicModal,
+  serviceClinic,
+  showClinicUpdatesModal,
+  selectedClinic,
+  isSubmitting,
+  isSavingService,
+  isSavingUpdate,
+]);
 
   // ---------------------------------------------------------
   // Retrieve clinic records from Django
@@ -740,7 +1156,7 @@ function ClinicServices() {
           </div>
         )}
 
-        {/* Clinics Table */}
+        {/* Clinics */}
         <section className="mt-8 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
           <div className="flex flex-col gap-5 border-b border-gray-100 p-5 sm:p-7 lg:flex-row lg:items-center lg:justify-between">
             <div>
@@ -759,7 +1175,7 @@ function ClinicServices() {
               </p>
             </div>
 
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
               <label className="relative block min-w-0 sm:w-72">
                 <span className="sr-only">Search clinics</span>
 
@@ -824,6 +1240,29 @@ function ClinicServices() {
                 </svg>
                 Refresh
               </button>
+
+              {/* Cards / Table switch */}
+              <div
+                className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1"
+                role="group"
+                aria-label="Clinic list view"
+              >
+                {["cards", "table"].map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setViewMode(mode)}
+                    aria-pressed={viewMode === mode}
+                    className={`rounded-lg px-4 py-2 text-sm font-semibold capitalize transition ${
+                      viewMode === mode
+                        ? "bg-white text-[#247a35] shadow-sm"
+                        : "text-gray-500 hover:text-gray-800"
+                    }`}
+                  >
+                    {mode}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -904,7 +1343,157 @@ function ClinicServices() {
             </div>
           )}
 
-          {/* Responsive Clinic Table */}
+          {/* =====================================================
+              CARDS VIEW (square clinic cards)
+          ====================================================== */}
+          {viewMode === "cards" && (
+            <div className="p-5 sm:p-7">
+              {isLoadingClinics && (
+                <div className="flex flex-col items-center gap-3 py-16">
+                  <div className="h-9 w-9 animate-spin rounded-full border-4 border-gray-200 border-t-[#24A83E]" />
+                  <p className="text-sm text-gray-500">
+                    Loading clinic records...
+                  </p>
+                </div>
+              )}
+
+              {!isLoadingClinics &&
+                !clinicListError &&
+                filteredClinics.length > 0 && (
+                  <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+                    {filteredClinics.map((clinic) => {
+                      const isActiveClinic =
+                        String(clinic.clinic_status || "").toLowerCase() ===
+                        "active";
+
+                      return (
+                        <article key={clinic.clinic_id}>
+                          {/* Outer frame with the darker top edge */}
+                          <div className="flex aspect-square min-h-[330px] flex-col overflow-hidden rounded-2xl border-2 border-[#e11d1d] bg-[#8f1d1d] pt-2 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-lg">
+                            <div className="flex flex-1 flex-col rounded-t-xl bg-[#f3e8e6]">
+                              <div className="flex flex-1 flex-col px-5 pb-3 pt-5">
+                                {/* Pills */}
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="rounded-full border border-[#e11d1d] px-3 py-1 text-xs font-medium text-[#e11d1d]">
+                                    Registered Clinic
+                                  </span>
+
+                                  <span
+                                    className={`rounded-full border px-4 py-1 text-xs font-medium capitalize ${
+                                      isActiveClinic
+                                        ? "border-[#e11d1d] text-[#e11d1d]"
+                                        : getStatusStyle(clinic.clinic_status)
+                                    }`}
+                                  >
+                                    {clinic.clinic_status || "pending"}
+                                  </span>
+                                </div>
+
+                                {/* Title + description */}
+                                <h3 className="mt-5 line-clamp-2 break-words text-2xl font-semibold leading-tight text-[#e11d1d]">
+                                  {clinic.clinic_name || "Unnamed Clinic"}
+                                </h3>
+
+                                <p className="mt-3 line-clamp-3 break-words text-[15px] leading-relaxed text-[#7a1f1f]">
+                                  {clinic.clinic_desc ||
+                                    clinic.clinic_address ||
+                                    "No description provided."}
+                                </p>
+
+                                <p className="mt-auto pt-3 text-xs text-[#7a1f1f]/70">
+                                  ID #{clinic.clinic_id} ·{" "}
+                                  {formatDate(clinic.clinic_created_at)}
+                                </p>
+                              </div>
+
+                              {/* Footer */}
+                              <div className="flex items-center gap-2 border-t border-gray-400 px-4 py-3">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedClinic(clinic)}
+                                  className="shrink-0 rounded-full border border-[#e11d1d] bg-white px-4 py-2 text-sm font-medium text-[#7a1f1f] transition hover:bg-[#ffe9e9] focus:outline-none focus:ring-4 focus:ring-[#e11d1d]/20"
+                                  aria-label={`View details for ${clinic.clinic_name}`}
+                                >
+                                  View
+                                </button>
+
+                                {isActiveClinic ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openServiceModal(clinic)}
+                                    className="min-w-0 flex-1 rounded-full border border-[#e11d1d] bg-[#ffd0d0] px-4 py-2 text-base font-medium text-[#7a1f1f] transition hover:bg-[#ffbcbc] focus:outline-none focus:ring-4 focus:ring-[#e11d1d]/20"
+                                    aria-label={`Manage services for ${clinic.clinic_name}`}
+                                  >
+                                    Add Services
+                                  </button>
+                                ) : (
+                                  <span
+                                    className="min-w-0 flex-1 cursor-not-allowed rounded-full border border-dashed border-gray-400 px-4 py-2 text-center text-sm font-medium text-gray-500"
+                                    title="The clinic must be approved before services can be managed."
+                                  >
+                                    Awaiting Approval
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+
+              {!isLoadingClinics &&
+                !clinicListError &&
+                filteredClinics.length === 0 && (
+                  <div className="mx-auto flex max-w-md flex-col items-center py-14 text-center">
+                    <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gray-100 text-gray-400">
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="30"
+                        height="30"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M3 21h18" />
+                        <path d="M5 21V7l8-4v18" />
+                        <path d="M19 21V11l-6-4" />
+                      </svg>
+                    </div>
+
+                    <h3 className="mt-4 text-lg font-bold text-gray-800">
+                      No clinics found.
+                    </h3>
+
+                    <p className="mt-2 text-sm leading-relaxed text-gray-500">
+                      {searchTerm.trim()
+                        ? "Try another search term or reset your search to see all clinics."
+                        : "There are currently no clinic records available."}
+                    </p>
+
+                    {searchTerm.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchTerm("")}
+                        className="mt-4 rounded-xl bg-[#24A83E] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#198b30]"
+                      >
+                        Clear Search
+                      </button>
+                    )}
+                  </div>
+                )}
+            </div>
+          )}
+
+          {/* =====================================================
+              TABLE VIEW (original table, unchanged)
+          ====================================================== */}
+          {viewMode === "table" && (
           <div className="w-full overflow-x-auto">
             <table className="w-full min-w-[850px] border-collapse text-left">
               <thead>
@@ -1086,6 +1675,7 @@ function ClinicServices() {
               </tbody>
             </table>
           </div>
+          )}
 
           <div className="flex flex-col gap-2 border-t border-gray-100 bg-gray-50 px-5 py-4 text-xs text-gray-500 sm:flex-row sm:items-center sm:justify-between sm:px-7">
             <p>
@@ -1096,62 +1686,152 @@ function ClinicServices() {
           </div>
         </section>
 
-        {/* Selected Clinic Details */}
+        {/* =====================================================
+            CLINIC DETAILS MODAL (opened by the "View" button)
+        ====================================================== */}
         {selectedClinic && (
-          <section className="mt-6 rounded-2xl border border-[#cde8d0] bg-[#f8fcf7] p-5 shadow-sm sm:p-7">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#247a35]">
-                  Clinic Details
-                </p>
-                <h2 className="mt-2 break-words text-2xl font-extrabold text-[#244a2a]">
-                  {selectedClinic.clinic_name}
-                </h2>
-                <p className="mt-1 text-sm text-gray-500">
-                  Clinic ID: #{selectedClinic.clinic_id}
-                </p>
-              </div>
+          <div
+            className="fixed inset-0 z-[55] flex items-center justify-center overflow-y-auto bg-black/50 p-3 backdrop-blur-sm sm:p-6"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
+                setSelectedClinic(null);
+              }
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="clinic-details-modal-title"
+              className="my-auto max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border-2 border-[#e11d1d] bg-white shadow-2xl"
+            >
+              {/* Top accent bar */}
+              <div className="h-2 bg-[#8f1d1d]" aria-hidden="true" />
 
-              <button
-                type="button"
-                onClick={() => setSelectedClinic(null)}
-                className="self-start rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-600 transition hover:bg-gray-100"
-              >
-                Close Details
-              </button>
-            </div>
+              <div className="p-5 sm:p-8">
+                {/* Header */}
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full border border-[#e11d1d] px-3 py-1 text-xs font-medium text-[#e11d1d]">
+                        Registered Clinic
+                      </span>
+                      <span className="text-xs font-semibold text-gray-400">
+                        ID #{selectedClinic.clinic_id}
+                      </span>
+                    </div>
 
-            <div className="mt-6 grid gap-5 border-t border-[#d9eedb] pt-5 sm:grid-cols-2 lg:grid-cols-3">
-              <div>
-                <p className="text-sm font-semibold text-gray-500">Address</p>
-                <p className="mt-2 break-words text-sm leading-relaxed text-gray-800">
-                  {selectedClinic.clinic_address || "Not provided"}
-                </p>
-              </div>
+                    <h2
+                      id="clinic-details-modal-title"
+                      className="mt-3 break-words text-2xl font-extrabold leading-tight text-[#e11d1d] sm:text-3xl"
+                    >
+                      {selectedClinic.clinic_name}
+                    </h2>
+                  </div>
 
-              <div>
-                <p className="text-sm font-semibold text-gray-500">
-                  Registration Date
-                </p>
-                <p className="mt-2 text-sm text-gray-800">
-                  {formatDate(selectedClinic.clinic_created_at)}
-                </p>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedClinic(null)}
+                    aria-label="Close clinic details"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 text-2xl leading-none text-gray-500 transition hover:bg-gray-100 hover:text-gray-800"
+                  >
+                    ×
+                  </button>
+                </div>
 
-              <div>
-                <p className="text-sm font-semibold text-gray-500">
-                  Registration Status
-                </p>
-                <span
-                  className={`mt-2 inline-flex rounded-full border px-3 py-1.5 text-xs font-bold capitalize ${getStatusStyle(
-                    selectedClinic.clinic_status
-                  )}`}
-                >
-                  {selectedClinic.clinic_status || "pending"}
-                </span>
+                {/* Description */}
+                <div className="mt-6 rounded-xl bg-[#f3e8e6] p-4">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#7a1f1f]/70">
+                    Description
+                  </p>
+                  <p className="mt-2 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[#7a1f1f]">
+                    {selectedClinic.clinic_desc || "No description provided."}
+                  </p>
+                </div>
+
+                {/* Details */}
+                <div className="mt-6 grid gap-5 sm:grid-cols-2">
+                  <div>
+                    <p className="text-sm font-semibold text-gray-500">
+                      Address
+                    </p>
+                    <p className="mt-2 break-words text-sm leading-relaxed text-gray-800">
+                      {selectedClinic.clinic_address || "Not provided"}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-sm font-semibold text-gray-500">
+                      Contact Information
+                    </p>
+                    <p className="mt-2 break-words text-sm leading-relaxed text-gray-800">
+                      {selectedClinic.clinic_contact_info || "Not provided"}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-sm font-semibold text-gray-500">
+                      Registration Date
+                    </p>
+                    <p className="mt-2 text-sm text-gray-800">
+                      {formatDate(selectedClinic.clinic_created_at)}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-sm font-semibold text-gray-500">
+                      Registration Status
+                    </p>
+                    <span
+                      className={`mt-2 inline-flex rounded-full border px-3 py-1.5 text-xs font-bold capitalize ${getStatusStyle(
+                        selectedClinic.clinic_status
+                      )}`}
+                    >
+                      {selectedClinic.clinic_status || "pending"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="mt-8 flex flex-col-reverse gap-3 border-t border-gray-100 pt-5 sm:flex-row sm:justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedClinic(null)}
+                    className="rounded-xl border border-gray-300 bg-white px-5 py-3 font-semibold text-gray-700 transition hover:bg-gray-50"
+                  >
+                    Close
+                  </button>
+
+                  {String(selectedClinic.clinic_status || "").toLowerCase() ===
+                    "active" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const clinic = selectedClinic;
+                        setSelectedClinic(null);
+                        openServiceModal(clinic);
+                      }}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#e11d1d] bg-[#ffd0d0] px-5 py-3 font-semibold text-[#7a1f1f] transition hover:bg-[#ffbcbc]"
+                    >
+                      Add Services
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const clinic = selectedClinic;
+                      setSelectedClinic(null);
+                      openClinicUpdates(clinic);
+                    }}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#24A83E] px-5 py-3 font-bold text-white shadow-sm transition hover:bg-[#198b30] focus:outline-none focus:ring-2 focus:ring-[#24A83E]/40 focus:ring-offset-2"
+                  >
+                    <span aria-hidden="true">↻</span>
+                    Clinic Updates
+                  </button>
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
+          </div>
         )}
 
         {/* =====================================================
@@ -1552,6 +2232,444 @@ function ClinicServices() {
             </section>
           </div>
         )}
+
+        {/* =====================================================
+    CLINIC UPDATES MODAL
+====================================================== */}
+{showClinicUpdatesModal && updateClinic && (
+  <div
+    className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/50 p-3 backdrop-blur-sm sm:p-6"
+    onMouseDown={(event) => {
+      if (
+        event.target === event.currentTarget &&
+        !isSavingUpdate
+      ) {
+        closeClinicUpdates();
+      }
+    }}
+  >
+    <section
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="clinic-updates-modal-title"
+      className="my-auto max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl sm:p-8"
+    >
+      <div className="flex items-start justify-between gap-4 border-b border-gray-100 pb-5">
+        <div className="min-w-0">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#247a35]">
+            Clinic Management
+          </p>
+
+          <h2
+            id="clinic-updates-modal-title"
+            className="mt-2 text-2xl font-extrabold text-[#244a2a] sm:text-3xl"
+          >
+            Clinic Updates
+          </h2>
+
+          <p className="mt-2 break-words text-sm leading-relaxed text-gray-500">
+            Submit changes or new information for{" "}
+            <span className="font-bold text-gray-800">
+              {updateClinic.clinic_name}
+            </span>
+            .
+          </p>
+
+          <p className="mt-1 text-xs text-gray-500">
+            Clinic ID: #{updateClinic.clinic_id}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={closeClinicUpdates}
+          disabled={isSavingUpdate}
+          aria-label="Close Clinic Updates"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 text-2xl text-gray-500 transition hover:bg-gray-100 disabled:opacity-50"
+        >
+          ×
+        </button>
+      </div>
+
+      {updateSuccess && (
+        <div
+          role="status"
+          className="mt-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm leading-relaxed text-green-800"
+        >
+          <p className="font-bold">Update submitted</p>
+          <p className="mt-1">{updateSuccess}</p>
+        </div>
+      )}
+
+      {updateError && (
+        <div
+          role="alert"
+          className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-relaxed text-red-700"
+        >
+          {updateError}
+        </div>
+      )}
+
+      
+<form
+  onSubmit={handleSaveClinicDetails}
+  className="mt-6 rounded-2xl border border-[#d9eedb] bg-white p-4 sm:p-6"
+>
+  <h3 className="text-lg font-extrabold text-[#244a2a]">
+    Update Clinic Information
+  </h3>
+
+  <p className="mt-1 text-sm text-gray-500">
+    Edit the details of your existing clinic. Your clinic ID cannot be changed.
+  </p>
+
+  <div className="mt-4">
+    <label className="mb-2 block text-sm font-semibold text-gray-700">
+      Clinic ID
+    </label>
+    <input
+      value={`#${updateClinic.clinic_id}`}
+      readOnly
+      className={`${inputClass} cursor-not-allowed bg-gray-100`}
+    />
+  </div>
+
+  {[
+    {
+      name: "clinic_name",
+      label: "Clinic Name",
+      type: "text",
+      required: true,
+    },
+    {
+      name: "clinic_contact_info",
+      label: "Contact Information",
+      type: "text",
+      required: false,
+    },
+    {
+      name: "clinic_address",
+      label: "Clinic Address",
+      type: "text",
+      required: false,
+    },
+  ].map((field) => (
+    <div className="mt-4" key={field.name}>
+      <label
+        htmlFor={`edit_${field.name}`}
+        className="mb-2 block text-sm font-semibold text-gray-700"
+      >
+        {field.label}
+      </label>
+
+      <input
+        id={`edit_${field.name}`}
+        type={field.type}
+        required={field.required}
+        maxLength={field.name === "clinic_name" ? 255 : field.name === "clinic_contact_info" ? 20 : undefined}
+        value={clinicEditForm[field.name]}
+        onChange={(event) => {
+          setClinicEditForm((previous) => ({
+            ...previous,
+            [field.name]: event.target.value,
+          }));
+          setClinicDetailsError("");
+          setClinicDetailsSuccess("");
+        }}
+        disabled={isSavingClinicDetails}
+        className={inputClass}
+      />
+    </div>
+  ))}
+
+  <div className="mt-4">
+    <label
+      htmlFor="edit_clinic_desc"
+      className="mb-2 block text-sm font-semibold text-gray-700"
+    >
+      Clinic Description
+    </label>
+
+    <textarea
+      id="edit_clinic_desc"
+      rows={4}
+      value={clinicEditForm.clinic_desc}
+      onChange={(event) => {
+        setClinicEditForm((previous) => ({
+          ...previous,
+          clinic_desc: event.target.value,
+        }));
+        setClinicDetailsError("");
+        setClinicDetailsSuccess("");
+      }}
+      disabled={isSavingClinicDetails}
+      className={`${inputClass} resize-y`}
+    />
+  </div>
+
+  {clinicDetailsError && (
+    <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+      {clinicDetailsError}
+    </p>
+  )}
+
+  {clinicDetailsSuccess && (
+    <p role="status" className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-green-800">
+      {clinicDetailsSuccess}
+    </p>
+  )}
+
+  <button
+    type="submit"
+    disabled={isSavingClinicDetails}
+    className="mt-5 inline-flex w-full items-center justify-center rounded-xl bg-[#24A83E] px-5 py-3 font-bold text-white transition hover:bg-[#198b30] disabled:cursor-not-allowed disabled:opacity-60"
+  >
+    {isSavingClinicDetails ? "Saving Changes..." : "Save Clinic Information"}
+  </button>
+</form>
+
+      {/* Submit a clinic update */}
+      <form
+        onSubmit={handleClinicUpdateSubmit}
+        className="mt-6 rounded-2xl border border-[#d9eedb] bg-[#f8fcf7] p-4 sm:p-6"
+      >
+        <h3 className="text-lg font-extrabold text-[#244a2a]">
+          Submit New Update
+        </h3>
+
+        <p className="mt-1 text-sm leading-relaxed text-gray-500">
+          Describe what has changed. An administrator must review your
+          submission before it is approved.
+        </p>
+
+        <div className="mt-5">
+          <label
+            htmlFor="clinic_update_description"
+            className="mb-2 block text-sm font-semibold text-gray-700"
+          >
+            Update Description <span className="text-red-600">*</span>
+          </label>
+
+          <textarea
+            id="clinic_update_description"
+            value={updateDescription}
+            onChange={(event) => {
+              setUpdateDescription(event.target.value);
+              setUpdateError("");
+              setUpdateSuccess("");
+            }}
+            maxLength={3000}
+            rows={5}
+            required
+            disabled={isSavingUpdate}
+            placeholder="For example: Our clinic contact number has changed, or we have added a new HIV testing service."
+            className={`${inputClass} resize-y`}
+          />
+
+          <p className="mt-1 text-right text-xs text-gray-400">
+            {updateDescription.length}/3000 characters
+          </p>
+        </div>
+
+        <div className="mt-5">
+          <label
+            htmlFor="clinic_update_proof"
+            className="mb-2 block text-sm font-semibold text-gray-700"
+          >
+            Supporting Document <span className="text-gray-400">(Optional)</span>
+          </label>
+
+          <p className="mb-3 text-sm leading-relaxed text-gray-500">
+            Attach a document or image that supports your update. JPG,
+            JPEG, PNG, WEBP, and PDF files are accepted, up to 10 MB.
+          </p>
+
+          <input
+            id="clinic_update_proof"
+            name="proof_document"
+            type="file"
+            accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+            onChange={handleUpdateProofChange}
+            disabled={isSavingUpdate}
+            className="block w-full rounded-xl border border-gray-300 bg-white p-3 text-sm text-gray-700 file:mr-4 file:rounded-lg file:border-0 file:bg-[#e4f7e6] file:px-4 file:py-2 file:font-semibold file:text-[#247a35] hover:file:bg-[#d2f0d6] disabled:cursor-not-allowed disabled:opacity-60"
+          />
+
+          {updateProofFile && (
+            <div className="mt-3 flex flex-col gap-3 rounded-xl border border-green-200 bg-green-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="break-all text-sm font-semibold text-green-800">
+                  {updateProofFile.name}
+                </p>
+                <p className="mt-1 text-xs text-green-700">
+                  {(updateProofFile.size / (1024 * 1024)).toFixed(2)} MB
+                </p>
+              </div>
+
+              <button
+                type="button"
+                disabled={isSavingUpdate}
+                onClick={() => {
+                  setUpdateProofFile(null);
+                  setUpdateError("");
+                  const input = document.getElementById(
+                    "clinic_update_proof"
+                  );
+                  if (input) input.value = "";
+                }}
+                className="self-start text-sm font-semibold text-red-700 underline disabled:opacity-50"
+              >
+                Remove file
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <p className="text-sm font-bold text-amber-800">
+            Administrator review required
+          </p>
+          <p className="mt-1 text-sm leading-relaxed text-amber-700">
+            Submitting an update does not automatically change your
+            clinic's registration status.
+          </p>
+        </div>
+
+        <button
+          type="submit"
+          disabled={isSavingUpdate}
+          className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#24A83E] px-5 py-3 font-bold text-white shadow-sm transition hover:bg-[#198b30] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {isSavingUpdate ? (
+            <>
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+              Submitting Update...
+            </>
+          ) : (
+            "Submit Update for Review"
+          )}
+        </button>
+      </form>
+
+      {/* Update history */}
+      <div className="mt-8">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="text-lg font-extrabold text-[#244a2a]">
+              Update History
+            </h3>
+            <p className="mt-1 text-sm text-gray-500">
+              Review the status of your previously submitted updates.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => fetchClinicUpdates(updateClinic)}
+            disabled={isLoadingUpdates}
+            className="rounded-lg border border-[#cde8d0] px-4 py-2 text-sm font-semibold text-[#247a35] transition hover:bg-[#f0faf0] disabled:opacity-50"
+          >
+            {isLoadingUpdates ? "Refreshing..." : "Refresh History"}
+          </button>
+        </div>
+
+        {isLoadingUpdates ? (
+          <div className="flex flex-col items-center gap-3 py-10">
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-gray-200 border-t-[#24A83E]" />
+            <p className="text-sm text-gray-500">
+              Loading clinic updates...
+            </p>
+          </div>
+        ) : clinicUpdates.length > 0 ? (
+          <div className="mt-4 space-y-3">
+            {clinicUpdates.map((update, index) => {
+              const status = String(
+                update.update_status || "pending"
+              ).toLowerCase();
+
+              const statusLabel =
+                status === "approved"
+                  ? "Approved"
+                  : status === "rejected"
+                  ? "Rejected"
+                  : "Pending Review";
+
+              return (
+                <article
+                  key={update.update_id ?? index}
+                  className="rounded-xl border border-gray-200 bg-white p-4"
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-800">
+                        {update.update_desc || "No description provided."}
+                      </p>
+
+                      <p className="mt-2 text-xs text-gray-500">
+                        Submitted:{" "}
+                        {formatDate(
+                          update.update_created_at || update.created_at
+                        )}
+                      </p>
+                    </div>
+
+                    <span
+                      className={`inline-flex self-start whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-bold ${getServiceStatusStyle(
+                        status
+                      )}`}
+                    >
+                      {statusLabel}
+                    </span>
+                  </div>
+
+                  {update.proof_url && (
+                    <a
+                      href={update.proof_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 inline-flex text-sm font-semibold text-[#247a35] underline hover:text-[#198b30]"
+                    >
+                      View supporting document
+                    </a>
+                  )}
+
+                  {update.reviewed_by_name && (
+                    <p className="mt-2 text-xs text-gray-500">
+                      Reviewed by: {update.reviewed_by_name}
+                    </p>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="mt-4 rounded-xl border border-dashed border-gray-300 bg-gray-50 px-4 py-8 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#e4f7e6] text-2xl text-[#247a35]">
+              ↻
+            </div>
+            <h4 className="mt-3 font-bold text-gray-800">
+              No clinic updates yet
+            </h4>
+            <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-gray-500">
+              Updates you submit will appear here with their administrator
+              review status.
+            </p>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-6 flex justify-end border-t border-gray-100 pt-5">
+        <button
+          type="button"
+          onClick={closeClinicUpdates}
+          disabled={isSavingUpdate}
+          className="rounded-xl border border-gray-300 bg-white px-5 py-3 font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+        >
+          Close
+        </button>
+      </div>
+    </section>
+  </div>
+)}
 
         {/* =====================================================
             ADD CLINIC MODAL
