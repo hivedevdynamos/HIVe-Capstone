@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from rest_framework.decorators import api_view, permission_classes, parser_classes
 from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
@@ -86,6 +86,38 @@ def _delete_doh_proof_file(supabase, proof_path):
         supabase.storage.from_("doh_documents").remove([storage_path])
     except Exception:
         pass
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def get_public_age_group_latest(request):
+    """Returns the latest active age-group dataset for the public community page."""
+    try:
+        age_group = (
+            CasesAgeGroup.objects.filter(case_ag_status="active")
+            .prefetch_related("per_age_group")
+            .order_by("-case_ag_updated_at", "-case_ag_created_at")
+            .first()
+        )
+
+        if not age_group:
+            return Response(
+                {"error": "No published age-group dataset is available yet."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        return Response(
+            {
+                "data": CasesAgeGroupSerializer(age_group).data,
+                "success": True,
+            },
+            status=status.HTTP_200_OK,
+        )
+    except Exception as e:
+        return Response(
+            {"error": f"An error occurred while retrieving public data: {str(e)}"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
 # ── Combined List ─────────────────────────────────────────────────────────────
 

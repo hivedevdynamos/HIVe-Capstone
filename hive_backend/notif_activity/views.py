@@ -8,6 +8,8 @@ from auth_system.models import UserProfile
 from .models import Notification, ActivityLog
 from .serializers import NotificationSerializer, ActivityLogSerializer
 
+
+
 def get_user_profile(request):
     """
     Safely get UserProfile for the current user.
@@ -53,24 +55,34 @@ def get_notification_queryset(request):
 
 
 # ─── NOTIFICATIONS ────────────────────────────────────────────────────────────
-
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def notification_bell(request):
     try:
         notifications_qs = get_notification_queryset(request)
 
-        # Prioritize unread first
-        unread = list(notifications_qs.filter(notif_is_read=False)[:6])
+        # Get the 6 newest unread notifications first
+        unread = list(
+            notifications_qs
+            .filter(notif_is_read=False)
+            .order_by('-notif_created_at')[:6]
+        )
+
         remaining_slots = 6 - len(unread)
+
+        # Fill remaining slots with the newest read notifications
         if remaining_slots > 0:
-            read = list(notifications_qs.filter(
-                notif_is_read=True
-            )[:remaining_slots])
+            read = list(
+                notifications_qs
+                .filter(notif_is_read=True)
+                .order_by('-notif_created_at')[:remaining_slots]
+            )
             unread += read
 
         serializer = NotificationSerializer(unread, many=True)
-        unread_count = notifications_qs.filter(notif_is_read=False).count()
+        unread_count = notifications_qs.filter(
+            notif_is_read=False
+        ).count()
 
         return Response({
             'data': {
@@ -80,12 +92,13 @@ def notification_bell(request):
             'message': 'Notifications retrieved successfully.',
             'success': True,
         })
+
     except Exception as e:
         return Response(
             {'error': str(e)},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
-
+        
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def notification_list(request):

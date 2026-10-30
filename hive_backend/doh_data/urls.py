@@ -2,6 +2,8 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path("public/age-group/latest/", views.get_public_age_group_latest, name="public-age-group-latest"),
+
     # ── Combined List ─────────────────────────────────────────────────────────
     path("list/",                               views.get_doh_data_list,      name="doh-data-list"),
 

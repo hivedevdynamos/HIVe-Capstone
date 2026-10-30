@@ -617,16 +617,27 @@ def signin(request):
 
 @api_view(['GET'])
 @authentication_classes([CookieJWTAuthentication])
-@permission_classes([IsAuthenticated])
+@permission_classes([AllowAny])
 def current_user(request):
+
+    # Check if visitor is not logged in
+    if not request.user or not request.user.is_authenticated:
+        return Response({
+            "authenticated": False,
+            "user": None,
+            "message": "Guest user"
+        }, status=status.HTTP_200_OK)
+
     user = request.user
 
-    # This includes both group and user-assigned permissions
+    # Get all user permissions
     all_permissions = sorted(list(user.get_all_permissions()))
+
     user_status = 'active' if user.is_superuser else None
 
     try:
         user_profile = UserProfile.objects.get(user_id=user)
+
         middle_name = user_profile.user_mname
         dob = user_profile.user_dob
         sex = user_profile.user_sex
@@ -635,6 +646,7 @@ def current_user(request):
         address = user_profile.user_address
         roles = user_profile.get_roles()
         user_status = user_profile.user_status
+
     except UserProfile.DoesNotExist:
         middle_name = None
         dob = None
@@ -645,21 +657,24 @@ def current_user(request):
         roles = []
 
     return Response({
-        "id": user.id,
-        "email": user.email,
-        "first_name": user.first_name,
-        "middle_name": middle_name,
-        "last_name": user.last_name,
-        "dob": dob,
-        "sex": sex,
-        "phone": phone,
-        "profile_img": profile_img,
-        "address": address,
-        "roles": roles,
-        "is_superuser": user.is_superuser,
-        "user_status": user_status,
-        "permissions": all_permissions,
-    })
+        "authenticated": True,
+        "user": {
+            "id": user.id,
+            "email": user.email,
+            "first_name": user.first_name,
+            "middle_name": middle_name,
+            "last_name": user.last_name,
+            "dob": dob,
+            "sex": sex,
+            "phone": phone,
+            "profile_img": profile_img,
+            "address": address,
+            "roles": roles,
+            "is_superuser": user.is_superuser,
+            "user_status": user_status,
+            "permissions": all_permissions,
+        }
+    }, status=status.HTTP_200_OK)
 
 @api_view(['POST'])
 @authentication_classes([CookieJWTAuthentication])

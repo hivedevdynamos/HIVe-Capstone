@@ -104,6 +104,7 @@ INSTALLED_APPS = [
     'analytics_reports',
     'gameplay_data',
     'dashboard',
+    'public_hive',
 ]
 
 MIDDLEWARE = [

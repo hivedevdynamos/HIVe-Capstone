@@ -66,6 +66,11 @@ class Feedback(models.Model):
     fd_id           = models.AutoField(primary_key=True)
     fd_message      = models.TextField()
     fd_email        = models.EmailField(blank=True, default="")
+    # NEW: Star rating from 1 to 5
+    fd_rating = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+    )
     fd_status       = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
     fd_created_at   = models.DateTimeField(auto_now_add=True)
     fd_completed_at = models.DateTimeField(null=True, blank=True)

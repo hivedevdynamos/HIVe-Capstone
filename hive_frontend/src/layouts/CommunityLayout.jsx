@@ -21,9 +21,14 @@ function CommunityLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#cfe9ff_0%,#f9fbff_46%,#fff5f2_100%)]">
-      <CommunityNavbar />
-      <main className="flex-1 overflow-y-auto bg-transparent p-6">
+    <div className="min-h-screen w-full bg-[linear-gradient(180deg,#cfe9ff_0%,#f9fbff_46%,#fff5f2_100%)]">
+      {/* Keep the navbar at the top with no extra spacing */}
+      <div className="sticky top-0 z-50 w-full m-0 p-0">
+        <CommunityNavbar />
+      </div>
+
+      {/* Page content begins immediately below the navbar */}
+      <main className="w-full m-0 flex-1 overflow-y-auto bg-transparent p-0">
         <Outlet />
       </main>
     </div>

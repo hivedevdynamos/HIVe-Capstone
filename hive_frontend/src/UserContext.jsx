@@ -12,27 +12,40 @@ export function getCookie(name) {
   return "";
 }
 
-// UserProvider wraps your app and provides user state and actions
 export const UserProvider = ({ children }) => {
   const queryClient = useQueryClient();
 
   const fetchCurrentUser = async () => {
-    try {
-      const res = await axios.get(`${API_BASE}/auth_system/current_user/`, {
+  try {
+    const res = await axios.get(
+      `${API_BASE}/auth_system/current_user/`,
+      {
         withCredentials: true,
-      });
-      return res.data;
-    } catch (err) {
+      }
+    );
+
+    return res.data.authenticated
+      ? res.data.user
+      : null;
+
+  } catch (err) {
+    if (err.response?.status === 401) {
       return null;
     }
-  };
 
-  // useQuery to fetch current user and keep it cached/updated by react-query
-  const { data: user = null, isLoading: loading } = useQuery({
+    throw err;
+  }
+};  
+
+  const {
+    data: user = null,
+    isLoading: loading,
+  } = useQuery({
     queryKey: ["current_user"],
     queryFn: fetchCurrentUser,
     refetchOnWindowFocus: true,
     staleTime: 1000 * 60 * 5,
+    retry: false,
   });
 
   const logoutMutation = useMutation({
@@ -41,28 +54,35 @@ export const UserProvider = ({ children }) => {
         `${API_BASE}/auth_system/logout_view/`,
         {},
         {
-          headers: { "X-CSRFToken": getCookie("csrftoken") },
+          headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+          },
           withCredentials: true,
-        },
+        }
       );
+
       return res;
     },
+
     onSuccess: () => {
       queryClient.setQueryData(["current_user"], null);
     },
-    onError: (res) => {
+
+    onError: () => {
       queryClient.setQueryData(["current_user"], null);
     },
   });
 
-  // Helper to set user into the react-query cache (mirrors previous setUser behavior)
-  const setUser = (u) => queryClient.setQueryData(["current_user"], u);
+  const setUser = (u) => {
+    queryClient.setQueryData(["current_user"], u);
+  };
 
-  // Expose logout as an async function that components can await
   const logout = () => logoutMutation.mutateAsync();
 
   return (
-    <UserContext.Provider value={{ user, setUser, loading, logout }}>
+    <UserContext.Provider
+      value={{ user, setUser, loading, logout }}
+    >
       {children}
     </UserContext.Provider>
   );

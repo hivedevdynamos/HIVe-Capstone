@@ -20,6 +20,7 @@ urlpatterns = [
     path('analytics_reports/', include('analytics_reports.urls')),
     path('gameplay_data/', include('gameplay_data.urls')),
     path('dashboard/', include('dashboard.urls')),
-
+    path("public_hive/", include("public_hive.urls")),
+    
     path('', home, name='home'),
 ]

@@ -1,0 +1,472 @@
+
+from django.db import models
+from django.conf import settings
+
+
+# =========================================================
+# CLINIC APPOINTMENTS
+# =========================================================
+
+class ClinicAppointment(models.Model):
+    STATUS_SCHEDULED = "scheduled"
+    STATUS_COMPLETED = "completed"
+    STATUS_CANCELLED = "cancelled"
+    STATUS_NO_SHOW = "no_show"
+
+    STATUS_CHOICES = [
+        (STATUS_SCHEDULED, "Scheduled"),
+        (STATUS_COMPLETED, "Completed"),
+        (STATUS_CANCELLED, "Cancelled"),
+        (STATUS_NO_SHOW, "No Show"),
+    ]
+
+    patient_name = models.CharField(max_length=150, blank=True)
+    appointment_date = models.DateField(null=True, blank=True)
+    appointment_time = models.CharField(max_length=20, blank=True)
+    service = models.CharField(max_length=150, blank=True)
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_SCHEDULED,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-appointment_date", "-created_at"]
+
+    def __str__(self):
+        label = self.patient_name or "Unassigned appointment"
+        return f"{label} ({self.get_status_display()})"
+
+
+# =========================================================
+# COMMUNITY POSTS
+# =========================================================
+
+class CommunityPost(models.Model):
+    CATEGORY_CHOICES = [
+        ("Awareness", "Awareness"),
+        ("Prevention", "Prevention"),
+        ("Support", "Support"),
+        ("Testing", "Testing"),
+        ("General", "General"),
+        ("Others", "Others"),
+    ]
+
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="community_posts",
+    )
+    title = models.CharField(max_length=200)
+    content = models.TextField()
+    category = models.CharField(
+        max_length=20,
+        choices=CATEGORY_CHOICES,
+        default="General",
+    )
+    is_anonymous = models.BooleanField(default=True)
+    author_name = models.CharField(max_length=150, blank=True)
+
+    # Moderation and soft deletion
+    flagged_count = models.PositiveIntegerField(default=0)
+
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    deleted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="deleted_community_posts",
+    )
+
+    archived_at = models.DateTimeField(null=True, blank=True)
+    archived_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="archived_community_posts",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.title
+
+
+# =========================================================
+# COMMUNITY POST MEDIA
+# One post can have multiple media attachments.
+# =========================================================
+
+class CommunityPostMedia(models.Model):
+    post = models.ForeignKey(
+        CommunityPost,
+        on_delete=models.CASCADE,
+        related_name="media_items",
+    )
+    media_link = models.URLField(max_length=1000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"Media for post {self.post_id}"
+
+
+# =========================================================
+# CLINIC SERVICES
+# =========================================================
+
+class ClinicService(models.Model):
+    STATUS_PENDING = "pending"
+    STATUS_APPROVED = "approved"
+    STATUS_REJECTED = "rejected"
+
+    STATUS_CHOICES = [
+        (STATUS_PENDING, "Pending Approval"),
+        (STATUS_APPROVED, "Approved"),
+        (STATUS_REJECTED, "Rejected"),
+    ]
+
+    clinic = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="clinic_services",
+    )
+    title = models.CharField(max_length=150)
+    category = models.CharField(max_length=50)
+    description = models.TextField(max_length=1000)
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_PENDING,
+    )
+    rejection_reason = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.title} - {self.get_status_display()}"
+
+
+class ClinicServiceDocument(models.Model):
+    service = models.ForeignKey(
+        ClinicService,
+        on_delete=models.CASCADE,
+        related_name="documents",
+    )
+    file = models.FileField(upload_to="clinic_service_documents/")
+    original_name = models.CharField(max_length=255, blank=True)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.original_name or self.file.name
+
+
+# =========================================================
+# COMMUNITY COMMENTS AND REPLIES
+# =========================================================
+
+class CommunityComment(models.Model):
+    post = models.ForeignKey(
+        CommunityPost,
+        on_delete=models.CASCADE,
+        related_name="comments",
+    )
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="community_comments",
+    )
+
+    # A reply points to its parent comment.
+    parent_comment = models.ForeignKey(
+        "self",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="replies",
+    )
+
+    # Optional link to a specific image/video attachment.
+    media = models.ForeignKey(
+        CommunityPostMedia,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="comments",
+    )
+
+    text = models.TextField()
+    is_anonymous = models.BooleanField(default=True)
+
+    # These fields describe the type of comment.
+    is_reply = models.BooleanField(default=False)
+    is_media_specific = models.BooleanField(default=False)
+
+    # Moderation
+    flagged_count = models.PositiveIntegerField(default=0)
+
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    deleted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="deleted_community_comments",
+    )
+
+    archived_at = models.DateTimeField(null=True, blank=True)
+    archived_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="archived_community_comments",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def save(self, *args, **kwargs):
+        # Keep these fields consistent with the relationships.
+        self.is_reply = self.parent_comment_id is not None
+        self.is_media_specific = self.media_id is not None
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Comment on post {self.post_id}"
+
+
+# =========================================================
+# COMMUNITY REACTIONS
+# =========================================================
+
+class CommunityReaction(models.Model):
+    REACTION_LIKE = "like"
+
+    REACTION_CHOICES = [
+        (REACTION_LIKE, "Like"),
+    ]
+
+    post = models.ForeignKey(
+        CommunityPost,
+        on_delete=models.CASCADE,
+        related_name="reactions",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="community_reactions",
+    )
+    reaction_type = models.CharField(
+        max_length=20,
+        choices=REACTION_CHOICES,
+        default=REACTION_LIKE,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["post", "user"],
+                name="unique_community_post_reaction",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user_id} reacted to post {self.post_id}"
+
+
+# =========================================================
+# COMMUNITY POST REPORTS
+# =========================================================
+
+class CommunityPostReport(models.Model):
+    STATUS_PENDING = "pending"
+    STATUS_REVIEWED = "reviewed"
+    STATUS_RESOLVED = "resolved"
+
+    STATUS_CHOICES = [
+        (STATUS_PENDING, "Pending"),
+        (STATUS_REVIEWED, "Reviewed"),
+        (STATUS_RESOLVED, "Resolved"),
+    ]
+
+    REASON_CHOICES = [
+        ("spam", "Spam"),
+        ("harassment", "Harassment or bullying"),
+        ("misinformation", "Medical misinformation"),
+        ("inappropriate", "Inappropriate content"),
+        ("privacy", "Privacy concern"),
+        ("other", "Other"),
+    ]
+
+    id = models.AutoField(primary_key=True)
+
+    post = models.ForeignKey(
+        CommunityPost,
+        on_delete=models.CASCADE,
+        related_name="reports",
+        db_column="post_id",
+    )
+
+    reported_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="community_post_reports",
+        db_column="reported_by_id",
+    )
+
+    reason = models.CharField(
+        max_length=30,
+        choices=REASON_CHOICES,
+        db_column="reason",
+    )
+
+    details = models.TextField(
+        blank=True,
+        db_column="details",
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_PENDING,
+        db_column="status",
+    )
+
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_community_reports",
+        db_column="reviewed_by_id",
+    )
+
+    reviewed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        db_column="reviewed_at",
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        db_column="created_at",
+    )
+
+    class Meta:
+        db_table = "public_hive_communitypostreport"
+        managed = False
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Report for post {self.post_id}: {self.reason}"
+
+# =========================================================
+# COMMUNITY COMMENT REPORTS
+# =========================================================
+
+class CommunityCommentReport(models.Model):
+    STATUS_PENDING = "pending"
+    STATUS_REVIEWED = "reviewed"
+    STATUS_DISMISSED = "dismissed"
+
+    STATUS_CHOICES = [
+        (STATUS_PENDING, "Pending"),
+        (STATUS_REVIEWED, "Reviewed"),
+        (STATUS_DISMISSED, "Dismissed"),
+    ]
+
+    REASON_CHOICES = [
+        ("spam", "Spam"),
+        ("harassment", "Harassment or bullying"),
+        ("misinformation", "Medical misinformation"),
+        ("inappropriate", "Inappropriate content"),
+        ("privacy", "Privacy concern"),
+        ("other", "Other"),
+    ]
+
+    comment = models.ForeignKey(
+        CommunityComment,
+        on_delete=models.CASCADE,
+        related_name="reports",
+    )
+    reported_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="community_comment_reports",
+    )
+    reason = models.CharField(max_length=30, choices=REASON_CHOICES)
+    details = models.TextField(blank=True)
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_PENDING,
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_community_comment_reports",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["comment", "reported_by"],
+                name="unique_community_comment_reporter",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Report for comment {self.comment_id}: {self.reason}"
+
+class CommunityCommentReaction(models.Model):
+    comment = models.ForeignKey(
+        CommunityComment,
+        on_delete=models.CASCADE,
+        related_name="reactions",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="community_comment_reactions",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["comment", "user"],
+                name="unique_user_comment_reaction",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.user} liked comment {self.comment_id}"
