@@ -34,6 +34,14 @@ const LOCATION_FEATURE_KEYS = [
 
 const AGE_GROUP_OPTIONS = ["<15", "15-24", "25-34", "35-49", "50+"];
 
+const LOCATION_DISPLAY_NAMES = {
+    "Bar / Club":    "Nightclub",
+    "Lodge / Motel": "Motel",
+    "Bar":   "Nightclub",
+    "Lodge": "Motel",
+};
+
+
 // ── Features List (toggleable vertical) ───────────────────────────────────
 
 function FeaturesList({ features }) {
@@ -109,9 +117,10 @@ function LocationBehaviorRow({ featuresByLocation }) {
                         <tbody>
                             {locations.map((loc, i) => {
                                 const features = featuresByLocation[loc];
+                                const displayName = LOCATION_DISPLAY_NAMES[loc] || loc;
                                 return (
                                     <tr key={loc} className={i % 2 === 0 ? "bg-white" : "bg-[#fdf8f8]"}>
-                                        <td className="px-2 py-1.5 font-medium text-[#333]">{loc}</td>
+                                        <td className="px-2 py-1.5 font-medium text-[#333]">{displayName}</td>
                                         {LOCATION_FEATURE_KEYS.map(f => (
                                             <td key={f.key} className="px-2 py-1.5 text-[#555]">
                                                 {features[f.key]
@@ -154,8 +163,9 @@ function RawDataTable({ thread, onBack }) {
 
     const records    = response?.results || [];
     const totalCount = response?.count || 0;
+    const pageSize   = response?.page_size || 20;
     const totalPages = response?.total_pages || 1;
-    const startIndex = (currentPage - 1) * itemsPerPage;
+    const startIndex = (currentPage - 1) * pageSize;
 
     const handleApply = () => {
         setCurrentPage(1);
@@ -322,7 +332,7 @@ function RawDataTable({ thread, onBack }) {
                         {/* Pagination */}
                         <div className={DS.paginationWrapper}>
                             <span className={DS.paginationText}>
-                                Showing {startIndex + 1}–{Math.min(startIndex + itemsPerPage, totalCount)} of {totalCount}
+                                Showing {startIndex + 1}-{Math.min(startIndex + pageSize, totalCount)} of {totalCount}
                             </span>
                             <div className="flex gap-2">
                                 <button

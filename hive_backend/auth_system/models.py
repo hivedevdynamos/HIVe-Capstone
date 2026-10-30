@@ -171,6 +171,7 @@ class Clinic(models.Model):
         ('active', 'Active'),
         ('disabled', 'Disabled by Admin'),
         ('deactivated', 'Deactivated by User'),
+        ('disapproved', 'Disapproved'),
     ]
     
     clinic_id = models.AutoField(primary_key=True)
@@ -270,4 +271,9 @@ class ClinicUpdates(models.Model):
         self.update_status = 'rejected'
         self.update_reviewed_at = timezone.now()
         self.save()
+
+        # If this was the registration update, mark clinic as disapproved
+        if self.clinic_id.clinic_status == 'pending':
+            self.clinic_id.clinic_status = 'disapproved'
+            self.clinic_id.save()
 

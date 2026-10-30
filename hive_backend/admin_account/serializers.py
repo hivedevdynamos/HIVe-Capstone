@@ -1,6 +1,10 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
+from django.db.models import Case, When, IntegerField
+from django.contrib.contenttypes.models import ContentType
 from auth_system.models import Proof, UserProfile, Clinic, ClinicUpdates
+from notif_activity.models import ActivityLog
+        
 
 class ProofSerializer(serializers.ModelSerializer):
     class Meta:
@@ -31,6 +35,7 @@ class UserProfileSerializer(serializers.Serializer):
     # Sign-up proof for clinic users
     signup_proof = serializers.SerializerMethodField(read_only=True) 
     clinics_count = serializers.SerializerMethodField(read_only=True)
+    approved_by = serializers.SerializerMethodField(read_only=True)
     # Include full clinic objects with their pending updates info
     clinics = serializers.SerializerMethodField(read_only=True)
     
@@ -62,28 +67,90 @@ class UserProfileSerializer(serializers.Serializer):
             return ProofSerializer(proofs, many=True).data
         return []
     
+    def get_approved_by(self, obj):
+        if not hasattr(obj, 'userprofile') or not obj.userprofile:
+            return None
+
+        try:
+            ct = ContentType.objects.get_for_model(obj.userprofile.__class__)
+            log = (
+                ActivityLog.objects.filter(
+                    log_content_type=ct,
+                    log_object_id=obj.userprofile.pk,
+                    log_action=ActivityLog.Action.APPROVE,
+                )
+                .select_related('log_actor')
+                .order_by('log_created_at')
+                .first()
+            )
+
+            if not log or not log.log_actor:
+                return None
+
+            fname     = log.log_actor.user_fname or ''
+            lname     = log.log_actor.user_lname or ''
+            full_name = f"{fname} {lname}".strip() or 'Admin'
+            role      = (log.log_actor.get_primary_role() or 'Admin').capitalize()
+
+            return {
+                'role':        role,
+                'full_name':   full_name,
+                'reviewed_at': log.log_created_at,
+            }
+        except Exception:
+            return None
+    
     def get_clinics_count(self, obj):
-        """Get the count of clinics for clinic users"""
         if hasattr(obj, 'userprofile') and obj.userprofile:
-            return obj.userprofile.clinics.count()
+            return obj.userprofile.clinics.filter(clinic_status='active').count()
         return 0
     
     def get_clinics(self, obj):
-        """
-        Get all clinics associated with this user.
-        For clinic users, includes clinic details with pending updates info.
-        """
         if hasattr(obj, 'userprofile') and obj.userprofile:
-            clinics = obj.userprofile.clinics.all()
+            clinics = obj.userprofile.clinics.all().order_by(
+                Case(
+                    When(clinic_status='disapproved', then=1),
+                    default=0,
+                    output_field=IntegerField(),
+                ),
+                '-clinic_created_at'
+            )
             return ClinicSerializer(clinics, many=True).data
         return []
-
 
 class ClinicUpdatesSerializer(serializers.ModelSerializer):
     """Serializer for Clinic Updates with reviewer information"""
     # Include reviewer (admin who approved/rejected) full name and username
     reviewed_by_username = serializers.CharField(source='reviewed_by.username', read_only=True, allow_null=True)
     reviewed_by_email = serializers.CharField(source='reviewed_by.email', read_only=True, allow_null=True)
+
+    reviewed_by_full_name = serializers.SerializerMethodField()
+    reviewed_by_role      = serializers.SerializerMethodField()
+
+    # Flattened proof fields
+    proof_name       = serializers.CharField(source='proof_id.proof_name',        read_only=True, allow_null=True)
+    proof_document   = serializers.CharField(source='proof_id.proof_document',    read_only=True, allow_null=True)
+    proof_created_at = serializers.DateTimeField(source='proof_id.proof_created_at', read_only=True, allow_null=True)
+
+    def get_reviewed_by_full_name(self, obj):
+        if not obj.reviewed_by:
+            return None
+        try:
+            p = obj.reviewed_by.userprofile
+            fname = p.user_fname or ''
+            lname = p.user_lname or ''
+            return f"{fname} {lname}".strip() or obj.reviewed_by.username
+        except Exception:
+            return obj.reviewed_by.username
+
+    def get_reviewed_by_role(self, obj):
+        if not obj.reviewed_by:
+            return None
+        try:
+            role = obj.reviewed_by.userprofile.get_primary_role() or 'Admin'
+            return role.capitalize()
+        except Exception:
+            return 'Admin'
     
     class Meta:
         model = ClinicUpdates
@@ -97,6 +164,11 @@ class ClinicUpdatesSerializer(serializers.ModelSerializer):
             'clinic_id',
             'reviewed_by_username',
             'reviewed_by_email',
+            'reviewed_by_full_name', 
+            'reviewed_by_role', 
+            'proof_name', 
+            'proof_document', 
+            'proof_created_at',
         ]
         read_only_fields = fields
 
@@ -107,6 +179,7 @@ class ClinicSerializer(serializers.ModelSerializer):
     user_email = serializers.SerializerMethodField(read_only=True)
     has_pending_updates = serializers.SerializerMethodField(read_only=True)
     pending_updates = serializers.SerializerMethodField(read_only=True)
+    activation_approval = serializers.SerializerMethodField(read_only=True)  
     
     class Meta:
         model = Clinic
@@ -124,6 +197,7 @@ class ClinicSerializer(serializers.ModelSerializer):
             'user_email',
             'has_pending_updates',
             'pending_updates',
+            'activation_approval',  
         ]
         read_only_fields = fields
     
@@ -150,4 +224,33 @@ class ClinicSerializer(serializers.ModelSerializer):
         """Get pending updates for this clinic"""
         updates = obj.updates.filter(update_status='pending')
         return ClinicUpdatesSerializer(updates, many=True).data
+
+    def get_activation_approval(self, obj):
+        first = (
+            obj.updates
+            .filter(update_status='approved')
+            .select_related('reviewed_by__userprofile')
+            .order_by('update_created_at')
+            .first()
+        )
+        if not first or not first.reviewed_by:
+            return None
+
+        reviewer = first.reviewed_by
+        try:
+            profile = reviewer.userprofile
+            fname = profile.user_fname or ''
+            lname = profile.user_lname or ''
+            full_name = f"{fname} {lname}".strip()
+            role = profile.get_primary_role() or 'Admin'
+            role = role.capitalize()
+        except Exception:
+            full_name = reviewer.username
+            role = 'Admin'
+
+        return {
+            'role': role,
+            'full_name': full_name,
+            'reviewed_at': first.update_reviewed_at,
+        }
 

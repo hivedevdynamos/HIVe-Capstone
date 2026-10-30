@@ -99,20 +99,6 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
         return clinic.clinic_status;
     };
 
-    const getApprovalInfo = () => {
-        if (!userData) return null;
-        const proofs = userData.proofs || [];
-        if (proofs.length > 0 && proofs[0].clinic_updates?.length > 0) {
-            const update = proofs[0].clinic_updates[0];
-            if (update.update_status === "approved") {
-                return {
-                    reviewedBy: update.reviewed_by_username || "Admin",
-                    reviewedAt: formatDate(update.update_reviewed_at),
-                };
-            }
-        }
-        return null;
-    };
 
     const filteredClinics = (userData?.clinics || []).filter((c) =>
         c.clinic_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -132,7 +118,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
 
     if (!userData) return null;
 
-    const approvalInfo = getApprovalInfo();
+    const approvedBy = userData?.approved_by;
 
     return (
         <>
@@ -146,7 +132,15 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                 {/* Profile header */}
                 <div className={`flex items-start gap-4 pt-5 pb-5 ${DS.dividerClinic}`}>
                     <div className={DS.profileAvatar}>
-                        <User className="w-10 h-10 text-[#8A1B1B]" />
+                        {userData.profile_pic ? (
+                            <img
+                                src={userData.profile_pic}
+                                alt="Profile"
+                                className="w-full h-full rounded-full object-cover"
+                            />
+                        ) : (
+                            <User className="w-10 h-10 text-[#8A1B1B]" />
+                        )}
                     </div>
                     <div className="flex-1 min-w-0">
                         <h2 className={DS.profileName}>
@@ -159,28 +153,19 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                     </div>
                 </div>
 
-                {/* Info grid */}
+                {/* Personal Information */}
                 <div className="py-5">
                     <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>
                         Personal Information
                     </h3>
                     <div className={DS.infoGrid}>
                         {[
-                            { label: "First Name",  value: userData.fname,      icon: User },
-                            { label: "Last Name",   value: userData.lname,      icon: User },
-                            { label: "Middle Name", value: userData.mname,      icon: User },
-                            { label: "Date of Birth", value: userData.dob,      icon: Calendar },
-                            { label: "Sex",         value: userData.sex,        icon: User },
-                            { label: "Email",       value: userData.email,      icon: Mail },
-                            { label: "Phone",       value: userData.contact_no, icon: Phone },
-                            { label: "Address",     value: userData.address,    icon: MapPin },
-                            { label: "Date Joined", value: formatDate(userData.date_joined, true), icon: Calendar },
-                            { label: "Last Login",  value: formatDate(userData.last_login, true),  icon: Calendar },
-                            ...(approvalInfo ? [{
-                                label: `Approved by ${approvalInfo.reviewedBy}`,
-                                value: approvalInfo.reviewedAt,
-                                icon: Calendar,
-                            }] : []),
+                            { label: "First Name",    value: userData.fname, icon: User },
+                            { label: "Sex",           value: userData.sex,   icon: User },
+                            { label: "Middle Name",   value: userData.mname, icon: User },
+                            { label: "Date of Birth", value: userData.dob,   icon: Calendar },
+                            { label: "Last Name",     value: userData.lname, icon: User },
+                            
                         ].filter((f) => f.value).map(({ label, value, icon: Icon }) => (
                             <div key={label} className={DS.infoItem}>
                                 <Icon className={`${DS.infoIcon} text-[#2d5016]`} />
@@ -193,8 +178,68 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                     </div>
                 </div>
 
+                {/* Contact Information */}
+                <div className={`py-5 ${DS.dividerClinic}`}>
+                    <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>
+                        Contact Information
+                    </h3>
+                    <div className={DS.infoGrid}>
+                        {[
+                            { label: "Email",   value: userData.email,      icon: Mail },
+                            { label: "Phone",   value: userData.contact_no, icon: Phone },
+                            { label: "Address", value: userData.address,    icon: MapPin },
+                        ].filter((f) => f.value).map(({ label, value, icon: Icon }) => (
+                            <div key={label} className={DS.infoItem}>
+                                <Icon className={`${DS.infoIcon} text-[#2d5016]`} />
+                                <div className="min-w-0">
+                                    <p className={DS.infoLabel}>{label}</p>
+                                    <p className={DS.infoValue}>{value}</p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Account Timeline */}
+                <div className={`py-5 ${DS.dividerClinic}`}>
+                    <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>
+                        Account Timeline
+                    </h3>
+                    <div className={DS.infoGrid}>
+                        {[
+                            { label: "Date Joined", value: formatDate(userData.date_joined, true) },
+                            { label: "Last Login",  value: formatDate(userData.last_login,  true) },
+                        ].filter((f) => f.value !== "—").map(({ label, value }) => (
+                            <div key={label} className={DS.infoItem}>
+                                <Calendar className={`${DS.infoIcon} text-[#2d5016]`} />
+                                <div className="min-w-0">
+                                    <p className={DS.infoLabel}>{label}</p>
+                                    <p className={DS.infoValue}>{value}</p>
+                                </div>
+                            </div>
+                        ))}
+                        {approvedBy && (
+                            <div className={DS.infoItem}>
+                                <Calendar className={`${DS.infoIcon} text-[#2d5016]`} />
+                                <div className="min-w-0">
+                                    <p className={DS.infoLabel}>Approved by</p>
+                                    <p className={DS.infoValue}>
+                                        {approvedBy.role}{" "}
+                                        <span className="font-semibold">{approvedBy.full_name}</span>
+                                    </p>
+                                    {approvedBy.reviewed_at && (
+                                        <p className="text-xs text-[#666]">
+                                            {formatDate(approvedBy.reviewed_at, true)}
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
                 {/* Action buttons */}
-                <div className={`pt-4 ${DS.dividerClinic} flex flex-wrap gap-2`}>
+                <div className="pt-4 flex flex-wrap gap-2 justify-end">
                     {userData.status === "active" && (
                         <button
                             onClick={() => setShowDisableModal(true)}

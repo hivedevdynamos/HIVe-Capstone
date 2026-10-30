@@ -12,12 +12,14 @@ const API_ENDPOINTS = {
     // Clinic management
     GET_ALL_CLINICS: "/admin_account/clinics/",
     GET_CLINIC_DETAIL: (clinicId) => `/admin_account/clinics/${clinicId}/`,
+    GET_CLINIC_PROOFS:  (clinicId) => `/admin_account/clinics/${clinicId}/proofs/`,
     // DEACTIVATE_CLINIC: (clinicId) => `/admin_account/clinics/${clinicId}/deactivate/`,
     // REACTIVATE_CLINIC: (clinicId) => `/admin_account/clinics/${clinicId}/reactivate/`,
 
     // Clinic updates
     APPROVE_CLINIC_UPDATE: (updateId) => `/admin_account/clinic-updates/${updateId}/approve/`,
     REJECT_CLINIC_UPDATE: (updateId) => `/admin_account/clinic-updates/${updateId}/reject/`,
+    GET_CLINIC_UPDATES: (clinicId) => `/admin_account/clinics/${clinicId}/updates/`,
 };
 
 /**
@@ -308,6 +310,28 @@ export const userManagementService = {
         }
     },
 
+    getClinicUpdates: async (clinicId, params = {}) => {
+        const queryParams = new URLSearchParams();
+        if (params.status && params.status !== 'all') queryParams.append('status', params.status);
+        if (params.sort)      queryParams.append('sort', params.sort);
+        if (params.search)    queryParams.append('search', params.search.trim());
+        if (params.page)      queryParams.append('page', params.page);
+        if (params.page_size) queryParams.append('page_size', params.page_size);
+        const response = await axiosClient.get(
+            `${API_ENDPOINTS.GET_CLINIC_UPDATES(clinicId)}?${queryParams.toString()}`
+        );
+        return response.data;
+    },
+
+    getClinicProofs: async (clinicId, params = {}) => {
+        const queryParams = new URLSearchParams();
+        if (params.page)      queryParams.append('page', params.page);
+        if (params.page_size) queryParams.append('page_size', params.page_size);
+        const response = await axiosClient.get(
+            `${API_ENDPOINTS.GET_CLINIC_PROOFS(clinicId)}?${queryParams.toString()}`
+        );
+        return response.data;
+    },
     /**
      * Deactivate and Reactivate a clinic.
      * @param {number} clinicId - The ID of the clinic to deactivate/reactivate

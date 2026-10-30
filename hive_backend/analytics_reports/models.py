@@ -39,6 +39,7 @@ class Report(models.Model):
     class Meta:
         verbose_name = "Report"
         verbose_name_plural = "Reports"
+        unique_together = [['period', 'report_date_start', 'report_date_end']]
 
     def __str__(self):
         return f"Report {self.report_id} — {self.report_date_start} to {self.report_date_end}"

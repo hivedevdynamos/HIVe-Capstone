@@ -444,23 +444,26 @@ function ThreadSection({ agg, insightJson, editedJson, insightDate, reportId, on
 
                 {/* Thread Summary */}
                 {summary && (
-                    <div className="bg-[#fff8f0] border-l-4 border-[#8A1B1B] rounded-r-lg p-4">
-                        <div className="flex items-center justify-between mb-2">
-                            <p className="text-xs font-bold text-[#8A1B1B] uppercase">Summary Insight</p>
-                            <EditableInsightBox
-                                graphKey="thread_summary"
-                                threadId={threadId}
-                                insightJson={insightJson}
-                                editedJson={editedJson}
-                                generatedAt={insightDate}
-                                reportId={reportId}
-                                onSaved={onSaved}
-                                title="Thread Summary"
-                            />
-                        </div>
-                        <p className="text-sm text-[#333] leading-relaxed">{summary}</p>
+                <div>
+                    <div className="flex items-center gap-2 mb-1">
+                        <div className="h-px flex-1 bg-[#ead8d8]" />
+                        <p className="text-s font-bold text-[#8A1B1B] uppercase tracking-widest px-2">
+                            Thread Summary
+                        </p>
+                        <div className="h-px flex-1 bg-[#ead8d8]" />
                     </div>
-                )}
+                    <EditableInsightBox
+                        graphKey="thread_summary"
+                        threadId={threadId}
+                        insightJson={insightJson}
+                        editedJson={editedJson}
+                        generatedAt={insightDate}
+                        reportId={reportId}
+                        onSaved={onSaved}
+                        title="Thread Summary"
+                    />
+                </div>
+            )}
             </div>
         </div>
     );

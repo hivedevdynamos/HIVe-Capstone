@@ -60,6 +60,11 @@ export const EMPTY_TREND = [
     { period: "No Data", High: 0, Moderate: 0, Low: 0 },
 ];
 
+const LOCATION_DISPLAY_NAMES = {
+    "Bar / Club":    "Nightclub",
+    "Lodge / Motel": "Motel",
+};
+
 // ── Data builders ──────────────────────────────────────────────────────────
 
 export function buildDistData(data) {
@@ -166,7 +171,7 @@ export const LOCATION_BEHAVIOR_COLORS = [
 
 export const EMPTY_LOCATION_BEHAVIOR = [
     { location: "No Data", condom_refusals: 0, casual_encounters: 0, skip_testing: 0,
-      peer_pressure: 0, substance_use: 0, delay_help: 0 }
+        peer_pressure: 0, substance_use: 0, delay_help: 0 }
 ];
 
 const LOCATION_BEHAVIOR_FEATURE_KEYS = [
@@ -176,23 +181,23 @@ const LOCATION_BEHAVIOR_FEATURE_KEYS = [
     { key: "peer_pressure",     label: "Peer Pressure" },
     { key: "substance_use",     label: "Substance Use" },
     { key: "delay_help",        label: "Delay Help" },
-    { key: "safe_choice_count", label: "Safe Choice" },  // new
+    { key: "safe_choice_count", label: "Safe Choice" },  
 ];
 
 export function buildLocationBehaviorData(gameLocationBehaviors) {
     if (!gameLocationBehaviors?.length) return { chartData: EMPTY_LOCATION_BEHAVIOR, locations: [], hasData: false };
 
-    const locations = gameLocationBehaviors.map(g => g.loc_behavior_name);
+    const locations = gameLocationBehaviors.map(g =>
+        LOCATION_DISPLAY_NAMES[g.loc_behavior_name] || g.loc_behavior_name
+    );
 
     const chartData = LOCATION_BEHAVIOR_FEATURE_KEYS.map(({ key, label }) => {
         const entry = { feature: label };
         gameLocationBehaviors.forEach(g => {
+            const displayName = LOCATION_DISPLAY_NAMES[g.loc_behavior_name] || g.loc_behavior_name;
             const featureData = g.loc_behavior_features_json?.[key];
-            entry[g.loc_behavior_name] = parseFloat(
-                (featureData?.rate || 0).toFixed(4)
-            );
-            // Store raw counts as hidden fields for tooltip
-            entry[`_raw_${g.loc_behavior_name}`] = featureData ? {
+            entry[displayName] = parseFloat((featureData?.rate || 0).toFixed(4));
+            entry[`_raw_${displayName}`] = featureData ? {
                 times_chosen: featureData.times_chosen,
                 total_opportunities: featureData.total_opportunities,
             } : null;
