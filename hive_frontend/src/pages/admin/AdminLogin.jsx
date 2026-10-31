@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { useMutation } from "@tanstack/react-query";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
-import logo from "../../assets/logo.png";
+import logo from "../../assets/hive_logo_circle_plain.png";
 
 function Login() {
   useEffect(() => {
@@ -137,7 +137,7 @@ function Login() {
           <img
             src={logo}
             alt="HIVe logo"
-            className="h-full w-full object-cover scale-150"
+            className="h-full w-full object-cover scale-100"
           />
         </div>
 

@@ -102,7 +102,7 @@ function GoogleOAuthCallback() {
           )
         : false);
 
-    navigate(isCommunity ? "/community" : "/", { replace: true });
+    navigate(isCommunity ? "/community/home" : "/", { replace: true });
     setHasNavigated(true);
   }, [userData, shouldFetchUser, hasNavigated, navigate, setUser]);
 

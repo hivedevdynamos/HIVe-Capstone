@@ -1,7 +1,7 @@
 import { useContext } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import UserContext from "../../UserContext.jsx";
-import logo from "../../assets/logo.png";
+import logo from "../../assets/hive_logo_circle_plain.png";
 import dashboardIcon from "../../assets/dashboard.png";
 import analyticsIcon from "../../assets/player-analytics.png";
 import dataIcon from "../../assets/data.png";
@@ -66,7 +66,7 @@ function AdminSidebar({
                   <img
                     src={logo}
                     alt="HIVe logo"
-                    className="h-7 w-7 object-contain scale-350"
+                    className="h-7 w-7 object-contain scale-150"
                   />
                 </div>
                 <h1 className="truncate text-xl font-semibold">HIVe Admin</h1>
