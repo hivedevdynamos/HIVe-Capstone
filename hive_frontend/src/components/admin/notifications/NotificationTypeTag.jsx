@@ -22,6 +22,11 @@ export const TYPE_GROUP_MAP = {
     doh_data_archived:       "Public Data",
     doh_data_reactivated:    "Public Data",
     report_exported:     "Report",
+    flagged_content:       "Community",
+    data_request:          "Data Request",
+    feedback_submitted:    "Feedback",
+    submission_updated:    "Submission",
+    official_post_updated: "Official Post",
 };
 
 function NotificationTypeTag({ notifType }) {

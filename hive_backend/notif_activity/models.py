@@ -42,6 +42,10 @@ class Notification(models.Model):
         # Submission
         DATA_REQUEST            = 'data_request', 'New Data Request Received'
         FEEDBACK_SUBMITTED      = 'feedback_submitted', 'New Feedback Submitted'
+        SUBMISSION_UPDATED      = 'submission_updated', 'Submission Updated'
+
+        # Official Posts
+        OFFICIAL_POST_UPDATED   = 'official_post_updated', 'Official Post Updated'
 
     notif_id        = models.AutoField(primary_key=True)
     notif_type      = models.CharField(max_length=50, choices=NotifType.choices)

@@ -26,6 +26,7 @@ from auth_system.views import _upload_proof_file
 from admin_account.views import get_all_admins
 from notif_activity.models import Notification
 from notif_activity.services import create_notification
+from submission.services import escalate_if_threshold 
 
 from django.shortcuts import get_object_or_404
 
@@ -1838,6 +1839,16 @@ def community_post_reports(request, post_id):
         )
 
     post.refresh_from_db()
+
+    # Hand off to the admin Submissions queue once the flag threshold is reached.
+    try:
+        escalate_if_threshold(
+            "post",
+            post,
+            actor=getattr(request.user, "userprofile", None),
+        )
+    except Exception as error:
+        print("Flag escalation failed:", error)
 
     return Response(
         {

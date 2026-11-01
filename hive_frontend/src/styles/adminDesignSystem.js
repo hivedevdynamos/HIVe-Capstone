@@ -219,6 +219,8 @@ export const DS = {
         Feedback:       'inline-flex items-center bg-[#fef9c3] text-[#854d0e] px-2 py-1 rounded-full text-xs font-semibold',
         System:         'inline-flex items-center bg-[#f1f5f9] text-[#475569] px-2 py-1 rounded-full text-xs font-semibold',
         'Public Data':     'inline-flex items-center bg-[#dbeafe] text-[#1e40af] px-2 py-1 rounded-full text-xs font-semibold',
+        Submission:      'inline-flex items-center bg-[#ccfbf1] text-[#115e59] px-2 py-1 rounded-full text-xs font-semibold',
+        'Official Post': 'inline-flex items-center bg-[#ffedd5] text-[#9a3412] px-2 py-1 rounded-full text-xs font-semibold',
     },
 
     // ── Activity Action Tags ───────────────────────────────────────────────

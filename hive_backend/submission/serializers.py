@@ -45,6 +45,7 @@ class FeedbackSerializer(serializers.ModelSerializer):
             "fd_id",
             "fd_message",
             "fd_email",
+            "fd_rating",
             "fd_status",
             "fd_created_at",
             "fd_completed_at",
