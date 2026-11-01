@@ -1,4 +1,4 @@
-import { useEffect, useState, useContext } from "react";
+import { useEffect, useState, useContext, useRef } from "react";
 import { getCookie, UserContext, API_BASE } from "../../UserContext.jsx";
 import { useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
@@ -27,14 +27,22 @@ function PublicLoginModal({
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const googlePopupRef = useRef(null);
+  const googleChannelRef = useRef(null);
 
   useEffect(() => {
-    const handleGoogleOAuthMessage = (event) => {
-      if (event.origin !== window.location.origin) {
+    const handleGoogleOAuthMessage = (event, fromPopupWindow = true) => {
+      if (fromPopupWindow && event.origin !== window.location.origin) {
+        return;
+      }
+
+      if (fromPopupWindow && event.source !== googlePopupRef.current) {
         return;
       }
 
       if (event.data?.type === "google-oauth-error") {
+        googlePopupRef.current = null;
+        sessionStorage.removeItem("googleOAuthPopup");
         setError(
           event.data.message || "Google login was not completed successfully.",
         );
@@ -55,20 +63,33 @@ function PublicLoginModal({
           : false);
 
       if (!isCommunity) {
+        googlePopupRef.current = null;
+        sessionStorage.removeItem("googleOAuthPopup");
         setError(
           "This account is not authorized to access the Community Portal.",
         );
         return;
       }
 
+      googlePopupRef.current = null;
+      sessionStorage.removeItem("googleOAuthPopup");
       setUser?.(loggedInUser);
       onClose?.();
       navigate("/community/home");
     };
 
     window.addEventListener("message", handleGoogleOAuthMessage);
-    return () =>
+    const googleChannel = new BroadcastChannel("hive-google-oauth");
+    googleChannelRef.current = googleChannel;
+    googleChannel.addEventListener("message", (event) =>
+      handleGoogleOAuthMessage(event, false),
+    );
+
+    return () => {
       window.removeEventListener("message", handleGoogleOAuthMessage);
+      googleChannel.close();
+      googleChannelRef.current = null;
+    };
   }, [navigate, onClose, setUser]);
 
   const mutation = useMutation({
@@ -200,6 +221,19 @@ function PublicLoginModal({
 
   const handleGoogleLogin = () => {
     setError("");
+    googlePopupRef.current = null;
+    const userAgent = navigator.userAgent || "";
+    const isMobileDevice =
+      /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent) ||
+      (navigator.maxTouchPoints > 1 && /Macintosh/i.test(userAgent));
+
+    if (isMobileDevice) {
+      sessionStorage.removeItem("googleOAuthPopup");
+      window.location.assign(`${API_BASE}/auth_system/google/login/`);
+      return;
+    }
+
+    sessionStorage.setItem("googleOAuthPopup", "true");
 
     const popupWidth = 500;
     const popupHeight = 600;
@@ -213,10 +247,14 @@ function PublicLoginModal({
     );
 
     if (!popup) {
+      sessionStorage.removeItem("googleOAuthPopup");
       setError(
         "Unable to open Google sign-in. Please allow pop-ups and try again.",
       );
+      return;
     }
+
+    googlePopupRef.current = popup;
   };
 
   useEffect(() => {

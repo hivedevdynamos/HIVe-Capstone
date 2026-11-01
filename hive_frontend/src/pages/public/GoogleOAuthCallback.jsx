@@ -12,13 +12,24 @@ function GoogleOAuthCallback() {
   const [hasNavigated, setHasNavigated] = useState(false);
 
   const notifyOpener = (message) => {
-    if (window.opener && !window.opener.closed) {
-      window.opener.postMessage(message, window.location.origin);
-      window.close();
-      return true;
+    const isPopupFlow =
+      Boolean(window.opener && !window.opener.closed) ||
+      sessionStorage.getItem("googleOAuthPopup") === "true";
+
+    if (!isPopupFlow) {
+      return false;
     }
 
-    return false;
+    const googleChannel = new BroadcastChannel("hive-google-oauth");
+    googleChannel.postMessage(message);
+    googleChannel.close();
+
+    if (window.opener && !window.opener.closed) {
+      window.opener.postMessage(message, window.location.origin);
+    }
+
+    window.close();
+    return true;
   };
 
   // Handle OAuth callback once
