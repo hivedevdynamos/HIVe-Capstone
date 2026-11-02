@@ -5,6 +5,8 @@ import NotificationItem from "./NotificationItem.jsx";
 import notifActivityService from "../../../services/admin/notifActivityService.js";
 import { DS } from "../../../styles/adminDesignSystem.js";
 import UserContext from "../../../UserContext.jsx";
+import { useNavigate } from "react-router-dom";
+import { goToNotif } from "../../../utils/notifNavigation.js";
 
 const TYPE_GROUPS = {
     Clinic: [
@@ -30,6 +32,7 @@ function AllNotifications() {
     const [dateFilter, setDateFilter]   = useState("");
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 10;
+    const navigate = useNavigate();
     const queryClient  = useQueryClient();
 
     const { data, isLoading, isError } = useQuery({
@@ -57,6 +60,9 @@ function AllNotifications() {
             queryClient.invalidateQueries(["bellNotifications"]);
         },
     });
+
+    const handleNavigate = (notif) =>
+        goToNotif(navigate, notif, isSuperuser ? null : markRead);
 
     const rawNotifications = data?.data?.notifications || [];
     const notifications    = typeGroup === "All Types"
@@ -165,6 +171,7 @@ function AllNotifications() {
                                                 index={index}
                                                 startIndex={startIndex}
                                                 onMarkRead={isSuperuser ? null : markRead}
+                                                onNavigate={handleNavigate}
                                                 showId={true}
                                             />
                                         ))}

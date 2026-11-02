@@ -4,9 +4,9 @@ import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import NotificationTypeTag from "./NotificationTypeTag.jsx";
 import UserContext from "../../../UserContext.jsx";
 
-function NotificationItem({ notification, index, startIndex, onMarkRead, showId = false }) {
+function NotificationItem({ notification, index, startIndex, onMarkRead, onNavigate, showId = false }) {
     const { user } = useContext(UserContext);
-    const isSuperuser = Boolean(user?.is_superuser) && 
+    const isSuperuser = Boolean(user?.is_superuser) &&
     (!user?.roles || user.roles.length === 0);
 
     const {
@@ -15,12 +15,18 @@ function NotificationItem({ notification, index, startIndex, onMarkRead, showId 
         notif_message,
         notif_is_read,
         notif_actor_name,
+        notif_link,
         notif_created_at,
     } = notification;
 
+    const clickable = Boolean(notif_link);
+
     return (
-        <tr className={`border-t border-[#ead8d8] transition hover:bg-[#E8F5E9]/70
-            ${notif_is_read ? "bg-white" : "bg-[#E8F5E9]/50"}`}
+        <tr
+            onClick={() => onNavigate?.(notification)}
+            className={`border-t border-[#ead8d8] transition hover:bg-[#E8F5E9]/70
+                ${notif_is_read ? "bg-white" : "bg-[#E8F5E9]/50"}
+                ${clickable ? "cursor-pointer" : ""}`}
         >
             {showId && (
                 <td className={DS.tableCell}>{startIndex + index + 1}</td>
@@ -53,7 +59,10 @@ function NotificationItem({ notification, index, startIndex, onMarkRead, showId 
                 <td className={DS.tableCell}>
                     {!notif_is_read && !isSuperuser && (
                         <button
-                            onClick={() => onMarkRead(notif_id)}
+                            onClick={(e) => {
+                                e.stopPropagation(); // don't trigger row navigation
+                                onMarkRead(notif_id);
+                            }}
                             className="flex-shrink-0 rounded-md p-1.5 text-[#8A1B1B] hover:bg-[#F7DCDC] transition"
                             title="Mark as read"
                         >

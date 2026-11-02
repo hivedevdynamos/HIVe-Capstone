@@ -6,6 +6,7 @@ import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import NotificationTypeTag from "./NotificationTypeTag.jsx";
 import notifActivityService from "../../../services/admin/notifActivityService.js";
 import UserContext from "../../../UserContext.jsx";
+import { goToNotif } from "../../../utils/notifNavigation.js";
 
 function NotificationBell() {
     const [open, setOpen]   = useState(false);
@@ -15,9 +16,9 @@ function NotificationBell() {
     const { user }          = useContext(UserContext);
 
     // Superuser with no profile cannot mark notifications
-    const isSuperuser = Boolean(user?.is_superuser) && 
+    const isSuperuser = Boolean(user?.is_superuser) &&
     (!user?.roles || user.roles.length === 0);
-    
+
     const { data, isLoading } = useQuery({
         queryKey: ["bellNotifications"],
         queryFn:  notifActivityService.getBellNotifications,
@@ -29,12 +30,18 @@ function NotificationBell() {
 
     const { mutate: markRead } = useMutation({
         mutationFn: notifActivityService.markNotificationRead,
-        onSuccess:  () => queryClient.invalidateQueries(["bellNotifications"]),
+        onSuccess:  () => {
+            queryClient.invalidateQueries(["bellNotifications"]);
+            queryClient.invalidateQueries(["allNotifications"]);
+        },
     });
 
     const { mutate: markAllRead } = useMutation({
         mutationFn: notifActivityService.markAllNotificationsRead,
-        onSuccess:  () => queryClient.invalidateQueries(["bellNotifications"]),
+        onSuccess:  () => {
+            queryClient.invalidateQueries(["bellNotifications"]);
+            queryClient.invalidateQueries(["allNotifications"]);
+        },
     });
 
     useEffect(() => {
@@ -46,6 +53,11 @@ function NotificationBell() {
         document.addEventListener("mousedown", handleClickOutside);
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
+
+    const handleNotifClick = (notif) => {
+        goToNotif(navigate, notif, isSuperuser ? null : markRead);
+        if (notif.notif_link) setOpen(false); // close only when we actually navigate
+    };
 
     return (
         <div className="relative" ref={dropdownRef}>
@@ -67,7 +79,7 @@ function NotificationBell() {
                     />
                 </svg>
                 {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 bg-[#8A1B1B] text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-semibold">
+                    <span className="absolute -top-2 -right-2 bg-[#8A1B1B] text-white text-xs rounded-full min-w-[22px] h-[22px] px-1.5 flex items-center justify-center font-semibold leading-none">
                         {unreadCount > 99 ? "99+" : unreadCount}
                     </span>
                 )}
@@ -112,8 +124,10 @@ function NotificationBell() {
                             notifications.map((notif) => (
                                 <div
                                     key={notif.notif_id}
+                                    onClick={() => handleNotifClick(notif)}
                                     className={`flex items-start gap-3 px-4 py-3 hover:bg-[#FFF9F9] transition
-                                        ${notif.notif_is_read ? "opacity-60" : ""}`}
+                                        ${notif.notif_is_read ? "opacity-60" : ""}
+                                        ${notif.notif_link ? "cursor-pointer" : ""}`}
                                 >
                                     {/* Unread dot */}
                                     <div className="mt-1.5 flex-shrink-0 w-2">
@@ -152,7 +166,10 @@ function NotificationBell() {
                                     {/* Hide mark read for superuser */}
                                     {!isSuperuser && !notif.notif_is_read && (
                                         <button
-                                            onClick={() => markRead(notif.notif_id)}
+                                            onClick={(e) => {
+                                                e.stopPropagation(); // don't trigger navigation
+                                                markRead(notif.notif_id);
+                                            }}
                                             className="flex-shrink-0 rounded-md p-1.5 text-[#8A1B1B] hover:bg-[#F7DCDC] transition"
                                             title="Mark as read"
                                         >
