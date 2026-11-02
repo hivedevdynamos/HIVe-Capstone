@@ -72,7 +72,7 @@ def escalate_if_threshold(content_type, obj, actor=None):
             f'"{display_name or "unknown"}" reached {obj.flagged_count} '
             f'flags and needs review.'
         ),
-        actor = actor,
+        actor = None,   # threshold reached, so this is a system event, not the last reporter
         obj   = flagged,
     )
 

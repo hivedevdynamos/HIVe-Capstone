@@ -342,7 +342,7 @@ def submit_feedback(request):
     notify_admins(
         notif_type = Notification.NotifType.FEEDBACK_SUBMITTED,
         message    = f'New feedback received from {email or "anonymous"}.',
-        actor      = actor,
+        actor      = None,
         obj        = feedback,
     )
 
@@ -504,7 +504,7 @@ def submit_data_request(request):
     notify_admins(
         notif_type = Notification.NotifType.DATA_REQUEST,
         message    = f"New data request received from {email}.",
-        actor      = actor,
+        actor      = None,
         obj        = data_request,
     )
 

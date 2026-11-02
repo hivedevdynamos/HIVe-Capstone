@@ -2,11 +2,11 @@ import { useState, useRef, useEffect, useContext } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { CheckCheck } from "lucide-react";
-import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
+import { formatDate } from "../../../styles/adminDesignSystem.js";
 import NotificationTypeTag from "./NotificationTypeTag.jsx";
 import notifActivityService from "../../../services/admin/notifActivityService.js";
 import UserContext from "../../../UserContext.jsx";
-import { goToNotif } from "../../../utils/notifNavigation.js";
+import { goToNotif, getActor } from "../../../utils/notifNavigation.js";
 
 function NotificationBell() {
     const [open, setOpen]   = useState(false);
@@ -50,7 +50,7 @@ function NotificationBell() {
             });
         },
 
-        // Order is stable now, so it's safe to refetch and confirm
+        // Order is stable, so it's safe to refetch and confirm
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["bellNotifications"] });
             queryClient.invalidateQueries({ queryKey: ["allNotifications"] });
@@ -146,65 +146,70 @@ function NotificationBell() {
                                 No notifications yet.
                             </p>
                         ) : (
-                            notifications.map((notif) => (
-                                <div
-                                    key={notif.notif_id}
-                                    onClick={() => handleNotifClick(notif)}
-                                    className={`flex items-start gap-3 px-4 py-3 border-l-4 transition
-                                        ${notif.notif_is_read
-                                            ? "bg-white border-transparent opacity-60 hover:bg-[#FFF9F9]"
-                                            : "bg-[#F7DCDC]/60 border-[#8A1B1B] hover:bg-[#F7DCDC]"}
-                                        ${notif.notif_link ? "cursor-pointer" : ""}`}
-                                >
-                                    {/* Unread dot */}
-                                    <div className="mt-1.5 flex-shrink-0 w-2">
-                                        {!notif.notif_is_read && (
-                                            <span className="h-2 w-2 rounded-full block bg-[#8A1B1B]" />
-                                        )}
-                                    </div>
-
-                                    {/* Content */}
-                                    <div className="flex-1 min-w-0 space-y-1">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-xs text-[#999] uppercase tracking-wide">
-                                                Category
-                                            </span>
-                                            <NotificationTypeTag notifType={notif.notif_type} />
+                            notifications.map((notif) => {
+                                const actor = getActor(notif);
+                                return (
+                                    <div
+                                        key={notif.notif_id}
+                                        onClick={() => handleNotifClick(notif)}
+                                        className={`flex items-start gap-3 px-4 py-3 border-l-4 transition
+                                            ${notif.notif_is_read
+                                                ? "bg-white border-transparent opacity-60 hover:bg-[#FFF9F9]"
+                                                : "bg-[#F7DCDC]/60 border-[#8A1B1B] hover:bg-[#F7DCDC]"}
+                                            ${notif.notif_link ? "cursor-pointer" : ""}`}
+                                    >
+                                        {/* Unread dot */}
+                                        <div className="mt-1.5 flex-shrink-0 w-2">
+                                            {!notif.notif_is_read && (
+                                                <span className="h-2 w-2 rounded-full block bg-[#8A1B1B]" />
+                                            )}
                                         </div>
 
-                                        <p className="text-sm text-[#333] leading-snug">
-                                            {notif.notif_message}
-                                        </p>
+                                        {/* Content */}
+                                        <div className="flex-1 min-w-0 space-y-1">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-xs text-[#999] uppercase tracking-wide">
+                                                    Category
+                                                </span>
+                                                <NotificationTypeTag notifType={notif.notif_type} />
+                                            </div>
 
-                                        <p className="text-xs text-[#999]">
-                                            {notif.notif_actor_name && (
-                                                <>
-                                                    by{" Admin "}
-                                                    <span className="font-semibold text-[#666]">
-                                                        {notif.notif_actor_name}
-                                                    </span>
-                                                    {" • "}
-                                                </>
-                                            )}
-                                            {formatDate(notif.notif_created_at, true)}
-                                        </p>
+                                            <p className="text-sm text-[#333] leading-snug">
+                                                {notif.notif_message}
+                                            </p>
+
+                                            <p className="text-xs text-[#999]">
+                                                {actor ? (
+                                                    <>
+                                                        by {actor.role && `${actor.role} `}
+                                                        <span className="font-semibold text-[#666]">
+                                                            {actor.name}
+                                                        </span>
+                                                    </>
+                                                ) : (
+                                                    <span className="italic">System</span>
+                                                )}
+                                                {" • "}
+                                                {formatDate(notif.notif_created_at, true)}
+                                            </p>
+                                        </div>
+
+                                        {/* Hide mark read for superuser */}
+                                        {!isSuperuser && !notif.notif_is_read && (
+                                            <button
+                                                onClick={(e) => {
+                                                    e.stopPropagation(); // don't trigger navigation
+                                                    markRead(notif.notif_id);
+                                                }}
+                                                className="flex-shrink-0 rounded-md p-1.5 text-[#8A1B1B] hover:bg-[#F7DCDC] transition"
+                                                title="Mark as read"
+                                            >
+                                                <CheckCheck className="h-4 w-4" />
+                                            </button>
+                                        )}
                                     </div>
-
-                                    {/* Hide mark read for superuser */}
-                                    {!isSuperuser && !notif.notif_is_read && (
-                                        <button
-                                            onClick={(e) => {
-                                                e.stopPropagation(); // don't trigger navigation
-                                                markRead(notif.notif_id);
-                                            }}
-                                            className="flex-shrink-0 rounded-md p-1.5 text-[#8A1B1B] hover:bg-[#F7DCDC] transition"
-                                            title="Mark as read"
-                                        >
-                                            <CheckCheck className="h-4 w-4" />
-                                        </button>
-                                    )}
-                                </div>
-                            ))
+                                );
+                            })
                         )}
                     </div>
 

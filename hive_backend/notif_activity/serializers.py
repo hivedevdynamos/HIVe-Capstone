@@ -12,8 +12,7 @@ PUBLIC_DATA   = '/admin/data'
 SUBMISSIONS   = '/admin/submission'
 OFFICIAL_POST = '/admin/post'
 
-# Types missing from this map (report_exported, report_generated,
-# ai_processing_*) return None, so they are not clickable.
+# Types missing here (report_*, ai_processing_*) return None = not clickable.
 NOTIF_LINK_MAP = {
     # Clinic account decisions
     N.CLINIC_REGISTRATION:      CLINICS,
@@ -58,8 +57,7 @@ DEEP_LINK_TYPES = {
     N.OFFICIAL_POST_UPDATED,
 }
 
-# Submission notifications can point at different models, so also pass a tab.
-# Keys are ContentType.model names; values must match AdminSubmission's tab keys.
+# ContentType.model name -> tab key used by SubmissionList
 SUBMISSION_TABS = {
     'feedback':       'feedback',
     'datarequest':    'request',
@@ -69,12 +67,25 @@ SUBMISSION_TABS = {
 
 class NotificationSerializer(serializers.ModelSerializer):
     notif_actor_name = serializers.SerializerMethodField()
+    notif_actor_role = serializers.SerializerMethodField()
     notif_link       = serializers.SerializerMethodField()
 
     def get_notif_actor_name(self, obj):
         if obj.notif_actor is None:
             return "System"
         return f"{obj.notif_actor.user_fname} {obj.notif_actor.user_lname}"
+
+    def get_notif_actor_role(self, obj):
+        actor = obj.notif_actor
+        if actor is None:
+            return None
+        if actor.is_admin():
+            return "admin"
+        if actor.is_clinic():
+            return "clinic"
+        if actor.is_community():
+            return "community"
+        return ""
 
     def get_notif_link(self, obj):
         base = NOTIF_LINK_MAP.get(obj.notif_type)
@@ -102,9 +113,11 @@ class NotificationSerializer(serializers.ModelSerializer):
             'notif_message',
             'notif_is_read',
             'notif_actor_name',
+            'notif_actor_role',
             'notif_link',
             'notif_created_at',
         ]
+
 
 class ActivityLogSerializer(serializers.ModelSerializer):
     log_actor_name     = serializers.SerializerMethodField()
