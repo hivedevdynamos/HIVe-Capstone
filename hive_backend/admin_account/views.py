@@ -10,7 +10,8 @@ from rest_framework import status
 from django.contrib.auth.models import User, Group
 from auth_system.models import UserProfile, Clinic, ClinicUpdates, Proof
 from allauth.account.models import EmailAddress
-from .serializers import UserProfileSerializer, ClinicSerializer, ClinicUpdatesSerializer, ProofSerializer
+from public_hive.models import ClinicService
+from .serializers import UserProfileSerializer, ClinicSerializer, ClinicUpdatesSerializer, ProofSerializer, AdminClinicServiceSerializer
 from notif_activity.services import log_activity_and_notify, log_activity, create_notification
 from notif_activity.models import Notification, ActivityLog
 from django.conf import settings
@@ -958,6 +959,50 @@ def get_clinic_proofs(request, clinic_id):
         'page_size':    page_size,
         'results':      ProofSerializer(page.object_list, many=True).data,
     })
+
+
+
+@api_view(['GET'])
+@permission_classes([IsAdminUser])
+def get_clinic_services(request, clinic_id):
+    try:
+        clinic = Clinic.objects.select_related('user_profile__user_id').get(pk=clinic_id)
+    except Clinic.DoesNotExist:
+        return Response({'error': 'Clinic not found.'}, status=404)
+
+    if not clinic.user_profile or not clinic.user_profile.user_id:
+        return Response({'results': [], 'count': 0})
+
+    services = (
+        ClinicService.objects
+        .filter(
+            clinic=clinic.user_profile.user_id,
+            status=ClinicService.STATUS_APPROVED,
+        )
+        .order_by('-created_at')
+    )
+
+    status_filter = request.query_params.get('status')
+    if status_filter and status_filter in ['pending', 'approved', 'rejected']:
+        services = ClinicService.objects.filter(
+            clinic=clinic.user_profile.user_id,
+            status=status_filter,
+        ).order_by('-created_at')
+
+    page_size = int(request.query_params.get('page_size', 10))
+    page_num  = int(request.query_params.get('page', 1))
+    paginator = Paginator(services, page_size)
+    page      = paginator.get_page(page_num)
+
+    return Response({
+        'count':        paginator.count,
+        'total_pages':  paginator.num_pages,
+        'current_page': page_num,
+        'page_size':    page_size,
+        'results':      AdminClinicServiceSerializer(page.object_list, many=True).data,
+    })
+
+
 
 # @api_view(['POST'])
 # @permission_classes([IsAdminUser])

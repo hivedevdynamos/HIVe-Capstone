@@ -4,6 +4,7 @@ from django.db.models import Case, When, IntegerField
 from django.contrib.contenttypes.models import ContentType
 from auth_system.models import Proof, UserProfile, Clinic, ClinicUpdates
 from notif_activity.models import ActivityLog
+from public_hive.models import ClinicService
         
 
 class ProofSerializer(serializers.ModelSerializer):
@@ -254,3 +255,17 @@ class ClinicSerializer(serializers.ModelSerializer):
             'reviewed_at': first.update_reviewed_at,
         }
 
+
+class AdminClinicServiceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ClinicService
+        fields = [
+            'id',
+            'title',
+            'category',
+            'description',
+            'status',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = fields

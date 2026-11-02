@@ -20,6 +20,7 @@ const API_ENDPOINTS = {
     APPROVE_CLINIC_UPDATE: (updateId) => `/admin_account/clinic-updates/${updateId}/approve/`,
     REJECT_CLINIC_UPDATE: (updateId) => `/admin_account/clinic-updates/${updateId}/reject/`,
     GET_CLINIC_UPDATES: (clinicId) => `/admin_account/clinics/${clinicId}/updates/`,
+    GET_CLINIC_SERVICES: (clinicId) => `/admin_account/clinics/${clinicId}/services/`,
 };
 
 /**
@@ -332,6 +333,18 @@ export const userManagementService = {
         );
         return response.data;
     },
+
+
+    getClinicServices: async (clinicId, params = {}) => {
+        const queryParams = new URLSearchParams();
+        if (params.page)      queryParams.append('page', params.page);
+        if (params.page_size) queryParams.append('page_size', params.page_size);
+        const response = await axiosClient.get(
+            `${API_ENDPOINTS.GET_CLINIC_SERVICES(clinicId)}?${queryParams.toString()}`
+        );
+        return response.data;
+    },
+
     /**
      * Deactivate and Reactivate a clinic.
      * @param {number} clinicId - The ID of the clinic to deactivate/reactivate

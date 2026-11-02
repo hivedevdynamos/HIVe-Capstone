@@ -317,6 +317,109 @@ function ProofDocumentsTable({ clinicId, onViewProof }) {
     );
 }
 
+const SERVICE_CATEGORY_BADGE = {
+    "HIV Testing":     "bg-[#dbeafe] text-[#1e40af]",
+    "Counseling":      "bg-[#f3e8ff] text-[#6b21a8]",
+    "Treatment":       "bg-[#dcfce7] text-[#166534]",
+    "Prevention":      "bg-[#fef9c3] text-[#854d0e]",
+};
+
+function ServicesTab({ clinicId }) {
+    const [services, setServices]     = useState([]);
+    const [isLoading, setIsLoading]   = useState(false);
+    const [error, setError]           = useState(null);
+    const [page, setPage]             = useState(1);
+    const [totalPages, setTotalPages] = useState(1);
+    const [total, setTotal]           = useState(0);
+
+    const fetchServices = useCallback(async () => {
+        setIsLoading(true);
+        setError(null);
+        try {
+            const res = await userManagementService.getClinicServices(clinicId, {
+                page,
+                page_size: 10,
+            });
+            setServices(res.results ?? []);
+            setTotalPages(res.total_pages ?? 1);
+            setTotal(res.count ?? 0);
+        } catch {
+            setError("Failed to load services.");
+        } finally {
+            setIsLoading(false);
+        }
+    }, [clinicId, page]);
+
+    useEffect(() => { fetchServices(); }, [fetchServices]);
+
+    if (isLoading) return <p className={DS.tableLoading}>Loading services…</p>;
+    if (error)     return <p className="text-sm text-red-500">{error}</p>;
+
+    return (
+        <div className="space-y-3">
+            <div className="flex items-center justify-between">
+                <span className="text-xs text-[#666]">
+                    {total} approved service{total !== 1 ? "s" : ""}
+                </span>
+            </div>
+
+            {services.length === 0 ? (
+                <p className={DS.tableEmpty}>No approved services yet.</p>
+            ) : (
+                <div className="space-y-2">
+                    {services.map((service) => (
+                        <div
+                            key={service.id}
+                            className="bg-white border border-[#dae8dd] rounded-lg p-4"
+                        >
+                            <div className="flex items-start justify-between gap-3 mb-1">
+                                <p className="text-sm font-semibold text-[#333]">
+                                    {service.title}
+                                </p>
+                                <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                                    SERVICE_CATEGORY_BADGE[service.category] || "bg-[#f1f5f9] text-[#475569]"
+                                }`}>
+                                    {service.category}
+                                </span>
+                            </div>
+                            <p className="text-xs text-[#666] leading-relaxed">
+                                {service.description}
+                            </p>
+                            <p className="text-xs text-[#999] mt-2">
+                                Added {formatDate(service.created_at)}
+                            </p>
+                        </div>
+                    ))}
+                </div>
+            )}
+
+            {totalPages > 1 && (
+                <div className="flex items-center justify-between pt-1">
+                    <span className="text-xs text-[#666]">
+                        Page {page} of {totalPages}
+                    </span>
+                    <div className="flex gap-1">
+                        <button
+                            onClick={() => setPage((p) => Math.max(1, p - 1))}
+                            disabled={page === 1}
+                            className={DS.paginationBtn}
+                        >
+                            <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <button
+                            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                            disabled={page === totalPages}
+                            className={DS.paginationBtn}
+                        >
+                            <ChevronRight className="w-4 h-4" />
+                        </button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
 // ─── Main component ───────────────────────────────────────────────────────────
 
 function AdminClinicDetail({ clinicId, onBack }) {
@@ -424,6 +527,7 @@ function AdminClinicDetail({ clinicId, onBack }) {
 
     const TABS = [
         { key: "overview", label: "Overview" },
+        { key: "services",  label: "Services" },
         { key: "changes",  label: `Changes${hasPending ? ` (${clinicData.pending_updates.length} pending)` : ""}` },
         { key: "proofs",   label: "Proof Documents" },
     ];
@@ -508,6 +612,16 @@ function AdminClinicDetail({ clinicId, onBack }) {
                                 )}
                             </div>
                         </div>
+                    
+                    {/* Services */}
+                    {activeTab === "services" && (
+                        <div className="py-5">
+                            <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>
+                                Approved Services
+                            </h3>
+                            <ServicesTab clinicId={clinicId} />
+                        </div>
+                    )}
 
                         {/* {(clinicData.user_name || clinicData.user_email) && (
                             <div className={`py-5 ${DS.dividerClinic}`}>
