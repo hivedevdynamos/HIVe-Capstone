@@ -131,6 +131,8 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
     const dateCompleted = item.completedAt;
     const respondedBy   = item.flag_responded_by || item.fd_responded_by || item.req_responded_by;
     const currentStatus = item.status || "pending";
+    // Once a submission is completed it is final and can no longer be changed.
+    const isLocked = currentStatus === "completed";
 
     const errorMessage = (err) =>
         err.response?.data?.error ||
@@ -270,13 +272,16 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
                                     <span className="capitalize">{item.flag_content_type}</span>
                                 </p>
                                 <div className="text-sm">
-                                    <span className="font-bold">Flagged Content:</span>
-                                    {item.content_removed && (
-                                        <span className="ml-2 bg-[#555555] text-white px-2 py-0.5 rounded-full text-xs font-semibold">
-                                            Removed
-                                        </span>
-                                    )}
-                                    <div className="mt-1 rounded-lg border border-[#ead8d8] bg-[#FFF9F9] p-3 text-[#555] whitespace-pre-wrap break-words">
+                                    <div className="mb-3 flex items-center gap-2">
+                                        <span className="font-bold">Flagged Content:</span>
+                                        {item.content_removed && (
+                                            <span className="bg-[#555555] text-white px-2 py-0.5 rounded-full text-xs font-semibold">
+                                                Removed
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <div className="rounded-lg border border-[#ead8d8] bg-[#FFF9F9] p-3 text-[#555] whitespace-pre-wrap break-words">
                                         {item.content_title && (
                                             <p className="font-semibold text-[#333] mb-1">{item.content_title}</p>
                                         )}
@@ -288,23 +293,34 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
 
                         {/* Review Controls */}
                         <div className="border-t border-[#ead8d8] pt-4 space-y-3">
-                            <div className="flex items-center gap-3">
-                                <label
-                                    htmlFor="submission-status"
-                                    className="text-sm font-bold text-[#8A1B1B] w-28 flex-shrink-0"
-                                >
+                                                        <div className="flex items-center gap-3">
+                                <span className="text-sm font-bold text-[#8A1B1B] w-28 flex-shrink-0">
                                     Status:
-                                </label>
-                                <select
-                                    id="submission-status"
-                                    value={selectedStatus}
-                                    onChange={(e) => setSelectedStatus(e.target.value)}
-                                    className={DS.selectInput}
-                                >
-                                    <option value="pending">Pending</option>
-                                    <option value="completed">Completed</option>
-                                </select>
+                                </span>
+
+                                {isLocked ? (
+                                    <span className="bg-[#317C40] text-white px-3 py-1 rounded-full text-xs font-semibold">
+                                        Completed
+                                    </span>
+                                ) : (
+                                    <select
+                                        id="submission-status"
+                                        value={selectedStatus}
+                                        onChange={(e) => setSelectedStatus(e.target.value)}
+                                        className={DS.selectInput}
+                                        aria-label="Status"
+                                    >
+                                        <option value="pending">Pending</option>
+                                        <option value="completed">Completed</option>
+                                    </select>
+                                )}
                             </div>
+
+                            {isLocked && (
+                                <p className="text-xs text-[#999] italic">
+                                    This review is completed and can no longer be changed.
+                                </p>
+                            )}
 
                             <div className="flex items-start gap-3">
                                 <span className="text-sm font-bold text-[#8A1B1B] w-28 flex-shrink-0">
@@ -315,7 +331,7 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
                                 </span>
                             </div>
 
-                            {isFlagged && !item.content_removed && (
+                            {isFlagged && !isLocked && !item.content_removed && (
                                 <button
                                     type="button"
                                     onClick={() => setShowRemoveModal(true)}
@@ -337,16 +353,19 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
                             disabled={isSaving}
                             className="px-4 py-2 rounded-lg border border-[#ead8d8] text-[#555] hover:bg-[#FFF9F9]"
                         >
-                            Cancel
+                            {isLocked ? "Close" : "Cancel"}
                         </button>
-                        <button
-                            type="button"
-                            onClick={handleSave}
-                            disabled={isSaving || selectedStatus === currentStatus}
-                            className={DS.btnPrimary}
-                        >
-                            {isSaving ? "Saving..." : "Save"}
-                        </button>
+
+                        {!isLocked && (
+                            <button
+                                type="button"
+                                onClick={handleSave}
+                                disabled={isSaving || selectedStatus === currentStatus}
+                                className={DS.btnPrimary}
+                            >
+                                {isSaving ? "Saving..." : "Save"}
+                            </button>
+                        )}
                     </div>
                 </div>
             </div>

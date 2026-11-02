@@ -373,6 +373,12 @@ def update_feedback_status(request, fd_id):
                 {"error": "Feedback not found."},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        
+        if feedback.fd_status == "completed":
+            return Response(
+                {"error": "This feedback is already completed and can no longer be changed."},
+                status=status.HTTP_409_CONFLICT,
+            )
 
         new_status = str(request.data.get("status", "")).strip().lower()
         if new_status not in ["pending", "completed"]:
@@ -530,6 +536,12 @@ def update_data_request_status(request, req_id):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
+        if data_request.req_status == "completed":
+            return Response(
+                {"error": "This request is already completed and can no longer be changed."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        
         new_status = str(request.data.get("status", "")).strip().lower()
         if new_status not in ["pending", "completed"]:
             return Response(
@@ -582,7 +594,7 @@ def update_flagged_content_status(request, flag_id):
     Body (JSON):
         - status:         "pending" | "completed"
         - remove_content: bool (optional) — archives the post/comment and
-                          marks the review completed
+                            marks the review completed
     """
     try:
         try:
@@ -591,6 +603,12 @@ def update_flagged_content_status(request, flag_id):
             return Response(
                 {"error": "Flagged content record not found."},
                 status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if flagged.flag_status == "completed":
+            return Response(
+                {"error": "This review is already completed and can no longer be changed."},
+                status=status.HTTP_409_CONFLICT,
             )
 
         remove_content = request.data.get("remove_content") in (True, "true", "True", 1, "1")
