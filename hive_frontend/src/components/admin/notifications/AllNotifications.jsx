@@ -47,9 +47,25 @@ function AllNotifications() {
 
     const { mutate: markRead } = useMutation({
         mutationFn: notifActivityService.markNotificationRead,
+        onMutate: (notifId) => {
+            queryClient.setQueriesData({ queryKey: ["allNotifications"] }, (old) => {
+                if (!old?.data) return old;
+                return {
+                    ...old,
+                    data: {
+                        ...old.data,
+                        notifications: old.data.notifications.map((n) =>
+                            n.notif_id === notifId ? { ...n, notif_is_read: true } : n
+                        ),
+                    },
+                };
+            });
+        },
         onSuccess: () => {
-            queryClient.invalidateQueries(["allNotifications"]);
-            queryClient.invalidateQueries(["bellNotifications"]);
+            queryClient.invalidateQueries({ queryKey: ["bellNotifications"] });
+        },
+        onError: () => {
+            queryClient.invalidateQueries({ queryKey: ["allNotifications"] });
         },
     });
 

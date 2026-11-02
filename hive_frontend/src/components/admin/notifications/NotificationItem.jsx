@@ -24,8 +24,10 @@ function NotificationItem({ notification, index, startIndex, onMarkRead, onNavig
     return (
         <tr
             onClick={() => onNavigate?.(notification)}
-            className={`border-t border-[#ead8d8] transition hover:bg-[#E8F5E9]/70
-                ${notif_is_read ? "bg-white" : "bg-[#E8F5E9]/50"}
+            className={`border-t border-[#ead8d8] transition
+                ${notif_is_read
+                    ? "bg-white hover:bg-[#FFF9F9]"
+                    : "bg-[#F7DCDC]/60 hover:bg-[#F7DCDC]"}
                 ${clickable ? "cursor-pointer" : ""}`}
         >
             {showId && (

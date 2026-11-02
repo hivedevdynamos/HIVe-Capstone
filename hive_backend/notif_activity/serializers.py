@@ -62,7 +62,7 @@ DEEP_LINK_TYPES = {
 # Keys are ContentType.model names; values must match AdminSubmission's tab keys.
 SUBMISSION_TABS = {
     'feedback':       'feedback',
-    'datarequest':    'data-request',
+    'datarequest':    'request',
     'flaggedcontent': 'flagged',
 }
 

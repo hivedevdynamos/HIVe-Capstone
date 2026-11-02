@@ -30,9 +30,34 @@ function NotificationBell() {
 
     const { mutate: markRead } = useMutation({
         mutationFn: notifActivityService.markNotificationRead,
-        onSuccess:  () => {
-            queryClient.invalidateQueries(["bellNotifications"]);
-            queryClient.invalidateQueries(["allNotifications"]);
+
+        // Flip the item to read in the cache right away
+        onMutate: (notifId) => {
+            queryClient.setQueryData(["bellNotifications"], (old) => {
+                if (!old?.data) return old;
+                const target = old.data.notifications.find((n) => n.notif_id === notifId);
+                const wasUnread = target && !target.notif_is_read;
+                return {
+                    ...old,
+                    data: {
+                        ...old.data,
+                        unread_count: Math.max(0, old.data.unread_count - (wasUnread ? 1 : 0)),
+                        notifications: old.data.notifications.map((n) =>
+                            n.notif_id === notifId ? { ...n, notif_is_read: true } : n
+                        ),
+                    },
+                };
+            });
+        },
+
+        // Order is stable now, so it's safe to refetch and confirm
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["bellNotifications"] });
+            queryClient.invalidateQueries({ queryKey: ["allNotifications"] });
+        },
+
+        onError: () => {
+            queryClient.invalidateQueries({ queryKey: ["bellNotifications"] });
         },
     });
 
@@ -125,8 +150,10 @@ function NotificationBell() {
                                 <div
                                     key={notif.notif_id}
                                     onClick={() => handleNotifClick(notif)}
-                                    className={`flex items-start gap-3 px-4 py-3 hover:bg-[#FFF9F9] transition
-                                        ${notif.notif_is_read ? "opacity-60" : ""}
+                                    className={`flex items-start gap-3 px-4 py-3 border-l-4 transition
+                                        ${notif.notif_is_read
+                                            ? "bg-white border-transparent opacity-60 hover:bg-[#FFF9F9]"
+                                            : "bg-[#F7DCDC]/60 border-[#8A1B1B] hover:bg-[#F7DCDC]"}
                                         ${notif.notif_link ? "cursor-pointer" : ""}`}
                                 >
                                     {/* Unread dot */}

@@ -659,3 +659,39 @@ def update_flagged_content_status(request, flag_id):
             {"error": f"An error occurred: {str(e)}"},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
+
+def _submission_item(kind, obj):
+    """Same shape as the items in get_submissions_list."""
+    if kind == "feedback":
+        return {**FeedbackSerializer(obj).data, "type": "feedback", "email": obj.fd_email}
+    if kind == "request":
+        return {**DataRequestSerializer(obj).data, "type": "request", "email": obj.req_email}
+    previews = _content_previews([obj])
+    return {
+        **FlaggedContentSerializer(obj).data,
+        **previews.get((obj.flag_content_type, obj.flag_object_id), {}),
+        "type":  "flagged",
+        "email": obj.flag_content_by,
+    }
+
+
+@api_view(["GET"])
+@permission_classes([IsAdminUser])
+def get_submission_detail(request, kind, item_id):
+    """Single submission by kind (feedback | request | flagged) and id. Used by notification deep links."""
+    try:
+        if kind == "feedback":
+            obj = Feedback.objects.get(fd_id=item_id)
+        elif kind == "request":
+            obj = DataRequest.objects.select_related("req_type").get(req_id=item_id)
+        elif kind == "flagged":
+            obj = FlaggedContent.objects.get(flag_id=item_id)
+        else:
+            return Response(
+                {"error": "Invalid kind. Must be feedback, request, or flagged."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+    except (Feedback.DoesNotExist, DataRequest.DoesNotExist, FlaggedContent.DoesNotExist):
+        return Response({"error": "Submission not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    return Response({"data": _submission_item(kind, obj), "success": True}, status=status.HTTP_200_OK)

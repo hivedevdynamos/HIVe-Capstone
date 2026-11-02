@@ -4,6 +4,7 @@ import { Search, Filter, RotateCcw, ChevronLeft, ChevronRight } from "lucide-rea
 import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import submissionService from "../../../services/admin/submissionService.js";
 import SubmissionViewModal from "./SubmissionViewModal.jsx";
+import useNotifDeepLink from "../../../utils/useNotifDeepLink.js";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -46,6 +47,7 @@ function normalizeSubmission(item) {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 function SubmissionList() {
+    const [deepLinkError, setDeepLinkError] = useState("");
     const [searchTerm, setSearchTerm]     = useState("");
     const [typeFilter, setTypeFilter]     = useState("");
     const [dateFilter, setDateFilter]     = useState("");
@@ -98,6 +100,25 @@ function SubmissionList() {
         setTypeFilter("");
         setCurrentPage(1);
     };
+
+    // Opens a submission from a notification link: /admin/submission?tab=feedback&id=12
+    useNotifDeepLink(async ({ id, tab }) => {
+        setDeepLinkError("");
+
+        if (tab) {
+            setActiveTab(tab);   // "feedback" | "request" | "flagged"
+            setTypeFilter("");
+            setCurrentPage(1);
+        }
+        if (!id || !tab) return;
+
+        try {
+            const res = await submissionService.getDetail(tab, id);
+            handleView(normalizeSubmission(res.data));   // opens SubmissionViewModal
+        } catch {
+            setDeepLinkError("That submission no longer exists or could not be loaded.");
+        }
+    });
 
     // ── Tabs config ───────────────────────────────────────────────────────────
 
@@ -198,6 +219,17 @@ function SubmissionList() {
                     </div>
                 </div>
 
+                {deepLinkError && (
+                    <div className="flex items-center justify-between rounded-lg border border-[#fde68a] bg-[#fef9c3] px-4 py-3">
+                        <p className="text-xs text-[#854d0e]">{deepLinkError}</p>
+                        <button
+                            onClick={() => setDeepLinkError("")}
+                            className="text-xs font-semibold text-[#854d0e] underline"
+                        >
+                            Dismiss
+                        </button>
+                    </div>
+                )}
 
                 {/* Table */}
                 <div className={DS.tableWrapper}>
