@@ -318,10 +318,19 @@ function ProofDocumentsTable({ clinicId, onViewProof }) {
 }
 
 const SERVICE_CATEGORY_BADGE = {
-    "HIV Testing":     "bg-[#dbeafe] text-[#1e40af]",
-    "Counseling":      "bg-[#f3e8ff] text-[#6b21a8]",
-    "Treatment":       "bg-[#dcfce7] text-[#166534]",
-    "Prevention":      "bg-[#fef9c3] text-[#854d0e]",
+    testing:      "bg-[#dbeafe] text-[#1e40af]",
+    consultation: "bg-[#f3e8ff] text-[#6b21a8]",
+    prevention:   "bg-[#fef9c3] text-[#854d0e]",
+    treatment:    "bg-[#dcfce7] text-[#166534]",
+    other:        "bg-[#f1f5f9] text-[#475569]",
+};
+
+const SERVICE_CATEGORY_LABEL = {
+    testing:      "HIV Testing",
+    consultation: "Consultation",
+    prevention:   "Prevention",
+    treatment:    "Treatment and Care",
+    other:        "Other Services",
 };
 
 function ServicesTab({ clinicId }) {
@@ -379,7 +388,7 @@ function ServicesTab({ clinicId }) {
                                 <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
                                     SERVICE_CATEGORY_BADGE[service.category] || "bg-[#f1f5f9] text-[#475569]"
                                 }`}>
-                                    {service.category}
+                                    {SERVICE_CATEGORY_LABEL[service.category] || service.category}
                                 </span>
                             </div>
                             <p className="text-xs text-[#666] leading-relaxed">
