@@ -4,6 +4,106 @@ import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import submissionService from "../../../services/admin/submissionService.js";
 import ConfirmModal from "../shared/ConfirmModal.jsx";
 
+function MediaTile({ media, tall }) {
+    const [failed, setFailed] = useState(false);
+    const height = tall ? "h-56" : "h-36";
+
+    if (failed) {
+        return (
+            <div className={`${height} flex items-center justify-center rounded-lg border border-dashed border-[#ead8d8] bg-white text-xs text-[#999]`}>
+                Media unavailable
+            </div>
+        );
+    }
+
+    if (media.type === "video") {
+        return (
+            <video
+                src={media.url}
+                controls
+                preload="metadata"
+                onError={() => setFailed(true)}
+                className={`${height} w-full rounded-lg bg-black object-cover`}
+            />
+        );
+    }
+
+    return (
+        <a href={media.url} target="_blank" rel="noopener noreferrer">
+            <img
+                src={media.url}
+                alt="Post attachment"
+                loading="lazy"
+                onError={() => setFailed(true)}
+                className={`${height} w-full rounded-lg border border-[#ead8d8] object-cover transition hover:opacity-90`}
+            />
+        </a>
+    );
+}
+
+function FlaggedContentPreview({ item }) {
+    const media  = Array.isArray(item.content_media) ? item.content_media : [];
+    const author = item.flag_display_name || item.flag_content_by || "Unknown";
+
+    return (
+        <article
+            className={`overflow-hidden rounded-xl border border-[#ead8d8] bg-[#FFF9F9] ${
+                item.content_removed ? "opacity-70" : ""
+            }`}
+        >
+            <div className="px-4 pb-3 pt-3">
+                {/* Author row */}
+                <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f3d3d3] text-xs font-bold text-[#8A1B1B]">
+                            {author.charAt(0).toUpperCase()}
+                        </span>
+                        <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-[#333]">{author}</p>
+                            <p className="text-xs text-[#999]">
+                                {item.content_created_at ? formatDate(item.content_created_at, true) : "—"}
+                                {item.content_is_anonymous && " · Posted anonymously"}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                        {item.content_category && (
+                            <span className="rounded-full bg-[#f3d3d3] px-3 py-0.5 text-xs font-semibold text-[#8A1B1B]">
+                                {item.content_category}
+                            </span>
+                        )}
+                        {item.content_removed && (
+                            <span className="rounded-full bg-[#555555] px-3 py-0.5 text-xs font-semibold text-white">
+                                Removed
+                            </span>
+                        )}
+                    </div>
+                </div>
+
+                {/* Title + text */}
+                {item.content_title && (
+                    <h4 className="mt-3 break-words text-base font-bold text-[#333]">
+                        {item.content_title}
+                    </h4>
+                )}
+                <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-[#444]">
+                    {item.content_text || "Content preview unavailable."}
+                </p>
+            </div>
+
+            {/* Media */}
+            {media.length > 0 && (
+                <div className={`grid gap-2 px-4 pb-4 ${media.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
+                    {media.map((m) => (
+                        <MediaTile key={m.id} media={m} tall={media.length === 1} />
+                    ))}
+                </div>
+            )}
+        </article>
+    );
+}
+
 function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
     const [selectedStatus, setSelectedStatus]   = useState("pending");
     const [isSaving, setIsSaving]               = useState(false);

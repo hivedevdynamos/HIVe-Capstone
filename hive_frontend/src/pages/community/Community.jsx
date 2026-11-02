@@ -919,24 +919,27 @@ const submitPostReport = async () => {
     try {
       setIsSubmitting(true);
 
-      const response = await axios.post(
-        COMMUNITY_POSTS_URL,
-        {
-          title: postTitle.trim(),
-          content: postContent.trim(),
-          category: selectedCategory,
-          is_anonymous: isAnonymous,
-        },
-        {
-          withCredentials: true,
-        }
-      );
+      const formData = new FormData();
+      formData.append("title", postTitle.trim());
+      formData.append("content", postContent.trim());
+      formData.append("category", selectedCategory);
+      formData.append("is_anonymous", isAnonymous ? "true" : "false");
+      selectedMedia.forEach((file) => formData.append("media", file));
+
+      // Do not set Content-Type: the browser adds the multipart boundary.
+      const response = await axios.post(COMMUNITY_POSTS_URL, formData, {
+        withCredentials: true,
+      });
 
       const newPost = response.data.post;
 
       if (!newPost) {
         throw new Error("The server did not return the created post.");
       }
+
+      mediaPreviews.forEach((media) => URL.revokeObjectURL(media.url));
+      setSelectedMedia([]);
+      setMediaPreviews([]);
 
       setPosts((currentPosts) => [newPost, ...currentPosts]);
       setPostTitle("");
@@ -1425,6 +1428,36 @@ const submitPostReport = async () => {
                         <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-snug text-[#3a3a3a] sm:pl-0">
                           {post.content}
                         </p>
+                        {Array.isArray(post.media_items) &&
+                          post.media_items.length > 0 && (
+                            <div
+                              className={`mt-3 grid gap-2 ${
+                                post.media_items.length === 1
+                                  ? "grid-cols-1"
+                                  : "grid-cols-2"
+                              }`}
+                            >
+                              {post.media_items.map((media) =>
+                                media.media_type === "video" ? (
+                                  <video
+                                    key={media.id}
+                                    src={media.media_link}
+                                    controls
+                                    preload="metadata"
+                                    className="h-48 w-full rounded-xl bg-black object-cover"
+                                  />
+                                ) : (
+                                  <img
+                                    key={media.id}
+                                    src={media.media_link}
+                                    alt="Post attachment"
+                                    loading="lazy"
+                                    className="h-48 w-full rounded-xl object-cover"
+                                  />
+                                )
+                              )}
+                            </div>
+                          )}
                       </div>
 
                       <div className="flex items-center gap-4 border-t border-black/20 px-4 py-1.5 text-xs text-[#444]">

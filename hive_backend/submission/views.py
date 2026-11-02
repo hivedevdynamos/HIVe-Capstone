@@ -26,6 +26,7 @@ from admin_account.views import get_all_admins
 # ── Constants ─────────────────────────────────────────────────────────────────
 
 ADMIN_GROUP_ID = 1
+VIDEO_EXTENSIONS = (".mp4", ".webm", ".mov", ".m4v")
 
 # ── Permission ────────────────────────────────────────────────────────────────
 
@@ -56,6 +57,9 @@ def _paginate(queryset_list, request):
 
     return queryset_list[offset: offset + page_size], total_count, total_pages, page, None
 
+def _media_type(link):
+    clean = (link or "").lower().split("?")[0]
+    return "video" if clean.endswith(VIDEO_EXTENSIONS) else "image"
 
 def _content_previews(flag_rows):
     """Batch-load the flagged posts/comments so the modal can show them."""
@@ -64,17 +68,33 @@ def _content_previews(flag_rows):
 
     previews = {}
 
-    for post in CommunityPost.objects.filter(pk__in=post_ids):
+    posts = CommunityPost.objects.filter(pk__in=post_ids).prefetch_related("media_items")
+    for post in posts:
         previews[("post", post.pk)] = {
-            "content_title":   post.title,
-            "content_text":    post.content,
+            "content_title":        post.title,
+            "content_text":         post.content,
+            "content_category":     post.category,
+            "content_is_anonymous": post.is_anonymous,
+            "content_created_at":   post.created_at,
+            "content_media": [
+                {
+                    "id":   media.pk,
+                    "url":  media.media_link,
+                    "type": _media_type(media.media_link),
+                }
+                for media in post.media_items.all()
+            ],
             "content_removed": post.archived_at is not None or post.deleted_at is not None,
         }
 
     for comment in CommunityComment.objects.filter(pk__in=comment_ids):
         previews[("comment", comment.pk)] = {
-            "content_title":   "",
-            "content_text":    comment.text,
+            "content_title":        "",
+            "content_text":         comment.text,
+            "content_category":     "",
+            "content_is_anonymous": comment.is_anonymous,
+            "content_created_at":   comment.created_at,
+            "content_media":        [],
             "content_removed": comment.archived_at is not None or comment.deleted_at is not None,
         }
 

@@ -1,6 +1,8 @@
 
 import os
 import mimetypes
+import uuid
+from rest_framework.parsers import FormParser, MultiPartParser, JSONParser
 
 from django.conf import settings
 from django.db import transaction
@@ -39,6 +41,7 @@ from .models import (
     CommunityReaction,
     CommunityCommentReaction,
     CommunityPostReport,
+    CommunityPostMedia,
 )
 
 from .serializers import (
@@ -491,8 +494,95 @@ def clinic_appointment_detail(request, appointment_id):
 # COMMUNITY POSTS
 # =========================================================
 
+COMMUNITY_MEDIA_BUCKET = "images"
+MAX_POST_MEDIA   = 4
+MAX_IMAGE_SIZE   = 10 * 1024 * 1024
+MAX_VIDEO_SIZE   = 50 * 1024 * 1024
+
+IMAGE_TYPES = {
+    "image/jpeg": {".jpg", ".jpeg"},
+    "image/png":  {".png"},
+    "image/webp": {".webp"},
+}
+VIDEO_TYPES = {
+    "video/mp4":       {".mp4", ".m4v"},
+    "video/webm":      {".webm"},
+    "video/quicktime": {".mov"},
+}
+
+
+def _file_content_type(uploaded_file):
+    return (
+        getattr(uploaded_file, "content_type", None)
+        or mimetypes.guess_type(uploaded_file.name)[0]
+        or ""
+    )
+
+
+def _validate_post_media(files):
+    """Returns an error message, or None when every file is acceptable."""
+    if len(files) > MAX_POST_MEDIA:
+        return f"You can attach up to {MAX_POST_MEDIA} photos or videos per post."
+
+    for uploaded_file in files:
+        content_type = _file_content_type(uploaded_file)
+        extension    = os.path.splitext(uploaded_file.name)[1].lower()
+
+        if extension in IMAGE_TYPES.get(content_type, set()):
+            limit, label = MAX_IMAGE_SIZE, "image"
+        elif extension in VIDEO_TYPES.get(content_type, set()):
+            limit, label = MAX_VIDEO_SIZE, "video"
+        else:
+            return "Only JPG, PNG, WebP, MP4, WebM, or MOV files are allowed."
+
+        if uploaded_file.size > limit:
+            return f"Each {label} must be {limit // (1024 * 1024)} MB or smaller."
+
+    return None
+
+
+def _upload_post_media(supabase, post, files):
+    """
+    Uploads each file to Supabase and saves its public link.
+    If anything fails, the files already uploaded are removed and the
+    error is re-raised so the caller can roll the post back.
+    """
+    bucket        = supabase.storage.from_(COMMUNITY_MEDIA_BUCKET)
+    uploaded_paths = []
+
+    try:
+        rows = []
+        for uploaded_file in files:
+            extension = os.path.splitext(uploaded_file.name)[1].lower()
+            path = f"user_{post.author_id}/community_posts/{post.pk}/{uuid.uuid4().hex}{extension}"
+
+            bucket.upload(
+                path,
+                uploaded_file.read(),
+                {"content-type": _file_content_type(uploaded_file)},
+            )
+            uploaded_paths.append(path)
+
+            rows.append(
+                CommunityPostMedia(
+                    post=post,
+                    media_link=bucket.get_public_url(path),
+                )
+            )
+
+        CommunityPostMedia.objects.bulk_create(rows)
+
+    except Exception:
+        if uploaded_paths:
+            try:
+                bucket.remove(uploaded_paths)
+            except Exception as cleanup_error:
+                print("Community media cleanup failed:", cleanup_error)
+        raise
+
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser, JSONParser])
 def community_posts(request):
 
     if request.method == "GET":
@@ -520,16 +610,51 @@ def community_posts(request):
             status=status.HTTP_200_OK,
         )
 
+    # ── POST: create a post with optional photos/videos ──────────────────────
+    files = request.FILES.getlist("media")
+
+    media_error = _validate_post_media(files)
+    if media_error:
+        return Response(
+            {"success": False, "message": media_error},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     serializer = CommunityPostSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
 
-    post = serializer.save(
-        author=request.user,
-        author_name=(
-            request.user.get_full_name()
-            or getattr(request.user, "username", "")
-            or "Community Member"
-        ),
+    try:
+        with transaction.atomic():
+            post = serializer.save(
+                author=request.user,
+                author_name=(
+                    request.user.get_full_name()
+                    or getattr(request.user, "username", "")
+                    or "Community Member"
+                ),
+            )
+
+            if files:
+                supabase = create_client(
+                    settings.SUPABASE_URL,
+                    settings.SUPABASE_SERVICE_ROLE_KEY,
+                )
+                _upload_post_media(supabase, post, files)
+
+    except Exception as error:
+        print("Community post creation failed:", error)
+        return Response(
+            {
+                "success": False,
+                "message": "We could not publish your post. Please try again.",
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+    post = (
+        CommunityPost.objects
+        .prefetch_related("media_items", "reactions")
+        .get(pk=post.pk)
     )
 
     return Response(
