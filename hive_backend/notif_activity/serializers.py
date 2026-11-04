@@ -29,7 +29,7 @@ NOTIF_LINK_MAP = {
     N.CLINIC_DEACTIVATED:       CLINICS,
     N.CLINIC_REACTIVATED:       CLINICS,
 
-    # Account
+    # Account (goes to the enabled user only, so admins never see it)
     N.USER_ENABLED:             COMMUNITY,
 
     # DOH public data
@@ -46,16 +46,28 @@ NOTIF_LINK_MAP = {
     N.OFFICIAL_POST_UPDATED:    OFFICIAL_POST,
 }
 
-# Types that append ?id=<notif_object_id> so the page can open the record
+# Types that deep-link to a specific record
 DEEP_LINK_TYPES = {
     N.CLINIC_REGISTRATION,
+    N.CLINIC_USER_APPROVED,
+    N.CLINIC_USER_DISAPPROVED,
+    N.CLINIC_USER_VERIFIED,
+    N.CLINIC_UPDATE_APPROVED,
+    N.CLINIC_UPDATE_REJECTED,
     N.CLINIC_SERVICE_SUBMITTED,
+    N.CLINIC_SERVICE_APPROVED,
+    N.CLINIC_SERVICE_REJECTED,
+    N.CLINIC_DEACTIVATED,
+    N.CLINIC_REACTIVATED,
     N.FEEDBACK_SUBMITTED,
     N.DATA_REQUEST,
     N.FLAGGED_CONTENT,
     N.SUBMISSION_UPDATED,
     N.OFFICIAL_POST_UPDATED,
 }
+
+# Clinic update decisions open the clinic's "Changes" tab
+CLINIC_CHANGES_TYPES = {N.CLINIC_UPDATE_APPROVED, N.CLINIC_UPDATE_REJECTED}
 
 # ContentType.model name -> tab key used by SubmissionList
 SUBMISSION_TABS = {
@@ -87,23 +99,65 @@ class NotificationSerializer(serializers.ModelSerializer):
             return "community"
         return ""
 
+    def _clinic_params(self, obj):
+        """
+        The admin clinic page opens records by Django User.id (users) and
+        clinic_id (clinics), but notifications store the model's own pk,
+        so translate here. Returns None if the target can't be resolved.
+        """
+        if not obj.notif_content_type_id:
+            return None
+
+        target = obj.notif_content_object          # None if deleted
+        if target is None:
+            return None
+
+        model = ContentType.objects.get_for_id(obj.notif_content_type_id).model
+
+        if model == 'userprofile':
+            if not target.user_id_id:
+                return None
+            return {'kind': 'user', 'id': target.user_id_id}
+
+        if model == 'clinic':
+            params = {'kind': 'clinic', 'id': target.pk}
+            owner = target.user_profile
+            if owner and owner.user_id_id:
+                params['user'] = owner.user_id_id   # for the breadcrumb / back button
+            if obj.notif_type in CLINIC_CHANGES_TYPES:
+                params['tab'] = 'changes'
+            return params
+
+        if model == 'clinicservice':               # services belong to the owner User
+            owner_id = getattr(target, 'clinic_id', None)
+            if owner_id:
+                return {'kind': 'user', 'id': owner_id}
+
+        return None
+
     def get_notif_link(self, obj):
         base = NOTIF_LINK_MAP.get(obj.notif_type)
         if base is None:
             return None
 
+        # Links point at admin pages, so only admin recipients get them
+        # (clinic owners also receive copies of update decisions).
+        if not obj.notif_recipient.is_admin():
+            return None
+
         if obj.notif_type not in DEEP_LINK_TYPES or not obj.notif_object_id:
             return base
 
-        params = {'id': obj.notif_object_id}
+        if base == CLINICS:
+            params = self._clinic_params(obj)
+        else:
+            params = {'id': obj.notif_object_id}
+            if base == SUBMISSIONS and obj.notif_content_type_id:
+                model = ContentType.objects.get_for_id(obj.notif_content_type_id).model
+                if model in SUBMISSION_TABS:
+                    params['tab'] = SUBMISSION_TABS[model]
 
-        if base == SUBMISSIONS and obj.notif_content_type_id:
-            # get_for_id is cached, so no extra query per row
-            model = ContentType.objects.get_for_id(obj.notif_content_type_id).model
-            if model in SUBMISSION_TABS:
-                params['tab'] = SUBMISSION_TABS[model]
-
-        return f"{base}?{urlencode(params)}"
+        return f"{base}?{urlencode(params)}" if params else base
 
     class Meta:
         model = Notification

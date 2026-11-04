@@ -431,14 +431,13 @@ function ServicesTab({ clinicId }) {
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-function AdminClinicDetail({ clinicId, onBack }) {
+function AdminClinicDetail({ clinicId, initialTab = "overview", onBack }) {
     const queryClient = useQueryClient();
 
     const [clinicData, setClinicData] = useState(null);
     const [isLoading, setIsLoading]   = useState(false);
     const [error, setError]           = useState(null);
-    const [activeTab, setActiveTab]   = useState("overview");
-
+    const [activeTab, setActiveTab] = useState(initialTab);
     const [selectedUpdate, setSelectedUpdate]   = useState(null);
     const [showChangeModal, setShowChangeModal] = useState(false);
     const [approvingUpdateId, setApprovingUpdateId] = useState(null);
@@ -621,49 +620,12 @@ function AdminClinicDetail({ clinicId, onBack }) {
                                 )}
                             </div>
                         </div>
-                    
-                    {/* Services */}
-                    {activeTab === "services" && (
-                        <div className="py-5">
-                            <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>
-                                Approved Services
-                            </h3>
-                            <ServicesTab clinicId={clinicId} />
-                        </div>
-                    )}
-
-                        {/* {(clinicData.user_name || clinicData.user_email) && (
-                            <div className={`py-5 ${DS.dividerClinic}`}>
-                                <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>Clinic Owner</h3>
-                                <div className={DS.infoGrid}>
-                                    {clinicData.user_name && (
-                                        <div className={DS.infoItem}>
-                                            <Building2 className={`${DS.infoIcon} text-[#2d5016]`} />
-                                            <div className="min-w-0">
-                                                <p className={DS.infoLabel}>Name</p>
-                                                <p className={DS.infoValue}>{clinicData.user_name}</p>
-                                            </div>
-                                        </div>
-                                    )}
-                                    {clinicData.user_email && (
-                                        <div className={DS.infoItem}>
-                                            <Phone className={`${DS.infoIcon} text-[#2d5016]`} />
-                                            <div className="min-w-0">
-                                                <p className={DS.infoLabel}>Email</p>
-                                                <p className={DS.infoValue}>{clinicData.user_email}</p>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        )} */}
 
                         {/* Timeline */}
                         <div className="py-5">
                             <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>Timeline</h3>
                             <div className={DS.infoGrid}>
                                 {[
-                                    // { label: "Created Date",    value: formatDate(clinicData.clinic_created_at, true) },
                                     { label: "Deactivated Date", value: formatDate(clinicData.clinic_deactivated_at, true) },
                                 ].filter((f) => f.value && f.value !== "—").map(({ label, value }) => (
                                     <div key={label} className={DS.infoItem}>
@@ -689,6 +651,16 @@ function AdminClinicDetail({ clinicId, onBack }) {
                                 )}
                             </div>
                         </div>
+                    </div>
+                )}
+
+                {/* Services */}
+                {activeTab === "services" && (
+                    <div className="py-5">
+                        <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>
+                            Approved Services
+                        </h3>
+                        <ServicesTab clinicId={clinicId} />
                     </div>
                 )}
 

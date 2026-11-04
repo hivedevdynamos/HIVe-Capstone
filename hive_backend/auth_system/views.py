@@ -229,15 +229,17 @@ def register_clinic(request):
                 return Response({"success": False, "message": "An error occurred during clinic registration. Please try again."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         # Notify all admins about the new clinic registration.
-        admins = get_all_admins()
-        for admin in admins:
-            create_notification(
-                notif_type=Notification.NotifType.CLINIC_REGISTRATION,
-                recipient=admin,
-                message=f"New clinic user registered and is pending approval: {str(user_profile)}",
-                actor=None,  # system-triggered
-                obj=user_profile,
-            )
+        try:
+            for admin in get_all_admins():
+                create_notification(
+                    notif_type=Notification.NotifType.CLINIC_REGISTRATION,
+                    recipient=admin,
+                    message=f"New clinic user registered and is pending approval: {str(user_profile)}",
+                    actor=None,  # system-triggered
+                    obj=user_profile,
+                )
+        except Exception as error:
+            print(f"Clinic registration notification failed: {error}")
     
         return Response({"success": True, "message": "Thanks for registering your clinic! We’ll send an email once your clinic account has been approved. If you don’t see the email in your inbox, please check your spam folder."}, status=status.HTTP_201_CREATED)
 
@@ -423,15 +425,17 @@ def confirm_email(request, key):
                 user_profile.enable_by_admin()
 
                 # Notify all admins that clinic user verified their email.
-                admins = get_all_admins()
-                for admin in admins:
-                    create_notification(
-                        notif_type=Notification.NotifType.CLINIC_USER_VERIFIED,
-                        recipient=admin,
-                        message=f"Clinic user '{str(user_profile)}' has verified their email and is now active.",
-                        actor=None,  # system-triggered
-                        obj=user_profile,
-                    )
+                try:
+                    for admin in get_all_admins():
+                        create_notification(
+                            notif_type=Notification.NotifType.CLINIC_USER_VERIFIED,
+                            recipient=admin,
+                            message=f"Clinic user '{str(user_profile)}' has verified their email and is now active.",
+                            actor=None,  # system-triggered
+                            obj=user_profile,
+                        )
+                except Exception as error:
+                    print(f"Clinic verification notification failed: {error}")
             else:
                 # Community users just need status set to active
                 user.is_active = True

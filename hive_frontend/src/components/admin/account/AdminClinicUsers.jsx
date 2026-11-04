@@ -5,6 +5,7 @@ import AdminClinicUserDetail from "./AdminClinicUserDetail.jsx";
 import AdminClinicDetail from "./AdminClinicDetail.jsx";
 import Breadcrumb from "../shared/Breadcrumb.jsx";
 import userManagementService from "../../../services/admin/userManagementService.js";
+import useNotifDeepLink from "../../../utils/useNotifDeepLink.js";
 import { DS, USER_STATUS_DISPLAY, formatDate } from "../../../styles/adminDesignSystem.js";
 
 const SORT_OPTIONS = [
@@ -23,6 +24,8 @@ function AdminClinicUsers() {
     const [selectedUserName, setSelectedUserName] = useState("");
     const [selectedClinicId, setSelectedClinicId] = useState(null);
     const [selectedClinicName, setSelectedClinicName] = useState("");
+    const [clinicInitialTab, setClinicInitialTab] = useState("overview");
+    const [deepLinkError, setDeepLinkError]       = useState("");
     const [view, setView] = useState("list"); // "list" | "userDetail" | "clinicDetail"
     const itemsPerPage = 10;
 
@@ -67,13 +70,48 @@ function AdminClinicUsers() {
         setView("list");
         setSelectedUserId(null);
         setSelectedUserName("");
+        setSelectedClinicId(null);
+        setSelectedClinicName("");
+        setClinicInitialTab("overview");
     };
 
     const handleBackToUserDetail = () => {
-        setView("userDetail");
         setSelectedClinicId(null);
         setSelectedClinicName("");
+        setClinicInitialTab("overview");
+        if (!selectedUserId) {          // opened by a link without an owner id
+            handleBackToList();
+            return;
+        }
+        setView("userDetail");
     };
+
+    // /admin/accounts/clinic?kind=user&id=12
+    // /admin/accounts/clinic?kind=clinic&id=5&user=12&tab=changes
+    useNotifDeepLink(async ({ kind, id, user, tab }) => {
+        if (!id) return;
+        setDeepLinkError("");
+        try {
+            if (kind === "user") {
+                const res = await userManagementService.getUserDetail(id, "clinic");
+                const u = res.data;
+                setSelectedUserId(u.user_id);
+                setSelectedUserName(u.full_name || u.username);
+                setView("userDetail");
+            } else if (kind === "clinic") {
+                const res = await userManagementService.getClinicDetail(id);
+                const c = res.data;
+                setSelectedClinicId(c.clinic_id);
+                setSelectedClinicName(c.clinic_name);
+                setSelectedUserId(user ? Number(user) : null);
+                setSelectedUserName(c.user_name || "");
+                setClinicInitialTab(tab || "overview");
+                setView("clinicDetail");
+            }
+        } catch {
+            setDeepLinkError("That record no longer exists or could not be loaded.");
+        }
+    });
 
     // ── Clinic Detail View ─────────────────────────────────────────────────────
     if (view === "clinicDetail") {
@@ -87,7 +125,9 @@ function AdminClinicUsers() {
                         { label: selectedClinicName },
                     ]} />
                     <AdminClinicDetail
+                        key={`${selectedClinicId}-${clinicInitialTab}`}
                         clinicId={selectedClinicId}
+                        initialTab={clinicInitialTab}
                         onBack={handleBackToUserDetail}
                     />
                 </div>
@@ -167,6 +207,18 @@ function AdminClinicUsers() {
                         <RotateCcw className="w-4 h-4" /> Reset
                     </button>
                 </div>
+
+                {deepLinkError && (
+                    <div className="flex items-center justify-between rounded-lg border border-[#fde68a] bg-[#fef9c3] px-4 py-3">
+                        <p className="text-xs text-[#854d0e]">{deepLinkError}</p>
+                        <button
+                            onClick={() => setDeepLinkError("")}
+                            className="text-xs font-semibold text-[#854d0e] underline"
+                        >
+                            Dismiss
+                        </button>
+                    </div>
+                )}
 
                 {/* Table */}
                 <div className={DS.tableWrapper}>
