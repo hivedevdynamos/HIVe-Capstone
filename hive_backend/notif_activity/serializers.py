@@ -64,6 +64,10 @@ DEEP_LINK_TYPES = {
     N.FLAGGED_CONTENT,
     N.SUBMISSION_UPDATED,
     N.OFFICIAL_POST_UPDATED,
+    N.DOH_DATA_ADDED,
+    N.DOH_DATA_UPDATED,
+    N.DOH_DATA_ARCHIVED,
+    N.DOH_DATA_REACTIVATED,
 }
 
 # Clinic update decisions open the clinic's "Changes" tab
@@ -74,6 +78,12 @@ SUBMISSION_TABS = {
     'feedback':       'feedback',
     'datarequest':    'request',
     'flaggedcontent': 'flagged',
+}
+
+# ContentType.model name -> kind used by the DOH data page
+DOH_KINDS = {
+    'casesprovince': 'province',
+    'casesagegroup': 'age_group',
 }
 
 
@@ -152,10 +162,12 @@ class NotificationSerializer(serializers.ModelSerializer):
             params = self._clinic_params(obj)
         else:
             params = {'id': obj.notif_object_id}
-            if base == SUBMISSIONS and obj.notif_content_type_id:
+            if obj.notif_content_type_id:
                 model = ContentType.objects.get_for_id(obj.notif_content_type_id).model
-                if model in SUBMISSION_TABS:
+                if base == SUBMISSIONS and model in SUBMISSION_TABS:
                     params['tab'] = SUBMISSION_TABS[model]
+                elif base == PUBLIC_DATA and model in DOH_KINDS:
+                    params['kind'] = DOH_KINDS[model]
 
         return f"{base}?{urlencode(params)}" if params else base
 

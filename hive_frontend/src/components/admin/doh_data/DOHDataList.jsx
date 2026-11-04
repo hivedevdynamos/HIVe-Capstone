@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Search, ChevronLeft, ChevronRight, RotateCcw, Filter, Plus } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import dohDataService from "../../../services/admin/dohDataService.js";
+import useNotifDeepLink from "../../../utils/useNotifDeepLink.js";
 import DOHDataTypeModal from "./DOHDataTypeModal.jsx";
 import DOHDataForm from "./DOHDataForm.jsx";
 import DOHDataView from "./DOHDataView.jsx";
@@ -49,6 +50,7 @@ function DOHDataList() {
     const [view, setView]                       = useState("list"); // "list" | "add" | "edit" | "view"
     const [selectedDataset, setSelectedDataset] = useState(null);
     const [selectedType, setSelectedType]       = useState(null); // "province" | "age_group"
+    const [deepLinkError, setDeepLinkError] = useState("");
     const itemsPerPage = 10;
 
     const { data: response, isLoading, isError, refetch } = useQuery({
@@ -117,6 +119,25 @@ function DOHDataList() {
         setSelectedType(null);
         refetch();
     };
+
+    // /admin/data?id=3&kind=province  |  /admin/data?id=2&kind=age_group
+    useNotifDeepLink(async ({ id, kind }) => {
+        if (!id || !["province", "age_group"].includes(kind)) return;
+        setDeepLinkError("");
+        try {
+            const res = kind === "province"
+                ? await dohDataService.getProvinceDetail(id)
+                : await dohDataService.getAgeGroupDetail(id);
+
+            // The detail endpoint has no `type` field (only the list adds it), and
+            // handleEditDataset reads dataset.type, so attach it here.
+            setSelectedDataset(normalizeDataset({ ...res.data, type: kind }));
+            setSelectedType(kind);
+            setView("view");
+        } catch {
+            setDeepLinkError("That dataset no longer exists or could not be loaded.");
+        }
+    });
 
     // ── Add View ──────────────────────────────────────────────────────────────
     if (view === "add") {
@@ -232,6 +253,18 @@ function DOHDataList() {
                         Total Datasets: <span className="font-bold">{totalCount}</span>
                     </div>
                 </div>
+                
+                {deepLinkError && (
+                    <div className="flex items-center justify-between rounded-lg border border-[#fde68a] bg-[#fef9c3] px-4 py-3">
+                        <p className="text-xs text-[#854d0e]">{deepLinkError}</p>
+                        <button
+                            onClick={() => setDeepLinkError("")}
+                            className="text-xs font-semibold text-[#854d0e] underline"
+                        >
+                            Dismiss
+                        </button>
+                    </div>
+                )}
 
                 {/* Table */}
                 <div className={DS.tableWrapper}>
@@ -255,7 +288,8 @@ function DOHDataList() {
                                     <tbody>
                                         {datasets.map((dataset, index) => (
                                             <tr
-                                                key={`${dataset.type}-${dataset.id}`}
+                                                // key={`${dataset.type}-${dataset.id}`}
+                                                key={`${dataset.type}-${dataset.case_prov_id ?? dataset.case_ag_id}`}
                                                 className={index % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd}
                                             >
                                                 <td className={DS.tableCell}>
