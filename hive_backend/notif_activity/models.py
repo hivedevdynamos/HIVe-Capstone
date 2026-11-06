@@ -38,6 +38,7 @@ class Notification(models.Model):
         # Reports
         REPORT_GENERATED = 'report_generated', 'New Report Generated'
         REPORT_EXPORTED  = 'report_exported',  'Report Exported'
+        REPORT_INSIGHT_EDITED = 'report_insight_edited', 'Report Insight Edited'
         
         # Submission
         DATA_REQUEST            = 'data_request', 'New Data Request Received'

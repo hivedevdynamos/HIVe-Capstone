@@ -28,6 +28,7 @@ export const TYPE_GROUP_MAP = {
     // Reports / submissions / posts
     report_generated:         "Report",
     report_exported:          "Report",
+    report_insight_edited:    "Report",
     data_request:             "Data Request",
     feedback_submitted:       "Feedback",
     submission_updated:       "Submission",

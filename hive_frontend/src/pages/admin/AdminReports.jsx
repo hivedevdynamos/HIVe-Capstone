@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import ReportsList from "../../components/admin/reports/ReportsList";
 import ReportDetail from "../../components/admin/reports/ReportDetail";
 import Breadcrumb from "../../components/admin/shared/Breadcrumb";
+import useNotifDeepLink from "../../utils/useNotifDeepLink.js";
 import { DS } from "../../styles/adminDesignSystem";
 
 function AdminReports() {
@@ -18,6 +19,13 @@ function AdminReports() {
             setView("detail");
         }
     }, [location.state]);
+
+    // /admin/reports?id=1003 (from a notification)
+    useNotifDeepLink(({ id }) => {
+        if (!id) return;
+        setSelectedReport({ report_id: Number(id) });
+        setView("detail");
+    });
 
     if (view === "detail" && selectedReport) {
         return (

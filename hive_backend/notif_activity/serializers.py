@@ -11,6 +11,7 @@ COMMUNITY     = '/admin/accounts/community'
 PUBLIC_DATA   = '/admin/data'
 SUBMISSIONS   = '/admin/submission'
 OFFICIAL_POST = '/admin/post'
+REPORTS       = '/admin/reports'
 
 # Types missing here (report_*, ai_processing_*) return None = not clickable.
 NOTIF_LINK_MAP = {
@@ -43,7 +44,12 @@ NOTIF_LINK_MAP = {
     N.DATA_REQUEST:             SUBMISSIONS,
     N.FLAGGED_CONTENT:          SUBMISSIONS,
     N.SUBMISSION_UPDATED:       SUBMISSIONS,
+
     N.OFFICIAL_POST_UPDATED:    OFFICIAL_POST,
+    
+    N.REPORT_GENERATED:         REPORTS,
+    N.REPORT_EXPORTED:          REPORTS,
+    N.REPORT_INSIGHT_EDITED:    REPORTS,
 }
 
 # Types that deep-link to a specific record
@@ -68,6 +74,9 @@ DEEP_LINK_TYPES = {
     N.DOH_DATA_UPDATED,
     N.DOH_DATA_ARCHIVED,
     N.DOH_DATA_REACTIVATED,
+    N.REPORT_GENERATED,
+    N.REPORT_EXPORTED,
+    N.REPORT_INSIGHT_EDITED,
 }
 
 # Clinic update decisions open the clinic's "Changes" tab
