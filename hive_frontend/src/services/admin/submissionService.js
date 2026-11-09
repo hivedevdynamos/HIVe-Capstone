@@ -31,7 +31,8 @@ const submissionService = {
             if (params.type)      queryParams.append("type",      params.type);
             if (params.status)    queryParams.append("status",    params.status);
             if (params.date)      queryParams.append("date",      params.date);
-            if (params.page)      queryParams.append("page",      params.page);
+            if (params.date_start) queryParams.append("date_start", params.date_start);
+            if (params.date_end)   queryParams.append("date_end",   params.date_end);
             if (params.page_size) queryParams.append("page_size", params.page_size);
 
             const response = await axiosClient.get(

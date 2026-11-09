@@ -3,6 +3,7 @@ import math
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -27,6 +28,8 @@ from admin_account.views import get_all_admins
 
 ADMIN_GROUP_ID = 1
 VIDEO_EXTENSIONS = (".mp4", ".webm", ".mov", ".m4v")
+TYPE_LABELS   = {"feedback": "feedback", "request": "request", "flagged": "flagged content"}
+STATUS_LABELS = ("pending", "completed")
 
 # ── Permission ────────────────────────────────────────────────────────────────
 
@@ -56,6 +59,38 @@ def _paginate(queryset_list, request):
     offset      = (page - 1) * page_size
 
     return queryset_list[offset: offset + page_size], total_count, total_pages, page, None
+
+def _parse_date_param(request, name):
+    """Returns (date | None, error_response | None) for a YYYY-MM-DD query param."""
+    raw = request.query_params.get(name, "").strip()
+    if not raw:
+        return None, None
+    try:
+        value = parse_date(raw)
+    except ValueError:
+        value = None
+    if value is None:
+        return None, Response(
+            {"error": f"Invalid {name}. Use YYYY-MM-DD."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return value, None
+
+
+def _search_q(term, kind, base_q, status_field):
+    """
+    A term matches a row if it appears in the submitter's email/name, in the
+    type label shown in the table ("feedback", "request", "flagged content"),
+    or in the status ("pending", "completed").
+    """
+    t = term.lower()
+    q = base_q
+    if len(t) >= 3 and t in TYPE_LABELS[kind]:
+        q |= Q(pk__isnull=False)            # the whole type matches
+    statuses = [s for s in STATUS_LABELS if len(t) >= 3 and t in s]
+    if statuses:
+        q |= Q(**{f"{status_field}__in": statuses})
+    return q
 
 def _media_type(link):
     clean = (link or "").lower().split("?")[0]
@@ -145,18 +180,19 @@ def get_submissions_list(request):
     Returns a unified paginated list of all submission types.
 
     Query Parameters:
-        - search:     Search by email (flagged: content owner email/name)
-        - type:       Filter by type (feedback, request, flagged)
-        - status:     Filter by status (pending, completed)
-        - date:       Filter by submitted date (YYYY-MM-DD)
-        - page:       Page number (default: 1)
-        - page_size:  Results per page (default: 10, max: 100)
+        - search:      Every word must match the email (flagged: owner email/name),
+                       the type label, or the status
+        - type:        Filter by type (feedback, request, flagged)
+        - status:      Filter by status (pending, completed)
+        - date_start:  Submitted on/after (YYYY-MM-DD)
+        - date_end:    Submitted on/before (YYYY-MM-DD)
+        - page:        Page number (default: 1)
+        - page_size:   Results per page (default: 10, max: 100)
     """
     try:
         search        = request.query_params.get("search", "").strip()
         type_filter   = request.query_params.get("type",   "").strip().lower()
         status_filter = request.query_params.get("status", "").strip().lower()
-        date_filter   = request.query_params.get("date",   "").strip()
 
         VALID_TYPES    = ["feedback", "request", "flagged"]
         VALID_STATUSES = ["pending", "completed"]
@@ -172,17 +208,34 @@ def get_submissions_list(request):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        date_start, err = _parse_date_param(request, "date_start")
+        if err:
+            return err
+        date_end, err = _parse_date_param(request, "date_end")
+        if err:
+            return err
+        if date_start and date_end and date_start > date_end:
+            return Response(
+                {"error": "date_start cannot be later than date_end."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        terms    = search.split()
         combined = []
 
         # ── Feedback ──────────────────────────────────────────────────────────
         if not type_filter or type_filter == "feedback":
             fd_qs = Feedback.objects.all()
-            if search:
-                fd_qs = fd_qs.filter(fd_email__icontains=search)
+            for term in terms:
+                fd_qs = fd_qs.filter(
+                    _search_q(term, "feedback", Q(fd_email__icontains=term), "fd_status")
+                )
             if status_filter:
                 fd_qs = fd_qs.filter(fd_status=status_filter)
-            if date_filter:
-                fd_qs = fd_qs.filter(fd_created_at__date=date_filter)
+            if date_start:
+                fd_qs = fd_qs.filter(fd_created_at__date__gte=date_start)
+            if date_end:
+                fd_qs = fd_qs.filter(fd_created_at__date__lte=date_end)
             for obj in fd_qs:
                 combined.append({
                     **FeedbackSerializer(obj).data,
@@ -194,12 +247,16 @@ def get_submissions_list(request):
         # ── Data Request ──────────────────────────────────────────────────────
         if not type_filter or type_filter == "request":
             req_qs = DataRequest.objects.select_related("req_type").all()
-            if search:
-                req_qs = req_qs.filter(req_email__icontains=search)
+            for term in terms:
+                req_qs = req_qs.filter(
+                    _search_q(term, "request", Q(req_email__icontains=term), "req_status")
+                )
             if status_filter:
                 req_qs = req_qs.filter(req_status=status_filter)
-            if date_filter:
-                req_qs = req_qs.filter(req_created_at__date=date_filter)
+            if date_start:
+                req_qs = req_qs.filter(req_created_at__date__gte=date_start)
+            if date_end:
+                req_qs = req_qs.filter(req_created_at__date__lte=date_end)
             for obj in req_qs:
                 combined.append({
                     **DataRequestSerializer(obj).data,
@@ -211,15 +268,20 @@ def get_submissions_list(request):
         # ── Flagged Content ───────────────────────────────────────────────────
         if not type_filter or type_filter == "flagged":
             flag_qs = FlaggedContent.objects.all()
-            if search:
+            for term in terms:
                 flag_qs = flag_qs.filter(
-                    Q(flag_content_by__icontains=search)
-                    | Q(flag_display_name__icontains=search)
+                    _search_q(
+                        term, "flagged",
+                        Q(flag_content_by__icontains=term) | Q(flag_display_name__icontains=term),
+                        "flag_status",
+                    )
                 )
             if status_filter:
                 flag_qs = flag_qs.filter(flag_status=status_filter)
-            if date_filter:
-                flag_qs = flag_qs.filter(flag_created_at__date=date_filter)
+            if date_start:
+                flag_qs = flag_qs.filter(flag_created_at__date__gte=date_start)
+            if date_end:
+                flag_qs = flag_qs.filter(flag_created_at__date__lte=date_end)
 
             flag_rows = list(flag_qs)
             previews  = _content_previews(flag_rows)

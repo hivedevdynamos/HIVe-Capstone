@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search, Filter, RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
@@ -44,31 +44,44 @@ function normalizeSubmission(item) {
     };
 }
 
+function useDebounce(value, delay = 400) {
+    const [debounced, setDebounced] = useState(value);
+    useEffect(() => {
+        const t = setTimeout(() => setDebounced(value), delay);
+        return () => clearTimeout(t);
+    }, [value, delay]);
+    return debounced;
+}
+
 // ── Component ─────────────────────────────────────────────────────────────────
 
 function SubmissionList() {
     const [deepLinkError, setDeepLinkError] = useState("");
     const [searchTerm, setSearchTerm]     = useState("");
-    const [typeFilter, setTypeFilter]     = useState("");
-    const [dateFilter, setDateFilter]     = useState("");
+    const [typeFilter, setTypeFilter]     = useState("");   // draft (dropdown)
+    const [dateStart, setDateStart]       = useState("");   // draft
+    const [dateEnd, setDateEnd]           = useState("");   // draft
+    const [applied, setApplied]           = useState({ dateStart: "", dateEnd: "" });
     const [currentPage, setCurrentPage]   = useState(1);
-    const [activeTab, setActiveTab]       = useState("");  // "" = All (default)
+    const [activeTab, setActiveTab]       = useState("");   // applied type: "" = All
     const [selectedItem, setSelectedItem] = useState(null);
     const [modalOpen, setModalOpen]       = useState(false);
     const itemsPerPage = 10;
 
-    // Tab takes priority over dropdown type filter
-    const effectiveType = activeTab || typeFilter;
+    const debouncedSearch = useDebounce(searchTerm);
+    const invalidRange = Boolean(dateStart && dateEnd && dateStart > dateEnd);
 
     const { data: response, isLoading, isError, refetch } = useQuery({
-        queryKey: ["submissionsList", searchTerm, effectiveType, dateFilter, currentPage],
+        queryKey: ["submissionsList", debouncedSearch, activeTab, applied, currentPage],
         queryFn: () => submissionService.getList({
-            search:    searchTerm    || undefined,
-            type:      effectiveType || undefined,
-            date:      dateFilter    || undefined,
-            page:      currentPage,
-            page_size: itemsPerPage,
+            search:     debouncedSearch   || undefined,
+            type:       activeTab         || undefined,
+            date_start: applied.dateStart || undefined,
+            date_end:   applied.dateEnd   || undefined,
+            page:       currentPage,
+            page_size:  itemsPerPage,
         }),
+        keepPreviousData: true,
         retry: 1,
     });
 
@@ -80,13 +93,21 @@ function SubmissionList() {
 
     // ── Handlers ──────────────────────────────────────────────────────────────
 
+    const handleApply = () => {
+        if (invalidRange) return;
+        setActiveTab(typeFilter);          // dropdown choice becomes the active tab
+        setApplied({ dateStart, dateEnd });
+        setCurrentPage(1);
+    };
+
     const handleReset = () => {
         setSearchTerm("");
         setTypeFilter("");
-        setDateFilter("");
+        setDateStart("");
+        setDateEnd("");
         setActiveTab("");
+        setApplied({ dateStart: "", dateEnd: "" });
         setCurrentPage(1);
-        refetch();
     };
 
     const handleView = (item) => {
@@ -94,10 +115,10 @@ function SubmissionList() {
         setModalOpen(true);
     };
 
-    // Tabs are NOT toggleable — clicking active tab does nothing
+    // Tabs apply immediately and keep the dropdown in sync
     const handleTabChange = (tab) => {
         setActiveTab(tab);
-        setTypeFilter("");
+        setTypeFilter(tab);
         setCurrentPage(1);
     };
 
@@ -107,7 +128,7 @@ function SubmissionList() {
 
         if (tab) {
             setActiveTab(tab);   // "feedback" | "request" | "flagged"
-            setTypeFilter("");
+            setTypeFilter(tab);
             setCurrentPage(1);
         }
         if (!id || !tab) return;
@@ -134,10 +155,10 @@ function SubmissionList() {
         <div className={DS.pageWrapper}>
             <div className={DS.innerWrapper}>
 
-               {/* Top: + Tabs (left) + Search & Filters (right) */}
+               {/* Top: Tabs (left) + Search & Filters (right) */}
                 <div className="flex flex-row items-center gap-4 w-full">
 
-                    {/* Left Side: Tabs (Now only takes the space it needs) */}
+                    {/* Left Side: Tabs */}
                     <div className="bg-[#f3d3d3]/40 border border-[#ead8d8] rounded-xl px-5 py-3 flex gap-6 flex-shrink-0">
                         {tabs.map((tab) => {
                             const s        = summary[tab.key] || {};
@@ -173,11 +194,11 @@ function SubmissionList() {
                             );
                         })}
                     </div>
-                                
-                    {/* Right Side: Search + Filters (Takes all remaining space) */}
+
+                    {/* Right Side: Search + Filters */}
                     <div className="flex flex-col gap-2 flex-1 min-w-0">
-                        
-                        {/* Search (Removed w-full so it stretches naturally with the flex-1 parent) */}
+
+                        {/* Search */}
                         <div className={DS.searchWrapper}>
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A1B1B] w-4 h-4" />
                             <input
@@ -189,22 +210,28 @@ function SubmissionList() {
                             />
                         </div>
 
-                        {/* Filters (Date, Type, Reset inline) */}
-                        <div className={DS.filterRow}>
+                        {/* Filters */}
+                        <div className={`${DS.filterRow} flex-wrap`}>
                             <Filter className={DS.filterIcon} />
                             <input
                                 type="date"
-                                value={dateFilter}
-                                onChange={(e) => { setDateFilter(e.target.value); setCurrentPage(1); }}
+                                value={dateStart}
+                                max={dateEnd || undefined}
+                                onChange={(e) => setDateStart(e.target.value)}
                                 className={DS.selectInput}
+                                aria-label="Start date"
+                            />
+                            <input
+                                type="date"
+                                value={dateEnd}
+                                min={dateStart || undefined}
+                                onChange={(e) => setDateEnd(e.target.value)}
+                                className={DS.selectInput}
+                                aria-label="End date"
                             />
                             <select
-                                value={activeTab || typeFilter}
-                                onChange={(e) => {
-                                    setTypeFilter(e.target.value);
-                                    setActiveTab("");
-                                    setCurrentPage(1);
-                                }}
+                                value={typeFilter}
+                                onChange={(e) => setTypeFilter(e.target.value)}
                                 className={DS.selectInput}
                             >
                                 <option value="">All Types</option>
@@ -212,12 +239,23 @@ function SubmissionList() {
                                 <option value="request">Request</option>
                                 <option value="flagged">Flagged</option>
                             </select>
+                            <button
+                                onClick={handleApply}
+                                disabled={invalidRange}
+                                className={`${DS.btnPrimary} disabled:opacity-50 disabled:cursor-not-allowed`}
+                            >
+                                Apply
+                            </button>
                             <button onClick={handleReset} className={DS.btnReset}>
                                 <RotateCcw className="w-4 h-4" /> Reset
                             </button>
                         </div>
                     </div>
                 </div>
+
+                {invalidRange && (
+                    <p className="text-xs text-[#8A1B1B]">Start date can't be later than end date.</p>
+                )}
 
                 {deepLinkError && (
                     <div className="flex items-center justify-between rounded-lg border border-[#fde68a] bg-[#fef9c3] px-4 py-3">
@@ -231,38 +269,32 @@ function SubmissionList() {
                     </div>
                 )}
 
-                {/* Table */}
-                <div className={DS.tableWrapper}>
-                    <div className={DS.tableScroll}>
-                        <table className={DS.table}>
-                            <thead>
-                                <tr className={DS.tableHeadRow}>
-                                    {["ID", "TYPE", "SUBMITTED BY", "SUBMITTED AT", "COMPLETED AT", "STATUS", "ACTIONS"].map((h) => (
-                                        <th key={h} className={DS.tableHeadCell}>{h}</th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {isLoading ? (
-                                    <tr>
-                                        <td colSpan={7} className={DS.tableLoading}>
-                                            Loading submissions...
-                                        </td>
+                {/* Table / states */}
+                {isLoading ? (
+                    <p className={DS.tableLoading}>Loading submissions...</p>
+                ) : isError ? (
+                    <p className={DS.tableError}>Error loading submissions.</p>
+                ) : items.length === 0 ? (
+                    <div className="border border-[#ead8d8] rounded-xl p-10 bg-white text-center">
+                        <p className="text-sm font-semibold text-[#8A1B1B] mb-1">No submissions found</p>
+                        <p className="text-xs text-[#999]">
+                            No submissions match the selected search, type, or date range.
+                            Try a different range or reset the filters.
+                        </p>
+                    </div>
+                ) : (
+                    <div className={DS.tableWrapper}>
+                        <div className={DS.tableScroll}>
+                            <table className={DS.table}>
+                                <thead>
+                                    <tr className={DS.tableHeadRow}>
+                                        {["ID", "TYPE", "SUBMITTED BY", "SUBMITTED AT", "COMPLETED AT", "STATUS", "ACTIONS"].map((h) => (
+                                            <th key={h} className={DS.tableHeadCell}>{h}</th>
+                                        ))}
                                     </tr>
-                                ) : isError ? (
-                                    <tr>
-                                        <td colSpan={7} className={DS.tableError}>
-                                            Error loading submissions.
-                                        </td>
-                                    </tr>
-                                ) : items.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={7} className={DS.tableEmpty}>
-                                            No submissions found.
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    items.map((item, index) => (
+                                </thead>
+                                <tbody>
+                                    {items.map((item, index) => (
                                         <tr
                                             key={`${item.type}-${item.fd_id || item.req_id || item.flag_id}`}
                                             className={index % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd}
@@ -290,38 +322,35 @@ function SubmissionList() {
                                                 </button>
                                             </td>
                                         </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
 
-                    {/* Pagination — always visible */}
-                    <div className={DS.paginationWrapper}>
-                        <span className={DS.paginationText}>
-                            {totalCount === 0
-                                ? "Showing 0 results"
-                                : `Showing ${startIndex + 1}–${Math.min(startIndex + itemsPerPage, totalCount)} of ${totalCount}`
-                            }
-                        </span>
-                        <div className="flex gap-2">
-                            <button
-                                onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-                                disabled={currentPage === 1}
-                                className={DS.paginationBtn}
-                            >
-                                <ChevronLeft className="w-5 h-5 text-[#8A1B1B]" />
-                            </button>
-                            <button
-                                onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-                                disabled={currentPage === totalPages || totalPages === 0}
-                                className={DS.paginationBtn}
-                            >
-                                <ChevronRight className="w-5 h-5 text-[#8A1B1B]" />
-                            </button>
+                        {/* Pagination */}
+                        <div className={DS.paginationWrapper}>
+                            <span className={DS.paginationText}>
+                                Showing {startIndex + 1}–{Math.min(startIndex + itemsPerPage, totalCount)} of {totalCount}
+                            </span>
+                            <div className="flex gap-2">
+                                <button
+                                    onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+                                    disabled={currentPage === 1}
+                                    className={DS.paginationBtn}
+                                >
+                                    <ChevronLeft className="w-5 h-5 text-[#8A1B1B]" />
+                                </button>
+                                <button
+                                    onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+                                    disabled={currentPage === totalPages || totalPages === 0}
+                                    className={DS.paginationBtn}
+                                >
+                                    <ChevronRight className="w-5 h-5 text-[#8A1B1B]" />
+                                </button>
+                            </div>
                         </div>
                     </div>
-                </div>
+                )}
             </div>
 
             {/* View Modal */}
