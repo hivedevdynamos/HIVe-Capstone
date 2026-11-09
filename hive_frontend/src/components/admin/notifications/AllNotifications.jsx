@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Search, RotateCcw, Filter, ChevronLeft, ChevronRight } from "lucide-react";
 import NotificationItem from "./NotificationItem.jsx";
@@ -15,26 +15,49 @@ const TYPE_GROUPS = Object.entries(TYPE_GROUP_MAP).reduce((acc, [type, group]) =
     return acc;
 }, {});
 
+// Small debounce so we don't hit the API on every keystroke
+function useDebounce(value, delay = 400) {
+    const [debounced, setDebounced] = useState(value);
+    useEffect(() => {
+        const t = setTimeout(() => setDebounced(value), delay);
+        return () => clearTimeout(t);
+    }, [value, delay]);
+    return debounced;
+}
+
 function AllNotifications() {
-    const { user }        = useContext(UserContext);
-    const isSuperuser = Boolean(user?.is_superuser) && 
-    (!user?.roles || user.roles.length === 0);
-    const [search, setSearch]           = useState("");
-    const [typeGroup, setTypeGroup]     = useState("All Types");
-    const [dateFilter, setDateFilter]   = useState("");
+    const { user } = useContext(UserContext);
+    const isSuperuser = Boolean(user?.is_superuser) &&
+        (!user?.roles || user.roles.length === 0);
+
+    const [search, setSearch]       = useState("");
+    const [typeGroup, setTypeGroup] = useState("All Types");   // draft
+    const [dateStart, setDateStart] = useState("");            // draft
+    const [dateEnd, setDateEnd]     = useState("");            // draft
+    const [applied, setApplied]     = useState({
+        typeGroup: "All Types", dateStart: "", dateEnd: "",
+    });
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 10;
-    const navigate = useNavigate();
-    const queryClient  = useQueryClient();
+    const navigate    = useNavigate();
+    const queryClient = useQueryClient();
+
+    const debouncedSearch = useDebounce(search);
+    const invalidRange = Boolean(dateStart && dateEnd && dateStart > dateEnd);
 
     const { data, isLoading, isError } = useQuery({
-        queryKey: ["allNotifications", search, typeGroup, dateFilter, currentPage],
+        queryKey: ["allNotifications", debouncedSearch, applied, currentPage],
         queryFn: () => notifActivityService.getAllNotifications({
-            search:    search     || undefined,
-            date:      dateFilter || undefined,
-            page:      currentPage,
-            page_size: itemsPerPage,
+            search:     debouncedSearch   || undefined,
+            type:       applied.typeGroup === "All Types"
+                            ? undefined
+                            : TYPE_GROUPS[applied.typeGroup]?.join(","),
+            date_start: applied.dateStart || undefined,
+            date_end:   applied.dateEnd   || undefined,
+            page:       currentPage,
+            page_size:  itemsPerPage,
         }),
+        keepPreviousData: true,
     });
 
     const { mutate: markRead } = useMutation({
@@ -64,31 +87,35 @@ function AllNotifications() {
     const { mutate: markAllRead } = useMutation({
         mutationFn: notifActivityService.markAllNotificationsRead,
         onSuccess: () => {
-            queryClient.invalidateQueries(["allNotifications"]);
-            queryClient.invalidateQueries(["bellNotifications"]);
+            queryClient.invalidateQueries({ queryKey: ["allNotifications"] });
+            queryClient.invalidateQueries({ queryKey: ["bellNotifications"] });
         },
     });
 
     const handleNavigate = (notif) =>
         goToNotif(navigate, notif, isSuperuser ? null : markRead);
 
-    const rawNotifications = data?.data?.notifications || [];
-    const notifications    = typeGroup === "All Types"
-        ? rawNotifications
-        : rawNotifications.filter((n) => TYPE_GROUPS[typeGroup]?.includes(n.notif_type));
+    const notifications = data?.data?.notifications || [];
 
     const total      = data?.data?.total  || 0;
     const totalPages = data?.data?.pages  || 1;
     const startIndex = (currentPage - 1) * itemsPerPage;
 
-    const handleReset = () => {
-        setSearch("");
-        setTypeGroup("All Types");
-        setDateFilter("");
+    const handleApply = () => {
+        if (invalidRange) return;
+        setApplied({ typeGroup, dateStart, dateEnd });
         setCurrentPage(1);
     };
 
-    // Table headers — hide last column for superuser
+    const handleReset = () => {
+        setSearch("");
+        setTypeGroup("All Types");
+        setDateStart("");
+        setDateEnd("");
+        setApplied({ typeGroup: "All Types", dateStart: "", dateEnd: "" });
+        setCurrentPage(1);
+    };
+
     const headers = isSuperuser
         ? ["#", "TYPE", "EVENT", "PERFORMED BY", "TIMESTAMP"]
         : ["#", "TYPE", "EVENT", "PERFORMED BY", "TIMESTAMP", ""];
@@ -114,13 +141,23 @@ function AllNotifications() {
                     <Filter className={DS.filterIcon} />
                     <input
                         type="date"
-                        value={dateFilter}
-                        onChange={(e) => { setDateFilter(e.target.value); setCurrentPage(1); }}
+                        value={dateStart}
+                        max={dateEnd || undefined}
+                        onChange={(e) => setDateStart(e.target.value)}
                         className={DS.selectInput}
+                        aria-label="Start date"
+                    />
+                    <input
+                        type="date"
+                        value={dateEnd}
+                        min={dateStart || undefined}
+                        onChange={(e) => setDateEnd(e.target.value)}
+                        className={DS.selectInput}
+                        aria-label="End date"
                     />
                     <select
                         value={typeGroup}
-                        onChange={(e) => { setTypeGroup(e.target.value); setCurrentPage(1); }}
+                        onChange={(e) => setTypeGroup(e.target.value)}
                         className={DS.selectInput}
                     >
                         <option>All Types</option>
@@ -128,19 +165,26 @@ function AllNotifications() {
                             <option key={g} value={g}>{g}</option>
                         ))}
                     </select>
-                    {/* Hide mark all for superuser */}
-                    {!isSuperuser && (
-                        <button
-                            onClick={() => markAllRead()}
-                            className={DS.btnOutline}
-                        >
-                            Mark all as read
-                        </button>
-                    )}
+                    <button
+                        onClick={handleApply}
+                        disabled={invalidRange}
+                        className={`${DS.btnPrimary} disabled:opacity-50 disabled:cursor-not-allowed`}
+                    >
+                        Apply
+                    </button>
                     <button onClick={handleReset} className={DS.btnReset}>
                         <RotateCcw className="w-4 h-4" /> Reset
                     </button>
+                    {!isSuperuser && (
+                        <button onClick={() => markAllRead()} className={`${DS.btnOutline} ml-auto`}>
+                            Mark all as read
+                        </button>
+                    )}
                 </div>
+
+                {invalidRange && (
+                    <p className="text-xs text-[#8A1B1B]">Start date can't be later than end date.</p>
+                )}
 
                 {/* Superuser notice */}
                 {isSuperuser && (
@@ -152,64 +196,68 @@ function AllNotifications() {
                     </div>
                 )}
 
-                {/* Table */}
-                <div className={DS.tableWrapper}>
-                    {isLoading ? (
-                        <p className={DS.tableLoading}>Loading notifications...</p>
-                    ) : isError ? (
-                        <p className={DS.tableError}>Failed to load notifications.</p>
-                    ) : notifications.length === 0 ? (
-                        <p className={DS.tableEmpty}>No notifications found.</p>
-                    ) : (
-                        <>
-                            <div className={DS.tableScroll}>
-                                <table className={DS.table}>
-                                    <thead>
-                                        <tr className={DS.tableHeadRow}>
-                                            {headers.map((h) => (
-                                                <th key={h} className={DS.tableHeadCell}>{h}</th>
-                                            ))}
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {notifications.map((notif, index) => (
-                                            <NotificationItem
-                                                key={notif.notif_id}
-                                                notification={notif}
-                                                index={index}
-                                                startIndex={startIndex}
-                                                onMarkRead={isSuperuser ? null : markRead}
-                                                onNavigate={handleNavigate}
-                                                showId={true}
-                                            />
+                {/* Table / states */}
+                {isLoading ? (
+                    <p className={DS.tableLoading}>Loading notifications...</p>
+                ) : isError ? (
+                    <p className={DS.tableError}>Failed to load notifications.</p>
+                ) : notifications.length === 0 ? (
+                    <div className="border border-[#ead8d8] rounded-xl p-10 bg-white text-center">
+                        <p className="text-sm font-semibold text-[#8A1B1B] mb-1">No notifications found</p>
+                        <p className="text-xs text-[#999]">
+                            No notifications match the selected search or date range.
+                            Try a different range or reset the filters.
+                        </p>
+                    </div>
+                ) : (
+                    <div className={DS.tableWrapper}>
+                        <div className={DS.tableScroll}>
+                            <table className={DS.table}>
+                                <thead>
+                                    <tr className={DS.tableHeadRow}>
+                                        {headers.map((h) => (
+                                            <th key={h} className={DS.tableHeadCell}>{h}</th>
                                         ))}
-                                    </tbody>
-                                </table>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {notifications.map((notif, index) => (
+                                        <NotificationItem
+                                            key={notif.notif_id}
+                                            notification={notif}
+                                            index={index}
+                                            startIndex={startIndex}
+                                            onMarkRead={isSuperuser ? null : markRead}
+                                            onNavigate={handleNavigate}
+                                            showId={true}
+                                        />
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div className={DS.paginationWrapper}>
+                            <span className={DS.paginationText}>
+                                Showing {startIndex + 1}-{Math.min(startIndex + itemsPerPage, total)} of {total}
+                            </span>
+                            <div className="flex gap-2">
+                                <button
+                                    onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+                                    disabled={currentPage === 1}
+                                    className={DS.paginationBtn}
+                                >
+                                    <ChevronLeft className="w-5 h-5 text-[#8A1B1B]" />
+                                </button>
+                                <button
+                                    onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+                                    disabled={currentPage === totalPages || totalPages === 0}
+                                    className={DS.paginationBtn}
+                                >
+                                    <ChevronRight className="w-5 h-5 text-[#8A1B1B]" />
+                                </button>
                             </div>
-                            <div className={DS.paginationWrapper}>
-                                <span className={DS.paginationText}>
-                                    Showing {startIndex + 1}–{Math.min(startIndex + itemsPerPage, total)} of {total}
-                                </span>
-                                <div className="flex gap-2">
-                                    <button
-                                        onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-                                        disabled={currentPage === 1}
-                                        className={DS.paginationBtn}
-                                    >
-                                        <ChevronLeft className="w-5 h-5 text-[#8A1B1B]" />
-                                    </button>
-                                    <button
-                                        onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-                                        disabled={currentPage === totalPages || totalPages === 0}
-                                        className={DS.paginationBtn}
-                                    >
-                                        <ChevronRight className="w-5 h-5 text-[#8A1B1B]" />
-                                    </button>
-                                </div>
-                            </div>
-                        </>
-                    )}
-                </div>
+                        </div>
+                    </div>
+                )}
             </div>
         </div>
     );

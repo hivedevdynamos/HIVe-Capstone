@@ -4,7 +4,8 @@ from rest_framework.response import Response
 from rest_framework import status
 from django.core.paginator import Paginator
 from auth_system.models import UserProfile
-
+from django.db.models import Q
+from django.utils.dateparse import parse_date
 from .models import Notification, ActivityLog
 from .serializers import NotificationSerializer, ActivityLogSerializer
 
@@ -53,6 +54,57 @@ def get_notification_queryset(request):
     return Notification.objects.none()
 
 
+def get_page_size(request, default=10, maximum=100):
+    """Safe page_size: falls back to default on bad input, capped at maximum."""
+    try:
+        size = int(request.query_params.get('page_size', default))
+    except (TypeError, ValueError):
+        return default
+    return max(1, min(size, maximum))
+
+
+def parse_date_range(request):
+    """
+    Reads date_start / date_end (YYYY-MM-DD).
+    Returns (start, end, error_response). error_response is None when valid.
+    """
+    def _parse(name):
+        raw = request.query_params.get(name)
+        if not raw:
+            return None, None
+        try:
+            value = parse_date(raw)
+        except ValueError:          # well-formed but impossible, e.g. 2026-02-30
+            value = None
+        if value is None:
+            return None, Response(
+                {'error': f"Invalid {name}. Use YYYY-MM-DD."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return value, None
+
+    start, err = _parse('date_start')
+    if err:
+        return None, None, err
+    end, err = _parse('date_end')
+    if err:
+        return None, None, err
+
+    if start and end and start > end:
+        return None, None, Response(
+            {'error': 'date_start cannot be later than date_end.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return start, end, None
+
+
+def _actor_q(term, actor_field):
+    """Match a search term against an actor's first/last name."""
+    return (
+        Q(**{f'{actor_field}__user_fname__icontains': term}) |
+        Q(**{f'{actor_field}__user_lname__icontains': term})
+    )
+
 
 # ─── NOTIFICATIONS ────────────────────────────────────────────────────────────
 @api_view(['GET'])
@@ -87,36 +139,45 @@ def notification_bell(request):
 @permission_classes([IsAuthenticated])
 def notification_list(request):
     """
-    Returns paginated full notification list.
-    Used for the All Notifications table.
-    Supports search by message.
+    Query params: search, is_read, type (comma-separated), date_start,
+    date_end, page, page_size.
     """
     try:
         notifications = get_notification_queryset(request)
 
-        search = request.query_params.get('search', None)
-        if search:
-            notifications = notifications.filter(
-                notif_message__icontains=search
-            )
+        # Search: every word must match the message OR the actor's name
+        search = (request.query_params.get('search') or '').strip()
+        for term in search.split():
+            q = Q(notif_message__icontains=term) | _actor_q(term, 'notif_actor')
+            if term.lower() == 'system':
+                q |= Q(notif_actor__isnull=True)
+            notifications = notifications.filter(q)
 
-        # Filter by read status
-        is_read = request.query_params.get('is_read', None)
+        # Read status
+        is_read = request.query_params.get('is_read')
         if is_read is not None:
             notifications = notifications.filter(
                 notif_is_read=is_read.lower() == 'true'
             )
 
-        # Filter by type
-        notif_type = request.query_params.get('type', None)
+        # Type: one type or a comma-separated list
+        notif_type = request.query_params.get('type')
         if notif_type:
-            notifications = notifications.filter(notif_type=notif_type)
+            types = [t.strip() for t in notif_type.split(',') if t.strip()]
+            notifications = notifications.filter(notif_type__in=types)
+
+        # Date range (inclusive)
+        date_start, date_end, err = parse_date_range(request)
+        if err:
+            return err
+        if date_start:
+            notifications = notifications.filter(notif_created_at__date__gte=date_start)
+        if date_end:
+            notifications = notifications.filter(notif_created_at__date__lte=date_end)
 
         # Pagination
-        page_size = request.query_params.get('page_size', 10)
-        paginator = Paginator(notifications, page_size)
-        page_number = request.query_params.get('page', 1)
-        page = paginator.get_page(page_number)
+        paginator = Paginator(notifications, get_page_size(request))
+        page = paginator.get_page(request.query_params.get('page', 1))
 
         serializer = NotificationSerializer(page.object_list, many=True)
 
@@ -204,6 +265,9 @@ def mark_all_notifications_read(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def activity_log_list(request):
+    """
+    Query params: search, action, date_start, date_end, page, page_size.
+    """
     try:
         if not is_admin_user(request):
             return Response(
@@ -211,28 +275,41 @@ def activity_log_list(request):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        logs = ActivityLog.objects.all()
+        logs = ActivityLog.objects.select_related('log_actor')
 
-        # Search — matches actor name or object repr
-        search = request.query_params.get('search', None)
-        if search:
-            logs = logs.filter(log_object_repr__icontains=search)
+        # Search: every word must match the object name, the actor's name,
+        # or the action label ("approved", "deactivated", ...), mirroring
+        # the description column.
+        search = (request.query_params.get('search') or '').strip()
+        for term in search.split():
+            q = Q(log_object_repr__icontains=term) | _actor_q(term, 'log_actor')
+            matching_actions = [
+                value for value, label in ActivityLog.Action.choices
+                if term.lower() in label.lower()
+            ]
+            if matching_actions:
+                q |= Q(log_action__in=matching_actions)
+            if term.lower() == 'system':
+                q |= Q(log_actor__isnull=True)
+            logs = logs.filter(q)
 
-        # Filter by action
-        action = request.query_params.get('action', None)
+        # Action
+        action = request.query_params.get('action')
         if action:
             logs = logs.filter(log_action=action)
 
-        # Filter by date
-        date = request.query_params.get('date', None)
-        if date:
-            logs = logs.filter(log_created_at__date=date)
+        # Date range (inclusive)
+        date_start, date_end, err = parse_date_range(request)
+        if err:
+            return err
+        if date_start:
+            logs = logs.filter(log_created_at__date__gte=date_start)
+        if date_end:
+            logs = logs.filter(log_created_at__date__lte=date_end)
 
         # Pagination
-        page_size = request.query_params.get('page_size', 10)
-        paginator = Paginator(logs, page_size)
-        page_number = request.query_params.get('page', 1)
-        page = paginator.get_page(page_number)
+        paginator = Paginator(logs, get_page_size(request))
+        page = paginator.get_page(request.query_params.get('page', 1))
 
         serializer = ActivityLogSerializer(page.object_list, many=True)
 

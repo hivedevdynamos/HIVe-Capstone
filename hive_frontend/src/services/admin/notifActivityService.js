@@ -30,7 +30,8 @@ const notifActivityService = {
             if (params.search)    queryParams.append("search", params.search);
             if (params.type)      queryParams.append("type", params.type);
             if (params.is_read !== undefined) queryParams.append("is_read", params.is_read);
-            if (params.date)      queryParams.append("date", params.date);
+            if (params.date_start) queryParams.append("date_start", params.date_start);
+            if (params.date_end)   queryParams.append("date_end", params.date_end);
             if (params.page)      queryParams.append("page", params.page);
             if (params.page_size) queryParams.append("page_size", params.page_size);
 
@@ -70,11 +71,12 @@ const notifActivityService = {
     getAllActivityLogs: async (params = {}) => {
         try {
             const queryParams = new URLSearchParams();
-            if (params.search)    queryParams.append("search", params.search);
-            if (params.action)    queryParams.append("action", params.action);
-            if (params.date)      queryParams.append("date", params.date);
-            if (params.page)      queryParams.append("page", params.page);
-            if (params.page_size) queryParams.append("page_size", params.page_size);
+            if (params.search)     queryParams.append("search", params.search);
+            if (params.action)     queryParams.append("action", params.action);
+            if (params.date_start) queryParams.append("date_start", params.date_start);
+            if (params.date_end)   queryParams.append("date_end", params.date_end);
+            if (params.page)       queryParams.append("page", params.page);
+            if (params.page_size)  queryParams.append("page_size", params.page_size);
 
             const response = await axiosClient.get(
                 `${API_ENDPOINTS.ALL_LOGS}?${queryParams.toString()}`
