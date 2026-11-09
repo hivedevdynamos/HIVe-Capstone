@@ -163,9 +163,10 @@ class Command(BaseCommand):
         os.makedirs(MODEL_DIR, exist_ok=True)
         file_name = f'olr_model_{new_ver}.pkl'
         file_path = os.path.join(MODEL_DIR, file_name)
-        relative_path = os.path.join(
-            'risk_pipeline', 'ml_models', file_name
-        )
+        # relative_path = os.path.join(
+        #     'risk_pipeline', 'ml_models', file_name
+        # )
+        relative_path = '/'.join(['risk_pipeline', 'ml_models', file_name])
 
         joblib.dump(result, file_path)
         self.stdout.write(f'\n  Model saved to: {file_path}')

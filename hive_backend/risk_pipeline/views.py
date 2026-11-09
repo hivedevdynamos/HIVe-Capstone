@@ -272,7 +272,10 @@ def load_active_model():
     ml_model = MlModel.objects.get(ml_model_is_active=True)
     
     # Resolve absolute path at runtime so it works across machines
-    file_path = ml_model.ml_model_file_path
+    # file_path = ml_model.ml_model_file_path
+    # if not os.path.isabs(file_path):
+    #     file_path = os.path.join(settings.BASE_DIR, file_path)
+    file_path = ml_model.ml_model_file_path.replace('\\', '/')
     if not os.path.isabs(file_path):
         file_path = os.path.join(settings.BASE_DIR, file_path)
 
