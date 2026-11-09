@@ -1,7 +1,9 @@
 import math
 from django.conf import settings
 from django.utils import timezone
+from datetime import timedelta
 from django.db.models import Q, Sum
+from django.contrib.contenttypes.models import ContentType
 from rest_framework.decorators import api_view, permission_classes, authentication_classes
 from rest_framework.response import Response
 from rest_framework import status
@@ -61,15 +63,20 @@ def _run_report_generation(request, period_name, report_date_start, report_date_
 
         llm_insight = generate_report_insights(report)
 
-        admins = get_all_admins()
-        for admin in admins:
-            create_notification(
-                notif_type=Notification.NotifType.REPORT_GENERATED,
-                recipient=admin,
-                message=f'A new {period_name} report has been generated for {report_date_start} to {report_date_end}.',
-                actor=None,
-                obj=report,
-            )
+        try:
+            for admin in get_all_admins():
+                create_notification(
+                    notif_type=Notification.NotifType.REPORT_GENERATED,
+                    recipient=admin,
+                    message=(
+                        f'A new {period.get_period_name_display().lower()} report has been '
+                        f'generated for {report_date_start} to {report_date_end}.'
+                    ),
+                    actor=None,
+                    obj=report,
+                )
+        except Exception as error:
+            print(f"Report notification failed: {error}")
 
         return Response(
             {
@@ -753,23 +760,25 @@ def export_report_pdf(request, report_id):
             )
 
         pdf_response = generate_report_pdf(report)
-        
-        actor = get_actor(request)
-        log_activity_and_notify(
-            action=ActivityLog.Action.EXPORT,
-            object_repr=f'{report.period.get_period_name_display()} Report ({report.report_date_start} to {report.report_date_end})',
-            notif_type=Notification.NotifType.REPORT_EXPORTED,
-            recipients=get_all_admins(),
-            message=f'Report exported: {report.period.get_period_name_display()} ({report.report_date_start} to {report.report_date_end}).',
-            actor=actor,
-            obj=report,
-        )
 
         if pdf_response is None:
             return Response(
                 {'error': 'PDF generation failed.'},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
+
+        try:
+            log_activity_and_notify(
+                action=ActivityLog.Action.EXPORT,
+                object_repr=f'{report.period.get_period_name_display()} Report ({report.report_date_start} to {report.report_date_end})',
+                notif_type=Notification.NotifType.REPORT_EXPORTED,
+                recipients=get_all_admins(),
+                message=f'Report exported: {report.period.get_period_name_display()} ({report.report_date_start} to {report.report_date_end}).',
+                actor=get_actor(request),
+                obj=report,
+            )
+        except Exception as error:
+            print(f"Report export log failed: {error}")
 
         return pdf_response
 
@@ -800,7 +809,9 @@ def edit_insight(request, report_id):
     """
     try:
         try:
-            llm_insight = LlmInsight.objects.get(report_id=report_id)
+            llm_insight = LlmInsight.objects.select_related(
+                'report__period'
+            ).get(report_id=report_id)
         except LlmInsight.DoesNotExist:
             return Response(
                 {'error': 'LLM insight not found for this report.'},
@@ -821,12 +832,41 @@ def edit_insight(request, report_id):
         llm_insight.insight_edited_by = actor
         llm_insight.save()
 
+        report       = llm_insight.report
+        period_label = report.period.get_period_name_display()
+        date_range   = f'{report.report_date_start} to {report.report_date_end}'
+
+        # One log + notification per editing session: skip if this admin
+        # already edited this report in the last 10 minutes.
+        recently_logged = ActivityLog.objects.filter(
+            log_actor=actor,
+            log_action=ActivityLog.Action.UPDATE,
+            log_content_type=ContentType.objects.get_for_model(report),
+            log_object_id=report.pk,
+            log_created_at__gte=timezone.now() - timedelta(minutes=10),
+        ).exists()
+
+        if not recently_logged:
+            try:
+                log_activity_and_notify(
+                    action=ActivityLog.Action.UPDATE,
+                    object_repr=f'Insight of {period_label} Report ({date_range})',
+                    notif_type=Notification.NotifType.REPORT_INSIGHT_EDITED,
+                    recipients=get_all_admins(),
+                    message=f'Insight edited for {period_label.lower()} report ({date_range}).',
+                    actor=actor,
+                    obj=report,
+                    details={'insight_id': llm_insight.insight_id},
+                )
+            except Exception as error:
+                print(f"Insight edit log failed: {error}")
+
         return Response(
             {
                 'data': {
-                    'insight_id':          llm_insight.insight_id,
-                    'insight_edited_at':   llm_insight.insight_edited_at,
-                    'insight_edited_by':   str(actor) if actor else None,
+                    'insight_id':        llm_insight.insight_id,
+                    'insight_edited_at': llm_insight.insight_edited_at,
+                    'insight_edited_by': str(actor) if actor else None,
                 },
                 'message': 'Insight updated successfully.',
                 'success': True,
@@ -886,16 +926,16 @@ def regenerate_insight(request, report_id):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 
-        actor = get_actor(request)
-        log_activity_and_notify(
-            action=ActivityLog.Action.UPDATE,
-            object_repr=f'{report.period.get_period_name_display()} Report ({report.report_date_start} to {report.report_date_end})',
-            notif_type=Notification.NotifType.REPORT_GENERATED,
-            recipients=get_all_admins(),
-            message=f'Insight regenerated for {report.period.get_period_name_display()} report ({report.report_date_start} to {report.report_date_end}).',
-            actor=actor,
-            obj=report,
-        )
+        # actor = get_actor(request)
+        # log_activity_and_notify(
+        #     action=ActivityLog.Action.UPDATE,
+        #     object_repr=f'{report.period.get_period_name_display()} Report ({report.report_date_start} to {report.report_date_end})',
+        #     notif_type=Notification.NotifType.REPORT_GENERATED,
+        #     recipients=get_all_admins(),
+        #     message=f'Insight regenerated for {report.period.get_period_name_display()} report ({report.report_date_start} to {report.report_date_end}).',
+        #     actor=actor,
+        #     obj=report,
+        # )
 
         return Response(
             {

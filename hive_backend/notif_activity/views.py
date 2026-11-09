@@ -61,28 +61,11 @@ def notification_bell(request):
     try:
         notifications_qs = get_notification_queryset(request)
 
-        # Get the 6 newest unread notifications first
-        unread = list(
-            notifications_qs
-            .filter(notif_is_read=False)
-            .order_by('-notif_created_at')[:6]
-        )
+        # Newest first, regardless of read status, so rows never jump around
+        latest = list(notifications_qs.order_by('-notif_created_at')[:6])
 
-        remaining_slots = 6 - len(unread)
-
-        # Fill remaining slots with the newest read notifications
-        if remaining_slots > 0:
-            read = list(
-                notifications_qs
-                .filter(notif_is_read=True)
-                .order_by('-notif_created_at')[:remaining_slots]
-            )
-            unread += read
-
-        serializer = NotificationSerializer(unread, many=True)
-        unread_count = notifications_qs.filter(
-            notif_is_read=False
-        ).count()
+        serializer = NotificationSerializer(latest, many=True)
+        unread_count = notifications_qs.filter(notif_is_read=False).count()
 
         return Response({
             'data': {
@@ -98,6 +81,7 @@ def notification_bell(request):
             {'error': str(e)},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
+    
         
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])

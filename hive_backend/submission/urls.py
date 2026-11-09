@@ -17,4 +17,6 @@ urlpatterns = [
 
     # ── Flagged Content ───────────────────────────────────────────────────────
     path("flag/<int:flag_id>/update-status/", views.update_flagged_content_status, name="flag-update-status"),
+
+    path("detail/<str:kind>/<int:item_id>/", views.get_submission_detail, name="submission-detail"),
 ]

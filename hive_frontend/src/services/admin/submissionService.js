@@ -16,6 +16,8 @@ const API_ENDPOINTS = {
 
     // Flagged Content
     FLAG_STATUS:     (id) => `/submission/flag/${id}/update-status/`,
+
+    DETAIL: (kind, id) => `/submission/detail/${kind}/${id}/`,
 };
 
 const submissionService = {
@@ -131,6 +133,18 @@ const submissionService = {
         } catch (error) {
             const errorMsg = error.response?.data?.error || error.message;
             console.error(`Error updating flagged content status ${id}:`, errorMsg);
+            throw error;
+        }
+    },
+
+
+    getDetail: async (kind, id) => {
+        try {
+            const response = await axiosClient.get(API_ENDPOINTS.DETAIL(kind, id));
+            return response.data;
+        } catch (error) {
+            const errorMsg = error.response?.data?.error || error.message;
+            console.error(`Error fetching ${kind} ${id}:`, errorMsg);
             throw error;
         }
     },

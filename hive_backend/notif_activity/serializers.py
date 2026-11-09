@@ -11,11 +11,12 @@ N = Notification.NotifType
 
 
 # ── Admin frontend routes ──
-CLINICS = '/admin/accounts/clinic'
-COMMUNITY = '/admin/accounts/community'
-PUBLIC_DATA = '/admin/data'
-SUBMISSIONS = '/admin/submission'
-OFFICIAL_POST = '/admin/post'
+CLINICS = "/admin/accounts/clinic"
+COMMUNITY = "/admin/accounts/community"
+PUBLIC_DATA = "/admin/data"
+SUBMISSIONS = "/admin/submission"
+OFFICIAL_POST = "/admin/post"
+REPORTS = "/admin/reports"
 
 
 # ── Existing Admin notification destinations ──
@@ -50,13 +51,18 @@ NOTIF_LINK_MAP = {
     N.FLAGGED_CONTENT: SUBMISSIONS,
     N.SUBMISSION_UPDATED: SUBMISSIONS,
     N.OFFICIAL_POST_UPDATED: OFFICIAL_POST,
+
+    # Reports
+    N.REPORT_GENERATED: REPORTS,
+    N.REPORT_EXPORTED: REPORTS,
+    N.REPORT_INSIGHT_EDITED: REPORTS,
 }
 
 
 # ── Clinic frontend routes ──
-CLINIC_DASHBOARD = '/clinic/dashboard'
-CLINIC_PROFILE = '/clinic/profile'
-CLINIC_SERVICES = '/clinic/services'
+CLINIC_DASHBOARD = "/clinic/dashboard"
+CLINIC_PROFILE = "/clinic/profile"
+CLINIC_SERVICES = "/clinic/services"
 
 
 # ── Clinic-specific notification destinations ──
@@ -83,25 +89,59 @@ CLINIC_NOTIF_LINK_MAP = {
 # ── Admin notification types that need an object ID ──
 DEEP_LINK_TYPES = {
     N.CLINIC_REGISTRATION,
+    N.CLINIC_USER_APPROVED,
+    N.CLINIC_USER_DISAPPROVED,
+    N.CLINIC_USER_VERIFIED,
+    N.CLINIC_UPDATE_APPROVED,
+    N.CLINIC_UPDATE_REJECTED,
     N.CLINIC_SERVICE_SUBMITTED,
+    N.CLINIC_SERVICE_APPROVED,
+    N.CLINIC_SERVICE_REJECTED,
+    N.CLINIC_DEACTIVATED,
+    N.CLINIC_REACTIVATED,
+
     N.FEEDBACK_SUBMITTED,
     N.DATA_REQUEST,
     N.FLAGGED_CONTENT,
     N.SUBMISSION_UPDATED,
     N.OFFICIAL_POST_UPDATED,
+
+    N.DOH_DATA_ADDED,
+    N.DOH_DATA_UPDATED,
+    N.DOH_DATA_ARCHIVED,
+    N.DOH_DATA_REACTIVATED,
+
+    N.REPORT_GENERATED,
+    N.REPORT_EXPORTED,
+    N.REPORT_INSIGHT_EDITED,
 }
 
 
-# ── Submission notification tabs ──
+# ── Clinic update decisions open the clinic's Changes tab ──
+CLINIC_CHANGES_TYPES = {
+    N.CLINIC_UPDATE_APPROVED,
+    N.CLINIC_UPDATE_REJECTED,
+}
+
+
+# ── ContentType.model name -> tab key used by SubmissionList ──
 SUBMISSION_TABS = {
-    'feedback': 'feedback',
-    'datarequest': 'data-request',
-    'flaggedcontent': 'flagged',
+    "feedback": "feedback",
+    "datarequest": "request",
+    "flaggedcontent": "flagged",
+}
+
+
+# ── ContentType.model name -> kind used by the DOH data page ──
+DOH_KINDS = {
+    "casesprovince": "province",
+    "casesagegroup": "age_group",
 }
 
 
 class NotificationSerializer(serializers.ModelSerializer):
     notif_actor_name = serializers.SerializerMethodField()
+    notif_actor_role = serializers.SerializerMethodField()
     notif_link = serializers.SerializerMethodField()
     clinic_notif_link = serializers.SerializerMethodField()
 
@@ -114,28 +154,120 @@ class NotificationSerializer(serializers.ModelSerializer):
             f"{obj.notif_actor.user_lname}"
         )
 
+    def get_notif_actor_role(self, obj):
+        actor = obj.notif_actor
+
+        if actor is None:
+            return None
+
+        if actor.is_admin():
+            return "admin"
+
+        if actor.is_clinic():
+            return "clinic"
+
+        if actor.is_community():
+            return "community"
+
+        return ""
+
+    def _clinic_params(self, obj):
+        """
+        Resolve the correct Admin clinic record destination.
+
+        UserProfile notifications use the Django User ID.
+        Clinic notifications use the Clinic ID.
+        ClinicService notifications open the owning clinic account.
+        """
+        if not obj.notif_content_type_id:
+            return None
+
+        target = obj.notif_content_object
+
+        if target is None:
+            return None
+
+        model = ContentType.objects.get_for_id(
+            obj.notif_content_type_id
+        ).model
+
+        if model == "userprofile":
+            if not target.user_id_id:
+                return None
+
+            return {
+                "kind": "user",
+                "id": target.user_id_id,
+            }
+
+        if model == "clinic":
+            params = {
+                "kind": "clinic",
+                "id": target.pk,
+            }
+
+            owner = target.user_profile
+
+            if owner and owner.user_id_id:
+                params["user"] = owner.user_id_id
+
+            if obj.notif_type in CLINIC_CHANGES_TYPES:
+                params["tab"] = "changes"
+
+            return params
+
+        if model == "clinicservice":
+            owner_id = getattr(target, "clinic_id", None)
+
+            if owner_id:
+                return {
+                    "kind": "user",
+                    "id": owner_id,
+                }
+
+        return None
+
     def get_notif_link(self, obj):
         """
-        Existing Admin notification destination.
-        Preserved for the Admin notification interface.
+        Admin notification destination.
+        Admin-only links are not exposed to Clinic recipients.
         """
         base = NOTIF_LINK_MAP.get(obj.notif_type)
 
         if base is None:
             return None
 
-        if obj.notif_type not in DEEP_LINK_TYPES or not obj.notif_object_id:
+        recipient = obj.notif_recipient
+
+        if recipient is None or not recipient.is_admin():
+            return None
+
+        if (
+            obj.notif_type not in DEEP_LINK_TYPES
+            or not obj.notif_object_id
+        ):
             return base
 
-        params = {'id': obj.notif_object_id}
+        if base == CLINICS:
+            params = self._clinic_params(obj)
+        else:
+            params = {
+                "id": obj.notif_object_id,
+            }
 
-        if base == SUBMISSIONS and obj.notif_content_type_id:
-            model = ContentType.objects.get_for_id(
-                obj.notif_content_type_id
-            ).model
+            if obj.notif_content_type_id:
+                model = ContentType.objects.get_for_id(
+                    obj.notif_content_type_id
+                ).model
 
-            if model in SUBMISSION_TABS:
-                params['tab'] = SUBMISSION_TABS[model]
+                if base == SUBMISSIONS and model in SUBMISSION_TABS:
+                    params["tab"] = SUBMISSION_TABS[model]
+
+                elif base == PUBLIC_DATA and model in DOH_KINDS:
+                    params["kind"] = DOH_KINDS[model]
+
+        if not params:
+            return base
 
         return f"{base}?{urlencode(params)}"
 
@@ -149,14 +281,15 @@ class NotificationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Notification
         fields = [
-            'notif_id',
-            'notif_type',
-            'notif_message',
-            'notif_is_read',
-            'notif_actor_name',
-            'notif_link',
-            'clinic_notif_link',
-            'notif_created_at',
+            "notif_id",
+            "notif_type",
+            "notif_message",
+            "notif_is_read",
+            "notif_actor_name",
+            "notif_actor_role",
+            "notif_link",
+            "clinic_notif_link",
+            "notif_created_at",
         ]
 
 
@@ -196,12 +329,12 @@ class ActivityLogSerializer(serializers.ModelSerializer):
     class Meta:
         model = ActivityLog
         fields = [
-            'log_id',
-            'log_actor_name',
-            'log_actor_avatar',
-            'log_action',
-            'log_action_display',
-            'log_description',
-            'log_details',
-            'log_created_at',
+            "log_id",
+            "log_actor_name",
+            "log_actor_avatar",
+            "log_action",
+            "log_action_display",
+            "log_description",
+            "log_details",
+            "log_created_at",
         ]

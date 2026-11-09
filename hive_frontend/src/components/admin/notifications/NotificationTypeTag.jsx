@@ -1,32 +1,42 @@
 import { DS } from "../../../styles/adminDesignSystem.js";
 
 export const TYPE_GROUP_MAP = {
-    clinic_registration:     "Clinic",
-    clinic_user_approved:    "Clinic",
-    clinic_user_disapproved: "Clinic",
-    clinic_user_verified:    "Clinic",
-    clinic_update_approved:  "Clinic",   // new
-    clinic_update_rejected:  "Clinic",   // new
-    clinic_deactivated:      "Clinic",   // new
-    clinic_reactivated:      "Clinic",   // new
-    flagged_content:         "Community",
-    user_disabled:           "Community",
-    user_enabled:            "Community",
-    report_generated:        "Report",
-    data_request:            "Data Request",
-    feedback_submitted:      "Feedback",
-    ai_processing_completed: "System",
-    ai_processing_failed:    "System",
-    doh_data_added:          "Public Data",
-    doh_data_updated:        "Public Data",
-    doh_data_archived:       "Public Data",
-    doh_data_reactivated:    "Public Data",
-    report_exported:     "Report",
-    flagged_content:       "Community",
-    data_request:          "Data Request",
-    feedback_submitted:    "Feedback",
-    submission_updated:    "Submission",
-    official_post_updated: "Official Post",
+    // Clinic
+    clinic_registration:      "Clinic",
+    clinic_user_approved:     "Clinic",
+    clinic_user_disapproved:  "Clinic",
+    clinic_user_verified:     "Clinic",
+    clinic_update_approved:   "Clinic",
+    clinic_update_rejected:   "Clinic",
+    clinic_deactivated:       "Clinic",
+    clinic_reactivated:       "Clinic",
+    clinic_service_submitted: "Clinic",
+    clinic_service_approved:  "Clinic",
+    clinic_service_rejected:  "Clinic",
+
+    // Community
+    flagged_content:          "Community",
+    user_disabled:            "Community",
+    user_enabled:             "Community",
+
+    // Public Data
+    doh_data_added:           "Public Data",
+    doh_data_updated:         "Public Data",
+    doh_data_archived:        "Public Data",
+    doh_data_reactivated:     "Public Data",
+
+    // Reports / submissions / posts
+    report_generated:         "Report",
+    report_exported:          "Report",
+    report_insight_edited:    "Report",
+    data_request:             "Data Request",
+    feedback_submitted:       "Feedback",
+    submission_updated:       "Submission",
+    official_post_updated:    "Official Post",
+
+    // System
+    ai_processing_completed:  "System",
+    ai_processing_failed:     "System",
 };
 
 function NotificationTypeTag({ notifType }) {

@@ -3,6 +3,7 @@ import { CheckCheck } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import NotificationTypeTag from "./NotificationTypeTag.jsx";
 import UserContext from "../../../UserContext.jsx";
+import { getActor } from "../../../utils/notifNavigation.js";
 
 function NotificationItem({ notification, index, startIndex, onMarkRead, onNavigate, showId = false }) {
     const { user } = useContext(UserContext);
@@ -14,18 +15,20 @@ function NotificationItem({ notification, index, startIndex, onMarkRead, onNavig
         notif_type,
         notif_message,
         notif_is_read,
-        notif_actor_name,
         notif_link,
         notif_created_at,
     } = notification;
 
     const clickable = Boolean(notif_link);
+    const actor     = getActor(notification);
 
     return (
         <tr
             onClick={() => onNavigate?.(notification)}
-            className={`border-t border-[#ead8d8] transition hover:bg-[#E8F5E9]/70
-                ${notif_is_read ? "bg-white" : "bg-[#E8F5E9]/50"}
+            className={`border-t border-[#ead8d8] transition
+                ${notif_is_read
+                    ? "bg-white hover:bg-[#FFF9F9]"
+                    : "bg-[#F7DCDC]/60 hover:bg-[#F7DCDC]"}
                 ${clickable ? "cursor-pointer" : ""}`}
         >
             {showId && (
@@ -43,9 +46,9 @@ function NotificationItem({ notification, index, startIndex, onMarkRead, onNavig
                 </div>
             </td>
             <td className={DS.tableCell}>
-                {notif_actor_name ? (
+                {actor ? (
                     <span className="font-medium text-[#8A1B1B]">
-                        {notif_actor_name}
+                        {actor.role && `${actor.role} `}{actor.name}
                     </span>
                 ) : (
                     <span className="text-[#999] italic">System</span>
