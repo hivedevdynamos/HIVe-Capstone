@@ -1,9 +1,11 @@
+
 import { useEffect, useRef, useState } from "react";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import { useMutation } from "@tanstack/react-query";
 import axios from "axios";
 import { getCookie, API_BASE } from "../../UserContext.jsx";
 import user from "../../assets/user.png";
+import logo from "../../assets/new_logo.png";
 
 function PublicSignupModal({ open, onClose, onOpenLogin }) {
   const { executeRecaptcha } = useGoogleReCaptcha();
@@ -39,25 +41,23 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
     };
   }, [profilePicturePreview]);
 
-  // Cooldown timer effect
   useEffect(() => {
     if (resendCooldown > 0) {
       const timer = setTimeout(() => {
-        setResendCooldown(resendCooldown - 1);
+        setResendCooldown((value) => value - 1);
       }, 1000);
+
       return () => clearTimeout(timer);
     }
   }, [resendCooldown]);
 
   const mutation = useMutation({
     mutationFn: async () => {
-      // Get reCAPTCHA token
       if (!executeRecaptcha) {
         throw new Error("reCAPTCHA not loaded. Please refresh the page.");
       }
 
       const recaptchaToken = await executeRecaptcha("signup_community");
-
       const formData = new FormData();
 
       formData.append("email", email);
@@ -75,19 +75,18 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
         formData.append("profile_picture", profilePicture);
       }
 
-      const resp = await axios.post(
+      return await axios.post(
         `${API_BASE}/auth_system/signup_community/`,
         formData,
         {
           headers: { "X-CSRFToken": getCookie("csrftoken") },
           withCredentials: true,
-        },
+        }
       );
-      return resp;
     },
-    // Backend returned success
+
     onSuccess: (resp) => {
-      if (resp.data && resp.data.success) {
+      if (resp.data?.success) {
         setSuccessMessage(resp.data.message);
         setPassword("");
         setConfirmPassword("");
@@ -95,32 +94,33 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
         setShowConfirm(false);
         setProfilePicture(null);
         setProfilePicturePreview(null);
+
         if (fileInputRef.current) {
           fileInputRef.current.value = null;
         }
+
         setError("");
         setValidationErrors([]);
       } else {
         setError(resp?.data?.message || "Unexpected response from server.");
       }
     },
-    // Backend returned an error response
+
     onError: (err) => {
       if (err.response) {
-        const data = err.response.data;
-        setError(data.message || "Signup failed. Please try again.");
-      } else if (err.request && !err.response) {
+        setError(err.response.data.message || "Signup failed. Please try again.");
+      } else if (err.request) {
         setError("Network error. Please check your connection.");
       } else {
-        setError("An error occurred. Please try again.");
+        setError(err.message || "An error occurred. Please try again.");
       }
     },
+
     onSettled: () => {
       setLoading(false);
     },
   });
 
-  // resending verification email
   const resendMutation = useMutation({
     mutationFn: async () => {
       if (!executeRecaptcha) {
@@ -129,18 +129,18 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
 
       const recaptchaToken = await executeRecaptcha("resend_verification");
 
-      const r = await axios.post(
+      return await axios.post(
         `${API_BASE}/auth_system/resend_verification/`,
         { email, recaptcha_token: recaptchaToken },
         {
           headers: { "X-CSRFToken": getCookie("csrftoken") },
           withCredentials: true,
-        },
+        }
       );
-      return r;
     },
+
     onSuccess: (r) => {
-      if (r.data && r.data.success) {
+      if (r.data?.success) {
         setSuccessMessage(r.data.message);
         setResendCooldown(60);
         setError("");
@@ -149,16 +149,17 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
         setError(r.data.message || "Failed to resend verification.");
       }
     },
+
     onError: (e) => {
       if (e.response) {
-        const data = e.response.data;
-        setError(data.message || "Failed to resend verification.");
-      } else if (e.request && !e.response) {
+        setError(e.response.data.message || "Failed to resend verification.");
+      } else if (e.request) {
         setError("Network error. Please check your connection.");
       } else {
-        setError("An error occurred. Please try again.");
+        setError(e.message || "An error occurred. Please try again.");
       }
     },
+
     onSettled: () => {
       setIsResending(false);
     },
@@ -180,6 +181,7 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
   const handleSubmit = (e) => {
     e.preventDefault();
     setError("");
+
     const errors = [];
 
     if (!email) {
@@ -187,25 +189,29 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       errors.push("Please enter a valid email address.");
     }
-    if (!firstName) errors.push("First name is required");
-    if (!lastName) errors.push("Last name is required");
+
+    if (!firstName.trim()) errors.push("First name is required");
+    if (!lastName.trim()) errors.push("Last name is required");
     if (!contactNumber) errors.push("Contact number is required");
-    if (!address) errors.push("Address is required");
+    if (!address.trim()) errors.push("Address is required");
     if (!sex) errors.push("Sex is required");
     if (!dateOfBirth) errors.push("Date of birth is required");
     if (!password) errors.push("Password is required");
+
     if (password && password.length < 8) {
       errors.push("Password must be at least 8 characters long");
     }
-    if (password && confirmPassword && password !== confirmPassword) {
+
+    if (password && password !== confirmPassword) {
       errors.push("Passwords do not match");
     }
+
     const cleanedMiddleName = middleName.trim().replace(".", "");
+
     if (cleanedMiddleName.length > 0 && cleanedMiddleName.length < 2) {
-      errors.push(
-        "Please enter your full middle name, not just a middle initial.",
-      );
+      errors.push("Please enter your full middle name, not just a middle initial.");
     }
+
     if (contactNumber && !/^\d{11}$/.test(contactNumber)) {
       errors.push("Contact number must be 11 digits long");
     }
@@ -217,12 +223,12 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
 
     setValidationErrors([]);
     setLoading(true);
-
     mutation.mutate();
   };
 
   useEffect(() => {
     if (!open) {
+      setEmail("");
       setFirstName("");
       setMiddleName("");
       setLastName("");
@@ -234,50 +240,78 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
       setConfirmPassword("");
       setProfilePicture(null);
       setProfilePicturePreview(null);
+
       if (fileInputRef.current) {
         fileInputRef.current.value = null;
       }
+
       setError("");
       setValidationErrors([]);
       setSuccessMessage("");
+      setShowPassword(false);
+      setShowConfirm(false);
+      setResendCooldown(0);
     }
   }, [open]);
 
   if (!open) return null;
 
+  const inputClass =
+    "w-full bg-transparent text-sm font-medium text-[#481706] outline-none placeholder:text-[#5F2609]/50";
+
+  const fieldClass =
+    "flex h-11 items-center rounded-xl border border-[#E28D26]/60 bg-[#EFD8A5]/35 px-4 transition focus-within:border-[#B2200F] focus-within:ring-2 focus-within:ring-[#EFAD32]/30";
+
+  const labelClass = "block text-xs font-bold text-[#5F2609]";
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 px-4 py-4 backdrop-blur-sm sm:items-center sm:py-6"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#481706]/65 px-3 py-4 backdrop-blur-sm sm:items-center sm:py-6"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-[920px] max-h-[calc(100vh-3.5rem)] rounded-[20px] sm:rounded-[30px] border border-[#ff7f86] bg-[#fffafa] px-4 py-4 shadow-[0_24px_60px_rgba(229,36,36,0.08)] sm:px-6 md:px-8 overflow-auto"
+        className="relative my-auto w-full max-w-[920px] max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl border border-[#EFAD32]/50 bg-[#FFFCF5] shadow-[0_24px_70px_rgba(72,23,6,0.3)] sm:rounded-[26px]"
         style={{ fontFamily: "Poppins, sans-serif" }}
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Decorative top accent */}
+        <div className="h-1.5 w-full bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
+
+        {/* Close button */}
         <button
           type="button"
           onClick={onClose}
           aria-label="Close signup modal"
-          className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-[#f3c9cc] bg-white text-xl leading-none text-[#8a3b40] transition-colors hover:bg-[#fff0f1]"
+          className="absolute right-4 top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-[#EFD8A5] bg-white text-xl text-[#5F2609] transition hover:border-[#B2200F] hover:bg-[#EFD8A5]/40 hover:text-[#B2200F]"
         >
           ×
         </button>
 
-        <div className="px-1 pt-6 text-center">
-          <h2 className="text-[1.75rem] font-semibold leading-none text-[#AE2A3B] md:text-[2.1rem]">
+        {/* Header */}
+        <div className="px-4 pt-6 text-center sm:px-8">
+          <img
+            src={logo}
+            alt="HIVe Logo"
+            className="mx-auto h-16 w-auto object-contain sm:h-20"
+          />
+
+          <h2 className="mt-2 text-3xl font-extrabold leading-tight text-[#481706] sm:text-[2.1rem]">
             Sign Up
           </h2>
-          <p className="mt-1 text-[0.85rem] font-semibold text-[#444040]">
-            Hello! let’s join with us
+
+          <p className="mt-1 text-sm font-medium text-[#5F2609]/75">
+            Hello! Let’s join our community.
           </p>
 
-          <h3 className="mt-4 text-[1rem] font-semibold uppercase tracking-wide text-[#AE2A3B]">
+          <div className="mx-auto mt-4 h-1 w-16 rounded-full bg-gradient-to-r from-[#B2200F] to-[#EFAD32]" />
+
+          <h3 className="mt-4 text-sm font-extrabold uppercase tracking-[0.15em] text-[#B2200F]">
             Create Account
           </h3>
 
-          <div className="mt-6 flex flex-col items-center gap-3">
-            <div className="relative h-28 w-28 rounded-full bg-[#f3d3d3] overflow-hidden border border-[#efe6e7]">
+          {/* Profile picture */}
+          <div className="mt-5 flex flex-col items-center gap-2">
+            <div className="relative h-24 w-24 overflow-hidden rounded-full border-[3px] border-[#EFAD32] bg-[#EFD8A5]/60 shadow-md">
               {profilePicturePreview ? (
                 <img
                   src={profilePicturePreview}
@@ -288,18 +322,19 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
                 <img
                   src={user}
                   alt="User avatar"
-                  className="h-full w-full object-contain p-6"
+                  className="h-full w-full object-contain p-5"
                 />
               )}
+
               <label
                 htmlFor="profile-picture-input"
-                className="absolute inset-0 flex cursor-pointer items-center justify-center rounded-full bg-black/10 transition-opacity md:opacity-0 hover:opacity-100"
+                className="absolute inset-0 flex cursor-pointer items-center justify-center rounded-full bg-[#481706]/30 opacity-0 transition hover:opacity-100"
               >
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-[#8A1B1B] shadow-sm">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#FFFCF5] text-[#B2200F] shadow">
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     viewBox="0 0 24 24"
-                    className="h-6 w-6"
+                    className="h-5 w-5"
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="2"
@@ -309,6 +344,7 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
                 </span>
               </label>
             </div>
+
             <input
               id="profile-picture-input"
               ref={fileInputRef}
@@ -317,36 +353,40 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
               onChange={handleProfilePictureChange}
               className="sr-only"
             />
+
             <label
               htmlFor="profile-picture-input"
-              className="mt-2 text-sm font-semibold text-[#6F5D5F] cursor-pointer text-center block mx-auto"
+              className="cursor-pointer text-xs font-bold text-[#5F2609] transition hover:text-[#B2200F]"
             >
               Add profile image
             </label>
           </div>
         </div>
 
+        {/* Validation errors */}
         {validationErrors.length > 0 && (
-          <div className="fixed right-4 top-4 z-[60] w-[min(92vw,360px)] rounded-2xl border border-[#f1b5bb] bg-white p-4 shadow-[0_18px_45px_rgba(229,36,36,0.18)]">
+          <div className="mx-4 mt-4 rounded-xl border border-[#B2200F]/30 bg-[#B2200F]/5 p-4 sm:mx-8">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold text-[#AE2A3B]">
-                  There are a few issues that need attention
+                <p className="text-sm font-bold text-[#B2200F]">
+                  Please check the following:
                 </p>
-                <ul className="mt-2 space-y-1 text-sm text-[#6F5D5F]">
+
+                <ul className="mt-2 space-y-1">
                   {validationErrors.map((message) => (
-                    <li key={message} className="flex gap-2">
-                      <span className="mt-[0.35rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[#FF667A]" />
-                      <span>{message}</span>
+                    <li key={message} className="flex gap-2 text-xs text-[#5F2609]">
+                      <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#CA571F]" />
+                      {message}
                     </li>
                   ))}
                 </ul>
               </div>
+
               <button
                 type="button"
                 onClick={() => setValidationErrors([])}
                 aria-label="Dismiss validation errors"
-                className="text-lg leading-none text-[#8a3b40] transition-colors hover:text-[#AE2A3B]"
+                className="text-lg leading-none text-[#5F2609] hover:text-[#B2200F]"
               >
                 ×
               </button>
@@ -354,14 +394,16 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
           </div>
         )}
 
-        <form className="mt-4 px-1">
-          <div className="grid gap-3 md:grid-cols-2 md:gap-x-6 md:gap-y-4">
+        <form
+          className="mt-5 px-4 pb-6 sm:px-8"
+          onSubmit={handleSubmit}
+        >
+          <div className="grid gap-4 md:grid-cols-2 md:gap-x-8">
+            {/* LEFT COLUMN */}
             <div className="space-y-3">
               <div className="space-y-1.5">
-                <label className="block text-[0.8rem] font-semibold text-[#AE2A3B]">
-                  Email
-                </label>
-                <div className="flex h-11 items-center rounded-[22px] border border-[#C44646] bg-[#FFEDF2] px-4 text-[#6F5D5F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]">
+                <label className={labelClass}>Email</label>
+                <div className={fieldClass}>
                   <input
                     type="email"
                     value={email}
@@ -370,16 +412,14 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
                       setError("");
                     }}
                     placeholder="hive@example.com"
-                    className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
+                    className={inputClass}
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-[0.8rem] font-semibold text-[#AE2A3B]">
-                  First name
-                </label>
-                <div className="flex h-11 items-center rounded-[22px] border border-[#C44646] bg-[#FFEDF2] px-4 text-[#6F5D5F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]">
+                <label className={labelClass}>First name</label>
+                <div className={fieldClass}>
                   <input
                     type="text"
                     value={firstName}
@@ -388,16 +428,14 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
                       setError("");
                     }}
                     placeholder="Enter first name"
-                    className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
+                    className={inputClass}
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-[0.8rem] font-semibold text-[#AE2A3B]">
-                  Middle name (optional)
-                </label>
-                <div className="flex h-11 items-center rounded-[22px] border border-[#C44646] bg-[#FFEDF2] px-4 text-[#6F5D5F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]">
+                <label className={labelClass}>Middle name (optional)</label>
+                <div className={fieldClass}>
                   <input
                     type="text"
                     value={middleName}
@@ -406,16 +444,14 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
                       setError("");
                     }}
                     placeholder="Enter middle name"
-                    className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
+                    className={inputClass}
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-[0.8rem] font-semibold text-[#AE2A3B]">
-                  Last name
-                </label>
-                <div className="flex h-11 items-center rounded-[22px] border border-[#C44646] bg-[#FFEDF2] px-4 text-[#6F5D5F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]">
+                <label className={labelClass}>Last name</label>
+                <div className={fieldClass}>
                   <input
                     type="text"
                     value={lastName}
@@ -424,18 +460,17 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
                       setError("");
                     }}
                     placeholder="Enter last name"
-                    className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
+                    className={inputClass}
                   />
                 </div>
               </div>
             </div>
 
+            {/* RIGHT COLUMN */}
             <div className="space-y-3">
               <div className="space-y-1.5">
-                <label className="block text-[0.8rem] font-semibold text-[#AE2A3B]">
-                  Contact number
-                </label>
-                <div className="flex h-11 items-center rounded-[22px] border border-[#C44646] bg-[#FFEDF2] px-4 text-[#6F5D5F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]">
+                <label className={labelClass}>Contact number</label>
+                <div className={fieldClass}>
                   <input
                     type="tel"
                     value={contactNumber}
@@ -444,16 +479,14 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
                       setError("");
                     }}
                     placeholder="09XXXXXXXXX"
-                    className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
+                    className={inputClass}
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-[0.8rem] font-semibold text-[#AE2A3B]">
-                  Address
-                </label>
-                <div className="flex h-11 items-center rounded-[22px] border border-[#C44646] bg-[#FFEDF2] px-4 text-[#6F5D5F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]">
+                <label className={labelClass}>Address</label>
+                <div className={fieldClass}>
                   <input
                     type="text"
                     value={address}
@@ -462,23 +495,21 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
                       setError("");
                     }}
                     placeholder="Enter address"
-                    className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
+                    className={inputClass}
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-[0.8rem] font-semibold text-[#AE2A3B]">
-                  Sex
-                </label>
-                <div className="flex h-11 items-center rounded-[22px] border border-[#C44646] bg-[#FFEDF2] px-4 text-[#6F5D5F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]">
+                <label className={labelClass}>Sex</label>
+                <div className={fieldClass}>
                   <select
                     value={sex}
                     onChange={(e) => {
                       setSex(e.target.value);
                       setError("");
                     }}
-                    className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none"
+                    className={inputClass}
                   >
                     <option value="">Select sex</option>
                     <option value="Male">Male</option>
@@ -489,10 +520,8 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-[0.8rem] font-semibold text-[#AE2A3B]">
-                  Date of birth
-                </label>
-                <div className="flex h-11 items-center rounded-[22px] border border-[#C44646] bg-[#FFEDF2] px-4 text-[#6F5D5F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]">
+                <label className={labelClass}>Date of birth</label>
+                <div className={fieldClass}>
                   <input
                     type="date"
                     value={dateOfBirth}
@@ -500,19 +529,19 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
                       setDateOfBirth(e.target.value);
                       setError("");
                     }}
-                    className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none"
+                    className={inputClass}
                   />
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="mt-3 grid gap-3 md:grid-cols-2 md:gap-x-6">
+          {/* PASSWORD FIELDS */}
+          <div className="mt-4 grid gap-4 md:grid-cols-2 md:gap-x-8">
             <div className="space-y-1.5">
-              <label className="block text-[0.8rem] font-semibold text-[#AE2A3B]">
-                Password
-              </label>
-              <div className="flex h-11 items-center gap-3 rounded-[22px] border border-[#C44646] bg-[#FFEDF2] px-4 text-[#6F5D5F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]">
+              <label className={labelClass}>Password</label>
+
+              <div className={fieldClass + " gap-3"}>
                 <input
                   type={showPassword ? "text" : "password"}
                   value={password}
@@ -521,13 +550,14 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
                     setError("");
                   }}
                   placeholder="Enter password"
-                  className="min-w-0 flex-1 bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
+                  className={inputClass}
                 />
+
                 <button
                   type="button"
                   onClick={() => setShowPassword((value) => !value)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="flex shrink-0 items-center justify-center rounded p-1 text-[#8a3b40] transition-colors hover:text-[#AE2A3B]"
+                  className="shrink-0 text-[#5F2609] transition hover:text-[#B2200F]"
                 >
                   {showPassword ? (
                     <svg
@@ -560,10 +590,9 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-[0.8rem] font-semibold text-[#AE2A3B]">
-                Confirm password
-              </label>
-              <div className="flex h-11 items-center gap-3 rounded-[22px] border border-[#C44646] bg-[#FFEDF2] px-4 text-[#6F5D5F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]">
+              <label className={labelClass}>Confirm password</label>
+
+              <div className={fieldClass + " gap-3"}>
                 <input
                   type={showConfirm ? "text" : "password"}
                   value={confirmPassword}
@@ -572,17 +601,14 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
                     setError("");
                   }}
                   placeholder="Re-enter password"
-                  className="min-w-0 flex-1 bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
+                  className={inputClass}
                 />
+
                 <button
                   type="button"
                   onClick={() => setShowConfirm((value) => !value)}
-                  aria-label={
-                    showConfirm
-                      ? "Hide confirm password"
-                      : "Show confirm password"
-                  }
-                  className="flex shrink-0 items-center justify-center rounded p-1 text-[#8a3b40] transition-colors hover:text-[#AE2A3B]"
+                  aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
+                  className="shrink-0 text-[#5F2609] transition hover:text-[#B2200F]"
                 >
                   {showConfirm ? (
                     <svg
@@ -615,17 +641,20 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
             </div>
           </div>
 
-          {/* Error Message */}
+          {/* ERROR MESSAGE */}
           {error && (
-            <div className="text-red-600 text-sm text-center p-3 rounded-lg">
+            <div
+              className="mt-4 rounded-xl border border-[#B2200F]/20 bg-[#B2200F]/5 p-3 text-center text-sm font-medium text-[#B2200F]"
+              role="alert"
+            >
               {error}
             </div>
           )}
 
-          {/* Success Message */}
+          {/* SUCCESS MESSAGE */}
           {successMessage && (
             <div
-              className="text-green-700 text-sm text-center p-3 rounded-lg"
+              className="mt-4 rounded-xl border border-[#CA571F]/30 bg-[#F7CA60]/20 p-3 text-center text-sm font-semibold text-[#5F2609]"
               role="status"
               aria-live="polite"
             >
@@ -633,13 +662,14 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
             </div>
           )}
 
-          {/* Resend Verification */}
+          {/* RESEND VERIFICATION */}
           {successMessage && (
-            <div className="text-center text-sm font-semibold text-[#AE2A3B]">
+            <div className="mt-3 text-center text-sm font-medium text-[#5F2609]">
               <span>Didn't get your verification email? </span>
+
               <button
                 type="button"
-                className="font-semibold text-[#6F5D5F] hover:text-[#AE2A3B] hover:underline disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="font-bold text-[#B2200F] transition hover:text-[#481706] hover:underline disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={!email || resendCooldown > 0 || isResending}
                 onClick={() => {
                   setError("");
@@ -656,29 +686,28 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
             </div>
           )}
 
-          <div className="mt-4 flex justify-center">
+          {/* CREATE ACCOUNT BUTTON */}
+          <div className="mt-6 flex justify-center">
             <button
-              type="button"
-              onClick={handleSubmit}
+              type="submit"
               disabled={loading}
-              className="w-full max-w-[260px] rounded-full bg-[#FF667A] py-2 text-[0.85rem] font-semibold uppercase tracking-wide text-white shadow-[0_10px_0_rgba(0,0,0,0.08)] transition-transform hover:-translate-y-0.5"
+              className="w-full max-w-[280px] rounded-full bg-gradient-to-r from-[#B2200F] to-[#CA571F] py-3 text-sm font-extrabold uppercase tracking-wider text-white shadow-[0_5px_0_#5F2609] transition hover:-translate-y-0.5 hover:shadow-[0_7px_0_#5F2609] active:translate-y-1 active:shadow-none disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading ? "Creating account..." : "Create account"}
+              {loading ? "Creating account..." : "Create Account"}
             </button>
           </div>
 
-          <p className="pt-3 text-center text-sm font-semibold text-[#6F5D5F]">
+          {/* LOGIN LINK */}
+          <p className="pt-5 text-center text-sm font-medium text-[#5F2609]">
             Already have an account?{" "}
             <button
               type="button"
               onClick={onOpenLogin}
-              className="font-semibold text-[#6F5D5F] hover:text-[#AE2A3B] hover:underline"
+              className="font-extrabold text-[#B2200F] transition hover:text-[#481706] hover:underline"
             >
               Sign in
             </button>
           </p>
-
-          {/* removed stray separator line */}
         </form>
       </div>
     </div>

@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import logo from "../../assets/new_logo.png";
-import minion from "../../assets/navbar- minion.png";
+
 
 import PublicLoginModal from "./PublicLoginModal";
 import PublicSignupModal from "./PublicSignupModal";
@@ -90,13 +90,7 @@ function PublicNavbar() {
         }
       >
         {label}
-        {isActive && (
-          <img
-            src={minion}
-            alt="minion"
-            className="h-6 w-6 object-contain"
-          />
-        )}
+        
       </span>
 
       {isActive && (

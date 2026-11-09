@@ -67,6 +67,11 @@ class Notification(models.Model):
     notif_content_object  = GenericForeignKey('notif_content_type', 'notif_object_id')
 
     notif_created_at      = models.DateTimeField(auto_now_add=True)
+    
+    notif_read_at = models.DateTimeField(
+    null=True,
+    blank=True
+    )
 
     class Meta:
         verbose_name = "Notification"

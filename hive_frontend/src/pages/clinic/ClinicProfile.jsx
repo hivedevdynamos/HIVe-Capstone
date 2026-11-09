@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import ribbon from "../../assets/ribbon.png";
-import logoXBg from "../../assets/logo-x bg.png";
 
 // ======================================================
 // API CONFIGURATION
@@ -831,77 +830,6 @@ function ClinicProfile() {
           </section>
         </div>
       )}
-
-      {/* Footer */}
-      <footer className="mt-8 border-t-4 border-green-700 bg-[#eef8e8] text-[#2f4a2b]">
-        <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
-          <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <div className="flex items-center gap-3">
-                <img
-                  src={ribbon}
-                  alt="HIVe ribbon"
-                  className="h-12 w-12 rounded-lg bg-[#FFCECE] object-contain p-1.5"
-                />
-                <img
-                  src={logoXBg}
-                  alt="HIVe"
-                  className="max-h-10 w-auto max-w-36 object-contain"
-                />
-              </div>
-
-              <p className="mt-5 max-w-sm text-sm leading-relaxed text-[#466243]">
-                A clinic portal supporting HIV education, testing services,
-                and patient care management.
-              </p>
-            </div>
-
-            <div>
-              <h2 className="font-bold uppercase tracking-wide text-[#1f3f1f]">
-                Quick Links
-              </h2>
-              <ul className="mt-4 space-y-3 text-sm">
-                {quickLinks.map((item) => (
-                  <li key={item.label}>
-                    <button
-                      type="button"
-                      onClick={() => navigate(item.path)}
-                      className="text-left transition hover:text-green-800 hover:underline"
-                    >
-                      {item.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div>
-              <h2 className="font-bold uppercase tracking-wide text-[#1f3f1f]">
-                Health Resources
-              </h2>
-              <ul className="mt-4 space-y-3 text-sm">
-                {healthResources.map((item) => (
-                  <li key={item.label}>
-                    <a
-                      href={item.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 hover:text-green-800 hover:underline"
-                    >
-                      {item.label}
-                      <Icon name="external" size={14} />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          <div className="mt-10 border-t border-green-200 pt-5 text-center text-xs text-[#4e694a] sm:text-sm">
-            © 2026 HIVe Public Health Platform. All rights reserved.
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

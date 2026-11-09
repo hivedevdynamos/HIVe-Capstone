@@ -3,117 +3,87 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
 
-import heroCharacter from "../../assets/6th sec char.png";
-import latestCharacter from "../../assets/4thsec char.png";
-import logoBg from "../../assets/logo-x bg.png";
+import gameCharacter from "../../assets/character1.png";
+import newLogo from "../../assets/new_logo.png";
 
-// Adjust these to match the routes in your App.jsx.
+// Routes
 const CLINICS_PATH = "/clinics";
 const FEED_PATH = "/community";
 const LEARN_PATH = "/learn";
 
+// API
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
 const COMMUNITY_POSTS_URL = `${API_BASE}/public_hive/community-posts/`;
 
-const infoCards = [
-  {
-    title: "Know Your Status",
-    text: "Regular HIV testing is key to prevention. Find a testing center near you.",
-    linkLabel: "Find a Clinic →",
-    to: CLINICS_PATH,
-    card: "bg-[#fde8ec] border-[#a3206b]",
-    iconColor: "text-[#e11d48]",
-    icon: (
-      <>
-        <path d="M19.7 14a6.9 6.9 0 0 0 .3-2V5l-8-3-3.2 1.2" />
-        <path d="m2 2 20 20" />
-        <path d="M4.7 4.7 4 5v7c0 6 8 10 8 10a20.3 20.3 0 0 0 5.62-4.38" />
-      </>
-    ),
-  },
-  {
-    title: "Join the Conversation",
-    text: "Share experiences, ask questions, and support others in our community feed.",
-    linkLabel: "Go to Feed →",
-    to: FEED_PATH,
-    card: "bg-[#fdf4fb] border-[#f59cf0]",
-    iconColor: "text-[#f472b6]",
-    icon: <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />,
-  },
-  {
-    title: "Learn About HIV",
-    text: "Access verified information about HIV prevention, treatment, and living well.",
-    linkLabel: "Read More →",
-    to: LEARN_PATH,
-    card: "bg-[#fdf3e3] border-[#fbd98c]",
-    iconColor: "text-[#f59e0b]",
-    icon: (
-      <>
-        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-      </>
-    ),
-  },
-];
-
-// Category colors for the community post cards.
-const categoryStyles = {
-  Awareness: {
-    pill: "bg-[#f4a0a0] text-[#b32525]",
-    avatar: "bg-[#e57f7f]",
-  },
-  Prevention: {
-    pill: "bg-[#2f7a43] text-white",
-    avatar: "bg-[#b9e3c1]",
-  },
-  Support: {
-    pill: "bg-[#1d4ed8] text-white",
-    avatar: "bg-[#a9bdf7]",
-  },
-  Testing: {
-    pill: "bg-[#f0a060] text-white",
-    avatar: "bg-[#f0c9a0]",
-  },
-  General: {
-    pill: "bg-[#d97706] text-white",
-    avatar: "bg-[#f5d48a]",
-  },
-  Others: {
-    pill: "bg-[#7c3aed] text-white",
-    avatar: "bg-[#cdbaf7]",
-  },
+// HIVe color palette
+const COLORS = {
+  dark: "#481706",
+  brown: "#5F2609",
+  red: "#B2200F",
+  orange: "#CA571F",
+  amber: "#E28D26",
+  gold: "#EFAD32",
+  yellow: "#F7CA60",
+  cream: "#EFD8A5",
 };
 
-// Staggered offsets for the community cards on desktop.
-const cardOffsets = [
-  "md:ml-[4%]",
-  "md:ml-[13.5%]",
-  "md:ml-[6.5%]",
-  "md:ml-[1.6%]",
+// Information cards
+const infoCards = [
+  {
+    number: "01",
+    title: "Know Your Status",
+    text: "Regular HIV testing is an important step in prevention. Find a testing center and take charge of your health.",
+    linkLabel: "Find a Clinic",
+    to: CLINICS_PATH,
+    icon: (
+      <>
+        <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" />
+        <path d="M9 12l2 2 4-4" />
+      </>
+    ),
+  },
+  {
+    number: "02",
+    title: "Join the Conversation",
+    text: "Connect with others, share experiences, ask questions, and help create a supportive community.",
+    linkLabel: "Visit Community",
+    to: FEED_PATH,
+    icon: (
+      <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z" />
+    ),
+  },
+  {
+    number: "03",
+    title: "Learn About HIV",
+    text: "Explore reliable information about HIV, including prevention, testing, treatment, and living well.",
+    linkLabel: "Start Learning",
+    to: LEARN_PATH,
+    icon: (
+      <>
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" />
+        <path d="M8 7h8M8 11h8" />
+      </>
+    ),
+  },
 ];
 
-function CircleRow({ count = 17, className = "" }) {
-  return (
-    <div
-      className={`flex items-center justify-between gap-2 overflow-hidden px-4 sm:px-8 lg:px-12 ${className}`}
-      aria-hidden="true"
-    >
-      {Array.from({ length: count }).map((_, index) => (
-        <span
-          key={index}
-          className="h-8 w-8 shrink-0 rounded-full border border-[#2b2b2b] bg-[#f4c3c3] shadow-[0_6px_5px_rgba(0,0,0,0.28)] sm:h-9 sm:w-9"
-        />
-      ))}
-    </div>
-  );
-}
+// Community category styles
+const categoryStyles = {
+  Awareness: "bg-[#F7CA60] text-[#481706]",
+  Prevention: "bg-[#E28D26] text-[#481706]",
+  Support: "bg-[#5F2609] text-white",
+  Testing: "bg-[#CA571F] text-white",
+  General: "bg-[#EFD8A5] text-[#481706]",
+  Others: "bg-[#B2200F] text-white",
+};
 
-const HeartIcon = () => (
+// Icons
+const ArrowIcon = () => (
   <svg
-    xmlns="http://www.w3.org/2000/svg"
     viewBox="0 0 24 24"
-    width="12"
-    height="12"
+    width="17"
+    height="17"
     fill="none"
     stroke="currentColor"
     strokeWidth="2"
@@ -121,16 +91,32 @@ const HeartIcon = () => (
     strokeLinejoin="round"
     aria-hidden="true"
   >
-    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+    <path d="M5 12h14" />
+    <path d="m12 5 7 7-7 7" />
+  </svg>
+);
+
+const HeartIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    width="15"
+    height="15"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" />
   </svg>
 );
 
 const CommentIcon = () => (
   <svg
-    xmlns="http://www.w3.org/2000/svg"
     viewBox="0 0 24 24"
-    width="12"
-    height="12"
+    width="15"
+    height="15"
     fill="none"
     stroke="currentColor"
     strokeWidth="2"
@@ -138,19 +124,18 @@ const CommentIcon = () => (
     strokeLinejoin="round"
     aria-hidden="true"
   >
-    <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+    <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z" />
   </svg>
 );
 
 const RibbonIcon = () => (
   <svg
-    xmlns="http://www.w3.org/2000/svg"
     viewBox="0 0 24 24"
-    width="22"
-    height="22"
+    width="25"
+    height="25"
     fill="none"
-    stroke="#f0506e"
-    strokeWidth="3"
+    stroke="#B2200F"
+    strokeWidth="2"
     strokeLinecap="round"
     strokeLinejoin="round"
     aria-hidden="true"
@@ -160,6 +145,23 @@ const RibbonIcon = () => (
     <path d="M14 12l4 9" />
   </svg>
 );
+
+// Decorative circles
+function CircleRow({ count = 17, className = "" }) {
+  return (
+    <div
+      className={`flex items-center justify-between gap-3 overflow-hidden px-4 sm:px-8 ${className}`}
+      aria-hidden="true"
+    >
+      {Array.from({ length: count }).map((_, index) => (
+        <span
+          key={index}
+          className="h-5 w-5 shrink-0 rounded-full border border-[#CA571F]/40 bg-[#F7CA60] shadow-sm sm:h-6 sm:w-6"
+        />
+      ))}
+    </div>
+  );
+}
 
 function CommunityHome() {
   const [latestPosts, setLatestPosts] = useState([]);
@@ -185,380 +187,434 @@ function CommunityHome() {
   }, []);
 
   return (
-    <div className="w-full bg-[#fff7f7]">
+    <main className="w-full overflow-hidden bg-[#EFD8A5]/20 text-[#481706]">
+
       {/* HERO SECTION */}
-      <section className="relative min-h-[240px] overflow-hidden border-b-2 border-l border-t border-[#e5a3a3] border-t-[#d9534f] bg-[#fff3f3]">
-        <span className="absolute left-[6%] top-6 inline-flex items-center gap-2 rounded-full bg-[#fcd5d9] px-3 py-1 text-[10px] font-semibold text-[#c81e3a]">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            width="12"
-            height="12"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path d="M12 21s-7-4.35-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.65-7 10-7 10Z" />
-          </svg>
-          HIV Awareness &amp; Community
-        </span>
+      <section className="relative isolate min-h-[480px] overflow-hidden bg-[#EFD8A5] sm:min-h-[520px]">
 
-        <div className="relative z-10 mx-auto flex max-w-[760px] flex-col items-center px-6 pb-8 pt-8 text-center">
-          <h1 className="text-4xl font-semibold text-[#1a1a1a] sm:text-5xl">
-            Welcome to <span className="font-bold text-[#e11d1d]">Hive</span>
-            <span className="text-[10px] text-[#1a1a1a]">.</span>
-          </h1>
+        <div className="pointer-events-none absolute -right-24 -top-28 h-[360px] w-[360px] rounded-full border-[35px] border-[#F7CA60]/40" />
+        <div className="pointer-events-none absolute -bottom-32 -left-24 h-[300px] w-[300px] rounded-full bg-[#EFAD32]/20" />
 
-          <p className="mt-8 max-w-[520px] text-xs leading-relaxed text-[#8b2d2d] sm:text-[13px]">
-            A safe, supportive community dedicated to HIV education, awareness,
-            and prevention. Together, we can break stigma and build
-            understanding.
-          </p>
+        <div className="relative z-10 mx-auto flex min-h-[480px] max-w-7xl items-center px-6 py-16 sm:min-h-[520px] sm:px-10 lg:px-16">
 
-          <Link
-            to={LEARN_PATH}
-            className="mt-9 inline-flex items-center gap-2 rounded-xl bg-[#c24545] px-9 py-3 text-lg font-black uppercase tracking-wide text-white shadow-[0_4px_0_rgba(0,0,0,0.2)] transition hover:bg-[#ad3a3a]"
-            style={{ textShadow: "2px 2px 0 rgba(0,0,0,0.45)" }}
-          >
-            Learn More
-            <span aria-hidden="true">→</span>
-          </Link>
+          <div className="max-w-2xl text-center sm:text-left">
+
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#CA571F]/30 bg-white/50 px-4 py-2 text-xs font-bold uppercase tracking-[0.15em] text-[#B2200F]">
+              <span className="h-2 w-2 rounded-full bg-[#B2200F]" />
+              HIV Education &amp; Awareness
+            </span>
+
+            <h1 className="mt-7 text-4xl font-extrabold leading-tight tracking-tight text-[#481706] sm:text-5xl lg:text-6xl">
+              Welcome to
+              <span className="block text-[#B2200F]">HIVe.</span>
+            </h1>
+
+            <p className="mx-auto mt-5 max-w-xl text-sm leading-7 text-[#5F2609] sm:mx-0 sm:text-base">
+              A safe and supportive space for HIV education, awareness, and
+              prevention. Together, we can break stigma, share knowledge, and
+              build a more informed community.
+            </p>
+
+            <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row">
+
+              <Link
+                to={LEARN_PATH}
+                className="inline-flex items-center justify-center gap-3 rounded-xl bg-[#B2200F] px-8 py-3.5 text-sm font-bold text-white shadow-[0_5px_0_#481706] transition duration-200 hover:-translate-y-1 hover:bg-[#CA571F] hover:shadow-[0_7px_0_#481706] active:translate-y-1 active:shadow-none"
+              >
+                Explore HIVe
+                <ArrowIcon />
+              </Link>
+
+              <Link
+                to={FEED_PATH}
+                className="inline-flex items-center justify-center rounded-xl border-2 border-[#5F2609] bg-white/40 px-8 py-3.5 text-sm font-bold text-[#5F2609] transition hover:bg-white"
+              >
+                Visit Community
+              </Link>
+
+            </div>
+
+            <div className="mt-10 flex flex-wrap items-center justify-center gap-5 text-xs font-semibold text-[#5F2609] sm:justify-start">
+              <span className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-[#B2200F]" />
+                Education
+              </span>
+
+              <span className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-[#CA571F]" />
+                Awareness
+              </span>
+
+              <span className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-[#E28D26]" />
+                Support
+              </span>
+            </div>
+
+          </div>
+
+          {/* GAME CHARACTER */}
+          <img
+            src={gameCharacter}
+            alt="HIVe game character"
+            className="pointer-events-none absolute bottom-0 right-0 z-0 hidden h-[90%] max-w-[43%] object-contain object-bottom sm:block lg:h-full"
+          />
+
         </div>
-
-        <img
-          src={heroCharacter}
-          alt="HIVe mascot waving"
-          className="pointer-events-none absolute bottom-0 right-0 hidden h-[125%] w-auto max-w-[40%] object-contain object-bottom sm:block"
-        />
       </section>
 
-      {/* CIRCLES AND INFORMATION CARDS */}
-      <section className="pb-8 pt-8">
-        <CircleRow />
+      {/* DECORATIVE DIVIDER */}
+      <div className="bg-[#481706] py-3">
+        <CircleRow count={17} />
+      </div>
 
-        <div className="mx-auto mt-10 grid max-w-[900px] grid-cols-1 gap-8 px-6 md:grid-cols-3">
-          {infoCards.map((item) => (
-            <article
-              key={item.title}
-              className={`relative flex min-h-[280px] flex-col items-center border-2 px-6 pb-4 pt-9 text-center shadow-[0_3px_6px_rgba(0,0,0,0.12)] ${item.card}`}
-            >
-              <span
-                className="absolute left-1/2 top-0 h-0 w-0 -translate-x-1/2 border-x-[31px] border-t-[20px] border-x-transparent border-t-[#c47a2b]"
-                aria-hidden="true"
-              />
+      {/* INFORMATION SECTION */}
+      <section className="bg-[#EFD8A5]/20 px-6 py-20 sm:px-10">
 
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                width="26"
-                height="26"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className={item.iconColor}
-                aria-hidden="true"
+        <div className="mx-auto max-w-7xl">
+
+          <div className="mx-auto mb-12 max-w-2xl text-center">
+
+            <span className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#CA571F]">
+              Discover HIVe
+            </span>
+
+            <h2 className="mt-3 text-3xl font-extrabold text-[#481706] sm:text-4xl">
+              Knowledge starts here.
+            </h2>
+
+            <p className="mt-4 text-sm leading-7 text-[#5F2609]/80 sm:text-base">
+              Explore helpful resources and discover ways to become more
+              informed, connected, and empowered.
+            </p>
+
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+
+            {infoCards.map((item) => (
+              <article
+                key={item.title}
+                className="group relative flex min-h-[320px] flex-col overflow-hidden rounded-2xl border border-[#E28D26]/40 bg-white p-7 shadow-[0_8px_25px_rgba(72,23,6,0.07)] transition duration-300 hover:-translate-y-2 hover:shadow-[0_15px_30px_rgba(72,23,6,0.13)]"
               >
-                {item.icon}
-              </svg>
 
-              <h3 className="mt-3 text-lg font-bold text-[#111]">
-                {item.title}
+                <div className="absolute right-5 top-4 text-4xl font-black text-[#EFD8A5]/70">
+                  {item.number}
+                </div>
+
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F7CA60]/40 text-[#B2200F] transition group-hover:bg-[#F7CA60]">
+
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="29"
+                    height="29"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    {item.icon}
+                  </svg>
+
+                </div>
+
+                <h3 className="mt-6 text-xl font-extrabold text-[#481706]">
+                  {item.title}
+                </h3>
+
+                <p className="mt-3 flex-1 text-sm leading-7 text-[#5F2609]/80">
+                  {item.text}
+                </p>
+
+                <Link
+                  to={item.to}
+                  className="mt-7 inline-flex w-fit items-center gap-2 text-sm font-extrabold text-[#B2200F] transition group-hover:gap-4"
+                >
+                  {item.linkLabel}
+                  <ArrowIcon />
+                </Link>
+
+                <div className="absolute bottom-0 left-0 h-1 w-full origin-left scale-x-0 bg-[#CA571F] transition-transform duration-300 group-hover:scale-x-100" />
+
+              </article>
+            ))}
+
+          </div>
+        </div>
+      </section>
+
+      {/* COMMUNITY POSTS SECTION */}
+      <section className="relative overflow-hidden bg-[#481706] px-6 py-20 sm:px-10">
+
+        <div className="pointer-events-none absolute -right-32 top-0 h-96 w-96 rounded-full border-[45px] border-white/[0.04]" />
+        <div className="pointer-events-none absolute -bottom-40 -left-20 h-96 w-96 rounded-full bg-[#CA571F]/10" />
+
+        <div className="relative z-10 mx-auto max-w-7xl">
+
+          <div className="mb-12 flex flex-col justify-between gap-6 md:flex-row md:items-end">
+
+            <div className="max-w-xl">
+
+              <span className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#F7CA60]">
+                Community voices
+              </span>
+
+              <h2 className="mt-3 text-3xl font-extrabold text-white sm:text-4xl">
+                Share. Connect. Support.
+              </h2>
+
+              <p className="mt-4 text-sm leading-7 text-[#EFD8A5]/80 sm:text-base">
+                Every voice matters. Discover conversations and experiences
+                shared by members of the HIVe community.
+              </p>
+
+            </div>
+
+            <Link
+              to={FEED_PATH}
+              className="inline-flex w-fit items-center gap-3 rounded-xl bg-[#F7CA60] px-6 py-3 font-extrabold text-[#481706] shadow-[0_4px_0_#CA571F] transition hover:-translate-y-1 hover:bg-[#EFAD32] hover:shadow-[0_6px_0_#CA571F]"
+            >
+              Explore Community
+              <ArrowIcon />
+            </Link>
+
+          </div>
+
+          {/* Latest posts */}
+          {latestPosts.length === 0 ? (
+
+            <div className="rounded-2xl border border-[#EFD8A5]/20 bg-white/5 px-6 py-14 text-center">
+
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#F7CA60]/15 text-[#F7CA60]">
+                <CommentIcon />
+              </div>
+
+              <h3 className="mt-5 text-lg font-bold text-white">
+                No community posts yet
               </h3>
 
-              <p className="mt-6 text-[15px] leading-relaxed text-[#222]">
-                {item.text}
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#EFD8A5]/70">
+                Community posts will appear here when members start sharing
+                their experiences.
               </p>
 
               <Link
-                to={item.to}
-                className="mt-auto pt-6 text-[11px] font-extrabold text-[#e11d1d] hover:underline"
+                to={FEED_PATH}
+                className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#F7CA60] hover:text-white"
               >
-                {item.linkLabel}
+                Visit the Community
+                <ArrowIcon />
               </Link>
-            </article>
-          ))}
-        </div>
 
-        <CircleRow className="mt-10" />
-      </section>
-
-      {/* SHARE YOUR EXPERIENCE */}
-      <section
-        className="relative min-h-[540px] overflow-hidden border-t border-[#2b4a6e] pb-8 pt-[88px]"
-        style={{
-          backgroundColor: "#4f86bf",
-          backgroundImage:
-            "repeating-linear-gradient(90deg, rgba(0,0,0,0.14) 0, rgba(0,0,0,0.14) 3px, transparent 3px, transparent 190px)",
-        }}
-      >
-        <span className="absolute left-[8%] top-3 z-20 w-[300px] max-w-[80%] rounded-2xl bg-[#c81e1e] py-2.5 text-center text-sm font-black uppercase tracking-wide text-white shadow-[0_4px_0_rgba(0,0,0,0.4)] md:left-[37%] md:w-[340px]">
-          Share your experience!
-        </span>
-
-        {/* Dotted curve */}
-        <svg
-          className="pointer-events-none absolute left-[calc(37%+330px)] top-[30px] z-20 hidden h-[60px] w-[130px] lg:block"
-          viewBox="0 0 130 60"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path
-            d="M0 8 C 40 6, 90 16, 124 50"
-            stroke="#c81e1e"
-            strokeWidth="9"
-            strokeLinecap="round"
-            strokeDasharray="0 22"
-          />
-        </svg>
-
-        {/* Decorative pole */}
-        <div
-          className="pointer-events-none absolute bottom-0 left-[79%] top-0 z-10 hidden w-[14px] border-x-2 border-[#2b2b2b] bg-[#fde8e8] md:block"
-          aria-hidden="true"
-        />
-
-        {/* Latest community posts */}
-        <div className="relative z-20 flex flex-col gap-6 px-4 md:px-0">
-          {latestPosts.length === 0 ? (
-            <div className="mx-auto w-full max-w-[520px] rounded-xl border border-[#2b2b2b] bg-white px-5 py-6 text-center text-sm text-[#6b6b6b] shadow-[3px_3px_0_#111] md:ml-[4%] md:mr-0">
-              No posts yet. Be the first to share your experience with the
-              community.
             </div>
+
           ) : (
-            latestPosts.map((post, index) => {
-              const style =
-                categoryStyles[post.category] || categoryStyles.Others;
 
-              return (
-                <Link
-                  key={post.id}
-                  to={FEED_PATH}
-                  className={`relative block w-full rounded-xl border border-[#2b2b2b] bg-white py-2.5 pl-12 pr-10 shadow-[3px_3px_0_#111] transition hover:-translate-y-0.5 md:w-[60%] ${
-                    cardOffsets[index % cardOffsets.length]
-                  }`}
-                >
-                  <span
-                    className={`absolute -left-3 top-1/2 h-9 w-9 -translate-y-1/2 rounded-full ${style.avatar}`}
-                    aria-hidden="true"
-                  />
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
 
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span
-                        className={`shrink-0 rounded-full px-3 py-0.5 text-[10px] font-bold ${style.pill}`}
-                      >
-                        {post.category}
+              {latestPosts.map((post) => {
+                const categoryClass =
+                  categoryStyles[post.category] || categoryStyles.Others;
+
+                return (
+                  <Link
+                    key={post.id}
+                    to={FEED_PATH}
+                    className="group relative flex min-h-[190px] flex-col rounded-2xl border border-[#EFD8A5]/20 bg-[#FFF9EC] p-6 shadow-lg transition duration-300 hover:-translate-y-1 hover:border-[#F7CA60] hover:shadow-[0_15px_30px_rgba(0,0,0,0.2)]"
+                  >
+
+                    <div className="flex items-center justify-between gap-3">
+
+                      <span className={`rounded-full px-3 py-1 text-[10px] font-extrabold uppercase tracking-wide ${categoryClass}`}>
+                        {post.category || "Others"}
                       </span>
 
-                      <span className="truncate text-[10px] font-semibold text-[#9f2f2f]">
-                        by: {post.author_display || "Community Member"}
-                      </span>
+                      <RibbonIcon />
+
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-3 text-[10px] text-[#444]">
-                      <span className="flex items-center gap-1">
-                        <HeartIcon />
-                        {post.likes_count ?? 0}
+                    <h3 className="mt-4 line-clamp-1 text-lg font-extrabold text-[#481706] transition group-hover:text-[#B2200F]">
+                      {post.title}
+                    </h3>
+
+                    <p className="mt-2 line-clamp-2 text-sm leading-6 text-[#5F2609]/80">
+                      {post.content}
+                    </p>
+
+                    <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-[#EFD8A5] pt-4">
+
+                      <span className="truncate text-xs font-semibold text-[#5F2609]/70">
+                        By {post.author_display || "Community Member"}
                       </span>
 
-                      <span className="flex items-center gap-1">
-                        <CommentIcon />
-                        {post.comments_count ?? 0}
-                      </span>
+                      <div className="flex items-center gap-4 text-xs font-semibold text-[#5F2609]/70">
+
+                        <span className="flex items-center gap-1.5">
+                          <HeartIcon />
+                          {post.likes_count ?? 0}
+                        </span>
+
+                        <span className="flex items-center gap-1.5">
+                          <CommentIcon />
+                          {post.comments_count ?? 0}
+                        </span>
+
+                      </div>
                     </div>
-                  </div>
 
-                  <p className="mt-1 truncate text-[10px] font-semibold text-[#a63a3a]">
-                    {post.title}
-                  </p>
+                  </Link>
+                );
+              })}
 
-                  <p className="truncate text-[10px] font-bold text-[#1a1a1a]">
-                    {post.content}
-                  </p>
-
-                  <span className="absolute -bottom-2 right-3">
-                    <RibbonIcon />
-                  </span>
-                </Link>
-              );
-            })
+            </div>
           )}
+
         </div>
 
+        {/* GAME CHARACTER */}
         <img
-          src={latestCharacter}
-          alt="HIVe mascot carrying groceries"
-          className="pointer-events-none absolute bottom-0 right-0 z-10 hidden h-full w-auto max-w-[30%] object-contain object-bottom md:block"
+          src={gameCharacter}
+          alt="HIVe game character"
+          className="pointer-events-none absolute bottom-0 right-0 hidden h-[280px] w-auto max-w-[25%] object-contain object-bottom opacity-20 lg:block"
         />
+
       </section>
 
-      {/* BOTTOM CIRCLES */}
-      <div className="border-t-2 border-[#555]/70 bg-[#fff7f7] py-3">
-        <CircleRow count={16} />
+      {/* DECORATIVE DIVIDER */}
+      <div className="bg-[#EFD8A5] py-4">
+        <CircleRow count={17} />
       </div>
 
       {/* FOOTER */}
-      <footer className="w-full bg-[#0f0f0f] text-[#d9d9d9]">
-        <div className="mx-auto w-full max-w-[1600px] px-6 py-12 sm:px-8 lg:px-12">
+      <footer className="w-full bg-[#2D1005] text-[#EFD8A5]">
+
+        <div className="mx-auto max-w-7xl px-6 py-14 sm:px-10">
+
           <div className="grid grid-cols-1 gap-12 lg:grid-cols-4">
-            {/* Brand and feedback */}
-            <div className="space-y-6">
+
+            {/* BRAND */}
+            <div className="lg:col-span-1">
+
               <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-[18px] bg-white shadow-sm">
+
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EFD8A5]">
                   <img
-                    src={logoBg}
+                    src={newLogo}
                     alt="HIVe logo"
-                    className="h-8 w-8 object-contain"
+                    className="h-11 w-11 object-contain"
                   />
                 </div>
 
-                <span className="font-extrabold text-white">HIVe</span>
+                <div>
+                  <h3 className="text-2xl font-extrabold text-white">
+                    HIVe
+                  </h3>
+
+                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#F7CA60]">
+                    Learn. Understand. Support.
+                  </p>
+                </div>
+
               </div>
 
-              <p className="max-w-[320px] text-[0.9rem] leading-relaxed text-[#cfcfcf]">
+              <p className="mt-6 max-w-sm text-sm leading-7 text-[#EFD8A5]/70">
                 An HIV awareness and behavioral analytics platform powered by
                 a mobile game and AI, promoting education without stigma.
               </p>
 
-              <div>
-                <label
-                  htmlFor="footer-feedback"
-                  className="mb-2 block text-sm font-semibold text-[#bfbfbf]"
-                >
-                  Send your feedback here
-                </label>
-
-                <div className="flex items-center gap-3">
-                  <input
-                    id="footer-feedback"
-                    type="text"
-                    placeholder="Share your thoughts..."
-                    className="w-full rounded-full bg-[#222] px-4 py-3 text-sm text-[#ddd] placeholder:text-[#8a8a8a] focus:outline-none focus:ring-2 focus:ring-[#c24545]"
-                  />
-
-                  <button
-                    type="button"
-                    aria-label="Send feedback"
-                    title="Send feedback"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#8a1b1b] text-white shadow-md transition hover:bg-[#a72a2a]"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      width="18"
-                      height="18"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="m22 2-7 20-4-9-9-4Z" />
-                      <path d="M22 2 11 13" />
-                    </svg>
-                  </button>
-                </div>
-
-                <p className="mt-2 text-xs text-[#888]">
-                  Feedback submission is not connected yet.
-                </p>
-              </div>
             </div>
 
-            {/* Footer navigation */}
-            <div className="lg:col-span-3">
-              <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
-                <div>
-                  <h4 className="mb-3 text-sm font-extrabold text-white">
-                    Platform
-                  </h4>
+            {/* PLATFORM */}
+            <div>
 
-                  <ul className="space-y-2 text-[0.95rem] text-[#9f9f9f]">
-                    <li>
-                      <Link
-                        to="/"
-                        className="transition-colors hover:text-white hover:underline"
-                      >
-                        HOME
-                      </Link>
-                    </li>
+              <h4 className="mb-5 text-sm font-extrabold uppercase tracking-wider text-[#F7CA60]">
+                Platform
+              </h4>
 
-                    <li>
-                      <Link
-                        to={FEED_PATH}
-                        className="transition-colors hover:text-white hover:underline"
-                      >
-                        COMMUNITY
-                      </Link>
-                    </li>
+              <ul className="space-y-3 text-sm text-[#EFD8A5]/75">
 
-                    <li>
-                      <Link
-                        to="/play"
-                        className="transition-colors hover:text-white hover:underline"
-                      >
-                        PLAY GAME
-                      </Link>
-                    </li>
+                <li>
+                  <Link to="/" className="transition hover:text-white">
+                    Home
+                  </Link>
+                </li>
 
-                    <li>
-                      <Link
-                        to={LEARN_PATH}
-                        className="transition-colors hover:text-white hover:underline"
-                      >
-                        LEARN HIV
-                      </Link>
-                    </li>
+                <li>
+                  <Link to={FEED_PATH} className="transition hover:text-white">
+                    Community
+                  </Link>
+                </li>
 
-                    <li>
-                      <Link
-                        to={CLINICS_PATH}
-                        className="transition-colors hover:text-white hover:underline"
-                      >
-                        CLINIC DIRECTORY
-                      </Link>
-                    </li>
-                  </ul>
-                </div>
+                <li>
+                  <Link to="/play" className="transition hover:text-white">
+                    Play Game
+                  </Link>
+                </li>
 
-                <div>
-                  <h4 className="mb-3 text-sm font-extrabold text-white">
-                    Resources
-                  </h4>
+                <li>
+                  <Link to={LEARN_PATH} className="transition hover:text-white">
+                    Learn HIV
+                  </Link>
+                </li>
 
-                  <ul className="space-y-2 text-[0.95rem] text-[#9f9f9f]">
-                    <li className="opacity-60">FAQ</li>
-                    <li className="opacity-60">Data Transparency</li>
-                    <li className="opacity-60">Accessibility</li>
-                  </ul>
-                </div>
+                <li>
+                  <Link to={CLINICS_PATH} className="transition hover:text-white">
+                    Clinic Directory
+                  </Link>
+                </li>
 
-                <div>
-                  <h4 className="mb-3 text-sm font-extrabold text-white">
-                    Legal
-                  </h4>
-
-                  <ul className="space-y-2 text-[0.95rem] text-[#9f9f9f]">
-                    <li className="opacity-60">Privacy Policy</li>
-                    <li className="opacity-60">Terms of Service</li>
-                    <li className="opacity-60">Contact</li>
-                  </ul>
-                </div>
-              </div>
+              </ul>
             </div>
-          </div>
-        </div>
 
-        {/* Copyright */}
-        <div className="border-t border-[#232323] bg-[#0b0b0b] py-4">
-          <div className="mx-auto w-full max-w-[1600px] px-6 text-sm text-[#7f7f7f] sm:px-8 lg:px-12">
-            © 2026 HIVe. All rights reserved.
+            {/* RESOURCES */}
+            <div>
+
+              <h4 className="mb-5 text-sm font-extrabold uppercase tracking-wider text-[#F7CA60]">
+                Resources
+              </h4>
+
+              <ul className="space-y-3 text-sm text-[#EFD8A5]/50">
+                <li>FAQ</li>
+                <li>Data Transparency</li>
+                <li>Accessibility</li>
+              </ul>
+
+            </div>
+
+            {/* LEGAL */}
+            <div>
+
+              <h4 className="mb-5 text-sm font-extrabold uppercase tracking-wider text-[#F7CA60]">
+                Legal
+              </h4>
+
+              <ul className="space-y-3 text-sm text-[#EFD8A5]/50">
+                <li>Privacy Policy</li>
+                <li>Terms of Service</li>
+                <li>Contact</li>
+              </ul>
+
+            </div>
+
           </div>
+
+          {/* COPYRIGHT */}
+          <div className="mt-14 flex flex-col gap-3 border-t border-[#EFD8A5]/15 pt-6 text-xs text-[#EFD8A5]/50 sm:flex-row sm:items-center sm:justify-between">
+
+            <p>© 2026 HIVe. All rights reserved.</p>
+
+            <p className="font-semibold tracking-wide text-[#F7CA60]/70">
+              Education • Awareness • Prevention
+            </p>
+
+          </div>
+
         </div>
       </footer>
-    </div>
+
+    </main>
   );
 }
 

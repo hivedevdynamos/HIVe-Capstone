@@ -2,8 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { API_BASE, UserContext, getCookie } from "../../UserContext.jsx";
-import ribbon from "../../assets/ribbon.png";
-import logoXBg from "../../assets/logo-x bg.png";
+
 
 function ClinicAppointments() {
   const navigate = useNavigate();
@@ -720,80 +719,6 @@ function ClinicAppointments() {
             </p>
           </div>
         )}
-
-        {/* Footer */}
-        <footer className="mt-10 min-h-[320px] w-full border-t-[4px] border-[#0b7a1b] bg-[#eef8e8] text-[#2f4a2b]">
-          <div className="mx-auto max-w-[1600px] px-4 py-10 sm:px-6 lg:px-10">
-            <div className="grid gap-10 lg:grid-cols-[1.1fr_0.8fr_1fr] lg:gap-16">
-              <div className="space-y-5">
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex h-[50px] w-[50px] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#ff3b3b] bg-[#FFCECE] p-1.5">
-                    <img
-                      src={ribbon}
-                      alt="HIVe ribbon icon"
-                      className="h-full w-full object-contain"
-                    />
-                  </div>
-                  <div className="flex items-center justify-center overflow-hidden">
-                    <img
-                      src={logoXBg}
-                      alt="HIVe wordmark"
-                      className="h-auto max-h-[40px] w-auto max-w-[150px] object-contain"
-                    />
-                  </div>
-                </div>
-                <p className="max-w-[320px] text-[0.92rem] leading-relaxed text-[#466243]">
-                  A comprehensive clinic portal supporting HIV education,
-                  testing services, and patient care management.
-                </p>
-              </div>
-
-              <div>
-                <h3 className="text-[1.25rem] font-medium uppercase tracking-[0.04em]">
-                  Quick Links
-                </h3>
-                <ul className="mt-6 space-y-2 text-[0.92rem]">
-                  {quickLinks.map((item) => (
-                    <li key={item.label}>
-                      <button
-                        type="button"
-                        onClick={() => navigate(item.path)}
-                        className="text-left transition-colors hover:text-[#0b7a1b] hover:underline"
-                      >
-                        {item.label}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div>
-                <h3 className="text-[1.25rem] font-medium uppercase tracking-[0.04em]">
-                  Health Resources
-                </h3>
-                <ul className="mt-6 space-y-2 text-[0.92rem]">
-                  {healthResources.map((item) => (
-                    <li key={item.label}>
-                      <a
-                        href={item.href}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 hover:text-[#0b7a1b] hover:underline"
-                      >
-                        <span>{item.label}</span>
-                        <span aria-hidden="true">↗</span>
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-
-            <div className="mt-10 border-t border-[#0b7a1b] pt-5 text-center text-[0.88rem] text-[#4e694a]">
-              © 2026 Hive Public Health Platform. All rights reserved.
-            </div>
-          </div>
-        </footer>
       </div>
 
       {/* BOOK APPOINTMENT MODAL — independent modal */}

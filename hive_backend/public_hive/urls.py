@@ -103,5 +103,12 @@ urlpatterns = [
     "admin/community-reports/<int:report_id>/update-status/",
     views.update_admin_community_report_status,
     name="update-admin-community-report-status",
-),
+    ),
+    
+    # Official HIV educational posts
+    path(
+        "official-posts/",
+        views.official_posts,
+        name="official_posts",
+    ),
 ]

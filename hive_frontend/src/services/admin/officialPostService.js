@@ -1,9 +1,10 @@
+
 import axiosClient from "../apiClient.js";
 
 const API_ENDPOINTS = {
-    LIST:          "/official_post/list/",
-    UPDATE_LINES:  (id) => `/official_post/${id}/update-lines/`,
-    TOGGLE_STATUS: (id) => `/official_post/${id}/toggle-status/`,
+    LIST: "/official_posts/list/",
+    UPDATE_LINES: (id) => `/official_posts/${id}/update-lines/`,
+    TOGGLE_STATUS: (id) => `/official_posts/${id}/toggle-status/`,
 };
 
 const officialPostService = {
@@ -35,7 +36,9 @@ const officialPostService = {
 
     toggleStatus: async (id) => {
         try {
-            const response = await axiosClient.post(API_ENDPOINTS.TOGGLE_STATUS(id));
+            const response = await axiosClient.post(
+                API_ENDPOINTS.TOGGLE_STATUS(id)
+            );
             return response.data;
         } catch (error) {
             const errorMsg = error.response?.data?.error || error.message;

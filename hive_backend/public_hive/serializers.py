@@ -2,6 +2,9 @@ from pathlib import Path
 
 from rest_framework import serializers
 
+from django.conf import settings
+from supabase import create_client
+
 from .models import (
     ClinicAppointment,
     CommunityPost,
@@ -12,6 +15,8 @@ from .models import (
     CommunityPostReport,
     ClinicService,
     ClinicServiceDocument,
+    OfficialPost,
+    OfficialPostLine,
 )
 
 
@@ -168,6 +173,10 @@ class CommunityReactionSerializer(serializers.ModelSerializer):
         ]
 
 class ClinicServiceDocumentSerializer(serializers.ModelSerializer):
+    file = serializers.SerializerMethodField()
+    original_name = serializers.SerializerMethodField()
+    uploaded_at = serializers.SerializerMethodField()
+
     class Meta:
         model = ClinicServiceDocument
         fields = [
@@ -177,6 +186,51 @@ class ClinicServiceDocumentSerializer(serializers.ModelSerializer):
             "uploaded_at",
         ]
         read_only_fields = fields
+
+    def get_file(self, obj):
+        if obj.proof_id and obj.proof.proof_document:
+            try:
+                stored_path = obj.proof.proof_document.name
+                bucket_name, storage_path = stored_path.split("/", 1)
+
+                supabase = create_client(
+                    settings.SUPABASE_URL,
+                    settings.SUPABASE_SERVICE_ROLE_KEY,
+                )
+
+                result = supabase.storage.from_(
+                    bucket_name
+                ).get_public_url(storage_path)
+
+                if isinstance(result, dict):
+                    return (
+                        result.get("publicURL")
+                        or result.get("publicUrl")
+                    )
+
+                return result
+
+            except Exception as error:
+                print("Could not retrieve clinic service document URL:", error)
+                return None
+
+        # Temporary fallback for records not yet migrated.
+        try:
+            return obj.file.url if obj.file else None
+        except Exception:
+            return None
+
+    def get_original_name(self, obj):
+        if obj.proof_id:
+            return obj.proof.proof_name
+
+        return obj.original_name
+
+    def get_uploaded_at(self, obj):
+        if obj.proof_id:
+            return obj.proof.proof_created_at
+
+        return obj.uploaded_at
 
 
 class ClinicServiceSerializer(serializers.ModelSerializer):
@@ -400,4 +454,31 @@ class CommunityPostReportSerializer(serializers.ModelSerializer):
             "post",
             "reported_by",
             "created_at",
+        ]
+        
+class OfficialPostLineSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OfficialPostLine
+        fields = [
+            "line_id",
+            "line_order",
+            "line_content",
+        ]
+
+
+class OfficialPostSerializer(serializers.ModelSerializer):
+    lines = OfficialPostLineSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = OfficialPost
+        fields = [
+            "offpost_id",
+            "offpost_section_key",
+            "offpost_title",
+            "offpost_status",
+            "offpost_image",
+            "offpost_text",
+            "offpost_created_at",
+            "offpost_updated_at",
+            "lines",
         ]

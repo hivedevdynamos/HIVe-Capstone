@@ -4,7 +4,7 @@ import { getCookie, UserContext, API_BASE } from "../../UserContext.jsx";
 import axios from "axios";
 import { useMutation } from "@tanstack/react-query";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
-import logo from "../../assets/logo.png";
+import logo from "../../assets/new_logo.png";
 import emailIcon from "../../assets/email.png";
 import passwordIcon from "../../assets/password.png";
 
@@ -140,7 +140,7 @@ function ClinicLogin() {
           {/* Logo and Heading */}
           <div className="text-center mb-8">
             <div className="flex justify-center mb-4">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-sm overflow-hidden">
+              <div className="flex h-12 w-16 items-center justify-center rounded-full bg-white shadow-sm overflow-hidden">
                 <img
                   src={logo}
                   alt="HIVe Logo"

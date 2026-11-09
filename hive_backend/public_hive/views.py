@@ -42,6 +42,7 @@ from .models import (
     CommunityCommentReaction,
     CommunityPostReport,
     CommunityPostMedia,
+    OfficialPost,
 )
 
 from .serializers import (
@@ -53,7 +54,10 @@ from .serializers import (
     CommunityCommentSerializer,
     CommunityReactionSerializer,
     CommunityPostReportSerializer,
+    OfficialPostSerializer,
 )
+
+from rest_framework.permissions import IsAuthenticated, AllowAny
 
 
 # =========================================================
@@ -580,11 +584,15 @@ def _upload_post_media(supabase, post, files):
                 print("Community media cleanup failed:", cleanup_error)
         raise
 
+
+
+
 @api_view(["GET", "POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([AllowAny])
 @parser_classes([MultiPartParser, FormParser, JSONParser])
 def community_posts(request):
 
+    # GET: Anyone can view community posts.
     if request.method == "GET":
         posts = (
             CommunityPost.objects
@@ -610,7 +618,16 @@ def community_posts(request):
             status=status.HTTP_200_OK,
         )
 
-    # ── POST: create a post with optional photos/videos ──────────────────────
+    # POST: Only authenticated users can create posts.
+    if not request.user or not request.user.is_authenticated:
+        return Response(
+            {
+                "success": False,
+                "message": "Please log in to create a community post.",
+            },
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
     files = request.FILES.getlist("media")
 
     media_error = _validate_post_media(files)
@@ -668,6 +685,7 @@ def community_posts(request):
         },
         status=status.HTTP_201_CREATED,
     )
+
 
 
 # =========================================================
@@ -752,21 +770,95 @@ def clinic_services(request):
     validated_data = serializer.validated_data.copy()
     files = validated_data.pop("documents", [])
 
-    # Save the service and its documents.
-    with transaction.atomic():
-        service = ClinicService.objects.create(
-            clinic=request.user,
-            title=validated_data["title"],
-            category=validated_data["category"],
-            description=validated_data["description"],
-            status=ClinicService.STATUS_PENDING,
-        )
+   
+    # Save the service and upload documents to Supabase.
+    uploaded_paths = []
 
-        for uploaded_file in files:
-            ClinicServiceDocument.objects.create(
-                service=service,
-                file=uploaded_file,
-                original_name=uploaded_file.name,
+    try:
+            supabase = create_client(
+                settings.SUPABASE_URL,
+                settings.SUPABASE_SERVICE_ROLE_KEY,
+            )
+
+            with transaction.atomic():
+                service = ClinicService.objects.create(
+                    clinic=request.user,
+                    title=validated_data["title"],
+                    category=validated_data["category"],
+                    description=validated_data["description"],
+                    status=ClinicService.STATUS_PENDING,
+                )
+
+                for uploaded_file in files:
+                    original_name = uploaded_file.name
+
+                    # Prevent documents with identical names from overwriting
+                    # each other in Supabase Storage.
+                    uploaded_file.name = (
+                        f"service_{service.pk}_{uuid.uuid4().hex}_"
+                        f"{original_name}"
+                    )
+
+                    try:
+                        # Use the required Supabase bucket and folder.
+                        bucket = "clinic_documents"
+                        storage_path = (
+                            f"clinic_documents/{uploaded_file.name}"
+                        )
+
+                        content_type = (
+                            getattr(uploaded_file, "content_type", None)
+                            or "application/octet-stream"
+                        )
+
+                        uploaded_file.seek(0)
+                        file_bytes = uploaded_file.read()
+
+                        # Upload the actual file to Supabase Storage.
+                        supabase.storage.from_(bucket).upload(
+                            storage_path,
+                            file_bytes,
+                            {
+                                "upsert": "true",
+                                "content-type": content_type,
+                            },
+                        )
+
+                        uploaded_paths.append((bucket, storage_path))
+
+                    finally:
+                        uploaded_file.name = original_name
+
+                    proof = Proof.objects.create(
+                        proof_name=original_name,
+                        proof_document=f"{bucket}/{storage_path}",
+                        proof_is_signup=False,
+                        up_id=user_profile,
+                    )
+
+                    ClinicServiceDocument.objects.create(
+                        service=service,
+                        proof=proof,
+                        file="",
+                        original_name=original_name,
+                    )
+
+    except Exception as error:
+            # Remove files already uploaded if the database operation fails.
+            for bucket, storage_path in uploaded_paths:
+                try:
+                    supabase.storage.from_(bucket).remove([storage_path])
+                except Exception as cleanup_error:
+                    print("Supabase cleanup failed:", cleanup_error)
+
+            print("Clinic service document upload failed:", error)
+
+            return Response(
+                {
+                    "success": False,
+                    "message": "Unable to save the clinic service documents.",
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
     # Notify administrators after the service has been saved.
@@ -1266,8 +1358,6 @@ def _clinic_update_data(update):
         "proof_name": proof.proof_name if proof else None,
         "proof_document": str(proof.proof_document) if proof else None,
     }
-
-
 # =========================================================
 # CLINIC UPDATES
 # =========================================================
@@ -1501,8 +1591,6 @@ def clinic_updates(request):
         },
         status=status.HTTP_201_CREATED,
     )
-
-
 # =========================================================
 # ADMINISTRATOR CLINIC UPDATE APPROVAL
 # =========================================================
@@ -1649,6 +1737,7 @@ def admin_clinic_updates(request):
 # ============================================================
 
 @api_view(["GET", "POST"])
+@permission_classes([AllowAny])
 def community_post_comments(request, post_id):
     post = get_object_or_404(
         CommunityPost,
@@ -2117,6 +2206,36 @@ def update_admin_community_report_status(request, report_id):
                     else None
                 ),
             },
+        },
+        status=status.HTTP_200_OK,
+    )
+    
+
+
+# =========================================================
+# OFFICIAL HIV EDUCATIONAL POSTS
+# =========================================================
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def official_posts(request):
+    posts = (
+        OfficialPost.objects
+        .filter(
+            offpost_status__iexact="published",
+            offpost_deleted_at__isnull=True,
+        )
+        .prefetch_related("lines")
+        .order_by("offpost_section_key", "offpost_id")
+    )
+
+    serializer = OfficialPostSerializer(posts, many=True)
+
+    return Response(
+        {
+            "success": True,
+            "count": posts.count(),
+            "posts": serializer.data,
         },
         status=status.HTTP_200_OK,
     )

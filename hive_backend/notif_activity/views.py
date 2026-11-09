@@ -8,7 +8,7 @@ from auth_system.models import UserProfile
 from .models import Notification, ActivityLog
 from .serializers import NotificationSerializer, ActivityLogSerializer
 
-
+from django.utils import timezone
 
 def get_user_profile(request):
     """
@@ -164,7 +164,8 @@ def mark_notification_read(request, notif_id):
                 {'error': 'Superuser cannot mark notifications as read. Please use a proper admin account.'},
                 status=status.HTTP_403_FORBIDDEN
             )
-
+        notification.notif_is_read = True
+        notification.notif_read_at = timezone.now()
         notifications_qs = get_notification_queryset(request)
         notification = notifications_qs.get(notif_id=notif_id)
         notification.notif_is_read = True
@@ -193,27 +194,33 @@ def mark_all_notifications_read(request):
     try:
         if request.user.is_superuser and get_user_profile(request) is None:
             return Response(
-                {'error': 'Superuser cannot mark notifications as read. Please use a proper admin account.'},
+                {
+                    'error': 'Superuser cannot mark notifications as read. Please use a proper admin account.'
+                },
                 status=status.HTTP_403_FORBIDDEN
             )
 
         user_profile = get_user_profile(request)
+
         Notification.objects.filter(
             notif_recipient=user_profile,
             notif_is_read=False
-        ).update(notif_is_read=True)
+        ).update(
+            notif_is_read=True,
+            notif_read_at=timezone.now()
+        )
 
         return Response({
             'data': None,
             'message': 'All notifications marked as read.',
             'success': True,
         })
+
     except Exception as e:
         return Response(
             {'error': str(e)},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
-
 
 # ─── ACTIVITY LOGS ────────────────────────────────────────────────────────────
 

@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import clinicTop from "../../assets/clinicTop.png";
@@ -7,53 +7,80 @@ import clinicDoc from "../../assets/clinicDoc.png";
 import logoBg from "../../assets/logo-x bg.png";
 
 const COLORS = {
-  blueBg: "#A7C9FF",
-  pink: "#D912B8",
-  purple: "#AF16E7",
-  mint: "#15A31A",
-  darkBlue: "#3C3994",
-  brown: "#981919",
-  yellow: "#FEF3C7",
+  dark: "#481706",
+  brown: "#5F2609",
+  red: "#B2200F",
+  orange: "#CA571F",
+  amber: "#E28D26",
+  gold: "#EFAD32",
+  yellow: "#F7CA60",
+  cream: "#EFD8A5",
+  white: "#FFF9EE",
 };
 
-const accentStyles = {
-  pink: {
-    border: COLORS.pink,
-    badgeBg: "#FBE3F6",
-    badgeText: COLORS.pink,
-    text: COLORS.pink,
+// DEMO DATA ONLY — replace with approved clinic API records later.
+const CLINICS = [
+  {
+    id: 1,
+    name: "Davao City Health Office",
+    address: "Davao City, Davao del Sur",
+    region: "Davao Region",
+    type: "Testing",
+    cost: "Free",
+    services: ["HIV Testing", "Counseling", "Consultation"],
+    phone: "Not provided",
+    lat: 7.0644,
+    lng: 125.6087,
   },
-  purple: {
-    border: COLORS.purple,
-    badgeBg: "#F5E3FC",
-    badgeText: COLORS.purple,
-    text: COLORS.purple,
+  {
+    id: 2,
+    name: "Southern Philippines Medical Center",
+    address: "Bajada, Davao City",
+    region: "Davao Region",
+    type: "Treatment",
+    cost: "Low Cost",
+    services: ["HIV Treatment", "Consultation", "Laboratory Services"],
+    phone: "Not provided",
+    lat: 7.0931,
+    lng: 125.6137,
   },
-  mint: {
-    border: COLORS.mint,
-    badgeBg: "#E1F9E2",
-    badgeText: COLORS.mint,
-    text: COLORS.mint,
+  {
+    id: 3,
+    name: "Cebu City Health Department",
+    address: "Cebu City, Cebu",
+    region: "Central Visayas",
+    type: "Testing",
+    cost: "Free",
+    services: ["HIV Testing", "Counseling", "Prevention"],
+    phone: "Not provided",
+    lat: 10.3157,
+    lng: 123.8854,
   },
-  blue: {
-    border: COLORS.darkBlue,
-    badgeBg: "#E5E4F7",
-    badgeText: COLORS.darkBlue,
-    text: COLORS.darkBlue,
+  {
+    id: 4,
+    name: "Cebu South Medical Center",
+    address: "Talisay City, Cebu",
+    region: "Central Visayas",
+    type: "Consultation",
+    cost: "Low Cost",
+    services: ["Consultation", "Testing", "Health Education"],
+    phone: "Not provided",
+    lat: 10.2447,
+    lng: 123.8494,
   },
-  yellow: {
-    border: "#B45309",
-    badgeBg: COLORS.yellow,
-    badgeText: "#92400E",
-    text: "#B45309",
+  {
+    id: 5,
+    name: "Manila Social Hygiene Clinic",
+    address: "Manila, Metro Manila",
+    region: "National Capital Region",
+    type: "Prevention",
+    cost: "Free",
+    services: ["HIV Testing", "Prevention", "Counseling"],
+    phone: "Not provided",
+    lat: 14.5995,
+    lng: 120.9842,
   },
-  neutral: {
-    border: "#D1D5DB",
-    badgeBg: "#F3F4F6",
-    badgeText: "#4B5563",
-    text: "#4B5563",
-  },
-};
+];
 
 function PinIcon({ className = "h-4 w-4" }) {
   return (
@@ -65,9 +92,26 @@ function PinIcon({ className = "h-4 w-4" }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
+      aria-hidden="true"
     >
       <path d="M12 21s-7-6.1-7-11a7 7 0 1114 0c0 4.9-7 11-7 11z" />
       <circle cx="12" cy="10" r="2.5" />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      className="h-4 w-4 shrink-0"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="M21 21l-4.3-4.3" />
     </svg>
   );
 }
@@ -82,444 +126,503 @@ function PhoneIcon({ className = "h-4 w-4" }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
+      aria-hidden="true"
     >
       <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.13.96.36 1.9.68 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.91.32 1.85.55 2.81.68A2 2 0 0122 16.92z" />
     </svg>
   );
 }
 
-function MailIcon({ className = "h-4 w-4" }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-    >
-      <rect x="2" y="4" width="20" height="16" rx="2" />
-      <path d="M22 6l-10 7L2 6" />
-    </svg>
-  );
-}
-
-function ClockIcon({ className = "h-4 w-4" }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </svg>
-  );
-}
-
-function GlobeIcon({ className = "h-4 w-4" }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M3 12h18M12 3c2.5 2.6 4 6 4 9s-1.5 6.4-4 9c-2.5-2.6-4-6-4-9s1.5-6.4-4-9z" />
-    </svg>
-  );
-}
-
-function BookmarkIcon({ className = "h-4 w-4" }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-    >
-      <path d="M19 21l-7-4-7 4V5a2 2 0 012-2h10a2 2 0 012 2v16z" />
-    </svg>
-  );
-}
-
-function ShareIcon({ className = "h-4 w-4" }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-    >
-      <circle cx="18" cy="5" r="2.5" />
-      <circle cx="6" cy="12" r="2.5" />
-      <circle cx="18" cy="19" r="2.5" />
-      <path d="M8.3 10.7l7.4-4.2M8.3 13.3l7.4 4.2" />
-    </svg>
-  );
-}
-
-function SearchIcon({ className = "h-4 w-4" }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-    >
-      <circle cx="11" cy="11" r="7" />
-      <path d="M21 21l-4.3-4.3" />
-    </svg>
-  );
-}
-
-function ChevronDownIcon({ className = "h-4 w-4" }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-    >
-      <path d="M6 9l6 6 6-6" />
-    </svg>
-  );
-}
-
-function ArrowRightIcon({ className = "h-4 w-4" }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-    >
-      <path d="M5 12h14M13 6l6 6-6 6" />
-    </svg>
-  );
-}
-
-function ListIcon({ className = "h-4 w-4" }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-    >
-      <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
-    </svg>
-  );
-}
-
-function MapPinIcon({ className = "h-4 w-4" }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-    >
-      <path d="M12 21s-7-6.1-7-11a7 7 0 1114 0c0 4.9-7 11-7 11z" />
-      <circle cx="12" cy="10" r="2.5" />
-    </svg>
-  );
-}
-
-function FilterDropdown({ icon, options = [], value, onChange }) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        className="flex items-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:border-gray-300"
-      >
-        {icon}
-        {value}
-        <ChevronDownIcon className="h-4 w-4 text-gray-400" />
-      </button>
-
-      {open && (
-        <>
-          <div className="absolute left-0 top-[calc(100%+6px)] z-30 w-44 overflow-hidden rounded-xl border border-gray-100 bg-white py-1.5 shadow-lg">
-            {options.length > 0 ? (
-              options.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => {
-                    onChange(option);
-                    setOpen(false);
-                  }}
-                  className={`block w-full px-4 py-2 text-left text-sm ${
-                    option === value
-                      ? "font-medium text-[#3C3994]"
-                      : "text-gray-600 hover:bg-gray-50"
-                  }`}
-                >
-                  {option}
-                </button>
-              ))
-            ) : (
-              <p className="px-4 py-2 text-sm text-gray-400">
-                No options available
-              </p>
-            )}
-          </div>
-
-          <button
-            type="button"
-            aria-label="Close filter menu"
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 z-20 cursor-default"
-          />
-        </>
-      )}
-    </div>
-  );
-}
-
 function DoctorPanel() {
   return (
-    <div className="row-span-2 hidden items-end justify-center lg:flex">
+    <div className="hidden items-end justify-center lg:flex">
       <img
         src={clinicDoc}
-        alt="Illustrated doctor mascot with a stethoscope"
-        className="h-[780px] w-auto max-w-none select-none object-contain"
+        alt="Illustrated doctor mascot"
+        className="max-h-[330px] w-auto select-none object-contain"
       />
     </div>
   );
 }
 
+function ClinicCard({ clinic, selected, onSelect }) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={`w-full rounded-2xl border bg-[#FFF9EE] p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+        selected
+          ? "border-[#B2200F] ring-2 ring-[#B2200F]/15"
+          : "border-[#E28D26]/30"
+      }`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F7CA60]/45 text-[#B2200F]">
+          <PinIcon className="h-5 w-5" />
+        </div>
+
+        <span className="rounded-full bg-[#F7CA60]/45 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-[#5F2609]">
+          Demo listing
+        </span>
+      </div>
+
+      <h3 className="mt-4 text-base font-bold text-[#481706]">
+        {clinic.name}
+      </h3>
+
+      <p className="mt-2 flex items-start gap-2 text-sm text-[#5F2609]/75">
+        <PinIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#CA571F]" />
+        {clinic.address}
+      </p>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {clinic.services.map((service) => (
+          <span
+            key={service}
+            className="rounded-full bg-[#EFD8A5]/70 px-3 py-1 text-xs font-medium text-[#5F2609]"
+          >
+            {service}
+          </span>
+        ))}
+      </div>
+
+      <div className="mt-4 flex items-center justify-between border-t border-[#E28D26]/20 pt-3">
+        <span className="text-xs font-semibold text-[#5F2609]">
+          {clinic.type}
+        </span>
+
+        <span className="text-xs font-bold text-[#B2200F]">
+          {clinic.cost}
+        </span>
+      </div>
+    </button>
+  );
+}
+
 function PublicClinicDirectory() {
-  const [viewMode, setViewMode] = useState("list");
   const [search, setSearch] = useState("");
-  const [location, setLocation] = useState("All Location");
+  const [location, setLocation] = useState("All Locations");
   const [type, setType] = useState("All Types");
-  const [cost, setCost] = useState("All Cost");
+  const [cost, setCost] = useState("All Costs");
+  const [viewMode, setViewMode] = useState("map");
+  const [selectedClinic, setSelectedClinic] = useState(null);
 
   useEffect(() => {
     document.title = "Clinic Directory | HIVe";
   }, []);
 
-  return (
-    <div
-      className="min-h-screen w-full overflow-x-hidden bg-[#A7C9FF] font-['Poppins',_sans-serif]"
-      style={{ backgroundColor: COLORS.blueBg }}
-    >
-      <div className="mx-auto w-full flex-1 px-4 sm:px-8 lg:px-12">
+  const filteredClinics = useMemo(() => {
+    return CLINICS.filter((clinic) => {
+      const searchText = search.toLowerCase().trim();
 
-        {/* Hero image - full width with a shorter height */}
-        <div className="m-0 w-full overflow-hidden p-0">
-          <img
-            src={clinicTop}
-            alt="Community members at an HIV outreach and support event"
-            className="block h-[180px] w-full object-cover sm:h-[240px] lg:h-[300px]"
-          />
+      const matchesSearch =
+        !searchText ||
+        clinic.name.toLowerCase().includes(searchText) ||
+        clinic.address.toLowerCase().includes(searchText) ||
+        clinic.services.some((service) =>
+          service.toLowerCase().includes(searchText)
+        );
+
+      const matchesLocation =
+        location === "All Locations" || clinic.region === location;
+
+      const matchesType =
+        type === "All Types" || clinic.type === type;
+
+      const matchesCost =
+        cost === "All Costs" || clinic.cost === cost;
+
+      return (
+        matchesSearch &&
+        matchesLocation &&
+        matchesType &&
+        matchesCost
+      );
+    });
+  }, [search, location, type, cost]);
+
+  const mapUrl = useMemo(() => {
+    const visibleClinics = filteredClinics.length
+      ? filteredClinics
+      : CLINICS;
+
+    const markers = visibleClinics
+      .map((clinic) => `${clinic.lat},${clinic.lng}`)
+      .join("~");
+
+    return `https://www.openstreetmap.org/export/embed.html?bbox=119.5%2C5.5%2C126.5%2C15.5&layer=mapnik&marker=7.0644%2C125.6087`;
+  }, [filteredClinics]);
+
+  return (
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#EFD8A5] font-['Poppins',_sans-serif] text-[#481706]">
+
+      {/* HERO */}
+      <section className="relative w-full overflow-hidden">
+        <img
+          src={clinicTop}
+          alt="Community members at an HIV outreach event"
+          className="block h-[190px] w-full object-cover sm:h-[250px] lg:h-[320px]"
+        />
+
+        <div className="absolute inset-0 bg-gradient-to-r from-[#481706]/80 via-[#481706]/40 to-transparent" />
+
+        <div className="absolute inset-0 flex items-center">
+          <div className="mx-auto w-full max-w-[1400px] px-6 sm:px-10 lg:px-16">
+            <span className="inline-flex rounded-full border border-[#F7CA60]/50 bg-[#481706]/50 px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-[#F7CA60] backdrop-blur-sm">
+              HIVe Clinic Directory
+            </span>
+
+            <h1 className="mt-3 text-3xl font-bold leading-tight text-white sm:text-4xl lg:text-5xl">
+              Find HIV Services
+              <span className="block text-[#F7CA60]">
+                Near You
+              </span>
+            </h1>
+
+            <p className="mt-3 max-w-md text-sm leading-relaxed text-white/90 sm:text-base">
+              Explore healthcare facilities and discover available
+              HIV-related services.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* MAIN CONTENT */}
+      <main className="mx-auto w-full max-w-[1400px] px-4 py-8 sm:px-8 lg:px-12 lg:py-12">
+
+        <div className="mb-7">
+          <p className="text-sm font-bold uppercase tracking-[0.18em] text-[#CA571F]">
+            Healthcare Access
+          </p>
+
+          <h2 className="mt-2 text-2xl font-bold text-[#481706] sm:text-3xl">
+            Explore Clinic Locations
+          </h2>
+
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#5F2609]/80 sm:text-base">
+            Search for clinics and explore available HIV testing,
+            consultation, prevention, and treatment services.
+          </p>
         </div>
 
-        {/* Search and filters */}
-        <div className="mt-6 rounded-2xl bg-white p-4 shadow-sm sm:p-5">
-          <div className="flex items-center gap-3 rounded-full border border-gray-200 px-4 py-3">
-            <SearchIcon
-              className="h-4 w-4 shrink-0"
-              style={{ color: COLORS.pink }}
-            />
+        {/* SEARCH AND FILTERS */}
+        <section className="rounded-3xl border border-[#E28D26]/30 bg-[#FFF9EE] p-5 shadow-[0_8px_30px_rgba(72,23,6,0.07)] sm:p-7">
+
+          <div className="flex items-center gap-3 rounded-2xl border border-[#CA571F]/40 bg-white px-4 py-3.5 transition focus-within:border-[#B2200F] focus-within:ring-2 focus-within:ring-[#E28D26]/25">
+            <SearchIcon />
 
             <input
               type="text"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search services by name or keyword..."
-              className="w-full bg-transparent text-sm text-gray-700 outline-none placeholder:text-gray-400"
+              placeholder="Search clinics, services, or keywords..."
+              className="w-full bg-transparent text-sm text-[#481706] outline-none placeholder:text-[#5F2609]/50"
             />
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <span className="text-sm font-semibold text-gray-700">
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <span className="mr-1 text-sm font-bold text-[#481706]">
               Filters:
             </span>
 
-            <FilterDropdown
-              icon={<PinIcon className="h-4 w-4 text-gray-400" />}
-              options={[]}
+            <select
               value={location}
-              onChange={setLocation}
-            />
+              onChange={(event) => setLocation(event.target.value)}
+              className="min-w-[145px] cursor-pointer rounded-full border border-[#CA571F]/35 bg-white px-4 py-2.5 text-sm text-[#5F2609] outline-none focus:border-[#B2200F]"
+            >
+              <option>All Locations</option>
+              <option>Davao Region</option>
+              <option>Central Visayas</option>
+              <option>National Capital Region</option>
+            </select>
 
-            <FilterDropdown
-              options={[]}
+            <select
               value={type}
-              onChange={setType}
-            />
+              onChange={(event) => setType(event.target.value)}
+              className="min-w-[135px] cursor-pointer rounded-full border border-[#CA571F]/35 bg-white px-4 py-2.5 text-sm text-[#5F2609] outline-none focus:border-[#B2200F]"
+            >
+              <option>All Types</option>
+              <option>Testing</option>
+              <option>Consultation</option>
+              <option>Prevention</option>
+              <option>Treatment</option>
+            </select>
 
-            <FilterDropdown
-              options={[]}
+            <select
               value={cost}
-              onChange={setCost}
-            />
-          </div>
-        </div>
+              onChange={(event) => setCost(event.target.value)}
+              className="min-w-[125px] cursor-pointer rounded-full border border-[#CA571F]/35 bg-white px-4 py-2.5 text-sm text-[#5F2609] outline-none focus:border-[#B2200F]"
+            >
+              <option>All Costs</option>
+              <option>Free</option>
+              <option>Low Cost</option>
+              <option>Paid</option>
+            </select>
 
-        {/* Clinic grid: hardcoded clinic records removed */}
-        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-2xl bg-white p-8 text-center shadow-sm sm:col-span-2 lg:col-span-2">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#E5E4F7]">
-              <PinIcon className="h-8 w-8 text-[#3C3994]" />
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setLocation("All Locations");
+                setType("All Types");
+                setCost("All Costs");
+                setSelectedClinic(null);
+              }}
+              className="rounded-full px-3 py-2 text-xs font-bold text-[#B2200F] transition hover:bg-[#F7CA60]/40"
+            >
+              Clear filters
+            </button>
+          </div>
+        </section>
+
+        {/* RESULTS HEADER */}
+        <section className="mt-8">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3 className="text-xl font-bold text-[#481706] sm:text-2xl">
+                Clinic Locations
+              </h3>
+
+              <p className="mt-1 text-sm text-[#5F2609]/70">
+                {filteredClinics.length} demo clinic
+                {filteredClinics.length !== 1 ? "s" : ""} found
+              </p>
             </div>
 
-            <h3 className="mt-4 text-lg font-bold text-gray-800">
-              No clinic information to display yet
-            </h3>
+            <div className="flex rounded-full border border-[#CA571F]/30 bg-[#FFF9EE] p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode("map")}
+                className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition ${
+                  viewMode === "map"
+                    ? "bg-[#B2200F] text-white shadow-sm"
+                    : "text-[#5F2609] hover:bg-[#F7CA60]/40"
+                }`}
+              >
+                <PinIcon className="h-4 w-4" />
+                Map
+              </button>
 
-            <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-gray-600">
-              Clinic listings will appear here when connected to the clinic
-              database. No sample clinic information is being displayed.
-            </p>
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition ${
+                  viewMode === "list"
+                    ? "bg-[#B2200F] text-white shadow-sm"
+                    : "text-[#5F2609] hover:bg-[#F7CA60]/40"
+                }`}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  className="h-4 w-4"
+                >
+                  <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+                </svg>
+                List
+              </button>
+            </div>
           </div>
 
-          <DoctorPanel />
-        </div>
-      </div>
+          {/* MAP VIEW */}
+          {viewMode === "map" && (
+            <div className="overflow-hidden rounded-3xl border border-[#E28D26]/40 bg-[#FFF9EE] p-3 shadow-[0_8px_30px_rgba(72,23,6,0.08)] sm:p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+                <div className="flex items-center gap-2">
+                  <PinIcon className="text-[#B2200F]" />
+                  <span className="text-sm font-bold text-[#481706]">
+                    Clinic Map
+                  </span>
+                </div>
 
-       {/* FOOTER */}
-            <footer className="w-full bg-[#0f0f0f] text-[#d9d9d9]">
-              <div className="mx-auto w-full max-w-[1600px] px-6 py-12 sm:px-8 lg:px-12">
-                <div className="grid grid-cols-1 gap-12 lg:grid-cols-4">
-                  <div className="space-y-6">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-[18px] bg-white shadow-sm">
-                        <img
-                          src={logoBg}
-                          alt="HIVe"
-                          className="h-8 w-8 object-contain"
-                        />
-                      </div>
-                      <span className="font-extrabold text-white">HIVe</span>
-                    </div>
-      
-                    <p className="max-w-[320px] text-[0.9rem] leading-relaxed text-[#cfcfcf]">
-                      An HIV awareness and behavioral analytics platform powered by
-                      a mobile game and AI promoting education without stigma.
-                    </p>
-      
-                    <div>
-                      <label className="mb-2 block text-sm font-semibold text-[#bfbfbf]">
-                        Send your feedback here
-                      </label>
-                      <div className="flex items-center gap-3">
-                        <input
-                          placeholder="feedback modal"
-                          className="w-full rounded-full bg-[#222] px-4 py-3 text-sm text-[#ddd] placeholder:text-[#8a8a8a] focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          aria-label="Send feedback"
-                          className="h-10 w-10 rounded-full bg-[#8a1b1b] shadow-md"
-                        />
-                      </div>
-                    </div>
-                  </div>
-      
-                  <div className="lg:col-span-3">
-                    <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
-                      <div>
-                        <h4 className="mb-3 text-sm font-extrabold text-white">
-                          Platform
-                        </h4>
-                        <ul className="space-y-2 text-[0.95rem] text-[#9f9f9f]">
-                          <li>
-                            <Link to="/" className="transition-opacity hover:opacity-100 hover:underline">
-                              HOME
-                            </Link>
-                          </li>
-                          <li>
-                            <Link to="/public-community" className="transition-opacity hover:opacity-100 hover:underline">
-                              COMMUNITY
-                            </Link>
-                          </li>
-                          <li>
-                            <Link to="/play" className="transition-opacity hover:opacity-100 hover:underline">
-                              PLAY GAME
-                            </Link>
-                          </li>
-                          <li>
-                            <Link to="/learn" className="transition-opacity hover:opacity-100 hover:underline">
-                              LEARN HIV
-                            </Link>
-                          </li>
-                          <li>
-                            <Link to="/clinics" className="transition-opacity hover:opacity-100 hover:underline">
-                              CLINIC DIRECTORY
-                            </Link>
-                          </li>
-                        </ul>
-                      </div>
-      
-                      <div>
-                        <h4 className="mb-3 text-sm font-extrabold text-white">
-                          Resources
-                        </h4>
-                        <ul className="space-y-2 text-[0.95rem] text-[#9f9f9f]">
-                          <li className="opacity-60">FAQ</li>
-                          <li className="opacity-60">Data Transparency</li>
-                          <li className="opacity-60">Accessibility</li>
-                        </ul>
-                      </div>
-      
-                      <div>
-                        <h4 className="mb-3 text-sm font-extrabold text-white">
-                          Legal
-                        </h4>
-                        <ul className="space-y-2 text-[0.95rem] text-[#9f9f9f]">
-                          <li className="opacity-60">Privacy Policy</li>
-                          <li className="opacity-60">Terms of Service</li>
-                          <li className="opacity-60">Contact</li>
-                        </ul>
-                      </div>
-                    </div>
-                  </div>
+                <span className="rounded-full bg-[#F7CA60]/50 px-3 py-1 text-xs font-semibold text-[#5F2609]">
+                  Demo locations
+                </span>
+              </div>
+
+              <div className="h-[350px] overflow-hidden rounded-2xl bg-[#EFD8A5] sm:h-[470px]">
+                <iframe
+                  title="Clinic map preview"
+                  src={mapUrl}
+                  className="h-full w-full border-0"
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                />
+              </div>
+
+              <p className="mt-3 px-1 text-xs leading-relaxed text-[#5F2609]/70">
+                The sample clinic records are for interface demonstration
+                only. Their map locations and service details have not
+                been verified as HIVe partner listings.
+              </p>
+            </div>
+          )}
+
+          {/* CLINIC LIST */}
+          {viewMode === "list" && (
+            <>
+              {filteredClinics.length > 0 ? (
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                  {filteredClinics.map((clinic) => (
+                    <ClinicCard
+                      key={clinic.id}
+                      clinic={clinic}
+                      selected={selectedClinic === clinic.id}
+                      onSelect={() => setSelectedClinic(clinic.id)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-3xl border border-[#E28D26]/30 bg-[#FFF9EE] px-6 py-12 text-center">
+                  <PinIcon className="mx-auto h-10 w-10 text-[#CA571F]" />
+
+                  <h3 className="mt-4 text-lg font-bold text-[#481706]">
+                    No Clinics Found
+                  </h3>
+
+                  <p className="mt-2 text-sm text-[#5F2609]/70">
+                    Try changing your search or filters.
+                  </p>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+
+        {/* DEMO DATA NOTICE */}
+        <div className="mt-7 rounded-2xl border border-[#E28D26]/35 bg-[#F7CA60]/25 p-4">
+          <p className="text-sm leading-relaxed text-[#5F2609]">
+            <strong>Demo information:</strong> The clinic listings in
+            this version are hardcoded examples for UI testing. Please
+            verify clinic names, addresses, contact details, services,
+            and locations before publishing real clinic information.
+          </p>
+        </div>
+
+        {/* DOCTOR ILLUSTRATION */}
+        <div className="mt-8 flex justify-center lg:hidden">
+          <img
+            src={clinicDoc}
+            alt="Illustrated doctor mascot"
+            className="max-h-[260px] w-auto object-contain"
+          />
+        </div>
+      </main>
+
+      {/* FOOTER */}
+      <footer className="w-full bg-[#481706] text-[#EFD8A5]">
+        <div className="mx-auto w-full max-w-[1600px] px-6 py-12 sm:px-8 lg:px-12">
+          <div className="grid grid-cols-1 gap-12 lg:grid-cols-4">
+
+            <div className="space-y-6">
+              <div className="flex items-center gap-3">
+                <div className="flex h-12 w-12 items-center justify-center rounded-[16px] bg-[#FFF9EE] shadow-sm">
+                  <img
+                    src={logoBg}
+                    alt="HIVe"
+                    className="h-8 w-8 object-contain"
+                  />
+                </div>
+
+                <span className="text-lg font-extrabold text-[#F7CA60]">
+                  HIVe
+                </span>
+              </div>
+
+              <p className="max-w-[320px] text-sm leading-relaxed text-[#EFD8A5]/85">
+                An HIV awareness and behavioral analytics platform
+                powered by a mobile game and AI, promoting education
+                without stigma.
+              </p>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-[#F7CA60]">
+                  Send your feedback here
+                </label>
+
+                <div className="flex items-center gap-3">
+                  <input
+                    type="text"
+                    placeholder="Share your feedback..."
+                    className="w-full rounded-full border border-[#E28D26]/30 bg-[#5F2609] px-4 py-3 text-sm text-white placeholder:text-[#EFD8A5]/50 focus:border-[#F7CA60] focus:outline-none"
+                  />
+
+                  <button
+                    type="button"
+                    aria-label="Send feedback"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#B2200F] text-white transition hover:bg-[#CA571F]"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-5 w-5"
+                    >
+                      <path d="M22 2L11 13" />
+                      <path d="M22 2l-7 20-4-9-9-4 20-7z" />
+                    </svg>
+                  </button>
                 </div>
               </div>
-      
-              <div className="border-t border-[#232323] bg-[#0b0b0b] py-4">
-                <div className="mx-auto w-full max-w-[1600px] px-6 text-sm text-[#7f7f7f] sm:px-8 lg:px-12">
-                  © 2026 HIVe. All rights reserved.
+            </div>
+
+            <div className="lg:col-span-3">
+              <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
+
+                <div>
+                  <h4 className="mb-4 text-sm font-extrabold uppercase tracking-wider text-[#F7CA60]">
+                    Platform
+                  </h4>
+
+                  <ul className="space-y-3 text-sm text-[#EFD8A5]/75">
+                    <li><Link to="/" className="transition hover:text-[#F7CA60]">Home</Link></li>
+                    <li><Link to="/public-community" className="transition hover:text-[#F7CA60]">Community</Link></li>
+                    <li><Link to="/play" className="transition hover:text-[#F7CA60]">Play Game</Link></li>
+                    <li><Link to="/learn" className="transition hover:text-[#F7CA60]">Learn HIV</Link></li>
+                    <li><Link to="/clinics" className="transition hover:text-[#F7CA60]">Clinic Directory</Link></li>
+                  </ul>
                 </div>
+
+                <div>
+                  <h4 className="mb-4 text-sm font-extrabold uppercase tracking-wider text-[#F7CA60]">
+                    Resources
+                  </h4>
+
+                  <ul className="space-y-3 text-sm text-[#EFD8A5]/55">
+                    <li>FAQ</li>
+                    <li>Data Transparency</li>
+                    <li>Accessibility</li>
+                  </ul>
+                </div>
+
+                <div>
+                  <h4 className="mb-4 text-sm font-extrabold uppercase tracking-wider text-[#F7CA60]">
+                    Legal
+                  </h4>
+
+                  <ul className="space-y-3 text-sm text-[#EFD8A5]/55">
+                    <li>Privacy Policy</li>
+                    <li>Terms of Service</li>
+                    <li>Contact</li>
+                  </ul>
+                </div>
+
               </div>
-            </footer>
+            </div>
+          </div>
+        </div>
+
+        <div className="border-t border-[#E28D26]/20 bg-[#3A1105] py-4">
+          <div className="mx-auto w-full max-w-[1600px] px-6 text-xs text-[#EFD8A5]/60 sm:px-8 lg:px-12">
+            © 2026 HIVe. All rights reserved.
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

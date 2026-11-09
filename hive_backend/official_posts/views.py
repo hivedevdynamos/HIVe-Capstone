@@ -389,3 +389,32 @@ def delete_official_post(request, offpost_id):
         },
         status=status.HTTP_200_OK,
     )
+    
+
+@api_view(["GET"])
+@permission_classes([])
+def get_public_official_posts(request):
+    """
+    Returns active, non-deleted official posts.
+    Used by the Public Website and Mobile App.
+    """
+    posts = (
+        OfficialPost.objects
+        .filter(
+            offpost_status="active",
+            offpost_deleted_at__isnull=True,
+        )
+        .prefetch_related("lines")
+        .order_by("offpost_section_key", "offpost_id")
+    )
+
+    serializer = OfficialPostSerializer(posts, many=True)
+
+    return Response(
+        {
+            "success": True,
+            "count": len(serializer.data),
+            "data": serializer.data,
+        },
+        status=status.HTTP_200_OK,
+    )

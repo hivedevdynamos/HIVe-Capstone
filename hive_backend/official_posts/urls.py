@@ -24,4 +24,6 @@ urlpatterns = [
         views.delete_official_post,
         name="official-post-delete",
     ),
+    
+    path("public/", views.get_public_official_posts, name="public-official-posts"),
 ]
