@@ -5,6 +5,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from django.db import transaction
+from django.db.models import Q
+from django.utils.dateparse import parse_date
 from django.utils import timezone
 
 from rest_framework.decorators import api_view, permission_classes, parser_classes
@@ -88,6 +90,23 @@ def _delete_doh_proof_file(supabase, proof_path):
         pass
 
 
+def _parse_date_param(request, name):
+    """Returns (date | None, error_response | None) for a YYYY-MM-DD query param."""
+    raw = request.query_params.get(name, "").strip()
+    if not raw:
+        return None, None
+    try:
+        value = parse_date(raw)
+    except ValueError:
+        value = None
+    if value is None:
+        return None, Response(
+            {"error": f"Invalid {name}. Use YYYY-MM-DD."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return value, None
+
+
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def get_public_age_group_latest(request):
@@ -137,14 +156,23 @@ def get_doh_data_list(request):
     try:
         search        = request.query_params.get("search", "").strip()
         status_filter = request.query_params.get("status", "").strip()
-        date_filter   = request.query_params.get("date",   "").strip()
 
         province_qs  = CasesProvince.objects.prefetch_related("per_province")
         age_group_qs = CasesAgeGroup.objects.prefetch_related("per_age_group")
 
-        if search:
-            province_qs  = province_qs.filter(case_prov_title__icontains=search)
-            age_group_qs = age_group_qs.filter(case_ag_title__icontains=search)
+        # Search: every word must match the title, or the type label shown
+        # in the table ("province", "age group").
+        for term in search.split():
+            t = term.lower()
+            prov_q = Q(case_prov_title__icontains=term)
+            ag_q   = Q(case_ag_title__icontains=term)
+            if len(t) >= 3 and t in "province":
+                prov_q |= Q(pk__isnull=False)      # whole type matches
+            if len(t) >= 3 and t in "age group":
+                ag_q |= Q(pk__isnull=False)
+            province_qs  = province_qs.filter(prov_q)
+            age_group_qs = age_group_qs.filter(ag_q)
+
 
         if status_filter:
             if status_filter not in VALID_STATUSES:
@@ -155,9 +183,24 @@ def get_doh_data_list(request):
             province_qs  = province_qs.filter(case_prov_status=status_filter)
             age_group_qs = age_group_qs.filter(case_ag_status=status_filter)
 
-        if date_filter:
-            province_qs  = province_qs.filter(case_prov_start_date=date_filter)
-            age_group_qs = age_group_qs.filter(case_ag_start_date=date_filter)
+        # Date range on start date (inclusive)
+        date_start, err = _parse_date_param(request, "date_start")
+        if err:
+            return err
+        date_end, err = _parse_date_param(request, "date_end")
+        if err:
+            return err
+        if date_start and date_end and date_start > date_end:
+            return Response(
+                {"error": "date_start cannot be later than date_end."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if date_start:
+            province_qs  = province_qs.filter(case_prov_start_date__gte=date_start)
+            age_group_qs = age_group_qs.filter(case_ag_start_date__gte=date_start)
+        if date_end:
+            province_qs  = province_qs.filter(case_prov_start_date__lte=date_end)
+            age_group_qs = age_group_qs.filter(case_ag_start_date__lte=date_end)
 
         # Serialize both and tag with type
         province_data  = [
