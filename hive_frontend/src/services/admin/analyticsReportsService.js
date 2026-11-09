@@ -85,10 +85,12 @@ const analyticsReportsService = {
     getAllMlModels: async (params = {}) => {
         try {
             const queryParams = new URLSearchParams();
-            if (params.search)    queryParams.append("search",    params.search);
-            if (params.status)    queryParams.append("status",    params.status);
-            if (params.page)      queryParams.append("page",      params.page);
-            if (params.pageSize)  queryParams.append("page_size", params.pageSize);
+            if (params.search)    queryParams.append("search",     params.search);
+            if (params.status)    queryParams.append("status",     params.status);
+            if (params.dateStart) queryParams.append("date_start", params.dateStart);
+            if (params.dateEnd)   queryParams.append("date_end",   params.dateEnd);
+            if (params.page)      queryParams.append("page",       params.page);
+            if (params.pageSize)  queryParams.append("page_size",  params.pageSize);
 
             const response = await axiosClient.get(
                 `${API_ENDPOINTS.ML_MODELS}?${queryParams.toString()}`
@@ -117,11 +119,13 @@ const analyticsReportsService = {
     getAllReports: async (params = {}) => {
         try {
             const queryParams = new URLSearchParams();
-            if (params.search)    queryParams.append("search",    params.search);
-            if (params.period)    queryParams.append("period",    params.period);
-            if (params.sort)      queryParams.append("sort",      params.sort);
-            if (params.page)      queryParams.append("page",      params.page);
-            if (params.pageSize)  queryParams.append("page_size", params.pageSize);
+            if (params.search)    queryParams.append("search",     params.search);
+            if (params.period)    queryParams.append("period",     params.period);
+            if (params.dateStart) queryParams.append("date_start", params.dateStart);
+            if (params.dateEnd)   queryParams.append("date_end",   params.dateEnd);
+            if (params.sort)      queryParams.append("sort",       params.sort);
+            if (params.page)      queryParams.append("page",       params.page);
+            if (params.pageSize)  queryParams.append("page_size",  params.pageSize);
 
             const response = await axiosClient.get(
                 `${API_ENDPOINTS.REPORTS}?${queryParams.toString()}`

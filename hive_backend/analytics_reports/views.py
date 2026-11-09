@@ -4,6 +4,7 @@ from django.utils import timezone
 from datetime import timedelta
 from django.db.models import Q, Sum
 from django.contrib.contenttypes.models import ContentType
+from django.utils.dateparse import parse_date
 from rest_framework.decorators import api_view, permission_classes, authentication_classes
 from rest_framework.response import Response
 from rest_framework import status
@@ -24,12 +25,31 @@ from .pdf_export import generate_report_pdf
 from notif_activity.services import log_activity_and_notify, create_notification
 from notif_activity.models import Notification, ActivityLog
 from admin_account.views import IsAdminUser, get_all_admins
+import calendar
 
+
+MONTH_NUMBERS = {name.lower(): i for i, name in enumerate(calendar.month_name) if name}
 # ============================================================================
 # REPORT GENERATION — called by cron-job.org on last day of period
 # ============================================================================
 def get_actor(request):
     return getattr(request.user, 'userprofile', None)
+
+def _parse_date_param(request, name):
+    """Returns (date | None, error_response | None) for a YYYY-MM-DD query param."""
+    raw = request.query_params.get(name, '').strip()
+    if not raw:
+        return None, None
+    try:
+        value = parse_date(raw)
+    except ValueError:
+        value = None
+    if value is None:
+        return None, Response(
+            {'error': f'Invalid {name}. Use YYYY-MM-DD.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return value, None
 
 def _run_report_generation(request, period_name, report_date_start, report_date_end):
     """
@@ -198,18 +218,49 @@ def get_all_reports(request):
     try:
         reports = Report.objects.select_related('period').order_by('-report_created_at')
 
-        # --- Search ---
+                # --- Search ---
+        # Every word must match the covered dates, a month name shown in the
+        # Name column ("oct" / "october"), or the period ("monthly", "half-yearly").
         search = request.query_params.get('search', '').strip()
-        if search:
-            reports = reports.filter(
-                Q(report_date_start__icontains=search) |
-                Q(report_date_end__icontains=search)
+        for term in search.split():
+            t = term.lower()
+            q = (
+                Q(report_date_start__icontains=term) |
+                Q(report_date_end__icontains=term) |
+                Q(period__period_name__icontains=t.replace('-', '_'))
             )
+            months = [n for name, n in MONTH_NUMBERS.items()
+                    if len(t) >= 3 and name.startswith(t)]
+            if months:
+                q |= Q(report_date_start__month__in=months)
+                q |= Q(report_date_end__month__in=months)
+            reports = reports.filter(q)
 
         # --- Period filter ---
         period_filter = request.query_params.get('period', '').strip()
         if period_filter:
             reports = reports.filter(period__period_name=period_filter)
+
+        # --- Date range on date generated (inclusive) ---
+        date_start, err = _parse_date_param(request, 'date_start')
+        if err:
+            return err
+        date_end, err = _parse_date_param(request, 'date_end')
+        if err:
+            return err
+        if date_start and date_end and date_start > date_end:
+            return Response(
+                {'error': 'date_start cannot be later than date_end.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if date_start:
+            reports = reports.filter(report_date_end__gte=date_start)
+        if date_end:
+            reports = reports.filter(report_date_start__lte=date_end)
+        # if date_start:
+        #     reports = reports.filter(report_created_at__date__gte=date_start)
+        # if date_end:
+        #     reports = reports.filter(report_created_at__date__lte=date_end)
 
         # --- Sorting ---
         sort_by = request.query_params.get('sort', '-report_created_at')
@@ -644,9 +695,17 @@ def get_all_ml_models(request):
         models = MlModel.objects.all().order_by('-ml_model_deployed_at')
 
         # --- Search ---
+        # Every word must match the version, the data used, or the model name
+        # shown in the table (it's hardcoded in the UI, so any model matches it).
         search = request.query_params.get('search', '').strip()
-        if search:
-            models = models.filter(ml_model_ver_no__icontains=search)
+        for term in search.split():
+            q = (
+                Q(ml_model_ver_no__icontains=term) |
+                Q(ml_model_data_used__icontains=term)
+            )
+            if len(term) >= 3 and term.lower() in "ordinal logistic regression":
+                q |= Q(pk__isnull=False)
+            models = models.filter(q)
 
         # --- Status filter ---
         status_filter = request.query_params.get('status', '').strip()
@@ -654,6 +713,23 @@ def get_all_ml_models(request):
             models = models.filter(ml_model_is_active=True)
         elif status_filter == 'inactive':
             models = models.filter(ml_model_is_active=False)
+
+        # --- Date range on deployed date (inclusive) ---
+        date_start, err = _parse_date_param(request, 'date_start')
+        if err:
+            return err
+        date_end, err = _parse_date_param(request, 'date_end')
+        if err:
+            return err
+        if date_start and date_end and date_start > date_end:
+            return Response(
+                {'error': 'date_start cannot be later than date_end.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if date_start:
+            models = models.filter(ml_model_deployed_at__date__gte=date_start)
+        if date_end:
+            models = models.filter(ml_model_deployed_at__date__lte=date_end)
 
         # --- Pagination ---
         try:
