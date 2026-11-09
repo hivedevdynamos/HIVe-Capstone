@@ -1,5 +1,6 @@
 import math
 from django.db.models import Q, Case, When, IntegerField
+from django.utils.dateparse import parse_date
 from rest_framework.decorators import (
     api_view,
     permission_classes
@@ -59,6 +60,22 @@ def get_all_admins():
     return list(UserProfile.objects.filter(user_id__groups__id=ADMIN_GROUP_ID))
 
 
+def _parse_date_param(request, name):
+    """Returns (date | None, error_response | None) for a YYYY-MM-DD query param."""
+    raw = request.query_params.get(name, '').strip()
+    if not raw:
+        return None, None
+    try:
+        value = parse_date(raw)
+    except ValueError:
+        value = None
+    if value is None:
+        return None, Response(
+            {'error': f'Invalid {name}. Use YYYY-MM-DD.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return value, None
+
 
 @api_view(['GET'])
 @permission_classes([IsAdminUser])
@@ -115,9 +132,11 @@ def get_all_users(request):
             for token in tokens:
                 name_filter &= (
                     Q(email__icontains=token) |
+                    Q(username__icontains=token) |
                     Q(userprofile__user_fname__icontains=token) |
                     Q(userprofile__user_mname__icontains=token) |
-                    Q(userprofile__user_lname__icontains=token)
+                    Q(userprofile__user_lname__icontains=token) |
+                    Q(userprofile__user_contact_no__icontains=token)
                 )
             users = users.filter(name_filter)
 
@@ -130,6 +149,23 @@ def get_all_users(request):
                     status=status.HTTP_400_BAD_REQUEST
                 )
             users = users.filter(userprofile__user_status=status_filter)
+
+        # --- Date joined range (inclusive) ---
+        date_start, err = _parse_date_param(request, 'date_start')
+        if err:
+            return err
+        date_end, err = _parse_date_param(request, 'date_end')
+        if err:
+            return err
+        if date_start and date_end and date_start > date_end:
+            return Response(
+                {'error': 'date_start cannot be later than date_end.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if date_start:
+            users = users.filter(date_joined__date__gte=date_start)
+        if date_end:
+            users = users.filter(date_joined__date__lte=date_end)
 
         # --- Sorting ---
         sort_by = request.query_params.get('sort', '-date_joined')

@@ -166,7 +166,6 @@ function AllChangesView({ clinicId, onSelectUpdate }) {
     }, [clinicId, statusFilter, page]);
 
     useEffect(() => { fetchUpdates(); }, [fetchUpdates]);
-    useEffect(() => { setPage(1); }, [statusFilter]);
 
     return (
         <div className="space-y-3">
@@ -174,7 +173,7 @@ function AllChangesView({ clinicId, onSelectUpdate }) {
                 {["all", "pending", "approved", "rejected"].map((s) => (
                     <button
                         key={s}
-                        onClick={() => setStatus(s)}
+                        onClick={() => { setStatus(s); setPage(1); }}
                         className={`px-3 py-1 rounded-full text-xs font-semibold transition border ${
                             statusFilter === s
                                 ? "bg-[#2d5016] text-white border-[#2d5016]"
