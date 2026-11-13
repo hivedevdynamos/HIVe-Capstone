@@ -1,8 +1,10 @@
 
 from rest_framework.decorators import api_view, permission_classes
+from django.contrib.contenttypes.models import ContentType
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
+from datetime import timedelta
 
 from notif_activity.services import (
     log_activity_and_notify,
@@ -37,6 +39,17 @@ from django.utils import timezone
 
 ADMIN_GROUP_ID = 1
 
+def _recently_logged(actor, obj, seconds=30):
+    """True if this admin already logged an UPDATE on this record moments ago.
+    The edit modals save in two requests (details, then lines), so without
+    this a single Save produces two log entries and two sets of notifications."""
+    return ActivityLog.objects.filter(
+        log_actor=actor,
+        log_action=ActivityLog.Action.UPDATE,
+        log_content_type=ContentType.objects.get_for_model(obj),
+        log_object_id=obj.pk,
+        log_created_at__gte=timezone.now() - timedelta(seconds=seconds),
+    ).exists()
 
 class IsAdminUser(IsAuthenticated):
     def has_permission(self, request, view):
@@ -101,6 +114,7 @@ def get_official_posts(request):
     try:
         posts = (
             OfficialPost.objects
+            .filter(offpost_deleted_at__isnull=True)
             .select_related("offpost_section")
             .prefetch_related("lines")
             .all()
@@ -479,31 +493,32 @@ def update_official_post(request, offpost_id):
             update_fields=["offpost_section_key"]
         )
 
-    log_activity_and_notify(
-        action=ActivityLog.Action.UPDATE,
-        object_repr=f"Official Post: {post.offpost_title}",
-        notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
-        recipients=get_all_admins(),
-        message=(
-            f'Official post "{post.offpost_title}" was updated.'
-        ),
-        actor=actor,
-        obj=post,
-    )
-    
-    # Notify Community about updates to active Official Posts.
-    if (
-        post.offpost_status == "active"
-        and post.offpost_deleted_at is None
-    ):
-        notify_all_community_users(
+    if not _recently_logged(actor, post):
+        log_activity_and_notify(
+            action=ActivityLog.Action.UPDATE,
+            object_repr=f"Official Post: {post.offpost_title}",
+            notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
+            recipients=get_all_admins(),
             message=(
-                f'HIVe educational post updated: '
-                f'"{post.offpost_title}".'
+                f'Official post "{post.offpost_title}" was updated.'
             ),
             actor=actor,
             obj=post,
         )
+        
+        # Notify Community about updates to active Official Posts.
+        if (
+            post.offpost_status == "active"
+            and post.offpost_deleted_at is None
+        ):
+            notify_all_community_users(
+                message=(
+                    f'HIVe educational post updated: '
+                    f'"{post.offpost_title}".'
+                ),
+                actor=actor,
+                obj=post,
+            )
 
     return Response(
         {
@@ -579,31 +594,32 @@ def update_official_post_lines(request, offpost_id):
         post.offpost_updated_by = actor
         post.save()
 
-        log_activity_and_notify(
-            action=ActivityLog.Action.UPDATE,
-            object_repr=f"Official Post: {post.offpost_title}",
-            notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
-            recipients=get_all_admins(),
-            message=(
-                f'Official post "{post.offpost_title}" was updated.'
-            ),
-            actor=actor,
-            obj=post,
-        )
-        
-        # Notify Community about updated Official Post content.
-        if (
-            post.offpost_status == "active"
-            and post.offpost_deleted_at is None
-        ):
-            notify_all_community_users(
+        if not _recently_logged(actor, post):
+            log_activity_and_notify(
+                action=ActivityLog.Action.UPDATE,
+                object_repr=f"Official Post: {post.offpost_title}",
+                notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
+                recipients=get_all_admins(),
                 message=(
-                    f'New educational information is available in: '
-                    f'"{post.offpost_title}".'
+                    f'Official post "{post.offpost_title}" was updated.'
                 ),
                 actor=actor,
                 obj=post,
             )
+            
+            # Notify Community about updated Official Post content.
+            if (
+                post.offpost_status == "active"
+                and post.offpost_deleted_at is None
+            ):
+                notify_all_community_users(
+                    message=(
+                        f'New educational information is available in: '
+                        f'"{post.offpost_title}".'
+                    ),
+                    actor=actor,
+                    obj=post,
+                )
 
         return Response(
             {
@@ -663,7 +679,7 @@ def toggle_official_post_status(request, offpost_id):
             if new_status == "inactive"
             else ActivityLog.Action.ACTIVATE
         )
-
+        
         log_activity_and_notify(
             action=action,
             object_repr=f"Official Post: {post.offpost_title}",
@@ -1233,31 +1249,32 @@ def update_prevention_post(request, prevpost_id):
         prevpost_updated_by=actor
     )
 
-    log_activity_and_notify(
-        action=ActivityLog.Action.UPDATE,
-        object_repr=f"Prevention Post: {post.prevpost_title}",
-        notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
-        recipients=get_all_admins(),
-        message=(
-            f'Prevention post "{post.prevpost_title}" was updated.'
-        ),
-        actor=actor,
-        obj=post,
-    )
-    
-    # Notify Community about updates to active Prevention Posts.
-    if (
-        post.prevpost_status == "active"
-        and post.prevpost_deleted_at is None
-    ):
-        notify_all_community_users(
+    if not _recently_logged(actor, post):
+        log_activity_and_notify(
+            action=ActivityLog.Action.UPDATE,
+            object_repr=f"Prevention Post: {post.prevpost_title}",
+            notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
+            recipients=get_all_admins(),
             message=(
-                f'HIV prevention information updated: '
-                f'"{post.prevpost_title}".'
+                f'Prevention post "{post.prevpost_title}" was updated.'
             ),
             actor=actor,
             obj=post,
         )
+        
+        # Notify Community about updates to active Prevention Posts.
+        if (
+            post.prevpost_status == "active"
+            and post.prevpost_deleted_at is None
+        ):
+            notify_all_community_users(
+                message=(
+                    f'HIV prevention information updated: '
+                    f'"{post.prevpost_title}".'
+                ),
+                actor=actor,
+                obj=post,
+            )
 
     return Response(
         {
@@ -1333,31 +1350,32 @@ def update_prevention_post_lines(request, prevpost_id):
         post.prevpost_updated_by = actor
         post.save()
 
-    log_activity_and_notify(
-        action=ActivityLog.Action.UPDATE,
-        object_repr=f"Prevention Post: {post.prevpost_title}",
-        notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
-        recipients=get_all_admins(),
-        message=(
-            f'Prevention post "{post.prevpost_title}" was updated.'
-        ),
-        actor=actor,
-        obj=post,
-    )
-    
-    # Notify Community about updated Prevention Post content.
-    if (
-        post.prevpost_status == "active"
-        and post.prevpost_deleted_at is None
-    ):
-        notify_all_community_users(
+    if not _recently_logged(actor, post):
+        log_activity_and_notify(
+            action=ActivityLog.Action.UPDATE,
+            object_repr=f"Prevention Post: {post.prevpost_title}",
+            notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
+            recipients=get_all_admins(),
             message=(
-                f'New HIV prevention information is available in: '
-                f'"{post.prevpost_title}".'
+                f'Prevention post "{post.prevpost_title}" was updated.'
             ),
             actor=actor,
             obj=post,
         )
+        
+        # Notify Community about updated Prevention Post content.
+        if (
+            post.prevpost_status == "active"
+            and post.prevpost_deleted_at is None
+        ):
+            notify_all_community_users(
+                message=(
+                    f'New HIV prevention information is available in: '
+                    f'"{post.prevpost_title}".'
+                ),
+                actor=actor,
+                obj=post,
+            )
 
     return Response(
         {

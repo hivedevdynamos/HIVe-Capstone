@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
     ExternalLink,
@@ -18,6 +18,7 @@ import OfficialPostNewModal from "./OfficialPostNewModal.jsx";
 import PreventionPostModal from "./PreventionPostModal.jsx";
 import ConfirmModal from "../shared/ConfirmModal.jsx";
 import getErrorMessage from "../../../services/admin/getErrorMessage.js";
+import useNotifDeepLink from "../../../utils/useNotifDeepLink.js";
 
 /* -------------------------------------------------------------------------- */
 /* CONSTANTS  (colors taken from the Admin Accounts screen)                   */
@@ -59,6 +60,7 @@ const CARD = "overflow-hidden rounded-xl border border-[#EAD8D8] bg-white shadow
 const CARD_HEADER =
     "flex flex-wrap items-center justify-between gap-3 border-b border-[#EAD8D8] bg-[#FDF1F1] px-5 py-3";
 const CARD_FOOTER = "border-t border-[#EAD8D8] bg-[#FFF9F9] px-5 py-2";
+const HIGHLIGHT = "ring-2 ring-[#8A1B1B] ring-offset-2";
 
 /* -------------------------------------------------------------------------- */
 /* SMALL SHARED PIECES                                                        */
@@ -145,6 +147,9 @@ function OfficialPostList() {
     const [confirming, setConfirming] = useState(false);
     const [actionError, setActionError] = useState("");
 
+    const [pendingTarget, setPendingTarget] = useState(null);   // { kind, id }
+    const [highlight, setHighlight]         = useState(null);
+    const [linkError, setLinkError]         = useState("");
     /* --------------------------- OFFICIAL QUERY -------------------------- */
 
     const {
@@ -188,6 +193,44 @@ function OfficialPostList() {
     /* ---------------------------------------------------------------------- */
     /* OFFICIAL POST HANDLERS                                                 */
     /* ---------------------------------------------------------------------- */
+
+    // /admin/post?id=4&kind=official  |  /admin/post?id=2&kind=prevention
+    useNotifDeepLink(({ id, kind }) => {
+        if (!id || !["official", "prevention"].includes(kind)) return;
+        setLinkError("");
+        setPendingTarget({ kind, id: Number(id) });
+    });
+
+    // Resolve once the lists have loaded
+    useEffect(() => {
+        if (!pendingTarget) return;
+
+        const isOfficial = pendingTarget.kind === "official";
+        if (isOfficial ? officialLoading : preventionLoading) return;
+
+        const list  = (isOfficial ? officialResponse : preventionResponse)?.data || [];
+        const idKey = isOfficial ? "offpost_id" : "prevpost_id";
+
+        if (list.some((p) => p[idKey] === pendingTarget.id)) {
+            setHighlight(pendingTarget);
+        } else {
+            setLinkError("That post no longer exists.");
+        }
+        setPendingTarget(null);
+    }, [pendingTarget, officialLoading, preventionLoading, officialResponse, preventionResponse]);
+
+    // Scroll to the card, then clear the highlight
+    useEffect(() => {
+        if (!highlight) return;
+        document
+            .getElementById(`${highlight.kind}-post-${highlight.id}`)
+            ?.scrollIntoView({ behavior: "smooth", block: "center" });
+        const timer = setTimeout(() => setHighlight(null), 4000);
+        return () => clearTimeout(timer);
+    }, [highlight]);
+
+    const isHighlighted = (kind, id) =>
+        highlight?.kind === kind && highlight?.id === id;
 
     const handleEdit = (post) => {
         setSelectedPost(post);
@@ -325,7 +368,16 @@ function OfficialPostList() {
                     </div>
                 )}
 
-                {/* ==========================================================
+                {linkError && (
+                    <div className="mb-5 flex items-start justify-between gap-3 rounded-lg border border-[#fde68a] bg-[#fef9c3] px-4 py-3 text-sm text-[#854d0e]">
+                        <span>{linkError}</span>
+                        <button type="button" onClick={() => setLinkError("")}>
+                            <X className="h-4 w-4" />
+                        </button>
+                    </div>
+                )}
+
+                                {/* ==========================================================
                     PREVENTION POSTS
                 ========================================================== */}
 
@@ -363,7 +415,11 @@ function OfficialPostList() {
                     ) : (
                         <div className="space-y-4">
                             {preventionPosts.map((post) => (
-                                <div key={post.prevpost_id} className={CARD}>
+                                <div
+                                    key={post.prevpost_id}
+                                    id={`prevention-post-${post.prevpost_id}`}
+                                    className={`${CARD} ${isHighlighted("prevention", post.prevpost_id) ? HIGHLIGHT : ""}`}
+                                >
                                     {/* HEADER */}
                                     <div className={CARD_HEADER}>
                                         <div className="flex min-w-0 items-center gap-3">
@@ -501,7 +557,11 @@ function OfficialPostList() {
                     ) : (
                         <div className="space-y-4">
                             {officialPosts.map((post) => (
-                                <div key={post.offpost_id} className={CARD}>
+                                <div
+                                    key={post.offpost_id}
+                                    id={`official-post-${post.offpost_id}`}
+                                    className={`${CARD} ${isHighlighted("official", post.offpost_id) ? HIGHLIGHT : ""}`}
+                                >
                                     {/* HEADER */}
                                     <div className={CARD_HEADER}>
                                         <div className="flex min-w-0 items-center gap-3">
