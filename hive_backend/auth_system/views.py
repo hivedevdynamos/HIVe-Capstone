@@ -686,9 +686,13 @@ def current_user(request):
 def logout_view(request):
     # Remove the auth cookie so the client no longer sends the access token
     response = Response({"success": True, "message": "Logged out successfully"}, status=status.HTTP_200_OK)
-    
+
+    # authToken and refreshToken are host-only cookies (domain=None) in production
     cookie_domain = 'localhost' if settings.DEBUG else None
-    
+
+    # csrftoken uses COOKIE_DOMAIN (e.g. .hivechainofchoices.app) in production
+    csrf_domain = 'localhost' if settings.DEBUG else settings.CSRF_COOKIE_DOMAIN
+
     response.delete_cookie("authToken", domain=cookie_domain)
 
     # blacklist refresh token if available in cookie and blacklist app is enabled
@@ -704,7 +708,7 @@ def logout_view(request):
 
     # Remove refresh cookie and CSRF token as well
     response.delete_cookie('refreshToken', domain=cookie_domain)
-    response.delete_cookie("csrftoken", domain=cookie_domain, samesite='Lax')
+    response.delete_cookie("csrftoken", domain=csrf_domain, samesite='Lax')
 
     return response
 
