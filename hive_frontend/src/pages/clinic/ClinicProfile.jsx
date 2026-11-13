@@ -1,907 +1,1265 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { API_BASE } from "../../UserContext";
 
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+/*
+  CLINIC PALETTE
+  #FF3D3D bright red   #1A1A1A near black   #FFE4E1 soft pink
+  #B22222 dark red     #E0E0E0 light grey   (#FFF5F3 = pink tint)
+*/
 
-import ribbon from "../../assets/ribbon.png";
-import logoXBg from "../../assets/logo-x bg.png";
+const API_BASE_URL = (API_BASE || "").replace(/\/+$/, "");
+
+const FOCUS =
+  "focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3D3D]/30";
+
+// How many characters of a service description show before "Show more".
+const DESCRIPTION_PREVIEW_LENGTH = 110;
 
 // ======================================================
-// API CONFIGURATION
-// Change these paths to match your existing Django URLs.
+// CONSTANTS
 // ======================================================
-const PROFILE_API = "/api/clinic/profile/";
-const DOCUMENTS_API = "/api/clinic/profile/documents/";
+const weekDays = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
 
-const emptyForm = {
-  clinicName: "",
-  email: "",
-  contactNumber: "",
-  operatingHours: "",
-  address: "",
+const categoryLabels = {
+  testing: "HIV Testing",
+  consultation: "Consultation",
+  prevention: "Prevention",
+  treatment: "Treatment and Care",
+  other: "Other Services",
 };
 
-const fieldMapping = {
-  clinicName: ["clinicName", "clinic_name", "name"],
-  email: ["email", "clinic_email"],
-  contactNumber: ["contactNumber", "contact_number", "phone"],
-  operatingHours: ["operatingHours", "operating_hours", "hours"],
-  address: ["address", "clinic_address"],
+// Card colors, all taken from the clinic palette.
+const palettes = {
+  crimson: {
+    bar: "bg-[#B22222]",
+    frame: "border-[#B22222]",
+    body: "bg-[#FFF5F3]",
+    title: "text-[#B22222]",
+    text: "text-[#1A1A1A]",
+    pill: "border-[#B22222] text-[#B22222]",
+    link: "text-[#B22222] hover:text-[#1A1A1A]",
+    button:
+      "border-[#B22222] bg-[#B22222] text-white hover:bg-[#1A1A1A] hover:border-[#1A1A1A] focus:ring-[#FF3D3D]/30",
+    divider: "border-[#FFE4E1]",
+  },
+  bright: {
+    bar: "bg-[#FF3D3D]",
+    frame: "border-[#FF3D3D]",
+    body: "bg-[#FFE4E1]",
+    title: "text-[#B22222]",
+    text: "text-[#1A1A1A]",
+    pill: "border-[#FF3D3D] text-[#B22222]",
+    link: "text-[#B22222] hover:text-[#1A1A1A]",
+    button:
+      "border-[#FF3D3D] bg-[#FF3D3D] text-white hover:bg-[#B22222] hover:border-[#B22222] focus:ring-[#FF3D3D]/30",
+    divider: "border-[#FF3D3D]/25",
+  },
+  dark: {
+    bar: "bg-[#1A1A1A]",
+    frame: "border-[#1A1A1A]",
+    body: "bg-white",
+    title: "text-[#1A1A1A]",
+    text: "text-[#1A1A1A]",
+    pill: "border-[#1A1A1A] text-[#1A1A1A]",
+    link: "text-[#B22222] hover:text-[#1A1A1A]",
+    button:
+      "border-[#1A1A1A] bg-[#1A1A1A] text-white hover:bg-[#B22222] hover:border-[#B22222] focus:ring-[#1A1A1A]/20",
+    divider: "border-[#E0E0E0]",
+  },
+  soft: {
+    bar: "bg-[#E0E0E0]",
+    frame: "border-[#E0E0E0]",
+    body: "bg-[#FFF5F3]",
+    title: "text-[#B22222]",
+    text: "text-[#1A1A1A]",
+    pill: "border-[#B22222]/50 text-[#B22222]",
+    link: "text-[#B22222] hover:text-[#1A1A1A]",
+    button:
+      "border-[#B22222] bg-white text-[#B22222] hover:bg-[#FFE4E1] focus:ring-[#FF3D3D]/30",
+    divider: "border-[#E0E0E0]",
+  },
 };
 
-function getValue(data, possibleKeys) {
-  for (const key of possibleKeys) {
-    if (data?.[key] !== undefined && data[key] !== null) {
-      return data[key];
-    }
+const clinicPaletteOrder = ["crimson", "bright", "dark", "soft"];
+const servicePaletteOrder = ["bright", "dark", "soft", "crimson"];
+
+// ======================================================
+// HELPERS
+// ======================================================
+function getErrorMessage(result, fallback) {
+  if (!result || typeof result !== "object") return fallback;
+  if (result.message) return result.message;
+  if (result.detail) return result.detail;
+  return fallback;
+}
+
+// Only an approved (Active) clinic is a Registered Clinic.
+function getClinicState(clinic) {
+  const status = String(clinic?.clinic_status || "pending").toLowerCase();
+  if (["approved", "active", "verified"].includes(status)) return "active";
+  if (["rejected", "declined", "disapproved", "inactive"].includes(status)) {
+    return "rejected";
   }
-  return "";
+  return "pending";
 }
 
-function normalizeProfile(data) {
-  const profile = data?.clinic || data?.profile || data || {};
+function getServiceId(service) {
+  return service?.id ?? service?.service_id;
+}
 
-  return Object.fromEntries(
-    Object.entries(fieldMapping).map(([field, keys]) => [
-      field,
-      getValue(profile, keys),
-    ])
+function getServiceOwnerId(service) {
+  if (service?.clinic_id !== undefined && service?.clinic_id !== null) {
+    return service.clinic_id;
+  }
+  const clinic = service?.clinic;
+  if (clinic && typeof clinic === "object") return clinic.clinic_id ?? clinic.id;
+  return clinic ?? undefined;
+}
+
+function getCategoryLabel(category) {
+  const key = String(category || "other").toLowerCase();
+  return categoryLabels[key] || String(category).replaceAll("_", " ");
+}
+
+function getServiceStatusLabel(status) {
+  const normalized = String(status || "pending").toLowerCase();
+  if (normalized === "approved") return "Active";
+  if (normalized === "rejected") return "Rejected";
+  return "Pending";
+}
+
+function formatTime(value) {
+  if (!value) return "—";
+  const [h, m] = String(value).split(":");
+  const hour = Number(h);
+  if (Number.isNaN(hour)) return String(value);
+  const suffix = hour >= 12 ? "PM" : "AM";
+  return `${hour % 12 || 12}:${(m || "00").slice(0, 2)} ${suffix}`;
+}
+
+function normalizeDay(value) {
+  const text = String(value || "").trim().toLowerCase();
+  if (!text) return "";
+  return (
+    weekDays.find(
+      (day) =>
+        day.toLowerCase() === text ||
+        day.slice(0, 3).toLowerCase() === text.slice(0, 3)
+    ) || ""
   );
 }
 
-function getDocumentName(document) {
+// ["Monday","Tuesday","Wednesday","Thursday","Friday"] -> "Mon–Fri"
+function formatDayRuns(days) {
+  const indexes = [...new Set(days.map((day) => weekDays.indexOf(day)))]
+    .filter((index) => index >= 0)
+    .sort((a, b) => a - b);
+
+  const runs = [];
+  indexes.forEach((index) => {
+    const last = runs[runs.length - 1];
+    if (last && last[last.length - 1] === index - 1) last.push(index);
+    else runs.push([index]);
+  });
+
+  return runs
+    .map((run) =>
+      run.length >= 3
+        ? `${weekDays[run[0]].slice(0, 3)}–${weekDays[run[run.length - 1]].slice(0, 3)}`
+        : run.map((index) => weekDays[index].slice(0, 3)).join(", ")
+    )
+    .join(", ");
+}
+
+// Groups slots that share the same time and note, then shortens the days.
+function buildScheduleGroups(slots) {
+  const groups = new Map();
+
+  (Array.isArray(slots) ? slots : []).forEach((slot) => {
+    const day = normalizeDay(slot.day_of_week ?? slot.day);
+    if (!day) return;
+
+    const start = String(slot.start_time || "").slice(0, 5);
+    const end = String(slot.end_time || "").slice(0, 5);
+    const available = slot.is_available ?? true;
+    const note = String(slot.note || "").trim();
+    const key = [start, end, available, note].join("|");
+
+    if (!groups.has(key)) {
+      groups.set(key, { start, end, available, note, days: new Set() });
+    }
+    groups.get(key).days.add(day);
+  });
+
+  return [...groups.values()]
+    .map((group) => ({
+      days: formatDayRuns([...group.days]),
+      firstDay: Math.min(...[...group.days].map((day) => weekDays.indexOf(day))),
+      start: group.start,
+      time: `${formatTime(group.start)} – ${formatTime(group.end)}`,
+      note: group.note,
+      available: group.available,
+    }))
+    .sort((a, b) => a.firstDay - b.firstDay || a.start.localeCompare(b.start));
+}
+
+// ---------- documents ----------
+function resolveUrl(url) {
+  if (!url) return "";
+  try {
+    return new URL(url, API_BASE_URL || window.location.origin).href;
+  } catch {
+    return String(url);
+  }
+}
+
+function getDocUrl(raw) {
+  if (!raw) return "";
+  if (typeof raw === "string") return resolveUrl(raw);
+
+  const url =
+    raw.file_url ||
+    raw.url ||
+    raw.file ||
+    raw.image ||
+    raw.document ||
+    raw.proof_url ||
+    raw.photo ||
+    "";
+
+  return typeof url === "string" ? resolveUrl(url) : "";
+}
+
+function getDocName(raw, url) {
+  if (raw && typeof raw === "object") {
+    const name =
+      raw.original_name || raw.file_name || raw.name || raw.title || "";
+    if (name) return String(name);
+  }
+
+  try {
+    const last = new URL(url).pathname.split("/").filter(Boolean).pop();
+    return last ? decodeURIComponent(last) : "Document";
+  } catch {
+    return "Document";
+  }
+}
+
+function getDocKind(url) {
+  const path = String(url).split("?")[0].toLowerCase();
+  if (/\.(png|jpe?g|gif|webp|bmp)$/.test(path)) return "image";
+  if (/\.pdf$/.test(path)) return "pdf";
+  return "file";
+}
+
+function collectDocs(rawList, label) {
+  const seen = new Set();
+  const docs = [];
+
+  rawList.forEach((raw) => {
+    const url = getDocUrl(raw);
+    if (!url || seen.has(url)) return;
+    seen.add(url);
+    docs.push({ url, name: getDocName(raw, url), kind: getDocKind(url), label });
+  });
+
+  return docs;
+}
+
+function getClinicDocs(clinic, updates) {
+  const own = [
+    clinic?.proof_document,
+    clinic?.proof_url,
+    clinic?.proof_document_url,
+    clinic?.proof,
+    ...(Array.isArray(clinic?.documents) ? clinic.documents : []),
+  ];
+
+  const fromUpdates = (updates || []).map((update) => update.proof_url ?? update.proof_document);
+
+  return [
+    ...collectDocs(own, "Registration document"),
+    ...collectDocs(fromUpdates, "Clinic update document"),
+  ];
+}
+
+function getServiceDocs(service) {
+  return collectDocs(Array.isArray(service?.documents) ? service.documents : [], "Service document");
+}
+
+// ======================================================
+// SMALL COMPONENTS
+// ======================================================
+function FileIcon({ size = 30 }) {
   return (
-    document.original_name ||
-    document.file_name ||
-    document.name ||
-    document.title ||
-    "Clinic document"
+    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+      <path d="M14 2v6h6M8 13h8M8 17h8" />
+    </svg>
   );
 }
 
-function getDocumentUrl(document) {
+function ExternalIcon({ size = 14 }) {
   return (
-    document.file_url ||
-    document.url ||
-    document.file ||
-    document.image ||
-    ""
+    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M15 3h6v6" />
+      <path d="M10 14 21 3" />
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    </svg>
   );
 }
 
-function isImageDocument(document) {
-  const url = getDocumentUrl(document);
-  const name = getDocumentName(document);
-
+function ExpandIcon({ size = 14 }) {
   return (
-    document.content_type?.startsWith("image/") ||
-    /\.(png|jpe?g|gif|webp|bmp)$/i.test(name) ||
-    /\.(png|jpe?g|gif|webp|bmp)(\?.*)?$/i.test(url)
+    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M15 3h6v6" />
+      <path d="M9 21H3v-6" />
+      <path d="M21 3l-7 7" />
+      <path d="M3 21l7-7" />
+    </svg>
   );
 }
 
-// ======================================================
-// REUSABLE ICONS
-// ======================================================
-function Icon({ name, size = 20 }) {
-  const common = {
-    width: size,
-    height: size,
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.8,
-    strokeLinecap: "round",
-    strokeLinejoin: "round",
-    "aria-hidden": true,
-  };
-
-  const paths = {
-    edit: (
-      <>
-        <path d="M12 20h9" />
-        <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
-      </>
-    ),
-    save: (
-      <>
-        <path d="M20 7 10 17l-5-5" />
-      </>
-    ),
-    cancel: (
-      <>
-        <path d="m18 6-12 12M6 6l12 12" />
-      </>
-    ),
-    document: (
-      <>
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
-        <path d="M14 2v6h6M8 13h8M8 17h8" />
-      </>
-    ),
-    location: (
-      <>
-        <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
-        <circle cx="12" cy="10" r="2.5" />
-      </>
-    ),
-    phone: (
-      <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 8.9a16 16 0 0 0 6 6l1.2-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.8 2.1Z" />
-    ),
-    email: (
-      <>
-        <rect x="3" y="5" width="18" height="14" rx="2" />
-        <path d="m3 7 9 6 9-6" />
-      </>
-    ),
-    clock: (
-      <>
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 7v5l3 2" />
-      </>
-    ),
-    image: (
-      <>
-        <rect x="3" y="3" width="18" height="18" rx="3" />
-        <circle cx="8.5" cy="8.5" r="1.5" />
-        <path d="m21 15-5-5L5 21" />
-      </>
-    ),
-    external: (
-      <>
-        <path d="M14 3h7v7M10 14 21 3" />
-        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-      </>
-    ),
-  };
-
-  return <svg {...common}>{paths[name] || paths.document}</svg>;
+function Spinner({ label }) {
+  return (
+    <div className="flex flex-col items-center gap-3 py-14">
+      <div className="h-9 w-9 animate-spin rounded-full border-4 border-[#E0E0E0] border-t-[#B22222]" />
+      <p className="text-sm text-[#1A1A1A]/60">{label}</p>
+    </div>
+  );
 }
 
-// ======================================================
-// REUSABLE INPUT
-// ======================================================
-function ProfileField({
-  label,
-  name,
-  value,
-  onChange,
-  editing,
-  icon,
-  type = "text",
-  placeholder,
-}) {
+function InfoRow({ label, value, palette }) {
   return (
-    <div className="min-w-0">
-      <label
-        htmlFor={name}
-        className="mb-2 block text-sm font-semibold text-gray-700"
-      >
+    <div>
+      <dt className={`text-xs font-semibold uppercase tracking-wider opacity-60 ${palette.text}`}>
         {label}
-      </label>
+      </dt>
+      <dd className={`mt-0.5 whitespace-pre-wrap break-words text-sm leading-relaxed ${palette.text}`}>
+        {value || "Not provided"}
+      </dd>
+    </div>
+  );
+}
 
-      <div className="relative">
-        {icon && (
-          <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-green-700">
-            <Icon name={icon} size={18} />
-          </span>
-        )}
+// Long service descriptions show a short preview with a Show more / Show less toggle.
+function ServiceDescription({ text, palette }) {
+  const [expanded, setExpanded] = useState(false);
 
-        <input
-          id={name}
-          name={name}
-          type={type}
-          value={value ?? ""}
-          onChange={onChange}
-          readOnly={!editing}
-          placeholder={placeholder || "Not provided"}
-          className={`w-full rounded-xl border px-4 py-3 text-sm outline-none transition ${
-            icon ? "pl-11" : ""
-          } ${
-            editing
-              ? "border-green-300 bg-white text-gray-900 focus:border-green-600 focus:ring-4 focus:ring-green-100"
-              : "border-gray-200 bg-gray-50 text-gray-700"
-          }`}
+  const full = String(text || "").trim();
+  if (!full) {
+    return (
+      <p className={`mb-4 mt-2 text-sm leading-relaxed ${palette.text}`}>
+        No description provided.
+      </p>
+    );
+  }
+
+  const isLong = full.length > DESCRIPTION_PREVIEW_LENGTH;
+  const shown =
+    isLong && !expanded
+      ? `${full.slice(0, DESCRIPTION_PREVIEW_LENGTH).trimEnd()}…`
+      : full;
+
+  return (
+    <div className="mb-4 mt-2">
+      <p className={`whitespace-pre-wrap break-words text-sm leading-relaxed ${palette.text}`}>
+        {shown}
+      </p>
+
+      {isLong && (
+        <button
+          type="button"
+          onClick={() => setExpanded((value) => !value)}
+          aria-expanded={expanded}
+          className={`mt-1 text-xs font-semibold underline underline-offset-2 transition ${palette.link} ${FOCUS} rounded`}
+        >
+          {expanded ? "Show less" : "Show more"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ---------- documents pop-up pieces ----------
+function KindBadge({ kind }) {
+  const label = kind === "image" ? "Image" : kind === "pdf" ? "PDF" : "File";
+  return (
+    <span className="rounded-md bg-[#1A1A1A]/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white backdrop-blur-sm">
+      {label}
+    </span>
+  );
+}
+
+function DocumentCard({ doc, onPreview }) {
+  const isImage = doc.kind === "image";
+
+  const thumbnail = (
+    <>
+      {isImage ? (
+        <img
+          src={doc.url}
+          alt={doc.name}
+          loading="lazy"
+          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
         />
+      ) : (
+        <div className="flex flex-col items-center gap-2 text-[#B22222]">
+          <FileIcon size={38} />
+          <span className="text-xs font-semibold">
+            {doc.kind === "pdf" ? "PDF document" : "File"}
+          </span>
+        </div>
+      )}
+
+      <span className="absolute left-2 top-2">
+        <KindBadge kind={doc.kind} />
+      </span>
+
+      {isImage && (
+        <span className="absolute inset-0 flex items-center justify-center bg-[#1A1A1A]/0 opacity-0 transition group-hover:bg-[#1A1A1A]/35 group-hover:opacity-100">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#1A1A1A] shadow">
+            <ExpandIcon /> Preview
+          </span>
+        </span>
+      )}
+    </>
+  );
+
+  const thumbClass = `group relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden bg-[#FFE4E1] ${FOCUS}`;
+
+  return (
+    <article className="flex flex-col overflow-hidden rounded-2xl border border-[#E0E0E0] bg-white transition hover:border-[#FF3D3D]/60 hover:shadow-md">
+      {isImage ? (
+        <button
+          type="button"
+          onClick={() => onPreview(doc)}
+          className={thumbClass}
+          aria-label={`Preview ${doc.name}`}
+        >
+          {thumbnail}
+        </button>
+      ) : (
+        <a href={doc.url} target="_blank" rel="noreferrer" className={thumbClass} aria-label={`Open ${doc.name}`}>
+          {thumbnail}
+        </a>
+      )}
+
+      <div className="flex flex-1 flex-col gap-1 p-3">
+        <p className="truncate text-sm font-semibold text-[#1A1A1A]" title={doc.name}>
+          {doc.name}
+        </p>
+        <p className="truncate text-xs text-[#1A1A1A]/55">{doc.label}</p>
+
+        <a
+          href={doc.url}
+          target="_blank"
+          rel="noreferrer"
+          className={`mt-2 inline-flex w-fit items-center gap-1.5 rounded-full border border-[#E0E0E0] px-3 py-1 text-xs font-semibold text-[#B22222] transition hover:border-[#B22222] hover:bg-[#FFE4E1] ${FOCUS}`}
+        >
+          <ExternalIcon /> Open in new tab
+        </a>
+      </div>
+    </article>
+  );
+}
+
+function DocumentGroup({ title, caption, docs, emptyText, onPreview }) {
+  return (
+    <section>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E0E0E0] pb-2">
+        <div className="min-w-0">
+          <h3 className="break-words text-base font-semibold text-[#1A1A1A]">{title}</h3>
+          {caption && <p className="text-xs text-[#1A1A1A]/55">{caption}</p>}
+        </div>
+        <span className="rounded-full bg-[#FFE4E1] px-2.5 py-0.5 text-xs font-semibold text-[#B22222]">
+          {docs.length} {docs.length === 1 ? "file" : "files"}
+        </span>
+      </div>
+
+      {docs.length > 0 ? (
+        <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,200px),1fr))] gap-4">
+          {docs.map((doc, index) => (
+            <DocumentCard key={`${doc.url}-${index}`} doc={doc} onPreview={onPreview} />
+          ))}
+        </div>
+      ) : (
+        <div className="mt-4 flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[#E0E0E0] bg-[#FFF5F3] px-4 py-8 text-center">
+          <span className="text-[#B22222]/70">
+            <FileIcon size={28} />
+          </span>
+          <p className="text-sm text-[#1A1A1A]/60">{emptyText}</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function FilterChip({ active, onClick, children, count }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`inline-flex max-w-full items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-semibold transition ${FOCUS} ${
+        active
+          ? "border-[#B22222] bg-[#B22222] text-white shadow-sm"
+          : "border-[#E0E0E0] bg-white text-[#1A1A1A] hover:border-[#FF3D3D] hover:bg-[#FFE4E1]"
+      }`}
+    >
+      <span className="truncate">{children}</span>
+      <span
+        className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+          active ? "bg-white/20 text-white" : "bg-[#FFE4E1] text-[#B22222]"
+        }`}
+      >
+        {count}
+      </span>
+    </button>
+  );
+}
+
+// Full-screen image preview.
+function ImageLightbox({ doc, onClose }) {
+  return (
+    <div
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-[#1A1A1A]/90 p-3 backdrop-blur-sm sm:p-8"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Preview of ${doc.name}`}
+    >
+      <div className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div className="flex items-center justify-between gap-3 border-b border-[#E0E0E0] px-4 py-3">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-[#1A1A1A]" title={doc.name}>
+              {doc.name}
+            </p>
+            <p className="truncate text-xs text-[#1A1A1A]/55">{doc.label}</p>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <a
+              href={doc.url}
+              target="_blank"
+              rel="noreferrer"
+              className={`hidden items-center gap-1.5 rounded-full border-2 border-[#1A1A1A] px-4 py-1.5 text-xs font-semibold text-[#1A1A1A] transition hover:bg-[#1A1A1A] hover:text-white sm:inline-flex ${FOCUS}`}
+            >
+              <ExternalIcon /> Open original
+            </a>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close preview"
+              className={`flex h-9 w-9 items-center justify-center rounded-full text-2xl leading-none text-[#1A1A1A] transition hover:bg-[#FFE4E1] ${FOCUS}`}
+            >
+              ×
+            </button>
+          </div>
+        </div>
+
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[#1A1A1A]/5 p-3 sm:p-5">
+          <img
+            src={doc.url}
+            alt={doc.name}
+            className="max-h-[75vh] max-w-full rounded-lg object-contain"
+          />
+        </div>
       </div>
     </div>
   );
 }
 
-// ======================================================
-// MAIN CLINIC PROFILE
-// ======================================================
-function ClinicProfile() {
-  const navigate = useNavigate();
-
-  const [form, setForm] = useState(emptyForm);
-  const [originalForm, setOriginalForm] = useState(emptyForm);
-
-  const [isEditing, setIsEditing] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
-
-  const [documents, setDocuments] = useState([]);
-  const [isLoadingDocuments, setIsLoadingDocuments] = useState(false);
-  const [showDocuments, setShowDocuments] = useState(false);
-
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-
-  // Use your application's existing authentication strategy here.
-  // This version supports Django session authentication.
-  const apiRequest = async (url, options = {}) => {
-    const response = await fetch(url, {
-      credentials: "include",
-      ...options,
-      headers: {
-        Accept: "application/json",
-        ...(options.body ? { "Content-Type": "application/json" } : {}),
-        ...options.headers,
-      },
-    });
-
-    if (!response.ok) {
-      let message = `Request failed (${response.status}).`;
-
-      try {
-        const body = await response.json();
-        message =
-          body.detail ||
-          body.message ||
-          body.error ||
-          JSON.stringify(body);
-      } catch {
-        // Keep the default error message if the response isn't JSON.
-      }
-
-      throw new Error(message);
-    }
-
-    if (response.status === 204) return null;
-
-    return response.json();
-  };
-
-  // Load the real clinic information from Django.
-  const loadProfile = async () => {
-    setIsLoading(true);
-    setError("");
-
-    try {
-      const data = await apiRequest(PROFILE_API);
-      const profile = normalizeProfile(data);
-
-      setForm(profile);
-      setOriginalForm(profile);
-    } catch (err) {
-      setError(
-        `Unable to load clinic information. ${err.message}`
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // Load documents already uploaded to the backend.
-  const loadDocuments = async () => {
-    setIsLoadingDocuments(true);
-
-    try {
-      const data = await apiRequest(DOCUMENTS_API);
-      const list = Array.isArray(data)
-        ? data
-        : data?.results || data?.documents || [];
-
-      setDocuments(list);
-    } catch (err) {
-      setError(`Unable to load clinic documents. ${err.message}`);
-    } finally {
-      setIsLoadingDocuments(false);
-    }
-  };
-
-  useEffect(() => {
-    document.title = "Clinic Profile | HIVe";
-    loadProfile();
-    // Initial page load only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const handleChange = (event) => {
-    const { name, value } = event.target;
-
-    setForm((previous) => ({
-      ...previous,
-      [name]: value,
-    }));
-  };
-
-  const handleCancel = () => {
-    setForm(originalForm);
-    setIsEditing(false);
-    setError("");
-    setSuccess("");
-  };
-
-  const handleSave = async (event) => {
-    event.preventDefault();
-
-    setIsSaving(true);
-    setError("");
-    setSuccess("");
-
-    try {
-      // Assumes the existing profile endpoint accepts PATCH.
-      const data = await apiRequest(PROFILE_API, {
-        method: "PATCH",
-        body: JSON.stringify({
-          clinic_name: form.clinicName,
-          email: form.email,
-          contact_number: form.contactNumber,
-          operating_hours: form.operatingHours,
-          address: form.address,
-        }),
-      });
-
-      const updated = normalizeProfile(data);
-      setForm(updated);
-      setOriginalForm(updated);
-      setIsEditing(false);
-      setSuccess("Clinic information saved successfully.");
-    } catch (err) {
-      setError(
-        `Unable to save clinic information. ${err.message}`
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleOpenDocuments = async () => {
-    setShowDocuments(true);
-    setError("");
-    await loadDocuments();
-  };
-
-  const clinicPhoto = documents.find(
-    (document) =>
-      isImageDocument(document) &&
-      (document.is_profile_photo ||
-        document.document_type === "profile_photo" ||
-        document.category === "profile_photo")
-  );
-
-  const quickLinks = [
-    { label: "Home", path: "/" },
-    { label: "Clinic Dashboard", path: "/clinic/dashboard" },
-    { label: "Clinic Profile", path: "/clinic/profile" },
-    { label: "Clinic Services", path: "/clinic/services" },
-  ];
-
-  const healthResources = [
-    {
-      label: "Department of Health Philippines",
-      href: "https://doh.gov.ph/",
-    },
-    {
-      label: "HIV/AIDS and ART Registry of the Philippines",
-      href: "https://doh.gov.ph/",
-    },
-    {
-      label: "World Health Organization",
-      href: "https://www.who.int/health-topics/hiv-aids",
-    },
-  ];
-
+// The X icon in the header is the only close control. A footer is shown only
+// when the pop-up has extra actions to offer.
+function ModalShell({ titleId, title, subtitle, onClose, children, footer, maxWidth = "max-w-5xl", z = "z-50" }) {
   return (
-    <div className="flex min-h-screen flex-col bg-[#f7faf7] text-gray-800">
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
-        {/* Page heading */}
-        <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="mb-1 text-sm font-semibold uppercase tracking-wider text-green-700">
-              Clinic Portal
-            </p>
-            <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
-              Clinic Profile
-            </h1>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-gray-600 sm:text-base">
-              Manage your clinic information and view your uploaded documents.
-            </p>
+    <div
+      className={`fixed inset-0 ${z} flex items-center justify-center overflow-y-auto bg-[#1A1A1A]/60 p-3 backdrop-blur-sm sm:p-6`}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={`my-auto flex max-h-[92vh] w-full ${maxWidth} flex-col overflow-hidden rounded-2xl bg-white shadow-2xl`}
+      >
+        <div className="flex items-start justify-between gap-4 bg-gradient-to-r from-[#1A1A1A] to-[#B22222] px-5 py-4 sm:px-7">
+          <div className="min-w-0">
+            <h2 id={titleId} className="break-words text-lg font-bold tracking-tight text-white sm:text-xl">
+              {title}
+            </h2>
+            {subtitle && <p className="mt-1 text-sm text-white/80">{subtitle}</p>}
           </div>
-
           <button
             type="button"
-            onClick={handleOpenDocuments}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-green-200 bg-white px-5 py-3 text-sm font-semibold text-green-800 shadow-sm transition hover:border-green-400 hover:bg-green-50 focus:outline-none focus:ring-4 focus:ring-green-100"
+            onClick={onClose}
+            aria-label="Close"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-2xl leading-none text-white transition hover:bg-white/15 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/40"
           >
-            <Icon name="document" />
-            Documents
-            <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs">
-              {documents.length}
-            </span>
+            ×
           </button>
         </div>
 
-        {/* Error and success messages */}
-        {error && (
-          <div
-            role="alert"
-            className="mb-5 flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
-          >
-            <span>{error}</span>
+        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-7">{children}</div>
+
+        {footer && (
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E0E0E0] bg-[#FFF5F3] px-5 py-4 sm:px-7">
+            {footer}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+// ======================================================
+// MAIN PAGE
+// ======================================================
+function ClinicProfile() {
+  const [clinics, setClinics] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+
+  // Services modal
+  const [serviceClinic, setServiceClinic] = useState(null);
+  const [services, setServices] = useState([]);
+  const [schedulesByService, setSchedulesByService] = useState({});
+  const [isLoadingServices, setIsLoadingServices] = useState(false);
+  const [servicesError, setServicesError] = useState("");
+
+  // Documents modal
+  const [docsClinic, setDocsClinic] = useState(null);
+  const [docsServices, setDocsServices] = useState([]);
+  const [docsUpdates, setDocsUpdates] = useState([]);
+  const [isLoadingDocs, setIsLoadingDocs] = useState(false);
+  const [docsError, setDocsError] = useState("");
+  const [docsFilter, setDocsFilter] = useState("all");
+  const [previewDoc, setPreviewDoc] = useState(null);
+
+  // Ignores answers that arrive after the modal was closed or switched.
+  const servicesRequest = useRef(0);
+  const docsRequest = useRef(0);
+
+  useEffect(() => {
+    document.title = "Registered Clinic Info | HIVe";
+  }, []);
+
+  // Professional typeface (Inter)
+  useEffect(() => {
+    const id = "inter-font";
+    if (document.getElementById(id)) return;
+    const link = document.createElement("link");
+    link.id = id;
+    link.rel = "stylesheet";
+    link.href =
+      "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap";
+    document.head.appendChild(link);
+  }, []);
+
+  // ---------------------------------------------------------
+  // Clinics
+  // ---------------------------------------------------------
+  const fetchClinics = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError("");
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/public_hive/clinics/`, {
+        method: "GET",
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok || !result.success) {
+        if (response.status === 401 || response.status === 403) {
+          throw new Error("Your session may have expired, or you are not authorized to view clinics.");
+        }
+        throw new Error(getErrorMessage(result, "Unable to load clinic records."));
+      }
+
+      setClinics(Array.isArray(result.clinics) ? result.clinics : []);
+    } catch (error) {
+      setLoadError(error.message || "Unable to connect to the server. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchClinics();
+  }, [fetchClinics]);
+
+  const registeredClinics = useMemo(
+    () => clinics.filter((clinic) => getClinicState(clinic) === "active"),
+    [clinics]
+  );
+
+  // ---------------------------------------------------------
+  // Services and schedules
+  // ---------------------------------------------------------
+  const fetchServices = useCallback(async (clinic) => {
+    const response = await fetch(
+      `${API_BASE_URL}/public_hive/clinic-services/?clinic_id=${clinic.clinic_id}`,
+      {
+        method: "GET",
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      }
+    );
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok || !result.success) {
+      if (response.status === 401) {
+        throw new Error("You are not authenticated. Please sign in again.");
+      }
+      throw new Error(getErrorMessage(result, "Unable to retrieve the services of this clinic."));
+    }
+
+    const list = Array.isArray(result.services) ? result.services : [];
+
+    // If the API says which clinic owns each service, keep only this clinic's.
+    const hasOwner = list.some((service) => getServiceOwnerId(service) !== undefined);
+
+    return hasOwner
+      ? list.filter((service) => String(getServiceOwnerId(service)) === String(clinic.clinic_id))
+      : list;
+  }, []);
+
+  const fetchSchedule = useCallback(async (service) => {
+    const fallback = Array.isArray(service.schedules) ? service.schedules : [];
+    const serviceId = getServiceId(service);
+
+    if (serviceId === undefined || serviceId === null) return fallback;
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/public_hive/clinic-services/${serviceId}/schedules/`,
+        {
+          method: "GET",
+          credentials: "include",
+          headers: { Accept: "application/json" },
+        }
+      );
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok || result.success === false) return fallback;
+
+      if (Array.isArray(result.schedules)) return result.schedules;
+      if (Array.isArray(result)) return result;
+      return fallback;
+    } catch {
+      return fallback;
+    }
+  }, []);
+
+  const openServices = async (clinic) => {
+    const requestId = ++servicesRequest.current;
+
+    setServiceClinic(clinic);
+    setServices([]);
+    setSchedulesByService({});
+    setServicesError("");
+    setIsLoadingServices(true);
+
+    try {
+      const list = await fetchServices(clinic);
+      if (requestId !== servicesRequest.current) return;
+
+      setServices(list);
+
+      const entries = await Promise.all(
+        list.map(async (service) => [getServiceId(service), await fetchSchedule(service)])
+      );
+      if (requestId !== servicesRequest.current) return;
+
+      setSchedulesByService(Object.fromEntries(entries));
+    } catch (error) {
+      if (requestId === servicesRequest.current) {
+        setServicesError(error.message || "Unable to load services.");
+      }
+    } finally {
+      if (requestId === servicesRequest.current) setIsLoadingServices(false);
+    }
+  };
+
+  const closeServices = () => {
+    servicesRequest.current += 1;
+    setServiceClinic(null);
+    setServices([]);
+    setSchedulesByService({});
+    setServicesError("");
+    setIsLoadingServices(false);
+  };
+
+  // ---------------------------------------------------------
+  // Documents (clinic + services + clinic updates)
+  // ---------------------------------------------------------
+  const openDocuments = async (clinic) => {
+    const requestId = ++docsRequest.current;
+
+    setDocsClinic(clinic);
+    setDocsServices([]);
+    setDocsUpdates([]);
+    setDocsError("");
+    setDocsFilter("all");
+    setPreviewDoc(null);
+    setIsLoadingDocs(true);
+
+    const problems = [];
+
+    const loadUpdates = async () => {
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/public_hive/clinic-updates/?clinic_id=${clinic.clinic_id}`,
+          {
+            method: "GET",
+            credentials: "include",
+            headers: { Accept: "application/json" },
+          }
+        );
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.success) throw new Error();
+        return Array.isArray(result.updates) ? result.updates : [];
+      } catch {
+        problems.push("clinic update documents");
+        return [];
+      }
+    };
+
+    const loadServices = async () => {
+      try {
+        return await fetchServices(clinic);
+      } catch {
+        problems.push("service documents");
+        return [];
+      }
+    };
+
+    const [updates, serviceList] = await Promise.all([loadUpdates(), loadServices()]);
+
+    if (requestId !== docsRequest.current) return;
+
+    setDocsUpdates(updates);
+    setDocsServices(serviceList);
+    if (problems.length > 0) {
+      setDocsError(`Some files could not be loaded (${problems.join(" and ")}).`);
+    }
+    setIsLoadingDocs(false);
+  };
+
+  const closeDocuments = () => {
+    docsRequest.current += 1;
+    setDocsClinic(null);
+    setDocsServices([]);
+    setDocsUpdates([]);
+    setDocsError("");
+    setDocsFilter("all");
+    setPreviewDoc(null);
+    setIsLoadingDocs(false);
+  };
+
+  // Escape closes the top-most layer: image preview, then documents, then services.
+  useEffect(() => {
+    if (!serviceClinic && !docsClinic && !previewDoc) return undefined;
+
+    const handleEscape = (event) => {
+      if (event.key !== "Escape") return;
+      if (previewDoc) setPreviewDoc(null);
+      else if (docsClinic) closeDocuments();
+      else closeServices();
+    };
+
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [serviceClinic, docsClinic, previewDoc]);
+
+  // ---------------------------------------------------------
+  // Derived data for the documents pop-up
+  // ---------------------------------------------------------
+  const clinicDocs = useMemo(
+    () => (docsClinic ? getClinicDocs(docsClinic, docsUpdates) : []),
+    [docsClinic, docsUpdates]
+  );
+
+  const serviceDocGroups = useMemo(
+    () =>
+      docsServices
+        .map((service, index) => ({
+          key: `service-${getServiceId(service) ?? index}`,
+          title: service.title || "Untitled Service",
+          category: getCategoryLabel(service.category),
+          docs: getServiceDocs(service),
+        }))
+        .filter((group) => group.docs.length > 0),
+    [docsServices]
+  );
+
+  const serviceDocCount = serviceDocGroups.reduce((sum, group) => sum + group.docs.length, 0);
+  const totalDocs = clinicDocs.length + serviceDocCount;
+
+  // If the chosen filter no longer exists, fall back to "all".
+  const activeFilter =
+    docsFilter === "all" ||
+    docsFilter === "clinic" ||
+    serviceDocGroups.some((group) => group.key === docsFilter)
+      ? docsFilter
+      : "all";
+
+  const showClinicGroup = activeFilter === "all" || activeFilter === "clinic";
+  const visibleServiceGroups =
+    activeFilter === "all"
+      ? serviceDocGroups
+      : serviceDocGroups.filter((group) => group.key === activeFilter);
+
+  // ---------------------------------------------------------
+  // Page
+  // ---------------------------------------------------------
+  return (
+    <div
+      className="min-h-screen bg-[#FFF5F3] text-[#1A1A1A] antialiased"
+      style={{ fontFamily: '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif' }}
+    >
+      {/* Page header */}
+      <header className="bg-gradient-to-r from-[#1A1A1A] via-[#3a0d0d] to-[#B22222]">
+        <div className="mx-auto w-full max-w-[1600px] px-4 py-9 sm:px-6 lg:px-8">
+          <h1 className="text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl">
+            Registered Clinic Info
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75 sm:text-base">
+            Your approved clinics, the services they offer, their schedules and uploaded documents.
+          </p>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        {loadError && (
+          <div role="alert" className="rounded-2xl border border-[#B22222]/40 bg-[#FFE4E1] p-4">
+            <p className="font-semibold text-[#B22222]">Unable to load clinics</p>
+            <p className="mt-1 text-sm leading-relaxed text-[#1A1A1A]">{loadError}</p>
             <button
               type="button"
-              onClick={() => setError("")}
-              aria-label="Dismiss error"
-              className="font-bold"
+              onClick={fetchClinics}
+              className={`mt-3 rounded-full bg-[#B22222] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#1A1A1A] ${FOCUS}`}
             >
-              ×
+              Try again
             </button>
           </div>
         )}
 
-        {success && (
-          <div
-            role="status"
-            className="mb-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm font-medium text-green-800"
-          >
-            {success}
+        {/* Loading placeholders */}
+        {isLoading && (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-6">
+            {[1, 2, 3].map((item) => (
+              <div key={item} className="h-72 animate-pulse rounded-2xl border border-[#E0E0E0] bg-white" />
+            ))}
           </div>
         )}
 
-        {/* Profile card */}
-        <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-          <div className="h-1.5 bg-green-600" />
+        {/* Clinic cards */}
+        {!isLoading && !loadError && registeredClinics.length > 0 && (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] items-stretch gap-6">
+            {registeredClinics.map((clinic, index) => {
+              const palette = palettes[clinicPaletteOrder[index % clinicPaletteOrder.length]];
 
-          {/* Clinic identity */}
-          <div className="border-b border-gray-100 p-5 sm:p-8">
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-green-100 bg-green-50">
-                {clinicPhoto && getDocumentUrl(clinicPhoto) ? (
-                  <img
-                    src={getDocumentUrl(clinicPhoto)}
-                    alt="Clinic profile"
-                    className="h-full w-full object-cover"
+              return (
+                <article key={clinic.clinic_id} className="flex">
+                  <div
+                    className={`flex w-full flex-col overflow-hidden rounded-2xl border ${palette.frame} ${palette.bar} pt-2 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md`}
+                  >
+                    <div className={`flex flex-1 flex-col rounded-t-xl ${palette.body}`}>
+                      <div className="flex flex-1 flex-col px-5 pb-4 pt-5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className={`rounded-full border bg-white px-3 py-1 text-xs font-semibold ${palette.pill}`}>
+                            Registered clinic
+                          </span>
+                          <span className={`rounded-full border bg-white px-4 py-1 text-xs font-semibold ${palette.pill}`}>
+                            Active
+                          </span>
+                        </div>
+
+                        <h2 className={`mt-4 break-words text-xl font-bold leading-tight tracking-tight sm:text-2xl ${palette.title}`}>
+                          {clinic.clinic_name || "Unnamed Clinic"}
+                        </h2>
+
+                        <dl className="mt-4 space-y-3">
+                          <InfoRow label="Contact information" value={clinic.clinic_contact_info} palette={palette} />
+                          <InfoRow label="Clinic address" value={clinic.clinic_address} palette={palette} />
+                          <InfoRow label="Clinic description" value={clinic.clinic_desc} palette={palette} />
+                        </dl>
+                      </div>
+
+                      <div className={`flex flex-wrap items-center justify-center gap-2 border-t px-4 py-3 ${palette.divider}`}>
+                        <button
+                          type="button"
+                          onClick={() => openServices(clinic)}
+                          className={`min-w-0 flex-1 whitespace-nowrap rounded-full border-2 px-4 py-2 text-sm font-semibold transition focus:outline-none focus:ring-4 ${palette.button}`}
+                          aria-label={`View services of ${clinic.clinic_name}`}
+                        >
+                          View services
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openDocuments(clinic)}
+                          className={`min-w-0 flex-1 whitespace-nowrap rounded-full border-2 bg-white px-4 py-2 text-sm font-semibold transition hover:bg-[#FFE4E1] focus:outline-none focus:ring-4 ${palette.pill} focus:ring-black/10`}
+                          aria-label={`View documents of ${clinic.clinic_name}`}
+                        >
+                          Documents
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Empty state */}
+        {!isLoading && !loadError && registeredClinics.length === 0 && (
+          <div className="mx-auto mt-6 flex max-w-md flex-col items-center rounded-2xl border border-dashed border-[#E0E0E0] bg-white px-6 py-14 text-center">
+            <h2 className="text-lg font-semibold text-[#1A1A1A]">No registered clinic yet</h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#1A1A1A]/60">
+              A clinic appears here once an administrator approves it. Register a clinic or check
+              its status in Clinic Services.
+            </p>
+            <Link
+              to="/clinic/services"
+              className={`mt-5 rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-110 ${FOCUS}`}
+            >
+              Go to Clinic Services
+            </Link>
+          </div>
+        )}
+      </main>
+
+      {/* ================= SERVICES POP-UP ================= */}
+      {serviceClinic && (
+        <ModalShell
+          titleId="services-modal-title"
+          title={`Services for ${serviceClinic.clinic_name}`}
+          subtitle={`Clinic ID #${serviceClinic.clinic_id}`}
+          onClose={closeServices}
+          z="z-50"
+          footer={
+            <button
+              type="button"
+              onClick={() => openDocuments(serviceClinic)}
+              className={`inline-flex items-center gap-2 rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-110 ${FOCUS}`}
+            >
+              <FileIcon size={16} />
+              Documents
+            </button>
+          }
+        >
+          {servicesError && (
+            <div role="alert" className="mb-4 rounded-2xl border border-[#B22222]/40 bg-[#FFE4E1] p-4 text-sm font-semibold leading-relaxed text-[#B22222]">
+              {servicesError}
+            </div>
+          )}
+
+          {isLoadingServices ? (
+            <Spinner label="Loading services..." />
+          ) : services.length === 0 && !servicesError ? (
+            <div className="mx-auto max-w-md py-12 text-center">
+              <p className="font-semibold text-[#1A1A1A]">No services yet</p>
+              <p className="mt-1 text-sm leading-relaxed text-[#1A1A1A]/60">
+                This clinic has not added any service. Services are added from Clinic Services.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] items-stretch gap-5">
+              {services.map((service, index) => {
+                const palette = palettes[servicePaletteOrder[index % servicePaletteOrder.length]];
+                const serviceId = getServiceId(service);
+                const groups = buildScheduleGroups(
+                  schedulesByService[serviceId] ?? service.schedules
+                );
+
+                return (
+                  <article key={serviceId ?? `${service.title}-${index}`} className="flex">
+                    <div className={`flex w-full flex-col overflow-hidden rounded-2xl border ${palette.frame} ${palette.bar} pt-2 shadow-sm`}>
+                      <div className={`flex flex-1 flex-col rounded-t-xl px-5 pb-5 pt-5 ${palette.body}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`min-w-0 truncate rounded-full border bg-white px-3 py-1 text-xs font-semibold ${palette.pill}`} title="Service category">
+                            {getCategoryLabel(service.category)}
+                          </span>
+                          <span className={`shrink-0 rounded-full border bg-white px-4 py-1 text-xs font-semibold ${palette.pill}`}>
+                            {getServiceStatusLabel(service.status)}
+                          </span>
+                        </div>
+
+                        <h3 className={`mt-4 break-words text-lg font-bold leading-tight tracking-tight ${palette.title}`}>
+                          {service.title || "Untitled Service"}
+                        </h3>
+
+                        <ServiceDescription text={service.description} palette={palette} />
+
+                        <div className={`mt-auto rounded-xl border bg-white/80 p-3 ${palette.divider}`}>
+                          <p className={`text-xs font-semibold uppercase tracking-wider opacity-60 ${palette.text}`}>
+                            Schedule
+                          </p>
+
+                          {groups.length > 0 ? (
+                            <ul className="mt-2 space-y-2">
+                              {groups.map((group, groupIndex) => (
+                                <li key={groupIndex} className={palette.text}>
+                                  <p className="text-sm font-semibold">{group.days}</p>
+                                  <p className="text-xs">{group.time}</p>
+                                  {!group.available && (
+                                    <p className="mt-0.5 text-xs font-semibold text-[#B22222]">Not available for booking</p>
+                                  )}
+                                  {group.note && (
+                                    <p className="mt-0.5 break-words text-xs italic opacity-80">Note: {group.note}</p>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className={`mt-2 text-sm ${palette.text}`}>No schedule yet</p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </ModalShell>
+      )}
+
+      {/* ================= DOCUMENTS POP-UP ================= */}
+      {docsClinic && (
+        <ModalShell
+          titleId="documents-modal-title"
+          title="Documents"
+          subtitle={`${docsClinic.clinic_name} · Clinic ID #${docsClinic.clinic_id}`}
+          onClose={closeDocuments}
+          z="z-[60]"
+          maxWidth="max-w-5xl"
+        >
+          {docsError && (
+            <div role="alert" className="mb-4 rounded-2xl border border-[#B22222]/40 bg-[#FFE4E1] p-4 text-sm font-semibold leading-relaxed text-[#B22222]">
+              {docsError}
+            </div>
+          )}
+
+          {isLoadingDocs ? (
+            <Spinner label="Loading documents..." />
+          ) : (
+            <div>
+              {/* Summary strip */}
+              <div className="grid grid-cols-3 gap-3">
+                {[
+                  { label: "Total files", value: totalDocs },
+                  { label: "Clinic files", value: clinicDocs.length },
+                  { label: "Service files", value: serviceDocCount },
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    className="rounded-2xl border border-[#E0E0E0] bg-[#FFF5F3] px-4 py-3 text-center"
+                  >
+                    <p className="text-2xl font-bold text-[#B22222]">{item.value}</p>
+                    <p className="mt-0.5 text-xs font-semibold uppercase tracking-wider text-[#1A1A1A]/60">
+                      {item.label}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Filter chips */}
+              <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Filter documents">
+                <FilterChip
+                  active={activeFilter === "all"}
+                  onClick={() => setDocsFilter("all")}
+                  count={totalDocs}
+                >
+                  All
+                </FilterChip>
+                <FilterChip
+                  active={activeFilter === "clinic"}
+                  onClick={() => setDocsFilter("clinic")}
+                  count={clinicDocs.length}
+                >
+                  Clinic
+                </FilterChip>
+                {serviceDocGroups.map((group) => (
+                  <FilterChip
+                    key={group.key}
+                    active={activeFilter === group.key}
+                    onClick={() => setDocsFilter(group.key)}
+                    count={group.docs.length}
+                  >
+                    {group.title}
+                  </FilterChip>
+                ))}
+              </div>
+
+              {/* Groups */}
+              <div className="mt-6 space-y-8">
+                {showClinicGroup && (
+                  <DocumentGroup
+                    title="Clinic documents"
+                    caption="Registration and clinic update files"
+                    docs={clinicDocs}
+                    emptyText="No clinic documents were found."
+                    onPreview={setPreviewDoc}
                   />
-                ) : (
-                  <img
-                    src={ribbon}
-                    alt="HIVe ribbon"
-                    className="h-16 w-16 object-contain"
+                )}
+
+                {visibleServiceGroups.map((group) => (
+                  <DocumentGroup
+                    key={group.key}
+                    title={group.title}
+                    caption={`Service · ${group.category}`}
+                    docs={group.docs}
+                    emptyText="No documents."
+                    onPreview={setPreviewDoc}
+                  />
+                ))}
+
+                {activeFilter === "all" && serviceDocGroups.length === 0 && (
+                  <DocumentGroup
+                    title="Service documents"
+                    caption="Files attached to services"
+                    docs={[]}
+                    emptyText="No service documents were found."
+                    onPreview={setPreviewDoc}
                   />
                 )}
               </div>
 
-              <div className="min-w-0 flex-1">
-                <h2 className="break-words text-xl font-bold text-gray-900 sm:text-2xl">
-                  {isLoading
-                    ? "Loading clinic..."
-                    : form.clinicName || "Clinic Name Not Available"}
-                </h2>
-
-                <p className="mt-2 text-sm text-gray-500">
-                  {form.email || "Clinic email not provided"}
+              {totalDocs === 0 && (
+                <p className="mt-6 text-center text-xs text-[#1A1A1A]/60">
+                  Files appear here after they are uploaded when registering the clinic, adding a
+                  service, or submitting a clinic update.
                 </p>
-
-                <button
-                  type="button"
-                  onClick={handleOpenDocuments}
-                  className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-green-700 hover:text-green-900 hover:underline"
-                >
-                  <Icon name="image" size={17} />
-                  View clinic documents and images
-                </button>
-              </div>
-
-              {!isEditing && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError("");
-                    setSuccess("");
-                    setForm(originalForm);
-                    setIsEditing(true);
-                  }}
-                  disabled={isLoading}
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-green-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-800 focus:outline-none focus:ring-4 focus:ring-green-200 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Icon name="edit" size={18} />
-                  Edit Profile
-                </button>
               )}
             </div>
-          </div>
-
-          {/* Information form */}
-          <form onSubmit={handleSave} className="p-5 sm:p-8">
-            <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h3 className="text-lg font-bold text-gray-900">
-                  Clinic Information
-                </h3>
-                <p className="mt-1 text-sm text-gray-500">
-                  {isEditing
-                    ? "Update your clinic details, then save your changes."
-                    : "Your registered clinic contact information."}
-                </p>
-              </div>
-
-              {isEditing && (
-                <span className="inline-flex w-fit items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800">
-                  <span className="h-2 w-2 rounded-full bg-amber-500" />
-                  Editing mode
-                </span>
-              )}
-            </div>
-
-            {isLoading ? (
-              <div className="grid gap-5 sm:grid-cols-2">
-                {[1, 2, 3, 4, 5].map((item) => (
-                  <div key={item} className="animate-pulse">
-                    <div className="mb-2 h-4 w-28 rounded bg-gray-200" />
-                    <div className="h-12 rounded-xl bg-gray-100" />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
-                <ProfileField
-                  label="Clinic Name"
-                  name="clinicName"
-                  value={form.clinicName}
-                  onChange={handleChange}
-                  editing={isEditing}
-                  icon="document"
-                  placeholder="Enter clinic name"
-                />
-
-                <ProfileField
-                  label="Email Address"
-                  name="email"
-                  type="email"
-                  value={form.email}
-                  onChange={handleChange}
-                  editing={isEditing}
-                  icon="email"
-                  placeholder="Enter clinic email"
-                />
-
-                <ProfileField
-                  label="Contact Number"
-                  name="contactNumber"
-                  value={form.contactNumber}
-                  onChange={handleChange}
-                  editing={isEditing}
-                  icon="phone"
-                  placeholder="Enter contact number"
-                />
-
-                <ProfileField
-                  label="Operating Hours"
-                  name="operatingHours"
-                  value={form.operatingHours}
-                  onChange={handleChange}
-                  editing={isEditing}
-                  icon="clock"
-                  placeholder="Enter operating hours"
-                />
-
-                <div className="sm:col-span-2">
-                  <ProfileField
-                    label="Clinic Address"
-                    name="address"
-                    value={form.address}
-                    onChange={handleChange}
-                    editing={isEditing}
-                    icon="location"
-                    placeholder="Enter clinic address"
-                  />
-                </div>
-              </div>
-            )}
-
-            {isEditing && !isLoading && (
-              <div className="mt-8 flex flex-col-reverse gap-3 border-t border-gray-100 pt-6 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={handleCancel}
-                  disabled={isSaving}
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-5 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
-                >
-                  <Icon name="cancel" size={18} />
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-green-700 px-6 py-3 text-sm font-semibold text-white transition hover:bg-green-800 focus:outline-none focus:ring-4 focus:ring-green-200 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <Icon name="save" size={18} />
-                  {isSaving ? "Saving Changes..." : "Save Changes"}
-                </button>
-              </div>
-            )}
-          </form>
-        </section>
-
-        {/* Documents preview */}
-        <section className="mt-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-lg font-bold text-gray-900">
-                Clinic Documents
-              </h2>
-              <p className="mt-1 text-sm text-gray-500">
-                View documents and images uploaded for your clinic.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleOpenDocuments}
-              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-green-200 px-4 py-2 text-sm font-semibold text-green-800 transition hover:bg-green-50"
-            >
-              <Icon name="document" size={18} />
-              View Documents
-            </button>
-          </div>
-
-          {documents.length > 0 ? (
-            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {documents.slice(0, 4).map((document, index) => {
-                const url = getDocumentUrl(document);
-                const image = isImageDocument(document);
-
-                return (
-                  <a
-                    key={document.id || `${getDocumentName(document)}-${index}`}
-                    href={url || undefined}
-                    target={url ? "_blank" : undefined}
-                    rel={url ? "noreferrer" : undefined}
-                    className="group overflow-hidden rounded-xl border border-gray-200 bg-gray-50 transition hover:border-green-300 hover:shadow-sm"
-                  >
-                    <div className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-green-50">
-                      {image && url ? (
-                        <img
-                          src={url}
-                          alt={getDocumentName(document)}
-                          className="h-full w-full object-cover transition group-hover:scale-105"
-                        />
-                      ) : (
-                        <div className="flex flex-col items-center gap-2 p-4 text-green-700">
-                          <Icon name="document" size={30} />
-                          <span className="text-xs font-semibold">
-                            {image ? "Image preview unavailable" : "Document"}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="p-3">
-                      <p className="truncate text-xs font-semibold text-gray-700">
-                        {getDocumentName(document)}
-                      </p>
-                      {url && (
-                        <span className="mt-1 inline-flex items-center gap-1 text-xs text-green-700">
-                          Open file <Icon name="external" size={13} />
-                        </span>
-                      )}
-                    </div>
-                  </a>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="mt-5 rounded-xl border border-dashed border-gray-300 bg-gray-50 px-4 py-8 text-center text-sm text-gray-500">
-              {isLoadingDocuments
-                ? "Loading clinic documents..."
-                : "No clinic documents loaded yet. Use View Documents to refresh."}
-            </p>
           )}
-        </section>
-      </main>
-
-      {/* Documents modal */}
-      {showDocuments && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/50 p-3 sm:p-6"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setShowDocuments(false);
-            }
-          }}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="documents-modal-title"
-            className="max-h-[90vh] w-full max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl"
-          >
-            <div className="flex items-center justify-between border-b border-gray-100 p-5 sm:p-6">
-              <div>
-                <h2
-                  id="documents-modal-title"
-                  className="text-xl font-bold text-gray-900"
-                >
-                  Clinic Documents
-                </h2>
-                <p className="mt-1 text-sm text-gray-500">
-                  Uploaded files and image previews
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowDocuments(false)}
-                aria-label="Close documents"
-                className="flex h-10 w-10 items-center justify-center rounded-full text-2xl text-gray-500 hover:bg-gray-100"
-              >
-                ×
-              </button>
-            </div>
-
-            <div className="max-h-[70vh] overflow-y-auto p-5 sm:p-6">
-              {isLoadingDocuments ? (
-                <p className="py-10 text-center text-sm text-gray-500">
-                  Loading documents...
-                </p>
-              ) : documents.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-gray-300 px-5 py-12 text-center">
-                  <div className="mb-3 flex justify-center text-green-700">
-                    <Icon name="document" size={36} />
-                  </div>
-                  <p className="font-semibold text-gray-800">
-                    No documents found
-                  </p>
-                  <p className="mt-1 text-sm text-gray-500">
-                    No files were returned by the documents API.
-                  </p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {documents.map((document, index) => {
-                    const url = getDocumentUrl(document);
-                    const image = isImageDocument(document);
-
-                    return (
-                      <article
-                        key={document.id || `${getDocumentName(document)}-${index}`}
-                        className="overflow-hidden rounded-xl border border-gray-200"
-                      >
-                        <div className="flex aspect-video items-center justify-center overflow-hidden bg-gray-50">
-                          {image && url ? (
-                            <img
-                              src={url}
-                              alt={getDocumentName(document)}
-                              className="h-full w-full object-contain"
-                            />
-                          ) : (
-                            <div className="flex flex-col items-center gap-2 text-gray-500">
-                              <Icon name="document" size={38} />
-                              <span className="text-xs">File preview unavailable</span>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="p-4">
-                          <p className="break-words text-sm font-semibold text-gray-800">
-                            {getDocumentName(document)}
-                          </p>
-
-                          {document.uploaded_at && (
-                            <p className="mt-1 text-xs text-gray-500">
-                              Uploaded:{" "}
-                              {new Date(document.uploaded_at).toLocaleDateString()}
-                            </p>
-                          )}
-
-                          {url ? (
-                            <a
-                              href={url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-green-700 hover:underline"
-                            >
-                              Open document <Icon name="external" size={16} />
-                            </a>
-                          ) : (
-                            <p className="mt-3 text-xs text-amber-700">
-                              No file URL was provided by the API.
-                            </p>
-                          )}
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="flex justify-end border-t border-gray-100 p-4 sm:p-5">
-              <button
-                type="button"
-                onClick={() => setShowDocuments(false)}
-                className="rounded-xl bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800"
-              >
-                Close
-              </button>
-            </div>
-          </section>
-        </div>
+        </ModalShell>
       )}
 
-      {/* Footer */}
-      <footer className="mt-8 border-t-4 border-green-700 bg-[#eef8e8] text-[#2f4a2b]">
-        <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
-          <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <div className="flex items-center gap-3">
-                <img
-                  src={ribbon}
-                  alt="HIVe ribbon"
-                  className="h-12 w-12 rounded-lg bg-[#FFCECE] object-contain p-1.5"
-                />
-                <img
-                  src={logoXBg}
-                  alt="HIVe"
-                  className="max-h-10 w-auto max-w-36 object-contain"
-                />
-              </div>
-
-              <p className="mt-5 max-w-sm text-sm leading-relaxed text-[#466243]">
-                A clinic portal supporting HIV education, testing services,
-                and patient care management.
-              </p>
-            </div>
-
-            <div>
-              <h2 className="font-bold uppercase tracking-wide text-[#1f3f1f]">
-                Quick Links
-              </h2>
-              <ul className="mt-4 space-y-3 text-sm">
-                {quickLinks.map((item) => (
-                  <li key={item.label}>
-                    <button
-                      type="button"
-                      onClick={() => navigate(item.path)}
-                      className="text-left transition hover:text-green-800 hover:underline"
-                    >
-                      {item.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div>
-              <h2 className="font-bold uppercase tracking-wide text-[#1f3f1f]">
-                Health Resources
-              </h2>
-              <ul className="mt-4 space-y-3 text-sm">
-                {healthResources.map((item) => (
-                  <li key={item.label}>
-                    <a
-                      href={item.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 hover:text-green-800 hover:underline"
-                    >
-                      {item.label}
-                      <Icon name="external" size={14} />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          <div className="mt-10 border-t border-green-200 pt-5 text-center text-xs text-[#4e694a] sm:text-sm">
-            © 2026 HIVe Public Health Platform. All rights reserved.
-          </div>
-        </div>
-      </footer>
+      {/* ================= IMAGE PREVIEW ================= */}
+      {previewDoc && <ImageLightbox doc={previewDoc} onClose={() => setPreviewDoc(null)} />}
     </div>
   );
 }

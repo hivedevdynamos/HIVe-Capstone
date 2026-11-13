@@ -1,16 +1,24 @@
+
 from datetime import date, datetime
 import calendar
+
+from django.utils.timezone import make_aware
+from django.db.models import Count, Q
 
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework import status
-from django.utils.timezone import make_aware
 
 from admin_account.views import IsAdminUser
 from auth_system.models import UserProfile, Clinic
 from doh_data.models import CasesProvince, CasesAgeGroup
 from risk_pipeline.models import Session
 from submission.models import DataRequest, Feedback
+from public_hive.models import (
+    ClinicAppointment,
+    CommunityPost,
+    CommunityComment,
+)
 
 
 def get_month_range(year, month):
@@ -34,12 +42,22 @@ def build_stat(current, previous):
     }
 
 
+def get_appointment_counts(queryset):
+    return queryset.aggregate(
+        total=Count('pk'),
+        scheduled=Count('pk', filter=Q(status='scheduled')),
+        completed=Count('pk', filter=Q(status='completed')),
+        cancelled=Count('pk', filter=Q(status='cancelled')),
+        no_show=Count('pk', filter=Q(status='no_show')),
+    )
+
+
 @api_view(['GET'])
 @permission_classes([IsAdminUser])
 def get_dashboard_stats(request):
     """
-    Returns dashboard statistics for stat cards and engagement overview.
-    All counts are scoped to current calendar month vs previous calendar month.
+    Returns dashboard statistics for stat cards, engagement,
+    and aggregated clinic appointment overview.
     """
     try:
         today = date.today()
@@ -53,9 +71,14 @@ def get_dashboard_stats(request):
         curr_start, curr_end = get_month_range(curr_year, curr_month)
         prev_start, prev_end = get_month_range(prev_year, prev_month)
 
-        # ── Stat Cards ─────────────────────────────────────────────────────
+        # =====================================================
+        # STAT CARDS
+        # =====================================================
 
-        curr_clinics = Clinic.objects.filter(clinic_status='active').count()
+        curr_clinics = Clinic.objects.filter(
+            clinic_status='active'
+        ).count()
+
         prev_clinics = Clinic.objects.filter(
             clinic_status='active',
             clinic_created_at__lt=curr_start,
@@ -65,6 +88,7 @@ def get_dashboard_stats(request):
             CasesProvince.objects.filter(case_prov_status='active').count() +
             CasesAgeGroup.objects.filter(case_ag_status='active').count()
         )
+
         prev_doh = (
             CasesProvince.objects.filter(
                 case_prov_status='active',
@@ -80,20 +104,23 @@ def get_dashboard_stats(request):
             user_id__groups__id=2,
             user_status='active',
         ).count()
+
         prev_community = UserProfile.objects.filter(
             user_id__groups__id=2,
             user_status='active',
             user_id__date_joined__lt=curr_start,
         ).count()
 
-        # ── Engagement Overview ────────────────────────────────────────────
+        # =====================================================
+        # ENGAGEMENT OVERVIEW
+        # =====================================================
 
         curr_sessions = Session.objects.filter(
             sess_started_at__gte=curr_start,
             sess_started_at__lte=curr_end,
-            # sess_is_synthetic=False,
             sess_is_synthetic=True,
         ).count()
+
         prev_sessions = Session.objects.filter(
             sess_started_at__gte=prev_start,
             sess_started_at__lte=prev_end,
@@ -104,6 +131,7 @@ def get_dashboard_stats(request):
             fd_created_at__gte=curr_start,
             fd_created_at__lte=curr_end,
         ).count()
+
         prev_feedback = Feedback.objects.filter(
             fd_created_at__gte=prev_start,
             fd_created_at__lte=prev_end,
@@ -113,23 +141,177 @@ def get_dashboard_stats(request):
             req_created_at__gte=curr_start,
             req_created_at__lte=curr_end,
         ).count()
+        
+                # Community posts created this month
+        curr_posts = CommunityPost.objects.filter(
+            created_at__gte=curr_start,
+            created_at__lte=curr_end,
+            deleted_at__isnull=True,
+            archived_at__isnull=True,
+        ).count()
+
+        # Community posts created last month
+        prev_posts = CommunityPost.objects.filter(
+            created_at__gte=prev_start,
+            created_at__lte=prev_end,
+            deleted_at__isnull=True,
+            archived_at__isnull=True,
+        ).count()
+
+        # Comments and replies created this month
+        curr_comments = CommunityComment.objects.filter(
+            created_at__gte=curr_start,
+            created_at__lte=curr_end,
+            deleted_at__isnull=True,
+            archived_at__isnull=True,
+        ).count()
+
+        # Comments and replies created last month
+        prev_comments = CommunityComment.objects.filter(
+            created_at__gte=prev_start,
+            created_at__lte=prev_end,
+            deleted_at__isnull=True,
+            archived_at__isnull=True,
+        ).count()
+
         prev_requests = DataRequest.objects.filter(
             req_created_at__gte=prev_start,
             req_created_at__lte=prev_end,
         ).count()
 
+        # =====================================================
+        # APPOINTMENTS OVERVIEW
+        # =====================================================
+
+        all_appointments = ClinicAppointment.objects.all()
+
+        current_month_appointments = all_appointments.filter(
+            created_at__gte=curr_start,
+            created_at__lte=curr_end,
+        )
+
+        appointment_totals = get_appointment_counts(
+            all_appointments
+        )
+
+        current_month_appointment_totals = get_appointment_counts(
+            current_month_appointments
+        )
+
+        # Group appointments by clinic.
+        # Bookings without a linked clinic are grouped separately.
+        clinic_appointments = (
+            all_appointments
+            .values(
+                'clinic__clinic_id',
+                'clinic__clinic_name',
+            )
+            .annotate(
+                total=Count('pk'),
+                scheduled=Count(
+                    'pk',
+                    filter=Q(status='scheduled'),
+                ),
+                completed=Count(
+                    'pk',
+                    filter=Q(status='completed'),
+                ),
+                cancelled=Count(
+                    'pk',
+                    filter=Q(status='cancelled'),
+                ),
+                no_show=Count(
+                    'pk',
+                    filter=Q(status='no_show'),
+                ),
+            )
+            .order_by('-total')
+        )
+
+        clinic_breakdown = []
+
+        for clinic in clinic_appointments:
+            clinic_breakdown.append({
+                'clinic_id': clinic['clinic__clinic_id'],
+                'clinic_name': (
+                    clinic['clinic__clinic_name']
+                    or 'Unassigned / Legacy Bookings'
+                ),
+                'total': clinic['total'],
+                'scheduled': clinic['scheduled'],
+                'completed': clinic['completed'],
+                'cancelled': clinic['cancelled'],
+                'no_show': clinic['no_show'],
+            })
+
+        # =====================================================
+        # RESPONSE
+        # =====================================================
+
         return Response(
             {
                 'data': {
                     'stat_cards': {
-                        'total_active_clinics':  build_stat(curr_clinics,   prev_clinics),
-                        'total_doh_datasets':    build_stat(curr_doh,       prev_doh),
-                        'total_community_users': build_stat(curr_community, prev_community),
+                        'total_active_clinics': build_stat(
+                            curr_clinics,
+                            prev_clinics,
+                        ),
+                        'total_doh_datasets': build_stat(
+                            curr_doh,
+                            prev_doh,
+                        ),
+                        'total_community_users': build_stat(
+                            curr_community,
+                            prev_community,
+                        ),
+                        
                     },
                     'engagement': {
-                        'game_sessions':      build_stat(curr_sessions, prev_sessions),
-                        'feedback_count':     build_stat(curr_feedback, prev_feedback),
-                        'data_request_count': build_stat(curr_requests, prev_requests),
+                        'community_posts': build_stat(
+                            curr_posts,
+                            prev_posts,
+                        ),
+                        'comments': build_stat(
+                            curr_comments,
+                            prev_comments,
+                        ),
+                        'game_sessions': build_stat(
+                            curr_sessions,
+                            prev_sessions,
+                        ),
+                        'feedback_count': build_stat(
+                            curr_feedback,
+                            prev_feedback,
+                        ),
+                        'data_request_count': build_stat(
+                            curr_requests,
+                            prev_requests,
+                        ),
+                    },
+                    'appointments': {
+                        'total': appointment_totals['total'],
+                        'scheduled': appointment_totals['scheduled'],
+                        'completed': appointment_totals['completed'],
+                        'cancelled': appointment_totals['cancelled'],
+                        'no_show': appointment_totals['no_show'],
+                        'this_month': (
+                            current_month_appointment_totals['total']
+                        ),
+                        'this_month_status': {
+                            'scheduled': (
+                                current_month_appointment_totals['scheduled']
+                            ),
+                            'completed': (
+                                current_month_appointment_totals['completed']
+                            ),
+                            'cancelled': (
+                                current_month_appointment_totals['cancelled']
+                            ),
+                            'no_show': (
+                                current_month_appointment_totals['no_show']
+                            ),
+                        },
+                        'clinic_breakdown': clinic_breakdown,
                     },
                 },
                 'message': 'Dashboard stats retrieved successfully.',
@@ -140,6 +322,11 @@ def get_dashboard_stats(request):
 
     except Exception as e:
         return Response(
-            {'error': f'An error occurred while retrieving dashboard stats: {str(e)}'},
+            {
+                'error': (
+                    'An error occurred while retrieving dashboard stats: '
+                    f'{str(e)}'
+                )
+            },
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )

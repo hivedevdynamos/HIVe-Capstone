@@ -5,6 +5,9 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
+from django.core.validators import validate_email
+from django.core.exceptions import ValidationError
+
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -516,63 +519,101 @@ def get_public_feedback(request):
 # ─────────────────────────────────────────────────────────────────────────────
 # DATA REQUEST  (public + community submit / admin update)
 # ─────────────────────────────────────────────────────────────────────────────
-
 @api_view(["POST"])
-@permission_classes([])   # public — no auth required
+@permission_classes([])
 def submit_data_request(request):
     """
-    Submit a data request. Open to public and community users.
-
-    Body (JSON):
-        - purpose:      str (required)
-        - email:        str (required)
-        - req_type_id:  int (optional)
+    Submit a DOH data request.
+    Open to public and community users.
     """
-    purpose     = request.data.get("purpose", "").strip()
-    email       = request.data.get("email",   "").strip()
-    req_type_id = request.data.get("req_type_id")
 
-    if not purpose or not email:
+    # Get the seven fields submitted by the React modal
+    request_title = str(request.data.get("request_title") or "").strip()
+    email = str(request.data.get("request_email") or "").strip()
+    requested_data = str(request.data.get("requested_data") or "").strip()
+    location = str(request.data.get("location") or "").strip()
+    date_coverage = str(request.data.get("date_coverage") or "").strip()
+    purpose = str(request.data.get("purpose") or "").strip()
+    description = str(request.data.get("description") or "").strip()
+
+    # Validate required fields
+    if not all([
+        request_title,
+        email,
+        requested_data,
+        location,
+        date_coverage,
+        purpose,
+    ]):
         return Response(
-            {"error": "purpose and email are required."},
+            {
+                "error": "Please provide all required fields."
+            },
             status=status.HTTP_400_BAD_REQUEST,
         )
 
+    # Validate email address
+    try:
+        validate_email(email)
+    except ValidationError:
+        return Response(
+            {
+                "error": "Please provide a valid email address."
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # Optional request type
+    req_type_id = request.data.get("req_type_id")
     req_type = None
+
     if req_type_id:
         try:
-            req_type = DataRequestType.objects.get(req_type_id=req_type_id)
+            req_type = DataRequestType.objects.get(
+                req_type_id=req_type_id
+            )
         except DataRequestType.DoesNotExist:
             return Response(
                 {"error": "Invalid req_type_id."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-    try:
-        actor = get_actor(request)  # None for public users — intentional
+    # Get the logged-in user's profile, if available
+    actor = get_actor(request)
 
+    # Save the request
+    try:
         data_request = DataRequest.objects.create(
-            req_purpose = purpose,
-            req_email   = email,
-            req_type    = req_type,
-            user        = actor,
+            req_title=request_title,
+            req_requested_data=requested_data,
+            req_location=location,
+            req_date_coverage=date_coverage,
+            req_purpose=purpose,
+            req_description=description,
+            req_email=email,
+            req_type=req_type,
+            user=actor,
         )
+
     except Exception as e:
         return Response(
-            {"error": f"Unable to save data request: {str(e)}"},
+            {
+                "error": f"Unable to save data request: {str(e)}"
+            },
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
+    # Notify Admin accounts
     notify_admins(
-        notif_type = Notification.NotifType.DATA_REQUEST,
-        message    = f"New data request received from {email}.",
-        actor      = None,
-        obj        = data_request,
+        notif_type=Notification.NotifType.DATA_REQUEST,
+        message=f"New data request received from {email}.",
+        actor=None,
+        obj=data_request,
     )
 
     return Response(
         {
-            "data":    DataRequestSerializer(data_request).data,
+            "data": DataRequestSerializer(data_request).data,
             "message": "Data request submitted successfully.",
             "success": True,
         },

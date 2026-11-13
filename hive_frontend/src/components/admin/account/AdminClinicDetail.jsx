@@ -29,35 +29,89 @@ const UPDATES_PAGE_SIZE = 5;
 const PROOFS_PAGE_SIZE  = 5;
 
 // ─── Clinic Change Modal ──────────────────────────────────────────────────────
+// ─── Clinic Change Modal ──────────────────────────────────────────────────────
+
+const REQUEST_TYPE_LABEL = {
+    general: "General Clinic Update",
+    profile: "Clinic Profile Change",
+    service: "New Clinic Service",
+};
+
+const PROFILE_FIELD_LABELS = {
+    clinic_name: "Clinic Name",
+    clinic_desc: "Clinic Description",
+    clinic_address: "Clinic Address",
+    clinic_contact_info: "Contact Number",
+};
 
 function ClinicChangeModal({
-    isOpen, onClose, update,
-    onApprove, onReject, isApproving, isRejecting,
+    isOpen,
+    onClose,
+    update,
+    onApprove,
+    onReject,
+    isApproving,
+    isRejecting,
 }) {
     if (!isOpen || !update) return null;
+
     const isPending = update.update_status === "pending";
+    const requestType = update.request_type || "general";
+    const proposedData = update.proposed_data || {};
+    const service = update.service_details;
+
+    const formatValue = (value) => {
+        if (value === null || value === undefined || value === "") {
+            return "Not provided";
+        }
+
+        return String(value);
+    };
 
     return (
         <div className="fixed inset-0 backdrop-blur-sm bg-black/40 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg border border-[#dae8dd]">
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg border border-[#dae8dd] max-h-[90vh] flex flex-col">
 
-                <div className="flex items-center justify-between px-6 py-4 bg-[#2d5016] rounded-t-xl">
-                    <h2 className="text-base font-semibold text-white">Clinic Change Request</h2>
-                    <button onClick={onClose} className="p-1 hover:bg-[#1f3510] rounded transition">
+                {/* Header */}
+                <div className="flex items-center justify-between px-6 py-4 bg-[#2d5016] rounded-t-xl flex-shrink-0">
+                    <div>
+                        <h2 className="text-base font-semibold text-white">
+                            Clinic Change Request
+                        </h2>
+                        <p className="text-xs text-white/80 mt-0.5">
+                            {REQUEST_TYPE_LABEL[requestType] || "Clinic Update"}
+                        </p>
+                    </div>
+
+                    <button
+                        onClick={onClose}
+                        className="p-1 hover:bg-[#1f3510] rounded transition"
+                    >
                         <X className="w-5 h-5 text-white" />
                     </button>
                 </div>
 
-                <div className="px-6 py-5 space-y-4">
-                    <div className="flex items-center justify-between">
-                        <span className={UPDATE_STATUS_BADGE[update.update_status] || UPDATE_STATUS_BADGE.pending}>
-                            {UPDATE_STATUS_LABEL[update.update_status] || update.update_status}
+                {/* Content */}
+                <div className="px-6 py-5 space-y-4 overflow-y-auto">
+
+                    {/* Status and date */}
+                    <div className="flex items-center justify-between gap-2">
+                        <span
+                            className={
+                                UPDATE_STATUS_BADGE[update.update_status] ||
+                                UPDATE_STATUS_BADGE.pending
+                            }
+                        >
+                            {UPDATE_STATUS_LABEL[update.update_status] ||
+                                update.update_status}
                         </span>
+
                         <span className="text-xs text-[#666]">
                             Submitted {formatDate(update.update_created_at, true)}
                         </span>
                     </div>
 
+                    {/* Request description */}
                     <div>
                         <p className={DS.infoLabel}>Change Description</p>
                         <p className="text-sm text-[#333] mt-1 leading-relaxed">
@@ -65,17 +119,115 @@ function ClinicChangeModal({
                         </p>
                     </div>
 
+                    {/* Clinic profile changes */}
+                    {requestType === "profile" && (
+                        <div className="space-y-3">
+                            <div className="border-t border-[#dae8dd] pt-3">
+                                <h3 className="text-sm font-semibold text-[#2d5016]">
+                                    Proposed Clinic Information
+                                </h3>
+
+                                <p className="text-xs text-[#777] mt-1">
+                                    Review the information submitted by the clinic.
+                                </p>
+                            </div>
+
+                            {Object.entries(PROFILE_FIELD_LABELS)
+                                .filter(([field]) =>
+                                    Object.prototype.hasOwnProperty.call(
+                                        proposedData,
+                                        field
+                                    )
+                                )
+                                .map(([field, label]) => (
+                                    <div
+                                        key={field}
+                                        className="bg-[#f9faf9] border border-[#dae8dd] rounded-lg p-3"
+                                    >
+                                        <p className={DS.infoLabel}>
+                                            Proposed {label}
+                                        </p>
+
+                                        <p className="text-sm text-[#333] mt-1 whitespace-pre-wrap break-words">
+                                            {formatValue(proposedData[field])}
+                                        </p>
+                                    </div>
+                                ))}
+
+                            {Object.keys(proposedData).length === 0 && (
+                                <p className="text-sm text-[#888]">
+                                    No proposed profile information was provided.
+                                </p>
+                            )}
+                        </div>
+                    )}
+
+                    {/* New clinic service */}
+                    {requestType === "service" && (
+                        <div className="space-y-3">
+                            <div className="border-t border-[#dae8dd] pt-3">
+                                <h3 className="text-sm font-semibold text-[#2d5016]">
+                                    Submitted Clinic Service
+                                </h3>
+                            </div>
+
+                            {service ? (
+                                <>
+                                    <div className="bg-[#f9faf9] border border-[#dae8dd] rounded-lg p-3">
+                                        <p className={DS.infoLabel}>Service Title</p>
+                                        <p className="text-sm font-semibold text-[#333] mt-1">
+                                            {service.title || "—"}
+                                        </p>
+                                    </div>
+
+                                    <div className="bg-[#f9faf9] border border-[#dae8dd] rounded-lg p-3">
+                                        <p className={DS.infoLabel}>Category</p>
+                                        <p className="text-sm text-[#333] mt-1 capitalize">
+                                            {service.category || "—"}
+                                        </p>
+                                    </div>
+
+                                    <div className="bg-[#f9faf9] border border-[#dae8dd] rounded-lg p-3">
+                                        <p className={DS.infoLabel}>Description</p>
+                                        <p className="text-sm text-[#333] mt-1 leading-relaxed whitespace-pre-wrap">
+                                            {service.description || "—"}
+                                        </p>
+                                    </div>
+
+                                    <div className="bg-[#f9faf9] border border-[#dae8dd] rounded-lg p-3">
+                                        <p className={DS.infoLabel}>Service Status</p>
+                                        <p className="text-sm text-[#333] mt-1 capitalize">
+                                            {service.status || "pending"}
+                                        </p>
+                                    </div>
+                                </>
+                            ) : (
+                                <p className="text-sm text-[#888]">
+                                    Service details are unavailable. Please check
+                                    the linked service record.
+                                </p>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Attached proof */}
                     {update.proof_name && (
                         <div className="bg-[#f9f9f9] border border-[#dae8dd] rounded-lg p-3 flex items-start gap-3">
                             <FileText className="w-5 h-5 text-[#2d5016] flex-shrink-0 mt-0.5" />
+
                             <div className="min-w-0">
                                 <p className={DS.infoLabel}>Attached Proof</p>
-                                <p className="text-sm font-semibold text-[#333] truncate">{update.proof_name}</p>
+
+                                <p className="text-sm font-semibold text-[#333] truncate">
+                                    {update.proof_name}
+                                </p>
+
                                 {update.proof_created_at && (
                                     <p className="text-xs text-[#666] mt-0.5">
                                         Uploaded {formatDate(update.proof_created_at)}
                                     </p>
                                 )}
+
                                 {update.proof_document && (
                                     <a
                                         href={
@@ -94,22 +246,31 @@ function ClinicChangeModal({
                         </div>
                     )}
 
+                    {/* Review information */}
                     {!isPending && update.reviewed_by_full_name && (
-                        <p className="text-xs text-[#666]">
-                            {UPDATE_STATUS_LABEL[update.update_status]} by {update.reviewed_by_role}{" "}
-                            <span className="font-semibold text-[#333]">{update.reviewed_by_full_name}</span>
-                            {update.update_reviewed_at && <> on {formatDate(update.update_reviewed_at, true)}</>}
+                        <p className="text-xs text-[#666] border-t border-[#dae8dd] pt-3">
+                            {UPDATE_STATUS_LABEL[update.update_status]} by{" "}
+                            {update.reviewed_by_role}{" "}
+                            <span className="font-semibold text-[#333]">
+                                {update.reviewed_by_full_name}
+                            </span>
+
+                            {update.update_reviewed_at && (
+                                <> on {formatDate(update.update_reviewed_at, true)}</>
+                            )}
                         </p>
                     )}
                 </div>
 
-                <div className="px-6 py-4 border-t border-[#dae8dd] bg-[#f9faf9] rounded-b-xl flex justify-between items-center gap-3">
+                {/* Footer */}
+                <div className="px-6 py-4 border-t border-[#dae8dd] bg-[#f9faf9] rounded-b-xl flex justify-between items-center gap-3 flex-shrink-0">
                     <button
                         onClick={onClose}
                         className="px-4 py-2 rounded-lg border border-[#ccc] text-sm text-[#555] hover:bg-[#f0f0f0] transition"
                     >
                         Close
                     </button>
+
                     {isPending && (
                         <div className="flex gap-2">
                             <button
@@ -119,6 +280,7 @@ function ClinicChangeModal({
                             >
                                 {isRejecting ? "Rejecting…" : "Reject"}
                             </button>
+
                             <button
                                 onClick={() => onApprove(update.update_id)}
                                 disabled={isApproving || isRejecting}

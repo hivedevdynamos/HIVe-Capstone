@@ -1,355 +1,900 @@
 import { Link } from "react-router-dom";
-import { useEffect } from "react";
-import backgroundImage from "../../assets/background.png";
+import { useEffect, useRef, useState } from "react";
 import logoBg from "../../assets/new_logo.png";
-import character1 from "../../assets/character1.png";
-import appleIcon from "../../assets/apple.png";
-import playstoreIcon from "../../assets/playstore.png";
-import upperImage from "../../assets/upper.png";
-import lowerImage from "../../assets/lower.png";
-import charImage from "../../assets/char.png";
-import fourthSectionBg from "../../assets/4th sec bg.png";
-import fourthSectionCharacter from "../../assets/4thsec char.png";
-import fifthHive from "../../assets/5th hive.png";
-import sixthSectionBg from "../../assets/6th sec bg.png";
-import sixthSectionCharacter from "../../assets/6th sec char.png";
-import sixthHive from "../../assets/6th hive.png";
+import newChar from "../../assets/new_char.png";
+import upperImage from "../../assets/game1.png";
+import clinicImage from "../../assets/clinic1.jpg"; // 3rd section collage
+import schoolImage from "../../assets/school3.jpg"; // 3rd section collage
+import fourthSectionBg from "../../assets/park2.png"; // 4th section background
+import sixthSectionBg from "../../assets/6th_new.jpg";
 import gameplayIcon from "../../assets/3d game.png";
 import assessmentIcon from "../../assets/AI assessment.png";
 import scenarioIcon from "../../assets/scenario.png";
 import playerIcon from "../../assets/player.png";
 
+/* NEW assets */
+import houseOverview from "../../assets/house_overview1.png"; // 1st section background
+import hivLogo from "../../assets/real_HIV_logo.png"; // floating HIV logo
+import virusImg from "../../assets/learn-virus.png"; // floating virus
+import house2 from "../../assets/house2.png"; // 3rd section background
+import hiNew from "../../assets/hi_new.png"; // 4th section character
+import groupPhone from "../../assets/group_phone.png"; // 4th section character
 
-function PublicHome() {
+/*
+  HIVe PALETTE
+  #481706 dark maroon brown   #5F2609 deep reddish brown
+  #B2200F crimson red         #CA571F burnt orange
+  #E28D26 amber orange        #EFAD32 golden yellow
+  #F7CA60 soft pastel yellow  #EFD8A5 light cream
+
+  GAME FONTS (same as the navbar)
+  Lilita One -> headings (class f-head)   Fredoka -> body (class f-body)
+*/
+
+const FONT_IMPORT =
+  "@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&display=swap');";
+
+const PAGE_CSS = `
+.f-head{font-family:'Lilita One','Fredoka',cursive;letter-spacing:.02em}
+.f-body{font-family:'Fredoka',system-ui,sans-serif}
+
+/* scroll reveal: animates IN when visible and OUT when it leaves */
+.reveal{opacity:0;transition:opacity .7s ease,transform .7s cubic-bezier(.22,1,.36,1)}
+.reveal-up{transform:translateY(48px)}
+.reveal-left{transform:translateX(-64px)}
+.reveal-right{transform:translateX(64px)}
+.reveal-zoom{transform:scale(.88)}
+.reveal-tilt{transform:translateX(90px) translateY(30px) rotate(10deg) scale(.88)}
+.reveal-drop{transform:translateY(-36px) scale(.94)}
+.reveal.is-in{opacity:1;transform:none}
+
+@keyframes hive-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+.hive-float{animation:hive-float 4.5s ease-in-out infinite}
+@keyframes hive-float-sm{0%,100%{transform:translateY(0) rotate(var(--tilt,0deg))}50%{transform:translateY(-9px) rotate(var(--tilt,0deg))}}
+.hive-float-sm{animation:hive-float-sm 3.8s ease-in-out infinite}
+@keyframes hive-rise{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}
+.hive-rise{animation:hive-rise .8s both cubic-bezier(.22,1,.36,1)}
+@keyframes hive-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+.hive-pulse{animation:hive-pulse 2.4s ease-in-out infinite}
+@keyframes hive-screen{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+.hive-screen{animation:hive-screen .45s both cubic-bezier(.22,1,.36,1)}
+@keyframes hive-ping{0%{transform:scale(1);opacity:.7}80%,100%{transform:scale(2.4);opacity:0}}
+.hive-ping{animation:hive-ping 2s cubic-bezier(0,0,.2,1) infinite}
+@keyframes hive-glow{0%,100%{opacity:.55;transform:scale(1)}50%{opacity:.9;transform:scale(1.08)}}
+.hive-glow{animation:hive-glow 5s ease-in-out infinite}
+
+/* characters sway but stay glued to the bottom edge of the section */
+@keyframes hive-sway{0%,100%{transform:rotate(-1.4deg) scaleY(1)}50%{transform:rotate(1.4deg) scaleY(1.015)}}
+.hive-sway{transform-origin:50% 100%;animation:hive-sway 6s ease-in-out infinite}
+
+/* floating viruses / HIV logo */
+@keyframes hive-drift{
+  0%,100%{transform:translate3d(0,0,0) rotate(var(--r,0deg))}
+  25%{transform:translate3d(14px,-18px,0) rotate(calc(var(--r,0deg) + 9deg))}
+  50%{transform:translate3d(-8px,-30px,0) rotate(calc(var(--r,0deg) - 7deg))}
+  75%{transform:translate3d(-16px,-10px,0) rotate(calc(var(--r,0deg) + 5deg))}
+}
+.hive-drift{animation:hive-drift 9s ease-in-out infinite}
+@keyframes hive-bob{0%,100%{transform:translateY(0) scale(1) rotate(var(--r,0deg))}50%{transform:translateY(-22px) scale(1.07) rotate(var(--r,0deg))}}
+.hive-bob{animation:hive-bob 6s ease-in-out infinite}
+@keyframes hive-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.hive-spin{animation:hive-spin 28s linear infinite}
+
+/* shiny sweep across buttons */
+@keyframes hive-shine{0%,55%{left:-80%}100%{left:140%}}
+.btn-shine{position:relative;overflow:hidden}
+.btn-shine::after{content:"";position:absolute;top:0;left:-80%;width:45%;height:100%;pointer-events:none;
+  background:linear-gradient(120deg,transparent,rgba(255,255,255,.65),transparent);
+  transform:skewX(-20deg);animation:hive-shine 3.6s ease-in-out infinite}
+
+/* pulsing glow ring for the main call to action */
+@keyframes hive-ring{
+  0%,100%{box-shadow:0 8px 0 rgba(72,23,6,.45),0 0 0 0 rgba(239,173,50,.65)}
+  60%{box-shadow:0 8px 0 rgba(72,23,6,.45),0 0 0 16px rgba(239,173,50,0)}
+}
+.hive-ring{animation:hive-ring 2.4s ease-out infinite}
+
+/* frosted glass */
+.glass{
+  background:linear-gradient(135deg,rgba(255,255,255,.62),rgba(255,255,255,.2));
+  -webkit-backdrop-filter:blur(18px) saturate(170%);
+  backdrop-filter:blur(18px) saturate(170%);
+  border:1.5px solid rgba(255,255,255,.75);
+  box-shadow:0 12px 40px rgba(72,23,6,.18),inset 0 1px 0 rgba(255,255,255,.95);
+}
+
+@media (prefers-reduced-motion:reduce){
+  .reveal{opacity:1;transform:none;transition:none}
+  .hive-float,.hive-float-sm,.hive-rise,.hive-pulse,.hive-screen,.hive-ping,.hive-glow,
+  .hive-sway,.hive-drift,.hive-bob,.hive-spin,.hive-ring{animation:none}
+  .btn-shine::after{animation:none;display:none}
+}
+`;
+
+/* springy pop in / pop out on hover + press (works with skew/rotate too) */
+const POP =
+  "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-105 active:scale-95";
+const POP_SOFT =
+  "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-[1.03] active:scale-[0.98]";
+
+/* honeycomb pattern for the 6th section card */
+const HEX_BG = `url("data:image/svg+xml,%3Csvg width='28' height='49' viewBox='0 0 28 49' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.35' fill-rule='nonzero'%3E%3Cpath d='M13.99 9.25l13 7.5v15l-13 7.5L1 31.75v-15l12.99-7.5zM3 17.9v12.7l10.99 6.34 11-6.35V17.9l-11-6.34L3 17.9zM0 15l12.98-7.5V0h-2v6.35L0 12.69v2.3zm0 18.5L12.98 41v8h-2v-6.85L0 35.81v-2.3zM15 0v7.5L27.99 15H28v-2.31h-.01L17 6.35V0h-2zm0 49v-8l12.99-7.5H28v2.31h-.01L17 42.15V49h-2z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`;
+
+/* Reveal: fades/slides in when scrolled into view and back out when it leaves */
+function Reveal({ children, className = "", variant = "up", delay = 0 }) {
+  const ref = useRef(null);
+  const [shown, setShown] = useState(false);
+
   useEffect(() => {
-    document.title = "Home | HIVe";
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setShown(true);
+      return undefined;
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => setShown(entry.isIntersecting),
+      { threshold: 0.15 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
   }, []);
 
   return (
-    <div className="w-full -mt-0">
+    <div
+      ref={ref}
+      className={`reveal reveal-${variant} ${shown ? "is-in" : ""} ${className}`}
+      style={{ transitionDelay: shown ? `${delay}ms` : "0ms" }}
+    >
+      {children}
+    </div>
+  );
+}
 
-      {/* 1st / HERO SECTION */}
-      <div
-        className="relative h-screen flex items-center justify-center px-0 py-0"
-        style={{
-          backgroundImage: `url(${backgroundImage})`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-          backgroundRepeat: "no-repeat",
-        }}
-      >
-        {/* Background decorative elements */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none"></div>
+/*
+  FloatField: a layer of floating virus / HIV-logo images.
+  - purely decorative (pointer-events-none, aria-hidden)
+  - sizes use Tailwind breakpoints so it scales on phones, tablets and desktops
+  - `cls` lets each item hide on small screens or get blur / opacity for depth
+*/
+function FloatField({ items }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 z-[5] overflow-hidden"
+    >
+      {items.map((it, i) => (
+        <img
+          key={i}
+          src={it.src}
+          alt=""
+          loading="lazy"
+          draggable="false"
+          className={`absolute select-none object-contain ${it.pos} ${it.size} ${it.anim} ${it.cls || ""}`}
+          style={{
+            animationDuration: it.dur,
+            animationDelay: it.delay || "0s",
+            "--r": it.rot || "0deg",
+          }}
+        />
+      ))}
+    </div>
+  );
+}
 
-        {/* Content */}
-        <div className="relative z-10 w-full h-full flex flex-col lg:flex-row items-center justify-start">
+const SHADOW = "drop-shadow-[0_10px_14px_rgba(72,23,6,0.35)]";
 
-          {/* Left Character */}
-          <div className="absolute left-0 top-0 bottom-0 flex flex-1 items-center justify-start lg:flex hidden">
-            <img
-              src={charImage}
-              alt="Character Left"
-              className="h-full w-auto object-contain object-left animate-kid-float-left"
-            />
-          </div>
+/* ---- floating decorations per section ---- */
+const heroFloat = [
+  { src: hivLogo, pos: "right-[5%] top-[12%]", size: "w-16 sm:w-24 lg:w-32 xl:w-40", anim: "hive-bob", dur: "6s", cls: SHADOW },
+  { src: virusImg, pos: "left-[3%] top-[11%]", size: "w-10 sm:w-14 lg:w-20", anim: "hive-drift", dur: "10s", delay: "0.5s", rot: "-12deg", cls: SHADOW },
+  { src: virusImg, pos: "left-[46%] top-[7%]", size: "w-8 sm:w-12 lg:w-16", anim: "hive-spin", dur: "26s", cls: "opacity-80" },
+  { src: hivLogo, pos: "left-[6%] bottom-[9%]", size: "w-12 sm:w-16 lg:w-24", anim: "hive-bob", dur: "7.5s", delay: "1.2s", cls: `hidden sm:block ${SHADOW}` },
+  { src: virusImg, pos: "right-[3%] bottom-[34%]", size: "w-10 sm:w-14 lg:w-24", anim: "hive-drift", dur: "12s", delay: "2s", rot: "15deg", cls: SHADOW },
+  { src: virusImg, pos: "right-[34%] bottom-[12%]", size: "w-14 lg:w-20", anim: "hive-drift", dur: "11s", delay: "1s", cls: "hidden lg:block blur-[1.5px]" },
+  { src: virusImg, pos: "left-[30%] bottom-[6%]", size: "w-10 lg:w-14", anim: "hive-bob", dur: "8s", delay: "0.8s", cls: "hidden md:block blur-[2px] opacity-70" },
+];
 
-          {/* Center */}
-          <div className="relative z-20 flex-1 flex flex-col items-center justify-start text-center gap-0 px-4 pt-0">
+const playFloat = [
+  { src: virusImg, pos: "left-[3%] top-[8%]", size: "w-12 sm:w-20 lg:w-28", anim: "hive-drift", dur: "11s", rot: "-10deg", cls: "opacity-90" },
+  { src: hivLogo, pos: "right-[4%] top-[6%]", size: "w-14 sm:w-20 lg:w-28", anim: "hive-bob", dur: "7s", delay: "1s", cls: "opacity-90" },
+  { src: virusImg, pos: "left-[6%] bottom-[7%]", size: "w-10 sm:w-16 lg:w-24", anim: "hive-bob", dur: "8s", delay: "0.6s", cls: "opacity-80" },
+  { src: hivLogo, pos: "right-[7%] bottom-[8%]", size: "w-10 sm:w-14 lg:w-20", anim: "hive-drift", dur: "10s", delay: "1.6s", rot: "12deg", cls: "opacity-80" },
+  { src: virusImg, pos: "left-[48%] top-[3%]", size: "w-8 lg:w-14", anim: "hive-spin", dur: "30s", cls: "hidden sm:block opacity-60 blur-[1px]" },
+];
 
-            {/* Logo */}
-            <div className="-mt-20">
-              <img
-                src={logoBg}
-                alt="HIVe Logo"
-                className="h-80 w-150 object-contain"
-              />
-            </div>
+const aboutFloat = [
+  { src: virusImg, pos: "right-[2%] top-[4%]", size: "w-12 sm:w-20 lg:w-28", anim: "hive-drift", dur: "11s", rot: "10deg", cls: SHADOW },
+  { src: hivLogo, pos: "left-[2%] bottom-[4%]", size: "w-12 sm:w-20 lg:w-28", anim: "hive-bob", dur: "7s", delay: "0.8s", cls: SHADOW },
+  { src: virusImg, pos: "left-[45%] bottom-[3%]", size: "w-8 lg:w-14", anim: "hive-spin", dur: "28s", cls: "hidden md:block opacity-70" },
+];
 
-            {/* Title */}
-            <div className="flex flex-col items-center -mt-10">
-              <h2
-                className="text-6xl md:text-6xl lg:text-7xl font-bold text-white px-6"
-                style={{
-                  fontFamily: "Allerta Stencil, sans-serif",
-                  WebkitTextStroke: "2px #8A1B1B",
-                  textShadow:
-                    "-2px -2px 0 #8A1B1B, 2px -2px 0 #8A1B1B, -2px 2px 0 #8A1B1B, 2px 2px 0 #8A1B1B, 0 -2px 0 #8A1B1B, 0 2px 0 #8A1B1B, -2px 0 0 #8A1B1B, 2px 0 0 #8A1B1B",
-                  lineHeight: "1.1",
-                }}
-              >
-                CHAIN OF CHOICES
-              </h2>
-            </div>
+const communityFloat = [
+  { src: virusImg, pos: "left-[3%] top-[5%]", size: "w-10 sm:w-16 lg:w-24", anim: "hive-drift", dur: "10s", rot: "-8deg", cls: "opacity-90" },
+  { src: hivLogo, pos: "right-[4%] top-[6%]", size: "w-12 sm:w-20 lg:w-28", anim: "hive-bob", dur: "7s", delay: "0.5s", cls: "opacity-95" },
+  { src: virusImg, pos: "left-[40%] bottom-[22%]", size: "w-8 lg:w-14", anim: "hive-spin", dur: "30s", cls: "hidden md:block opacity-60 blur-[1px]" },
+];
 
-            {/* Description */}
-            <p
-              className="text-xl md:text-2xl text-black max-w-4xl leading-relaxed font-bold mt-8"
-              style={{ WebkitTextStroke: "0.3px #FFFFFF" }}
-            >
-              HIVe: Chain of Choices is an interactive mobile experience that
-              uses behavioral science and AI to help understand HIV related risk
-              patterns and promote awareness.
-            </p>
+const resourceFloat = [
+  { src: virusImg, pos: "left-[1%] top-[5%]", size: "w-10 sm:w-16 lg:w-20", anim: "hive-drift", dur: "11s", rot: "-10deg", cls: "opacity-80" },
+  { src: hivLogo, pos: "right-[1%] bottom-[4%]", size: "w-12 sm:w-16 lg:w-24", anim: "hive-bob", dur: "7s", cls: "opacity-80" },
+];
 
-            {/* Play Button */}
-            <button className="mb-4 w-12 h-12 rounded-full bg-red-500 hover:bg-red-600 transition-colors flex items-center justify-center text-white shadow-lg">
-              <svg className="w-6 h-6 ml-1" fill="currentColor" viewBox="0 0 20 20">
-                <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
-              </svg>
-            </button>
+const supportFloat = [
+  { src: virusImg, pos: "left-[2%] top-[6%]", size: "w-10 sm:w-16 lg:w-24", anim: "hive-drift", dur: "10s", rot: "-12deg", cls: "opacity-90" },
+  { src: hivLogo, pos: "right-[2%] top-[8%]", size: "w-12 sm:w-20 lg:w-28", anim: "hive-bob", dur: "7s", delay: "1s", cls: "opacity-95" },
+  { src: virusImg, pos: "right-[6%] bottom-[5%]", size: "w-10 sm:w-14 lg:w-20", anim: "hive-drift", dur: "12s", delay: "1.5s", rot: "14deg", cls: "opacity-80" },
+];
 
-                        {/* Download Buttons */}
-            <div className="relative top-1 flex flex-col sm:flex-row gap-6 justify-center mt-6">
-              <button
-                className="flex items-center justify-center gap-4 px-8 py-4 bg-black text-white rounded-2xl hover:bg-gray-900 transition-colors shadow-lg"
-                style={{ fontFamily: "Poppins, sans-serif" }}
-              >
-                <img src={appleIcon} alt="Apple" className="w-8 h-8" />
-                <span className="text-lg font-semibold">
-                  Download on the App Store
-                </span>
-              </button>
+const features = [
+  {
+    title: "3D Gameplay",
+    text: "Immersive 3D environments with interactive scenarios",
+    icon: gameplayIcon,
+    alt: "3D Gameplay icon",
+    variant: "gold",
+  },
+  {
+    title: "Scenario-Based",
+    text: "Real-life scenarios to learn HIV prevention",
+    icon: scenarioIcon,
+    alt: "Scenario-Based icon",
+    variant: "red",
+  },
+  {
+    title: "AI Assessment",
+    text: "Behavioral risk assessment powered by artificial intelligence",
+    icon: assessmentIcon,
+    alt: "AI Assessment icon",
+    variant: "red",
+  },
+  {
+    title: "Player",
+    text: "Engage in awareness challenges and interact with NPCs to learn more about HIV prevention.",
+    icon: playerIcon,
+    alt: "Player icon",
+    variant: "gold",
+  },
+];
 
-              <button
-                className="flex items-center justify-center gap-4 px-8 py-4 bg-black text-white rounded-2xl hover:bg-gray-900 transition-colors shadow-lg"
-                style={{ fontFamily: "Poppins, sans-serif" }}
-              >
-                <img src={playstoreIcon} alt="Google Play" className="w-8 h-8" />
-                <span className="text-lg font-semibold">
-                  GET IT ON Google Play
-                </span>
-              </button>
-            </div>
-          </div>
+const featureStyles = {
+  gold: {
+    blob: "bg-[#EFAD32]/50",
+    iconBox: "bg-[#EFD8A5] ring-4 ring-[#EFAD32]",
+    bar: "from-[#F7CA60] to-[#E28D26]",
+  },
+  red: {
+    blob: "bg-[#B2200F]/30",
+    iconBox: "bg-[#EFD8A5] ring-4 ring-[#CA571F]",
+    bar: "from-[#CA571F] to-[#B2200F]",
+  },
+};
 
-          {/* Right Character */}
-          <div className="absolute right-0 top-0 bottom-0 hidden flex-1 items-center justify-end lg:flex">
-            <img
-              src={character1}
-              alt="Character Right"
-              className="h-full w-auto object-contain object-right animate-kid-float-right"
-            />
+const aboutPoints = [
+  "Experience a story-driven HIV awareness game where your choices shape outcomes and influence your risk level.",
+  "Make decisions, interact with characters, and explore real-life scenarios in a guided narrative experience.",
+  "Powered by AI, HIVe adapts to your choices to provide personalized behavioral risk insights.",
+];
+
+const posts = [
+  { tone: "from-[#FFF8E6] to-[#EFD8A5]", accent: "bg-[#CA571F]", label: "Awareness", title: "PrEP Changed My Life", body: "I want to talk about how PrEP has given me peace of mind..." },
+  { tone: "from-white to-[#F7CA60]/50", accent: "bg-[#EFAD32]", label: "Prevention", title: "PrEP Changed My Life", body: "I want to talk about how PrEP has given me peace of mind..." },
+  { tone: "from-[#FFF8E6] to-[#EFAD32]/40", accent: "bg-[#E28D26]", label: "Prevention", title: "PrEP Changed My Life", body: "I want to talk about how PrEP has given me peace of mind..." },
+  { tone: "from-white to-[#EFD8A5]", accent: "bg-[#B2200F]", label: "Awareness", title: "PrEP Changed My Life", body: "I want to talk about how PrEP has given me peace of mind..." },
+];
+
+const iconProps = {
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  className: "h-8 w-8",
+};
+
+const resources = [
+  {
+    title: "HIV FACTS",
+    body: "Access accurate, easy-to-understand information about HIV, including prevention, transmission, and common myths. Stay informed to make safer and healthier decisions.",
+    tone: "from-[#F7CA60] to-[#EFD8A5]",
+    icon: (
+      <svg {...iconProps}>
+        <path d="M4 5a2 2 0 0 1 2-2h12v15H6a2 2 0 0 0-2 2V5z" />
+        <path d="M6 18h12v3H6" />
+      </svg>
+    ),
+  },
+  {
+    title: "SERVICES",
+    body: "Explore available health services such as testing, counseling, and support programs. Find the help you need to take action and protect your well-being.",
+    tone: "from-[#EFAD32] to-[#F7CA60]",
+    icon: (
+      <svg {...iconProps}>
+        <path d="M12 21s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z" />
+      </svg>
+    ),
+  },
+  {
+    title: "TRANSPARENCY",
+    body: "View relevant data, reports, and insights related to HIV awareness and public health efforts. Promoting openness to build trust and informed communities.",
+    tone: "from-[#E28D26] to-[#EFAD32]",
+    icon: (
+      <svg {...iconProps}>
+        <path d="M4 20V10M10 20V4M16 20v-8M22 20H2" />
+      </svg>
+    ),
+  },
+];
+
+const platformLinks = [
+  { to: "/", label: "Home" },
+  { to: "/public-community", label: "Community" },
+  { to: "/play", label: "Play Game" },
+  { to: "/learn", label: "Learn HIV" },
+  { to: "/clinics", label: "Clinic Directory" },
+];
+
+/* ---- 6th section data ---- */
+const phoneTabs = [
+  {
+    key: "learn",
+    label: "Learn",
+    rows: [
+      { title: "What is HIV?", sub: "Start here · 3 min read" },
+      { title: "Prevention basics", sub: "Condoms, PrEP, testing" },
+      { title: "Myths vs. facts", sub: "Clear, simple answers" },
+    ],
+  },
+  {
+    key: "clinics",
+    label: "Clinics",
+    rows: [
+      { title: "Confidential testing", sub: "Quick and private" },
+      { title: "Counseling", sub: "Talk to a trained provider" },
+      { title: "Treatment services", sub: "Care that fits your life" },
+    ],
+  },
+  {
+    key: "support",
+    label: "Support",
+    rows: [
+      { title: "Community posts", sub: "Real stories, no stigma" },
+      { title: "Peer support", sub: "You are not alone" },
+      { title: "Play the game", sub: "Learn through choices" },
+    ],
+  },
+];
+
+const floatingChips = [
+  { text: "Confidential", pos: "left-0 top-[14%] sm:-left-10", tilt: "-6deg", delay: "0s", dot: "bg-[#B2200F]" },
+  { text: "Free testing info", pos: "right-0 top-[38%] sm:-right-14", tilt: "5deg", delay: "0.8s", dot: "bg-[#CA571F]" },
+  { text: "No stigma", pos: "left-2 bottom-[16%] sm:-left-12", tilt: "4deg", delay: "1.5s", dot: "bg-[#EFAD32]" },
+];
+
+const statPills = [
+  { value: "24/7", label: "ACCESS" },
+  { value: "100%", label: "PRIVACY FOCUSED" },
+  { value: "Local", label: "SUPPORT" },
+];
+
+const tabIcons = {
+  learn: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+      <path d="M4 5a2 2 0 0 1 2-2h12v15H6a2 2 0 0 0-2 2V5z" />
+      <path d="M6 18h12v3H6" />
+    </svg>
+  ),
+  clinics: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+      <path d="M12 21s-7-5-7-11a7 7 0 0 1 14 0c0 6-7 11-7 11z" />
+      <circle cx="12" cy="10" r="2.5" />
+    </svg>
+  ),
+  support: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+      <path d="M12 21s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z" />
+    </svg>
+  ),
+};
+
+/* Interactive phone mockup used in the 6th section */
+function PhoneMockup() {
+  const [tab, setTab] = useState("learn");
+  const active = phoneTabs.find((t) => t.key === tab) || phoneTabs[0];
+
+  return (
+    <div className="group relative mx-auto w-[230px] sm:w-[260px] lg:w-[290px]">
+      {/* glow behind phone */}
+      <div className="hive-glow pointer-events-none absolute -inset-6 rounded-[3rem] bg-[#FFF3C4]/70 blur-3xl" />
+
+      {/* floating info chips */}
+      {floatingChips.map((chip) => (
+        <div
+          key={chip.text}
+          className={`absolute z-20 hidden sm:block ${chip.pos}`}
+        >
+          <div
+            className={`hive-float-sm flex items-center gap-2 rounded-full border-2 border-white bg-white px-3.5 py-1.5 shadow-[0_6px_0_rgba(72,23,6,0.22)] hover:scale-110 ${POP}`}
+            style={{ "--tilt": chip.tilt, animationDelay: chip.delay }}
+          >
+            <span className={`h-2.5 w-2.5 rounded-full ${chip.dot}`} />
+            <span className="text-xs font-bold text-[#481706]">{chip.text}</span>
           </div>
         </div>
+      ))}
 
-        {/* WELCOME CARD */}
-        <div className="absolute -bottom-12 left-1/2 z-30 -translate-x-1/2">
-          <div
-            className="w-[650px] rounded-2xl border-4 border-[#D28B00] px-10 py-5 text-center shadow-2xl"
-            style={{
-              background: "linear-gradient(to bottom, #F19E14)",
-              fontFamily: "Inter, Poppins",
-              boxShadow: "0 0 0 2px #FFFFFF, 0 10px 20px rgba(0,0,0,0.25)",
-            }}
-          >
-            <h3 className="mb-2 text-3xl font-bold text-white">
-              WELCOME!
-            </h3>
+      {/* phone body: tilts upright and lifts on hover */}
+      <div className="hive-float">
+        <div className="rotate-[4deg] transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-translate-y-2 group-hover:rotate-0 group-hover:scale-[1.03]">
+          <div className="relative rounded-[2.6rem] bg-gradient-to-br from-[#F7CA60] via-[#B8862B] to-[#EFAD32] p-[5px] shadow-[0_28px_50px_rgba(0,0,0,0.5)]">
+            {/* side buttons */}
+            <span className="absolute -left-[3px] top-24 h-10 w-[3px] rounded-l bg-[#8C6420]" />
+            <span className="absolute -left-[3px] top-40 h-14 w-[3px] rounded-l bg-[#8C6420]" />
+            <span className="absolute -right-[3px] top-32 h-16 w-[3px] rounded-r bg-[#8C6420]" />
 
-            <p className="text-sm leading-relaxed text-white">
-              Step into an interactive experience where you can explore, play,
-              and learn important facts about HIV while promoting awareness and
-              healthier communities.
-            </p>
+            <div className="relative rounded-[2.3rem] bg-[#1a0803] p-[7px]">
+              <div className="relative flex aspect-[9/18.5] flex-col overflow-hidden rounded-[1.9rem] bg-gradient-to-b from-[#FFFDF5] to-[#FFF0C9]">
+                {/* status bar */}
+                <div className="relative z-10 flex items-center justify-between bg-gradient-to-b from-[#B2200F] to-[#CA571F] px-5 pb-1 pt-2 text-[10px] font-bold text-white">
+                  <span>9:41</span>
+                  <span className="absolute left-1/2 top-1.5 h-4 w-16 -translate-x-1/2 rounded-full bg-black" />
+                  <span className="flex items-center gap-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-white/50" />
+                  </span>
+                </div>
+
+                {/* app header */}
+                <div className="bg-gradient-to-b from-[#CA571F] to-[#E28D26] px-4 pb-5 pt-3">
+                  <div className="flex items-center gap-2">
+                    <img src={logoBg} alt="HIVe app logo" className="h-9 w-auto object-contain" />
+                    <div className="leading-tight">
+                      <p className="f-head text-sm text-white">HIVe</p>
+                      <p className="text-[10px] font-semibold text-[#FFF3C4]">Chain of Choices</p>
+                    </div>
+                    <span className="relative ml-auto flex h-2.5 w-2.5">
+                      <span className="hive-ping absolute inline-flex h-full w-full rounded-full bg-[#F7CA60]" />
+                      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#F7CA60]" />
+                    </span>
+                  </div>
+                  <p className="f-head mt-3 text-lg leading-tight text-white">
+                    Learn, connect, and stay supported
+                  </p>
+                </div>
+
+                {/* screen body */}
+                <div className="-mt-3 flex-1 rounded-t-2xl bg-[#FFFDF5] px-3 pt-3">
+                  <div key={active.key} className="hive-screen space-y-2">
+                    {active.rows.map((row, i) => (
+                      <div
+                        key={row.title}
+                        className="flex items-center gap-2.5 rounded-xl border border-[#EFAD32]/60 bg-white px-2.5 py-2 shadow-[0_3px_0_rgba(72,23,6,0.12)] transition-transform duration-300 hover:translate-x-1"
+                        style={{ animationDelay: `${i * 70}ms` }}
+                      >
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#F7CA60] to-[#E28D26] text-[#481706]">
+                          {tabIcons[active.key]}
+                        </span>
+                        <span className="min-w-0 flex-1 leading-tight">
+                          <span className="block truncate text-[11px] font-bold text-[#481706]">{row.title}</span>
+                          <span className="block truncate text-[9px] font-medium text-[#5F2609]/70">{row.sub}</span>
+                        </span>
+                        <span className="text-xs font-bold text-[#CA571F]">›</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* bottom tab bar */}
+                <div className="grid grid-cols-3 gap-1 border-t border-[#EFAD32]/50 bg-white px-2 pb-3 pt-1.5">
+                  {phoneTabs.map((t) => {
+                    const isActive = t.key === tab;
+                    return (
+                      <button
+                        key={t.key}
+                        type="button"
+                        onClick={() => setTab(t.key)}
+                        aria-pressed={isActive}
+                        className={`flex flex-col items-center gap-0.5 rounded-lg py-1 text-[9px] font-bold transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 active:scale-90 ${
+                          isActive
+                            ? "bg-gradient-to-b from-[#CA571F] to-[#B2200F] text-white shadow-[0_3px_0_rgba(72,23,6,0.3)]"
+                            : "text-[#5F2609]/80 hover:bg-[#FFF3C4]"
+                        }`}
+                      >
+                        {tabIcons[t.key]}
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* home indicator */}
+                <span className="absolute bottom-1 left-1/2 h-1 w-16 -translate-x-1/2 rounded-full bg-[#481706]/40" />
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* SECOND SECTION */}
-      <section className="bg-[#f5d6d6] py-18 border-t-[3px] border-[#c8c8c8]">
-        <div className="max-w-[1600px] mx-auto flex flex-col lg:flex-row">
+      {/* folder */}
+      <svg
+        viewBox="0 0 130 110"
+        className="absolute -bottom-6 -right-4 z-20 w-[100px] drop-shadow-xl transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:translate-x-1 group-hover:rotate-6 sm:-right-10 sm:w-[120px]"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="hiveFolderGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#F7CA60" />
+            <stop offset="1" stopColor="#B8862B" />
+          </linearGradient>
+        </defs>
+        <rect x="16" y="14" width="86" height="74" rx="5" fill="#EFD8A5" />
+        <rect x="26" y="6" width="86" height="74" rx="5" fill="#FFF8E6" stroke="#D9B26A" />
+        <path d="M42 24h56M42 34h56M42 44h40" stroke="#D9B26A" strokeWidth="3" strokeLinecap="round" />
+        <path
+          d="M4 34h40l8 9h70v58a7 7 0 0 1-7 7H11a7 7 0 0 1-7-7z"
+          fill="url(#hiveFolderGrad)"
+          stroke="#8C6420"
+          strokeWidth="1.5"
+        />
+      </svg>
+    </div>
+  );
+}
 
-          {/* LEFT SIDE */}
-          <div className="w-full lg:w-[45%] flex flex-col gap-3">
+/* thick gradient divider between sections */
+const Divider = () => (
+  <div className="h-2.5 w-full bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
+);
 
-            {/* Upper Image */}
-            <div className="relative">
-              <img
-                src={upperImage} // import your png
-                alt=""
-                className="w-full h-[400px] object-cover"
-              />
+const ITCH_URL = "https://itch.io"; // TODO: replace with your game's itch.io page
 
+/* "GET IT ON itch.io" badge */
+const ItchButton = () => (
+  <a
+    href={ITCH_URL}
+    target="_blank"
+    rel="noreferrer"
+    className={`btn-shine flex items-center justify-center gap-4 rounded-2xl border-[3px] border-white bg-gradient-to-b from-[#2a2a2a] to-black px-6 py-3 text-left text-white shadow-[0_8px_0_rgba(72,23,6,0.4),0_14px_26px_rgba(0,0,0,0.35)] hover:border-[#FA5C5C] ${POP}`}
+  >
+    <svg viewBox="0 0 24 24" className="h-10 w-10" fill="#FA5C5C" aria-hidden="true">
+      <path d="M6 7h12a4.5 4.5 0 0 1 4.4 3.6l.5 3A3.2 3.2 0 0 1 17.6 16L15.8 14H8.2L6.4 16A3.2 3.2 0 0 1 1.1 13.6l.5-3A4.5 4.5 0 0 1 6 7zm1.2 2.2v1.2H6v1.6h1.2v1.2h1.6V12H10v-1.6H8.8V9.2H7.2zm8.6.4a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2.4 1.8a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" />
+    </svg>
+    <span className="flex flex-col leading-tight">
+      <span className="text-[11px] font-semibold tracking-wide">GET IT ON</span>
+      <span className="f-head text-3xl tracking-tight">itch.io</span>
+    </span>
+  </a>
+);
+
+const openLogin = () => window.dispatchEvent(new Event("hive:open-public-login"));
+
+function PublicHome() {
+  const [showTop, setShowTop] = useState(false);
+
+  useEffect(() => {
+    document.title = "Home | HIVe";
+  }, []);
+
+  // Show the floating back-to-top button after scrolling a bit.
+  useEffect(() => {
+    const onScroll = () => setShowTop(window.scrollY > 500);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  return (
+    <div className="f-body w-full overflow-x-hidden bg-[#EFD8A5] text-[#481706]">
+      <style>{FONT_IMPORT}</style>
+      <style>{PAGE_CSS}</style>
+
+      {/* ================= 1st / HERO (light, house_overview1.png) ================= */}
+      <div
+        className="relative flex min-h-screen w-full items-start overflow-hidden bg-cover bg-center bg-no-repeat lg:items-center"
+        style={{ backgroundImage: `url(${houseOverview})` }}
+      >
+        {/* light overlays: bright and airy, only enough tint to keep text readable */}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#FFF8E6]/85 via-[#FFF3C4]/40 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/25 via-transparent to-[#EFD8A5]/30" />
+        <div className="hive-glow pointer-events-none absolute -left-24 top-10 h-80 w-80 rounded-full bg-[#F7CA60]/50 blur-3xl" />
+        <div className="hive-glow pointer-events-none absolute -right-20 bottom-24 h-80 w-80 rounded-full bg-white/50 blur-3xl" />
+
+        {/* floating HIV logo + viruses */}
+        <FloatField items={heroFloat} />
+
+        {/* BIG characters (desktop): glued to the bottom edge */}
+        <div className="pointer-events-none absolute bottom-0 right-[2%] z-10 hidden h-full w-[58%] items-end justify-end lg:flex xl:right-[8%]">
+          <img
+            src={newChar}
+            alt="HIVe characters"
+            className="h-[82%] w-auto max-w-none object-contain object-bottom drop-shadow-[0_20px_30px_rgba(72,23,6,0.35)]"
+          />
+        </div>
+
+        <div className="relative z-20 mx-auto w-full max-w-[1700px] px-5 pt-28 sm:px-10 lg:px-16 lg:pt-24">
+          <div className="flex flex-col items-center text-center lg:w-[58%] lg:items-start lg:pl-20 lg:text-left">
+            {/* CHAIN OF CHOICES */}
+            <h1
+              className="f-head hive-rise bg-gradient-to-b from-[#B2200F] via-[#5F2609] to-[#481706] bg-clip-text text-5xl uppercase leading-[1.08] text-transparent drop-shadow-[0_4px_0_rgba(255,255,255,0.85)] sm:text-6xl lg:text-[6rem] xl:text-[7rem]"
+              style={{ animationDelay: "120ms" }}
+            >
+              Chain of
+              <br />
+              Choices
+            </h1>
+
+            {/* DESCRIPTION (frosted card keeps it readable on any background) */}
+            <p
+              className="hive-rise mt-6 max-w-[580px] rounded-3xl border-2 border-white/80 bg-white/55 px-5 py-4 text-base font-semibold leading-[1.75] text-[#481706] shadow-[0_8px_24px_rgba(72,23,6,0.15)] backdrop-blur-md sm:text-lg xl:text-xl"
+              style={{ animationDelay: "240ms" }}
+            >
+              HIVe: Chain of Choices is an interactive mobile experience that
+              uses behavioral science and AI to help understand HIV-related risk
+              patterns and promote awareness.
+            </p>
+
+            {/* BUTTONS */}
+            <div
+              className="hive-rise mt-8 flex flex-wrap items-center justify-center gap-5 lg:justify-start"
+              style={{ animationDelay: "360ms" }}
+            >
               <button
-                className="absolute bottom-5 right-5 bg-white rounded-full w-14 h-14 shadow-lg flex items-center justify-center text-3xl"
+                type="button"
+                onClick={openLogin}
+                className={`btn-shine hive-ring group flex items-center gap-3 rounded-full border-4 border-white bg-gradient-to-b from-[#E28D26] via-[#CA571F] to-[#B2200F] px-9 py-4 ${POP}`}
               >
-                ↑
+                <span className="f-head text-lg uppercase tracking-wide text-white sm:text-xl">
+                  Join Community
+                </span>
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-sm text-[#B2200F] transition-transform duration-300 group-hover:translate-x-1.5">
+                  ▶
+                </span>
               </button>
-            </div>
 
-            {/* Lower Image */}
-            <div>
-              <img
-                src={lowerImage} // import your png
-                alt=""
-                className="w-full h-[280px] object-cover"
-              />
+              <ItchButton />
             </div>
           </div>
 
-          {/* RIGHT SIDE */}
-          <div className="w-full lg:w-[55%] bg-[#f4f4f4] border-l-[8px] border-[#c8c8c8] px-10 py-6">
-
-            {/* Circles */}
-            <div className="flex justify-between mb-8">
-              {[...Array(11)].map((_, index) => (
-                <div
-                  key={index}
-                  className="w-8 h-8 rounded-full bg-[#e8b9b9] border-2 border-[#696969] shadow-md"
-                />
-              ))}
-            </div>
-
-            {/* Title */}
-            <div className="text-center">
-              <h1 className="flex items-center justify-center gap-0 text-6xl font-black">
-                <span className="leading-none">What</span>
-                <img
-                  src={logoBg}
-                  alt="HIVe logo"
-                  className="inline-block"
-                  style={{ height: '140px', transform: 'rotate(-15deg)', objectFit: 'contain', marginTop: '-15px' }}
-                />
-                <span className="leading-none">is About</span>
-              </h1>
-
-              <h2
-                className="w-full text-right text-white text-2xl md:text-4xl font-extrabold -mt-1"
-                style={{
-                  fontFamily: "Allerta Stencil, sans-serif",
-                  WebkitTextStroke: "2px #8A1B1B",
-                  fontWeight: 900,
-                }}
-              >
-                CHAIN OF CHOICES
-              </h2>
-            </div>
-
-            {/* Paragraphs */}
-            <div className="mt-10 text-right font-bold text-[22px] leading-relaxed space-y-8">
-              <p>
-                Experience a story-driven HIV awareness game where your 
-                choices shape outcomes and influence your risk level.
-              </p>
-
-              <p>
-                Make decisions, interact with characters, and 
-                explore real-life scenarios in a guided narrative experience.
-              </p>
-
-              <p>
-                Powered by AI, HIVe adapts to your choices to provide personalized
-                behavioral risk insights.
-              </p>
-            </div>
-
-            {/* Buttons */}
-            <div className="flex justify-center gap-8 mt-12">
-              <button
-                className="bg-[#66A634] text-white font-bold px-12 py-2 rounded-full shadow-lg border-2
-                border-[#FFFFFF] hover:scale-105 duration-300"
-              >
-                PLAY NOW!
-              </button>
-
-              <Link
-                to="/play"
-                className="bg-[#8A1B1B] text-white font-bold px-10 py-3 rounded-full shadow-lg
-                border-2 border-[#FFFFFF] hover:scale-105 duration-300"
-              >
-                LEARN MORE ABOUT THE GAME
-              </Link>
-            </div>
-
+          {/* characters (mobile / tablet): touch the bottom edge too */}
+          <div className="mt-8 flex justify-center lg:hidden">
+            <img
+              src={newChar}
+              alt="HIVe characters"
+              className="block h-auto max-h-[420px] w-auto max-w-full object-contain object-bottom drop-shadow-[0_20px_30px_rgba(72,23,6,0.35)] sm:max-h-[500px]"
+            />
           </div>
+        </div>
+      </div>
+
+      <Divider />
+
+      {/* ================= 2nd SECTION (glass, no characters) ================= */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#FFF3C4] via-[#F7CA60]/60 to-[#EFAD32]/50 py-14 sm:py-20 lg:py-24">
+        {/* color blobs: they show through the glass */}
+        <div className="hive-glow pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-[#CA571F]/35 blur-3xl" />
+        <div className="hive-glow pointer-events-none absolute -right-24 bottom-10 h-80 w-80 rounded-full bg-[#B2200F]/25 blur-3xl" />
+        <div className="pointer-events-none absolute left-1/3 top-1/2 h-64 w-64 rounded-full bg-white/60 blur-3xl" />
+
+        <FloatField items={playFloat} />
+
+        <div className="relative z-10 mx-auto max-w-[1300px] px-4 sm:px-6 lg:px-10">
+          {/* SECTION HEADING */}
+          <Reveal className="mb-10 text-center">
+            <h2 className="f-head text-4xl text-[#481706] drop-shadow-[0_3px_0_rgba(255,255,255,0.85)] sm:text-5xl lg:text-6xl">
+              Play. Choose. Learn.
+            </h2>
+
+            <p className="mx-auto mt-3 max-w-2xl text-base font-medium text-[#5F2609] sm:text-lg">
+              Meet the HIVe crew and see what makes Chain of Choices different.
+            </p>
+          </Reveal>
+
+          {/* GLASS PANEL */}
+          <Reveal variant="zoom">
+            <div className="glass rounded-[34px] p-4 sm:p-6 lg:p-10">
+              {/* FEATURE CARDS */}
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
+                {features.map((f, i) => {
+                  const s = featureStyles[f.variant];
+
+                  return (
+                    <Reveal
+                      key={f.title}
+                      variant="up"
+                      delay={i * 110}
+                      className="h-full"
+                    >
+                      <article
+                        className={`group relative flex h-full flex-col items-center overflow-hidden rounded-[26px] border-2 border-white/90 bg-white/50 px-5 pb-6 pt-7 text-center shadow-[0_10px_0_rgba(72,23,6,0.16)] backdrop-blur-md hover:-translate-y-2 hover:rotate-1 ${POP_SOFT}`}
+                      >
+                        {/* accent glow + top bar */}
+                        <div className={`pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full blur-2xl ${s.blob}`} />
+                        <div className={`absolute inset-x-0 top-0 h-2 bg-gradient-to-r ${s.bar}`} />
+
+                        <div
+                          className={`relative flex h-20 w-20 items-center justify-center rounded-[22px] border-4 border-white shadow-md transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110 ${s.iconBox}`}
+                        >
+                          <img
+                            src={f.icon}
+                            alt={f.alt}
+                            className="h-11 w-11 object-contain"
+                          />
+                        </div>
+
+                        <h3 className="f-head relative mt-4 text-2xl leading-none text-[#481706] sm:text-[1.7rem]">
+                          {f.title}
+                        </h3>
+
+                        <p className="relative mt-2 text-base font-medium leading-snug text-[#5F2609]">
+                          {f.text}
+                        </p>
+                      </article>
+                    </Reveal>
+                  );
+                })}
+              </div>
+
+              {/* LABELS */}
+              <Reveal className="mt-8">
+                <div className="flex flex-wrap justify-center gap-3 text-center text-sm font-semibold text-[#5F2609] sm:text-base">
+                  {[
+                    "Educational Use",
+                    "Privacy Protected",
+                    "Anonymized Data",
+                  ].map((l) => (
+                    <span
+                      key={l}
+                      className={`flex items-center gap-2 rounded-full border-2 border-white bg-white/60 px-4 py-1.5 shadow-sm backdrop-blur ${POP}`}
+                    >
+                      <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#EFAD32] to-[#B2200F]" />
+                      {l}
+                    </span>
+                  ))}
+                </div>
+              </Reveal>
+            </div>
+          </Reveal>
         </div>
       </section>
 
-      
-      {/* 3rd section */}
-      <section className="relative border-t-[10px] border-[#c8c8c8] bg-[#dfead8] py-20 lg:pb-0">
-        <div className="mx-auto max-w-[1500px] px-4 sm:px-6 lg:px-10">
-          <div className="relative min-h-[560px] rounded-[36px] lg:min-h-[660px]">
+      <Divider />
 
-            {/* FEATURE CARDS */}
-            <div className="relative z-20 grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-x-7 lg:gap-y-8">
-              <article className="flex min-h-[148px] items-center gap-4 rounded-[30px] border-[5px] border-white bg-[#f6df8e] px-5 py-5 shadow-[0_10px_0_rgba(54,54,54,0.32)]">
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[18px] border-4 border-white bg-[#f7e7ac] shadow-sm">
-                  <img src={gameplayIcon} alt="3D Gameplay icon" className="h-9 w-9 object-contain" />
-                </div>
-                <div className="max-w-[390px]">
-                  <h3 className="text-[1.8rem] font-extrabold leading-none text-[#5d5040]">3D Gameplay</h3>
-                  <p className="mt-2 text-[1rem] font-semibold leading-tight text-[#4f463d]">
-                    Immersive 3D environments with interactive scenarios
-                  </p>
-                </div>
-              </article>
+      {/* ================= 3rd SECTION (house2.png background + picture collage) ================= */}
+      <section
+        className="relative overflow-hidden bg-cover bg-center bg-no-repeat py-14 sm:py-20 lg:py-24"
+        style={{ backgroundImage: `url(${house2})` }}
+      >
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FFF8E6]/70 via-[#FFF3C4]/45 to-[#EFD8A5]/70" />
+        <div className="hive-glow pointer-events-none absolute -left-20 top-20 h-72 w-72 rounded-full bg-[#F7CA60]/50 blur-3xl" />
 
-              <article className="relative z-30 flex min-h-[148px] items-center gap-4 rounded-[28px] border-[4px] border-white bg-[#e8000f] px-5 py-5 shadow-[0_10px_0_rgba(54,54,54,0.32)] lg:-mt-3">
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[18px] border-4 border-white bg-[#f2f2f2] shadow-sm">
-                  <img src={scenarioIcon} alt="Scenario-Based icon" className="h-9 w-9 object-contain" />
-                </div>
-                <div className="max-w-[390px] text-white">
-                  <h3 className="relative z-40 text-[1.8rem] font-extrabold leading-none">Scenario-Based</h3>
-                  <p className="mt-2 text-[1rem] font-semibold leading-tight text-white/95">
-                    Real-life scenarios to learn HIV prevention
-                  </p>
-                </div>
-              </article>
+        <FloatField items={aboutFloat} />
 
-              <article className="flex min-h-[148px] items-center gap-4 rounded-[28px] border-[4px] border-white bg-[#e8000f] px-5 py-5 shadow-[0_10px_0_rgba(54,54,54,0.32)] lg:mt-1">
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[18px] border-4 border-white bg-[#f2f2f2] shadow-sm">
-                  <img src={assessmentIcon} alt="AI Assessment icon" className="h-9 w-9 object-contain" />
-                </div>
-                <div className="max-w-[390px] text-white">
-                  <h3 className="text-[1.8rem] font-extrabold italic leading-none">AI Assessment</h3>
-                  <p className="mt-2 text-[1rem] font-semibold leading-tight text-white/95">
-                    Behavioral risk assessment powered by artificial intelligence
-                  </p>
-                </div>
-              </article>
+        <div className="relative z-10 mx-auto grid max-w-[1500px] items-center gap-10 px-4 sm:px-6 lg:grid-cols-2 lg:gap-14 lg:px-10">
+          {/* LEFT: picture collage */}
+          <Reveal variant="left">
+            <div className="relative mx-auto w-full max-w-[640px]">
+              {/* sticker */}
+              <div
+                className="hive-float-sm absolute -left-2 -top-4 z-20 rounded-full border-[3px] border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-4 py-1.5 shadow-[0_5px_0_rgba(72,23,6,0.35)] sm:-left-5"
+                style={{ "--tilt": "-6deg" }}
+              >
+                <span className="f-head text-sm text-white sm:text-base">Real scenarios</span>
+              </div>
 
-              <article className="relative z-40 flex min-h-[148px] items-center gap-4 rounded-[28px] px-5 py-5 shadow-[0_10px_0_rgba(54,54,54,0.32)] lg:mt-1">
-                <div className="absolute inset-0 rounded-[28px] border-[4px] border-white bg-[#f6df8e] shadow-[0_10px_0_rgba(54,54,54,0.32)]" />
-                <div className="relative z-30 flex h-16 w-16 shrink-0 items-center justify-center rounded-[18px] border-4 border-white bg-[#f7e7ac] shadow-sm">
-                  <img src={playerIcon} alt="Player icon" className="h-9 w-9 object-contain" />
+              <div className="grid grid-cols-2 gap-4 sm:gap-5">
+                <div className={`group col-span-2 -rotate-1 overflow-hidden rounded-[26px] border-4 border-white shadow-[0_10px_0_rgba(72,23,6,0.3)] hover:rotate-0 ${POP_SOFT}`}>
+                  <img
+                    src={upperImage}
+                    alt="HIVe gameplay screenshot"
+                    loading="lazy"
+                    className="h-[200px] w-full object-cover transition-transform duration-700 group-hover:scale-110 sm:h-[290px] lg:h-[320px]"
+                  />
                 </div>
-                <div className="relative z-30 max-w-[390px]">
-                  <h3 className="text-[1.8rem] font-extrabold leading-none text-[#5d5040]">Player</h3>
-                  <p className="mt-2 text-[1rem] font-semibold leading-tight text-[#4f463d]">
-                    Engage in awareness challenges and interact with NPCs to learn more about HIV prevention.
-                  </p>
+                <div className={`group rotate-1 overflow-hidden rounded-[22px] border-4 border-white shadow-[0_8px_0_rgba(72,23,6,0.3)] hover:rotate-0 ${POP_SOFT}`}>
+                  <img
+                    src={clinicImage}
+                    alt="HIVe clinic"
+                    loading="lazy"
+                    className="h-[130px] w-full object-cover transition-transform duration-700 group-hover:scale-110 sm:h-[190px] lg:h-[200px]"
+                  />
                 </div>
-              </article>
-            </div>
-
-            {/* CHARACTER: BOTTOM ALIGNED WITH SECTION BORDER */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 hidden h-full items-end justify-center lg:flex">
-              <div className="relative flex h-full w-[340px] items-end justify-center xl:w-[420px]">
-                <div className="absolute bottom-10 inset-x-10 h-40 rounded-full bg-white/35 blur-3xl" />
-                <img
-                  src={charImage}
-                  alt="Character"
-                  className="relative z-10 block h-auto max-h-full w-full object-contain object-bottom drop-shadow-2xl"
-                />
+                <div className={`group -rotate-2 overflow-hidden rounded-[22px] border-4 border-white shadow-[0_8px_0_rgba(72,23,6,0.3)] hover:rotate-0 ${POP_SOFT}`}>
+                  <img
+                    src={schoolImage}
+                    alt="HIVe school"
+                    loading="lazy"
+                    className="h-[130px] w-full object-cover transition-transform duration-700 group-hover:scale-110 sm:h-[190px] lg:h-[200px]"
+                  />
+                </div>
               </div>
             </div>
+          </Reveal>
 
-            {/* PRIVACY LABELS */}
-            <div className="absolute bottom-40 left-1/2 z-30 flex w-full -translate-x-1/2 flex-wrap justify-center gap-4 px-2 text-center text-[0.85rem] font-semibold text-[#5f7d62] lg:bottom-44">
-              <span className="rounded-full bg-[#e6f0e0] px-4 py-1 shadow-sm">Educational Use</span>
-              <span className="relative z-50 rounded-full bg-[#e6f0e0] px-4 py-1 shadow-sm">Privacy Protected</span>
-              <span className="rounded-full bg-[#e6f0e0] px-4 py-1 shadow-sm">Anonymized Data</span>
+          {/* RIGHT: about card */}
+          <Reveal variant="right" delay={120} className="h-full">
+            <div className="glass h-full rounded-[30px] bg-white/70 px-5 py-7 sm:px-8 lg:px-10 lg:py-9">
+              {/* rings */}
+              <div className="mb-6 flex justify-between">
+                {[...Array(11)].map((_, index) => (
+                  <div
+                    key={index}
+                    className="hive-pulse h-5 w-5 rounded-full border-2 border-[#CA571F] bg-gradient-to-b from-[#F7CA60] to-[#EFAD32] shadow-md sm:h-7 sm:w-7"
+                    style={{ animationDelay: `${index * 120}ms` }}
+                  />
+                ))}
+              </div>
+
+              {/* TITLE: logo sits right next to the words, subtitle centered */}
+              <div className="text-center">
+                <h2 className="f-head flex flex-wrap items-center justify-center text-4xl text-[#481706] sm:text-5xl lg:text-6xl">
+                  <span className="-mr-7">What</span>
+
+                  <img
+                    src={logoBg}
+                    alt="HIVe logo"
+                    className={`h-20 w-auto object-contain sm:h-24 lg:h-28 ${POP}`}
+                  />
+
+                  <span className="-ml-7">is About</span>
+                </h2>
+
+                <p
+                  className="f-head -mt-1 text-3xl text-white sm:text-4xl lg:text-5xl"
+                  style={{
+                    WebkitTextStroke: "2px #B2200F",
+                    paintOrder: "stroke fill",
+                    textShadow: "0 4px 0 #481706",
+                  }}
+                >
+                  CHAIN OF CHOICES
+                </p>
+              </div>
+
+              {/* points joined by a timeline line */}
+              <div className="relative mt-8 space-y-4">
+                <div className="pointer-events-none absolute bottom-6 left-[20px] top-6 w-1 rounded-full bg-gradient-to-b from-[#EFAD32] to-[#B2200F]/60" />
+                {aboutPoints.map((text, i) => (
+                  <Reveal key={text} delay={i * 120}>
+                    <div
+                      className={`relative flex items-center gap-4 rounded-2xl border-2 border-[#CA571F]/25 bg-white/80 p-4 shadow-[0_4px_0_rgba(72,23,6,0.15)] ${POP_SOFT}`}
+                    >
+                      <span className="f-head z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-[#EFAD32] to-[#CA571F] text-xl text-white shadow">
+                        {i + 1}
+                      </span>
+                      <p className="text-base font-medium leading-snug text-[#5F2609] sm:text-lg">
+                        {text}
+                      </p>
+                    </div>
+                  </Reveal>
+                ))}
+              </div>
+
+              <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row sm:gap-6">
+                <button
+                  type="button"
+                  className={`btn-shine f-head w-full rounded-full border-2 border-white bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-10 py-3 text-xl text-white shadow-lg sm:w-auto ${POP}`}
+                >
+                  PLAY NOW!
+                </button>
+
+                <Link
+                  to="/play"
+                  className={`btn-shine f-head w-full rounded-full border-2 border-white bg-gradient-to-b from-[#B2200F] to-[#481706] px-8 py-3 text-center text-lg text-white shadow-lg sm:w-auto sm:text-xl ${POP}`}
+                >
+                  LEARN MORE ABOUT THE GAME
+                </Link>
+              </div>
             </div>
-
-          </div>
+          </Reveal>
         </div>
       </section>
 
+      <Divider />
 
-      {/* 4th section */}
+      {/* ================= 4th SECTION (hi_new + group_phone, glued to the bottom line) ================= */}
       <section
-        className="relative overflow-hidden border-t-[10px] border-[#c8c8c8] py-14"
+        className="relative overflow-hidden pt-12 sm:pt-14 lg:py-14"
         style={{
           backgroundImage: `url(${fourthSectionBg})`,
           backgroundSize: "cover",
@@ -357,362 +902,384 @@ function PublicHome() {
           backgroundRepeat: "no-repeat",
         }}
       >
-        <div className="absolute inset-0 bg-[#e9f3ea]/20" />
-        <div className="pointer-events-none absolute inset-y-0 right-0 z-0 hidden items-end justify-end lg:flex lg:w-[60%] xl:w-[70%]">
+        <div className="absolute inset-0 bg-gradient-to-br from-[#481706]/55 via-[#B2200F]/25 to-[#EFAD32]/30" />
+
+        <FloatField items={communityFloat} />
+
+        {/* desktop characters: both stand on the bottom edge of the section */}
+        <div className="pointer-events-none absolute inset-y-0 right-0 z-0 hidden w-[52%] items-end justify-end lg:flex xl:w-[56%]">
           <img
-            src={fourthSectionCharacter}
+            src={groupPhone}
+            alt="Community phone"
+            className="hive-sway relative z-0 -mr-10 h-[58%] w-auto max-w-none object-contain object-bottom drop-shadow-2xl xl:h-[64%]"
+            style={{ animationDelay: "0.8s" }}
+          />
+          <img
+            src={hiNew}
             alt="Community character"
-            className="h-auto w-[720px] max-w-none object-contain drop-shadow-2xl xl:w-[760px]"
+            className="hive-sway relative z-10 h-[84%] w-auto max-w-none object-contain object-bottom drop-shadow-2xl xl:h-[90%]"
           />
         </div>
 
-        <div className="relative mx-auto flex min-h-[820px] max-w-[1600px] items-center px-4 sm:px-6 lg:px-10">
+        <div className="relative z-10 mx-auto flex max-w-[1600px] items-center px-4 sm:px-6 lg:min-h-[820px] lg:px-10">
           <div className="grid w-full grid-cols-1 items-center gap-10 lg:grid-cols-[1.15fr_0.85fr]">
-            <div className="relative z-10 pt-4 lg:pt-0">
-              
-
+            <div className="relative z-10">
               <div className="flex flex-col gap-6 lg:ml-8">
-                {[
-                  {
-                    tone: "bg-[#f0f8ff]",
-                    accent: "bg-[#ea7b7b]",
-                    label: "Awareness",
-                    title: "PrEP Changed My Life",
-                    body: "I want to talk about how PrEP has given me peace of mind...",
-                  },
-                  {
-                    tone: "bg-white",
-                    accent: "bg-[#b9e0b5]",
-                    label: "Prevention",
-                    title: "PrEP Changed My Life",
-                    body: "I want to talk about how PrEP has given me peace of mind...",
-                  },
-                  {
-                    tone: "bg-[#fff4e0]",
-                    accent: "bg-[#efc089]",
-                    label: "Prevention",
-                    title: "PrEP Changed My Life",
-                    body: "I want to talk about how PrEP has given me peace of mind...",
-                  },
-                  {
-                    tone: "bg-[#f0f8ff]",
-                    accent: "bg-[#ea7b7b]",
-                    label: "Awareness",
-                    title: "PrEP Changed My Life",
-                    body: "I want to talk about how PrEP has given me peace of mind...",
-                  },
-                ].map((item, index) => (
-                  <article
+                {posts.map((item, index) => (
+                  <Reveal
                     key={index}
-                    className={`relative w-full max-w-[700px] rounded-[18px] border-[2px] border-[#2f2f2f] ${item.tone} px-6 py-4 shadow-[0_6px_0_rgba(0,0,0,0.35)]`}
-                    style={{ marginLeft: index % 2 === 0 ? 0 : 48 }}
+                    variant={index % 2 === 0 ? "left" : "right"}
+                    delay={index * 80}
+                    className={`w-full max-w-[700px] ${index % 2 === 0 ? "" : "sm:ml-12"}`}
                   >
-                    <div className={`absolute -left-5 top-1/2 h-10 w-10 -translate-y-1/2 rounded-full border-[2px] border-[#2f2f2f] ${item.accent}`} />
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2 text-[0.72rem] font-bold text-[#d46a5f]">
-                          <span className={`rounded-full px-3 py-1 text-white ${index % 2 === 0 ? "bg-[#e56a5f]" : "bg-[#47a04e]"}`}>
-                            {item.label}
-                          </span>
-                          <span>by: Health Advocate</span>
+                    <article
+                      className={`relative w-full rounded-[18px] border-2 border-[#481706] bg-gradient-to-br ${item.tone} px-5 py-4 shadow-[0_6px_0_rgba(72,23,6,0.55)] sm:px-6 ${POP_SOFT}`}
+                    >
+                      <div
+                        className={`absolute -left-3 top-1/2 h-8 w-8 -translate-y-1/2 rounded-full border-2 border-[#481706] sm:-left-5 sm:h-10 sm:w-10 ${item.accent}`}
+                      />
+                      <div className="flex items-start justify-between gap-4">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#CA571F] sm:text-sm">
+                            <span
+                              className={`rounded-full px-3 py-1 text-white ${
+                                index % 2 === 0
+                                  ? "bg-gradient-to-r from-[#B2200F] to-[#CA571F]"
+                                  : "bg-gradient-to-r from-[#E28D26] to-[#CA571F]"
+                              }`}
+                            >
+                              {item.label}
+                            </span>
+                            <span>by: Health Advocate</span>
+                          </div>
+                          <h3 className="f-head mt-2 text-xl text-[#481706] sm:text-2xl">
+                            {item.title}
+                          </h3>
+                          <p className="mt-1 max-w-[430px] text-sm font-medium leading-snug text-[#5F2609] sm:text-base">
+                            {item.body}
+                          </p>
                         </div>
-                        <h3 className="mt-2 text-[1.02rem] font-bold text-[#5a4a3b]">{item.title}</h3>
-                        <p className="mt-1 max-w-[430px] text-[0.82rem] font-medium leading-tight text-[#3f3a36]">
-                          {item.body}
-                        </p>
+                        <div className="flex shrink-0 items-center gap-3 pt-1 text-sm text-[#5F2609]">
+                          <span>♡42</span>
+                          <span>◔12</span>
+                        </div>
                       </div>
-
-                      <div className="flex shrink-0 items-center gap-3 pt-1 text-[#6d6d6d]">
-                        <span className="text-[0.8rem]">♡42</span>
-                        <span className="text-[0.8rem]">◔12</span>
-                      </div>
-                    </div>
-
-                    <div className="absolute right-4 bottom-[-12px] text-[#ff6572] text-2xl font-bold">⌂</div>
-                  </article>
+                      <div className="absolute bottom-[-12px] right-4 text-2xl font-bold text-[#B2200F]">⌂</div>
+                    </article>
+                  </Reveal>
                 ))}
               </div>
 
-              <div className="mt-10 flex justify-center lg:justify-center lg:ml-[180px]">
-                <button className="rounded-full bg-[#d52a1d] px-16 py-4 text-[1.05rem] font-extrabold text-white shadow-[0_8px_0_rgba(0,0,0,0.22)] transition-transform hover:scale-105">
+              <div className="mt-10 flex justify-center lg:ml-[180px]">
+                <button
+                  type="button"
+                  onClick={openLogin}
+                  className={`btn-shine hive-ring f-head rounded-full border-2 border-[#F7CA60] bg-gradient-to-b from-[#CA571F] via-[#B2200F] to-[#5F2609] px-10 py-4 text-xl text-white sm:px-16 sm:text-2xl ${POP}`}
+                >
                   JOIN COMMUNITY ▶
                 </button>
               </div>
             </div>
-
-            <div className="relative min-h-[720px] lg:hidden" />
           </div>
+        </div>
+
+        {/* mobile / tablet characters: touch the bottom edge */}
+        <div className="pointer-events-none relative z-10 mt-6 flex items-end justify-center lg:hidden">
+          <img
+            src={groupPhone}
+            alt="Community phone"
+            className="hive-sway -mr-6 block h-[210px] w-auto max-w-[48%] object-contain object-bottom drop-shadow-xl sm:h-[300px]"
+            style={{ animationDelay: "0.8s" }}
+          />
+          <img
+            src={hiNew}
+            alt="Community character"
+            className="hive-sway block h-[270px] w-auto max-w-[52%] object-contain object-bottom drop-shadow-xl sm:h-[380px]"
+          />
         </div>
       </section>
 
-      {/* 5th section */}
-      <section className="bg-[#e8f2ea] border-t-[10px] border-[#c8c8c8] py-12">
-        <div className="mx-auto max-w-[1500px] px-4 sm:px-6 lg:px-10">
-          <div className="rounded-[18px] border-[6px] border-[#d3d3d3] bg-[#f6faf7] px-4 py-5 shadow-[0_10px_0_rgba(0,0,0,0.08)] sm:px-6 lg:px-10 lg:py-8">
-            <div className="relative min-h-[120px]">
-              <div className="absolute left-0 top-0 flex items-start gap-2">
-                <div className="-rotate-12 rounded-[10px] bg-[#c8453d] px-5 py-3 text-white shadow-[0_4px_0_rgba(0,0,0,0.22)]">
-                  <span className="text-[1rem] font-extrabold tracking-tight sm:text-[1.15rem]">
-                    BEYOND
-                  </span>
-                </div>
-                <img
-                  src={fifthHive}
-                  alt="Hive slanted word"
-                  className="relative -left-4 top-[-18px] w-[170px] -rotate-6 drop-shadow-[0_3px_0_rgba(0,0,0,0.28)] sm:w-[210px]"
-                />
-              </div>
+      <Divider />
 
-              <div className="absolute left-1/2 top-7 -translate-x-1/2 text-center">
-                <h2 className="text-[2rem] font-extrabold leading-none text-[#7c1a1a] sm:text-[2.4rem] lg:text-[2.7rem]">
+      {/* ================= 5th SECTION ================= */}
+      <section className="relative w-full overflow-hidden bg-gradient-to-b from-[#EFD8A5] to-[#F7CA60]/70 py-12 sm:py-14">
+        <FloatField items={resourceFloat} />
+
+        <div className="relative z-10 mx-auto w-full max-w-none px-3 sm:px-5 lg:px-8">
+          <Reveal variant="zoom">
+            <div className="w-full rounded-[22px] border-[6px] border-[#EFAD32] bg-gradient-to-b from-white to-[#FFF4D6] px-4 py-8 shadow-[0_10px_0_rgba(72,23,6,0.2)] sm:px-8 lg:px-10 lg:py-10">
+              {/* HEADER */}
+              <div className="flex flex-col items-center gap-3 text-center">
+                {/* MAIN TITLE */}
+                <h2 className="f-head bg-gradient-to-r from-[#B2200F] to-[#CA571F] bg-clip-text text-4xl leading-tight text-transparent sm:text-5xl lg:text-6xl">
                   CHAIN OF CHOICES
                 </h2>
+
+                <p className="text-base font-semibold text-[#481706] sm:text-xl">
+                  -- HIVe connects gameplay with real-world health support --
+                </p>
+
+                {/* DECORATIVE DOTS */}
+                <div className="mt-1 flex items-center justify-center gap-2 sm:gap-3">
+                  {[...Array(8)].map((_, index) => (
+                    <div
+                      key={index}
+                      className="hive-pulse h-5 w-5 rounded-full border border-[#CA571F] bg-gradient-to-b from-[#F7CA60] to-[#EFAD32] shadow-[0_4px_0_rgba(72,23,6,0.25)] sm:h-8 sm:w-8"
+                      style={{ animationDelay: `${index * 140}ms` }}
+                    />
+                  ))}
+                </div>
               </div>
 
-              <div className="absolute right-0 top-0 hidden items-center gap-3 pt-1 lg:flex">
-                {[...Array(8)].map((_, index) => (
-                  <div
-                    key={index}
-                    className="h-10 w-10 rounded-full border border-[#666] bg-[#efbcbc] shadow-[0_5px_0_rgba(0,0,0,0.22)]"
-                  />
+              {/* RESOURCE CARDS */}
+              <div className="mt-8 grid gap-5 md:grid-cols-3 lg:gap-6">
+                {resources.map((item, i) => (
+                  <Reveal key={item.title} delay={i * 120} className="h-full">
+                    <article
+                      className={`group flex h-full flex-col items-center rounded-[14px] border-2 border-white/60 bg-gradient-to-b px-5 py-6 text-center shadow-[0_5px_0_rgba(72,23,6,0.25)] ${POP_SOFT} ${
+                        i === 0
+                          ? "from-[#E6CE2B] to-[#D8BD20]"
+                          : i === 1
+                            ? "from-[#CFE0E2] to-[#B9D1D4]"
+                            : "from-[#F3E6A1] to-[#EFD88A]"
+                      }`}
+                    >
+                      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/60 text-[#B2200F] shadow-sm transition-transform duration-300 group-hover:rotate-6 group-hover:scale-110">
+                        {item.icon}
+                      </div>
+
+                      <div className="mt-4 text-sm text-[#5F2609]/70">
+                        Navigate to
+                      </div>
+
+                      <h3 className="f-head mt-1 text-2xl uppercase text-[#481706]">
+                        {item.title}
+                      </h3>
+
+                      <p className="mx-auto mt-3 max-w-[340px] flex-1 text-base leading-relaxed text-[#5F2609]">
+                        {item.body}
+                      </p>
+
+                      <button
+                        type="button"
+                        className={`btn-shine f-head mt-5 rounded-[12px] bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-8 py-2.5 text-xl text-white shadow-[0_5px_0_rgba(72,23,6,0.35)] ${POP}`}
+                      >
+                        EXPLORE ➊
+                      </button>
+                    </article>
+                  </Reveal>
                 ))}
               </div>
 
-              <div className="absolute left-1/2 top-[88px] w-full -translate-x-1/2 text-center text-[1.1rem] font-extrabold text-[#202020] sm:text-[1.25rem]">
-                -- HIVe connects gameplay with real-world health support --
-              </div>
-            </div>
-
-            <div className="mt-8 grid gap-5 lg:grid-cols-3 lg:gap-6">
-              {[
-                {
-                  title: "HIV FACTS",
-                  body: "Access accurate, easy-to-understand information about HIV, including prevention, transmission, and common myths. Stay informed to make safer and healthier decisions.",
-                  tone: "bg-[#f5e1b8]",
-                  iconTone: "bg-[#e9cda0]",
-                  buttonTone: "bg-[#cf4b44]",
-                },
-                {
-                  title: "SERVICES",
-                  body: "Explore available health services such as testing, counseling, and support programs. Find the help you need to take action and protect your well-being.",
-                  tone: "bg-[#efc4c4]",
-                  iconTone: "bg-[#e6a7a7]",
-                  buttonTone: "bg-[#cf4b44]",
-                },
-                {
-                  title: "TRANSPARENCY",
-                  body: "View relevant data, reports, and insights related to HIV awareness and public health efforts. Promoting openness to build trust and informed communities.",
-                  tone: "bg-[#ffb544]",
-                  iconTone: "bg-[#efce9a]",
-                  buttonTone: "bg-[#cf4b44]",
-                },
-              ].map((item) => (
-                <article
-                  key={item.title}
-                  className={`rounded-[8px] border-[2px] border-[#d0b28b] px-4 py-6 text-center shadow-[0_4px_0_rgba(0,0,0,0.18)] ${item.tone}`}
+              {/* DASHBOARD INSIGHTS */}
+              <Reveal className="mt-6">
+                <div
+                  className={`rounded-[14px] bg-gradient-to-r from-[#EFD8A5] to-[#F7CA60]/60 px-4 py-5 shadow-[0_5px_0_rgba(72,23,6,0.18)] sm:px-6 ${POP_SOFT}`}
                 >
-                  <div className={`mx-auto flex h-14 w-14 items-center justify-center rounded-[10px] ${item.iconTone}`}>
-                    <div className="h-7 w-7 rounded-[6px] border-2 border-[#9e4141]" />
-                  </div>
-                  <div className="mt-4 text-[0.75rem] text-[#8a8a8a]">Navigate to</div>
-                  <h3 className="mt-1 text-[1rem] font-extrabold uppercase text-[#1f1f1f] sm:text-[1.1rem]">
-                    {item.title}
-                  </h3>
-                  <p className="mx-auto mt-4 max-w-[320px] text-[0.86rem] leading-relaxed text-[#4d4d4d]">
-                    {item.body}
-                  </p>
-                  <button
-                    className={`mt-5 rounded-[10px] px-8 py-3 text-[1rem] font-extrabold text-white shadow-[0_5px_0_rgba(0,0,0,0.2)] ${item.buttonTone}`}
-                  >
-                    EXPLORE ➊
-                  </button>
-                </article>
-              ))}
-            </div>
+                  <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="flex items-center gap-4">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[8px] bg-gradient-to-br from-[#B2200F] to-[#481706] text-xl text-white shadow-sm">
+                        ▥
+                      </div>
 
-            <div className="mt-6 rounded-[10px] bg-[#f1dedd] px-4 py-4 shadow-[0_4px_0_rgba(0,0,0,0.12)] sm:px-5 lg:px-6">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-[6px] bg-[#8a1b1b] text-white shadow-sm">
-                    <span className="text-lg">▥</span>
-                  </div>
-                  <div>
-                    <h3 className="text-[1.1rem] font-extrabold text-[#111111] sm:text-[1.2rem]">
-                      Dashboard Insights
-                    </h3>
-                    <p className="mt-1 max-w-[680px] text-[0.78rem] leading-relaxed text-[#6a5d5d] sm:text-[0.86rem]">
-                      Aggregated data powers our public dashboard, providing valuable insights for public health awareness, research, and prevention strategies—all while maintaining complete user privacy.
-                    </p>
+                      <div>
+                        <h3 className="f-head text-2xl text-[#481706]">
+                          Dashboard Insights
+                        </h3>
+
+                        <p className="mt-1 max-w-[900px] text-sm leading-relaxed text-[#5F2609] sm:text-base">
+                          Aggregated data powers our public dashboard, providing valuable insights for public health
+                          awareness, research, and prevention strategies—all while maintaining complete user privacy.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-[10px] bg-white px-4 py-3 shadow-sm">
+                      <div className="space-y-1 text-sm font-medium text-[#481706]">
+                        {[
+                          "Risk Distribution",
+                          "Behavioral Patterns",
+                          "Demographic Trends",
+                        ].map((t) => (
+                          <div key={t} className="flex items-center gap-2">
+                            <span className="h-3 w-3 rounded-full bg-gradient-to-br from-[#EFAD32] to-[#CA571F]" />
+                            {t}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
-
-                <div className="rounded-[8px] bg-white px-4 py-3 shadow-sm">
-                  <div className="space-y-1 text-[0.76rem] font-medium text-[#303030]">
-                    <div className="flex items-center gap-2"><span className="h-3 w-3 rounded-full bg-[#4da759]" />Risk Distribution</div>
-                    <div className="flex items-center gap-2"><span className="h-3 w-3 rounded-full bg-[#4da759]" />Behavioral Patterns</div>
-                    <div className="flex items-center gap-2"><span className="h-3 w-3 rounded-full bg-[#4da759]" />Demographic Trends</div>
-                  </div>
-                </div>
-              </div>
+              </Reveal>
             </div>
-          </div>
+          </Reveal>
         </div>
       </section>
 
-      {/* 6th section */}
-<section
-  className="relative overflow-hidden border-t-[10px] border-[#c8c8c8] py-8 sm:py-10"
-  style={{
-    backgroundImage: `url(${sixthSectionBg})`,
-    backgroundSize: "cover",
-    backgroundPosition: "center",
-    backgroundRepeat: "no-repeat",
-  }}
->
-  <div className="absolute inset-0 bg-[#ecf6f8]/30" />
+      <Divider />
 
-  <div className="relative mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-10">
-    <div className="relative overflow-hidden rounded-[24px] bg-[#F0D372] px-5 py-7 shadow-[0_8px_0_rgba(0,0,0,0.12)] sm:px-8 sm:py-8 lg:px-10">
+      {/* ================= 6th SECTION (interactive phone + staggered in/out reveals) ================= */}
+      <section
+        className="relative overflow-hidden py-14 sm:py-20 lg:pb-24 lg:pt-28"
+        style={{
+          backgroundImage: `url(${sixthSectionBg})`,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+          backgroundRepeat: "no-repeat",
+        }}
+      >
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0b1530]/35 via-[#0b1530]/15 to-[#0b1530]/40" />
 
-      {/* Decorative HIVE image */}
-      <img
-        src={sixthHive}
-        alt="HIVE decoration"
-        className="pointer-events-none absolute -right-5 -top-5 hidden w-[150px] rotate-12 opacity-20 lg:block"
-      />
+        <FloatField items={supportFloat} />
 
-      <div className="relative z-10 mx-auto max-w-[1050px]">
+        <div className="relative z-10 mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-10">
+          <Reveal variant="zoom">
+            {/* golden honeycomb card */}
+            <div className="group/card relative rounded-[32px] border-4 border-white/80 bg-gradient-to-br from-[#F7CA60] via-[#EFAD32] to-[#E28D26] shadow-[0_12px_0_rgba(72,23,6,0.35),0_30px_60px_rgba(0,0,0,0.4)]">
+              <div
+                className="pointer-events-none absolute inset-0 rounded-[28px] opacity-60"
+                style={{ backgroundImage: HEX_BG, backgroundSize: "56px 98px" }}
+              />
+              <div className="pointer-events-none absolute -left-16 -top-16 h-56 w-56 rounded-full bg-white/30 blur-3xl" />
 
-        {/* Heading */}
-        <div className="mb-4 flex w-fit items-center gap-2 rounded-full bg-white px-4 py-2 shadow-[0_3px_0_rgba(0,0,0,0.15)]">
-          <span className="h-3 w-3 rounded-full bg-[#d84a3f]" />
-          <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#5d5d5d]">
-            Community Resources
-          </span>
-        </div>
+              <div className="relative grid items-center gap-12 px-6 py-10 sm:px-10 sm:py-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-6 lg:px-14">
+                {/* ---------- text column ---------- */}
+                <div className="flex flex-col items-start">
+                  <Reveal variant="left" delay={80}>
+                    <div
+                      className={`mb-5 inline-flex items-center gap-2 rounded-full border-2 border-[#481706]/10 bg-white px-4 py-2 shadow-[0_3px_0_rgba(72,23,6,0.2)] ${POP}`}
+                    >
+                      <span className="relative flex h-3 w-3">
+                        <span className="hive-ping absolute inline-flex h-full w-full rounded-full bg-[#B2200F]" />
+                        <span className="relative inline-flex h-3 w-3 rounded-full bg-[#B2200F]" />
+                      </span>
+                      <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#5F2609]">
+                        Community Resources
+                      </span>
+                    </div>
+                  </Reveal>
 
-        <h2 className="max-w-[750px] text-[2rem] font-extrabold leading-tight text-[#173d6b] sm:text-[2.6rem] lg:text-[3rem]">
-          Learn, Connect, and Stay Supported
-        </h2>
+                  <Reveal variant="left" delay={160}>
+                    <h2 className="f-head max-w-[560px] text-4xl leading-[1.05] text-[#481706] sm:text-5xl lg:text-[3.4rem]">
+                      Learn, Connect, and Stay Supported
+                    </h2>
+                  </Reveal>
 
-        <p className="mt-3 max-w-[760px] text-sm font-semibold leading-relaxed text-[#24415f] sm:text-base">
-          Explore trusted HIV education, health services, and community
-          support tools in one place, designed for clarity, confidence,
-          and action.
-        </p>
+                  <Reveal variant="left" delay={240}>
+                    <p className="mt-4 max-w-[520px] text-base font-medium leading-relaxed text-[#5F2609] sm:text-lg">
+                      Explore trusted HIV education, health services, and community support tools in one
+                      place, designed for clarity, confidence, and action.
+                    </p>
+                  </Reveal>
 
-        {/* Action buttons */}
-        <div className="mt-5 flex flex-wrap gap-3">
-          <button
-            type="button"
-            className="rounded-full bg-[#d84a3f] px-6 py-3 text-sm font-extrabold text-white shadow-[0_4px_0_rgba(0,0,0,0.18)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_6px_0_rgba(0,0,0,0.18)] active:translate-y-0"
-          >
-            Explore Support
-          </button>
+                  <Reveal variant="up" delay={320}>
+                    <div className="mt-7 flex flex-wrap gap-3">
+                      <Link
+                        to="/learn"
+                        className={`btn-shine f-head rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#8F2A0C] px-7 py-3 text-lg text-white shadow-[0_5px_0_rgba(72,23,6,0.4)] ${POP}`}
+                      >
+                        Explore Support
+                      </Link>
+                      <Link
+                        to="/clinics"
+                        className={`f-head rounded-full border-2 border-[#481706] bg-white px-7 py-3 text-lg text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.2)] hover:bg-[#481706] hover:text-white ${POP}`}
+                      >
+                        View Services
+                      </Link>
+                    </div>
+                  </Reveal>
 
-          <button
-            type="button"
-            className="rounded-full border-2 border-[#173d6b] bg-white px-6 py-3 text-sm font-extrabold text-[#173d6b] shadow-[0_4px_0_rgba(0,0,0,0.12)] transition-all duration-200 hover:-translate-y-1 hover:bg-[#173d6b] hover:text-white active:translate-y-0"
-          >
-            View Services
-          </button>
-        </div>
+                  {/* stat pills */}
+                  <div className="mt-8 flex flex-wrap items-center gap-3">
+                    {statPills.map((item, i) => (
+                      <Reveal key={item.label} variant="zoom" delay={400 + i * 110}>
+                        <div
+                          className={`flex items-center gap-2.5 rounded-2xl border-2 border-white/90 bg-gradient-to-b from-[#FFF8E6] to-[#F7CA60] px-4 py-2.5 shadow-[0_4px_0_rgba(72,23,6,0.25)] hover:-rotate-2 ${POP}`}
+                        >
+                          <span className="f-head text-2xl leading-none text-[#B2200F]">{item.value}</span>
+                          <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#5F2609] sm:text-xs">
+                            {item.label}
+                          </span>
+                        </div>
+                      </Reveal>
+                    ))}
+                  </div>
+                </div>
 
-        {/* Information cards */}
-        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {[
-            { value: "24/7", label: "Access" },
-            { value: "100%", label: "Privacy Focused" },
-            { value: "Local", label: "Support" },
-          ].map((item) => (
-            <div
-              key={item.label}
-              className="flex items-center gap-4 rounded-[16px] border-2 border-white/80 bg-white/90 px-4 py-3 shadow-[0_4px_0_rgba(0,0,0,0.08)] transition-transform duration-200 hover:-translate-y-1"
-            >
-              <div className="text-[1.6rem] font-extrabold leading-none text-[#173d6b]">
-                {item.value}
-              </div>
-
-              <div className="text-xs font-bold uppercase tracking-[0.08em] text-[#6b7785]">
-                {item.label}
+                {/* ---------- phone column ---------- */}
+                <Reveal variant="tilt" delay={200} className="py-6 sm:py-8 lg:py-0">
+                  <PhoneMockup />
+                </Reveal>
               </div>
             </div>
-          ))}
+          </Reveal>
         </div>
+      </section>
 
-      </div>
-    </div>
-  </div>
-</section>
-      <footer className="w-full bg-[#0f0f0f] text-[#d9d9d9]">
-          <div className="mx-auto w-full max-w-[1600px] px-6 py-12 sm:px-8 lg:px-12">
-            <div className="grid grid-cols-1 gap-12 lg:grid-cols-4">
+      {/* ================= FOOTER (same as PublicLearnHIV) ================= */}
+      <footer className="f-body relative w-full bg-gradient-to-r from-[#2a0d04] via-[#3a1205] to-[#481706] text-white">
+        {/* gold accent stripe, same colors as the navbar */}
+        <div className="h-1.5 w-full bg-gradient-to-r from-[#EFAD32] via-[#E28D26] to-[#E60002]" />
+
+        <div className="mx-auto w-full max-w-[1600px] px-6 py-12 sm:px-8 lg:px-12">
+          <div className="grid grid-cols-1 gap-12 lg:grid-cols-4">
             <div className="space-y-6">
-                <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-[18px] bg-white shadow-sm">
-                  <img src={logoBg} alt="HIVe" className="h-8 w-8 object-contain" />
-                </div>
-                <span className="text-white font-extrabold">HIVe</span>
+              <div
+                className="flex h-16 w-[190px] items-center bg-gradient-to-r from-[#EFAD32] to-[#E28D26] pl-4"
+                style={{ clipPath: "polygon(0 0, 100% 0, 84% 100%, 0 100%)" }}
+              >
+                <img src={logoBg} alt="HIVe" className="h-14 w-auto object-contain" />
               </div>
-                <p className="max-w-[320px] text-[0.9rem] leading-relaxed text-[#cfcfcf]">An HIV awareness and behavioral analytics platform powered by a mobile game and AI promoting education without stigma.</p>
 
-              <div>
-                <label className="mb-2 block text-sm font-semibold text-[#bfbfbf]">Send your feedback here</label>
-                <div className="flex items-center gap-3">
-                  <input placeholder="feedback modal" className="w-full rounded-full bg-[#222] px-4 py-3 text-sm text-[#ddd] placeholder:text-[#8a8a8a] focus:outline-none" />
-                  <button className="h-10 w-10 rounded-full bg-[#8a1b1b] shadow-md" />
-                </div>
-              </div>
+              <p className="max-w-[340px] text-base leading-relaxed text-white/80">
+                An HIV awareness and behavioral analytics platform powered by a mobile game and AI
+                promoting education without stigma.
+              </p>
             </div>
 
             <div className="lg:col-span-3">
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
                 <div>
-                  <h4 className="mb-3 text-sm font-extrabold text-white">Platform</h4>
-                  <ul className="space-y-2 text-[0.95rem] text-[#9f9f9f]">
-                    <li>
-                      <Link to="/" className="transition-opacity hover:opacity-100 hover:underline">
-                        HOME
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/public-community" className="transition-opacity hover:opacity-100 hover:underline">
-                        COMMUNITY
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/play" className="transition-opacity hover:opacity-100 hover:underline">
-                        PLAY GAME
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/learn" className="transition-opacity hover:opacity-100 hover:underline">
-                        LEARN HIV
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/clinics" className="transition-opacity hover:opacity-100 hover:underline">
-                        CLINIC DIRECTORY
-                      </Link>
-                    </li>
+                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">Platform</h4>
+                  <ul className="space-y-2 text-base font-medium text-white">
+                    {platformLinks.map((l) => (
+                      <li key={l.to}>
+                        <Link
+                          to={l.to}
+                          className="inline-block transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
+                        >
+                          {l.label}
+                        </Link>
+                      </li>
+                    ))}
                   </ul>
                 </div>
 
                 <div>
-                  <h4 className="mb-3 text-sm font-extrabold text-white">Resources</h4>
-                  <ul className="space-y-2 text-[0.95rem] text-[#9f9f9f]">
-                    <li className="opacity-60">FAQ</li>
-                    <li className="opacity-60">Data Transparency</li>
-                    <li className="opacity-60">Accessibility</li>
+                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">Resources</h4>
+                  <ul className="space-y-2 text-base font-medium text-white/80">
+                    {["FAQ", "Data Transparency", "Accessibility"].map((t) => (
+                      <li
+                        key={t}
+                        className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
+                      >
+                        {t}
+                      </li>
+                    ))}
                   </ul>
                 </div>
 
                 <div>
-                  <h4 className="mb-3 text-sm font-extrabold text-white">Legal</h4>
-                  <ul className="space-y-2 text-[0.95rem] text-[#9f9f9f]">
-                    <li className="opacity-60">Privacy Policy</li>
-                    <li className="opacity-60">Terms of Service</li>
-                    <li className="opacity-60">Contact</li>
+                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">Legal</h4>
+                  <ul className="space-y-2 text-base font-medium text-white/80">
+                    {["Privacy Policy", "Terms of Service", "Contact"].map((t) => (
+                      <li
+                        key={t}
+                        className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
+                      >
+                        {t}
+                      </li>
+                    ))}
                   </ul>
                 </div>
               </div>
@@ -720,10 +1287,26 @@ function PublicHome() {
           </div>
         </div>
 
-        <div className="border-t border-[#232323] bg-[#0b0b0b] py-4">
-          <div className="mx-auto w-full max-w-[1600px] px-6 text-sm text-[#7f7f7f] sm:px-8 lg:px-12">© 2026 HIVe. All rights reserved.</div>
+        <div className="border-t border-[#E28D26]/30 bg-[#1a0803] py-4">
+          <div className="mx-auto w-full max-w-[1600px] px-6 text-sm text-white/60 sm:px-8 lg:px-12">
+            © 2026 HIVe. All rights reserved.
+          </div>
         </div>
       </footer>
+
+      {/* FLOATING BACK TO TOP BUTTON */}
+      <button
+        type="button"
+        aria-label="Back to top"
+        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+        className={`f-head fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full border-4 border-[#F7CA60] bg-gradient-to-br from-[#F7CA60] to-[#EFAD32] text-3xl text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.4)] sm:bottom-8 sm:right-8 sm:h-16 sm:w-16 sm:text-4xl ${POP} ${
+          showTop
+            ? "translate-y-0 opacity-100"
+            : "pointer-events-none translate-y-6 opacity-0"
+        }`}
+      >
+        ↑
+      </button>
     </div>
   );
 }

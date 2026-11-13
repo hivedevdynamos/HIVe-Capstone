@@ -27,6 +27,20 @@ urlpatterns = [
         name="clinic_appointment_detail",
     ),
 
+    
+        # Community member appointment booking and history
+    path(
+        "community-book-appointment/",
+        views.community_book_appointment,
+        name="community_book_appointment",
+    ),
+    path(
+        "my-appointments/",
+        views.my_appointments,
+        name="my_appointments",
+    ),
+    
+    
     # Community posts
     path(
         "community-posts/",
@@ -61,6 +75,23 @@ urlpatterns = [
         "clinic-services/",
         views.clinic_services,
         name="clinic_services",
+    ),
+    path(
+        "admin/clinic-services/",
+        views.admin_clinic_services,
+        name="admin_clinic_services",
+    ),
+    
+    #schedule
+    path(
+        "clinic-services/<int:service_id>/schedules/",
+        views.clinic_service_schedules,
+        name="clinic_service_schedules",
+    ),
+    path(
+        "service-schedules/<int:schedule_id>/",
+        views.clinic_service_schedule_detail,
+        name="clinic_service_schedule_detail",
     ),
     path(
         "admin/clinic-services/",
@@ -103,5 +134,25 @@ urlpatterns = [
     "admin/community-reports/<int:report_id>/update-status/",
     views.update_admin_community_report_status,
     name="update-admin-community-report-status",
-),
+    ),
+    
+    # Official HIV educational posts
+    path(
+        "official-posts/",
+        views.official_posts,
+        name="official_posts",
+    ),
+    
+    path(
+    "booking-options/",
+    views.public_booking_options,
+    name="public_booking_options"
+    ),
+    
+    # Public appointment booking
+    path(
+    "book-appointment/",
+    views.book_appointment,
+    name="book_appointment",
+    ),
 ]

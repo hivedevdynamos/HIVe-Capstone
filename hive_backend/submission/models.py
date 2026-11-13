@@ -13,6 +13,8 @@ class DataRequestType(models.Model):
 
     def __str__(self):
         return self.req_desc
+    
+    
 
 
 class DataRequest(models.Model):
@@ -22,6 +24,33 @@ class DataRequest(models.Model):
     ]
 
     req_id           = models.AutoField(primary_key=True)
+    req_title = models.CharField(
+    max_length=200,
+    blank=True,
+    default="",
+    )
+
+    req_requested_data = models.TextField(
+        blank=True,
+        default="",
+    )
+
+    req_location = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    req_date_coverage = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    req_description = models.TextField(
+        blank=True,
+        default="",
+    )
     req_purpose      = models.TextField()
     req_email        = models.EmailField()
     req_status       = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")

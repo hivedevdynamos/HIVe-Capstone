@@ -21,6 +21,8 @@ const API_ENDPOINTS = {
     REJECT_CLINIC_UPDATE: (updateId) => `/admin_account/clinic-updates/${updateId}/reject/`,
     GET_CLINIC_UPDATES: (clinicId) => `/admin_account/clinics/${clinicId}/updates/`,
     GET_CLINIC_SERVICES: (clinicId) => `/admin_account/clinics/${clinicId}/services/`,
+
+    
 };
 
 /**
@@ -340,12 +342,31 @@ export const userManagementService = {
 
 
     getClinicServices: async (clinicId, params = {}) => {
-        const queryParams = new URLSearchParams();
-        if (params.page)      queryParams.append('page', params.page);
-        if (params.page_size) queryParams.append('page_size', params.page_size);
-        const response = await axiosClient.get(
-            `${API_ENDPOINTS.GET_CLINIC_SERVICES(clinicId)}?${queryParams.toString()}`
+    const queryParams = new URLSearchParams();
+
+    if (params.page) queryParams.append("page", params.page);
+    if (params.page_size) queryParams.append("page_size", params.page_size);
+    if (params.status && params.status !== "all") {
+        queryParams.append("status", params.status);
+    }
+
+    const response = await axiosClient.get(
+        `${API_ENDPOINTS.GET_CLINIC_SERVICES(clinicId)}?${queryParams.toString()}`
+    );
+
+    return response.data;
+    },
+
+    reviewClinicService: async (serviceId, decision, rejectionReason = "") => {
+        const response = await axiosClient.patch(
+            "/public_hive/admin/clinic-services/",
+            {
+                service_id: serviceId,
+                decision,
+                rejection_reason: rejectionReason,
+            }
         );
+
         return response.data;
     },
 

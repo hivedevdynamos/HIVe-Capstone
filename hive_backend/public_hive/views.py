@@ -1,15 +1,22 @@
-
 import os
+import base64
 import mimetypes
 import uuid
 from rest_framework.parsers import FormParser, MultiPartParser, JSONParser
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny
+
+import logging
 
 from django.conf import settings
+from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 from django.db.models import Q, F
+
+from django.utils.dateparse import parse_date
 
 from rest_framework import status
 from rest_framework.decorators import (
@@ -30,18 +37,23 @@ from notif_activity.models import Notification
 from notif_activity.services import create_notification
 from submission.services import escalate_if_threshold 
 
+from datetime import datetime
+from django.utils.dateparse import parse_time
+
 from django.shortcuts import get_object_or_404
 
 from .models import (
     ClinicAppointment,
     ClinicService,
     ClinicServiceDocument,
+    Schedule,
     CommunityPost,
     CommunityComment,
     CommunityReaction,
     CommunityCommentReaction,
     CommunityPostReport,
     CommunityPostMedia,
+    OfficialPost,
 )
 
 from .serializers import (
@@ -53,7 +65,10 @@ from .serializers import (
     CommunityCommentSerializer,
     CommunityReactionSerializer,
     CommunityPostReportSerializer,
+    OfficialPostSerializer,
 )
+
+from rest_framework.permissions import IsAuthenticated, AllowAny
 
 
 # =========================================================
@@ -304,6 +319,499 @@ def add_clinic(request):
 # CLINIC APPOINTMENTS
 # =========================================================
 
+def _send_appointment_confirmation_email(appointment, recipient_email, clinic_name="HIVe Clinic"):
+    if not recipient_email:
+        return
+
+    status_label = appointment.get_status_display()
+    subject = "Appointment Successfully Scheduled"
+    email_body = (
+        "Dear {patient_name},\n\n"
+        "Your appointment has been successfully scheduled.\n\n"
+        "Clinic: {clinic_name}\n"
+        "Service: {service}\n"
+        "Appointment Date: {appointment_date}\n"
+        "Appointment Time: {appointment_time}\n"
+        "Booking Status: {status}\n\n"
+        "Thank you for choosing HIVe.\n"
+    ).format(
+        patient_name=appointment.patient_name or "Patient",
+        clinic_name=clinic_name,
+        service=appointment.service or "General Consultation",
+        appointment_date=appointment.appointment_date,
+        appointment_time=appointment.appointment_time,
+        status=status_label,
+    )
+
+    logo_path = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
+        "hive_frontend",
+        "src",
+        "assets",
+        "new_logo.png",
+    )
+
+    logo_data_uri = ""
+    if os.path.exists(logo_path):
+        with open(logo_path, "rb") as logo_file:
+            logo_data_uri = (
+                "data:image/png;base64," +
+                base64.b64encode(logo_file.read()).decode("utf-8")
+            )
+
+    html_body = (
+        "<html><body style='margin:0; padding:0; background-color:#F5F1EA; font-family: Arial, Helvetica, sans-serif;'>"
+        "<div style='max-width:620px; margin:32px auto; background:#FFFCF7; border:1px solid #F0D7A0; border-radius:18px; overflow:hidden; box-shadow:0 10px 25px rgba(72,23,6,0.08);'>"
+        "<div style='background:linear-gradient(135deg, #481706 0%, #7a2d14 40%, #B2200F 100%); padding:22px 28px; text-align:center;'>"
+        f"<img src='{logo_data_uri or 'https://placehold.co/180x70/481706/ffffff?text=HIVe'}' alt='HIVe logo' style='width:180px; max-width:100%; height:auto; display:inline-block; border-radius:12px;' />"
+        "</div>"
+        "<div style='padding:28px 28px 18px; color:#481706;'>"
+        "<h2 style='margin:0 0 18px; font-size:32px; line-height:1.15; color:#0b7a3d; font-weight:700;'>Appointment Successfully Scheduled</h2>"
+        "<p style='margin:0 0 18px; font-size:16px; line-height:1.7; color:#5F2609;'>Dear {patient_name},</p>"
+        "<p style='margin:0 0 18px; font-size:16px; line-height:1.7; color:#5F2609;'>Your appointment has been successfully scheduled.</p>"
+        "<table role='presentation' cellpadding='0' cellspacing='0' width='100%' style='border-collapse:collapse; margin:18px 0 10px;'>"
+        "<tr><td style='padding:10px 0; font-size:15px; color:#5F2609;'><strong style='color:#481706;'>Clinic:</strong> {clinic_name}</td></tr>"
+        "<tr><td style='padding:10px 0; font-size:15px; color:#5F2609;'><strong style='color:#481706;'>Service:</strong> {service}</td></tr>"
+        "<tr><td style='padding:10px 0; font-size:15px; color:#5F2609;'><strong style='color:#481706;'>Appointment Date:</strong> {appointment_date}</td></tr>"
+        "<tr><td style='padding:10px 0; font-size:15px; color:#5F2609;'><strong style='color:#481706;'>Appointment Time:</strong> {appointment_time}</td></tr>"
+        "<tr><td style='padding:10px 0; font-size:15px; color:#5F2609;'><strong style='color:#481706;'>Booking Status:</strong> {status}</td></tr>"
+        "</table>"
+        "<p style='margin:22px 0 0; font-size:17px; line-height:1.8; color:#0b7a3d; font-weight:600;'>Thank you for choosing HIVe.</p>"
+        "</div>"
+        "</div>"
+        "</body></html>"
+    ).format(
+        patient_name=appointment.patient_name or "Patient",
+        clinic_name=clinic_name,
+        service=appointment.service or "General Consultation",
+        appointment_date=appointment.appointment_date,
+        appointment_time=appointment.appointment_time,
+        status=status_label,
+    )
+
+    email = EmailMultiAlternatives(
+        subject=subject,
+        body=email_body,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[recipient_email],
+    )
+    email.attach_alternative(html_body, "text/html")
+    email.send(fail_silently=False)
+
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def book_appointment(request):
+    """Public appointment booking endpoint used by the clinic directory."""
+    payload = request.data or {}
+
+    clinic_id = payload.get("clinic_id")
+    service_id = payload.get("service_id")
+    patient_name = str(payload.get("patient_name", "") or "").strip()
+    appointment_date = payload.get("appointment_date")
+    appointment_time = payload.get("appointment_time")
+    notes = str(
+        payload.get("notes", "") or payload.get("message", "") or ""
+    ).strip()
+
+    if not clinic_id or not service_id:
+        return Response(
+            {"success": False, "message": "Clinic and service are required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not patient_name or not appointment_date or not appointment_time:
+        return Response(
+            {
+                "success": False,
+                "message": "Patient name, date, and time are required.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        clinic = Clinic.objects.select_related(
+            "user_profile",
+            "user_profile__user_id",
+        ).get(clinic_id=clinic_id)
+    except Clinic.DoesNotExist:
+        return Response(
+            {"success": False, "message": "Clinic not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    try:
+        service = ClinicService.objects.get(pk=service_id)
+    except ClinicService.DoesNotExist:
+        return Response(
+            {"success": False, "message": "Service not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    if service.status != ClinicService.STATUS_APPROVED:
+        return Response(
+            {
+                "success": False,
+                "message": "This service is not currently available.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not clinic.user_profile:
+        return Response(
+            {
+                "success": False,
+                "message": "This clinic has no associated account.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if service.clinic != clinic.user_profile.user_id:
+        return Response(
+            {
+                "success": False,
+                "message": "This service does not belong to the selected clinic.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    email_value = (
+        str(payload.get("patient_email") or payload.get("email") or "").strip()
+        or (getattr(request.user, "email", "") or "").strip()
+    )
+
+    appointment = ClinicAppointment.objects.create(
+        patient_name=patient_name,
+        appointment_date=appointment_date,
+        appointment_time=appointment_time,
+        service=service.title,
+        status=ClinicAppointment.STATUS_SCHEDULED,
+    )
+
+    # Notify the clinic account about the new appointment.
+    try:
+        create_notification(
+            notif_type=Notification.NotifType.APPOINTMENT_BOOKED,
+            recipient=clinic.user_profile,
+            message=(
+                f"New appointment booked by {patient_name} "
+                f"for {service.title} on {appointment_date} "
+                f"at {appointment_time}."
+            ),
+            actor=None,
+            obj=appointment,
+        )
+    except Exception as exc:
+        logging.getLogger(__name__).exception(
+            "Could not create clinic appointment notification "
+            "for appointment %s: %s",
+            appointment.pk,
+            exc,
+        )
+
+    # Preserve the existing patient email confirmation.
+    try:
+        clinic_name = clinic.clinic_name or "HIVe Clinic"
+
+        if email_value:
+            _send_appointment_confirmation_email(
+                appointment,
+                email_value,
+                clinic_name,
+            )
+    except Exception as exc:
+        logging.getLogger(__name__).warning(
+            "Could not send public appointment confirmation email "
+            "for appointment %s: %s",
+            appointment.pk,
+            exc,
+        )
+
+    return Response(
+        {
+            "success": True,
+            "message": "Appointment booked successfully.",
+            "appointment": ClinicAppointmentSerializer(appointment).data,
+            "reference": f"HIV-{appointment.pk}",
+            "status": appointment.status,
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def community_book_appointment(request):
+    """
+    Save an appointment made by a signed-in Community member.
+    The appointment is linked to the member, clinic, and service.
+    """
+    payload = request.data or {}
+
+    # Confirm that the signed-in account is an active Community member.
+    try:
+        profile = request.user.userprofile
+    except UserProfile.DoesNotExist:
+        return Response(
+            {
+                "success": False,
+                "message": "Community account profile not found.",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    if not profile.is_community() or profile.user_status != "active":
+        return Response(
+            {
+                "success": False,
+                "message": "Only active Community members can book appointments.",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    clinic_id = payload.get("clinic_id")
+    service_id = payload.get("service_id")
+    patient_name = str(payload.get("patient_name") or "").strip()
+    email_value = str(
+        payload.get("patient_email")
+        or payload.get("email")
+        or getattr(request.user, "email", "")
+        or ""
+    ).strip()
+    appointment_date = parse_date(
+        str(payload.get("appointment_date") or "")
+    )
+    appointment_time = str(payload.get("appointment_time") or "").strip()
+
+    if not clinic_id or not service_id:
+        return Response(
+            {
+                "success": False,
+                "message": "Clinic and service are required.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not patient_name or not appointment_date or not appointment_time:
+        return Response(
+            {
+                "success": False,
+                "message": "Patient name, valid date, and time are required.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not email_value:
+        return Response(
+            {
+                "success": False,
+                "message": "An email address is required for the appointment.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        clinic = Clinic.objects.select_related(
+            "user_profile",
+            "user_profile__user_id",
+        ).get(
+            clinic_id=clinic_id,
+            clinic_status="active",
+        )
+    except Clinic.DoesNotExist:
+        return Response(
+            {
+                "success": False,
+                "message": "Active clinic not found.",
+            },
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    try:
+        service = ClinicService.objects.get(pk=service_id)
+    except ClinicService.DoesNotExist:
+        return Response(
+            {
+                "success": False,
+                "message": "Service not found.",
+            },
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    if service.status != ClinicService.STATUS_APPROVED:
+        return Response(
+            {
+                "success": False,
+                "message": "This service is not currently available.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not clinic.user_profile:
+        return Response(
+            {
+                "success": False,
+                "message": "This clinic has no associated account.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if service.clinic != clinic.user_profile.user_id:
+        return Response(
+            {
+                "success": False,
+                "message": "This service does not belong to the selected clinic.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # Save the appointment and all account/clinic/service relationships.
+    appointment = ClinicAppointment.objects.create(
+        patient_name=patient_name,
+        patient_email=email_value,
+        patient_profile=profile,
+        clinic=clinic,
+        clinic_service=service,
+        appointment_date=appointment_date,
+        appointment_time=appointment_time,
+        service=service.title,
+        status=ClinicAppointment.STATUS_SCHEDULED,
+    )
+
+    # Notify the clinic account.
+    try:
+        create_notification(
+            notif_type=Notification.NotifType.APPOINTMENT_BOOKED,
+            recipient=clinic.user_profile,
+            message=(
+                f"New appointment booked by {patient_name} "
+                f"for {service.title} on {appointment_date} "
+                f"at {appointment_time}."
+            ),
+            actor=None,
+            obj=appointment,
+        )
+    except Exception as exc:
+        logging.getLogger(__name__).exception(
+            "Could not create Community appointment notification "
+            "for appointment %s: %s",
+            appointment.pk,
+            exc,
+        )
+
+    # Send the appointment confirmation to the supplied email.
+    try:
+        _send_appointment_confirmation_email(
+            appointment,
+            email_value,
+            clinic.clinic_name or "HIVe Clinic",
+        )
+    except Exception as exc:
+        logging.getLogger(__name__).warning(
+            "Could not send Community appointment confirmation "
+            "for appointment %s: %s",
+            appointment.pk,
+            exc,
+        )
+
+    return Response(
+        {
+            "success": True,
+            "message": "Appointment booked successfully.",
+            "appointment": ClinicAppointmentSerializer(appointment).data,
+            "reference": f"HIV-{appointment.pk}",
+            "status": appointment.status,
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def my_appointments(request):
+    """
+    Return appointment history belonging only to the signed-in
+    Community member.
+    """
+    try:
+        profile = request.user.userprofile
+    except UserProfile.DoesNotExist:
+        return Response(
+            {
+                "success": False,
+                "message": "Community account profile not found.",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    if not profile.is_community() or profile.user_status != "active":
+        return Response(
+            {
+                "success": False,
+                "message": "Only active Community members can view this history.",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    appointments = (
+        ClinicAppointment.objects
+        .filter(patient_profile=profile)
+        .select_related("clinic", "clinic_service")
+        .order_by("-appointment_date", "-appointment_time", "-created_at")
+    )
+
+    appointment_history = []
+
+    for appointment in appointments:
+        clinic = appointment.clinic
+
+        appointment_history.append(
+            {
+                "id": appointment.pk,
+                "ref": f"HIV-{appointment.pk}",
+                "reference": f"HIV-{appointment.pk}",
+                "patient_name": appointment.patient_name,
+                "appointment_date": (
+                    appointment.appointment_date.isoformat()
+                    if appointment.appointment_date else ""
+                ),
+                "appointment_time": str(appointment.appointment_time or ""),
+                "service": appointment.service,
+                "service_name": (
+                    appointment.clinic_service.title
+                    if appointment.clinic_service
+                    else appointment.service
+                ),
+                "status": appointment.status,
+                "status_label": appointment.get_status_display(),
+                "created_at": (
+                    appointment.created_at.isoformat()
+                    if appointment.created_at else None
+                ),
+                "clinic_id": appointment.clinic_id,
+                "clinic_name": (
+                    clinic.clinic_name if clinic else "Clinic"
+                ),
+                "clinic_address": (
+                    clinic.clinic_address or "" if clinic else ""
+                ),
+                "service_id": appointment.clinic_service_id,
+            }
+        )
+
+    return Response(
+        {
+            "success": True,
+            "appointments": appointment_history,
+        },
+        status=status.HTTP_200_OK,
+    )
+    
+    
+    
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def clinic_appointments(request):
@@ -440,6 +948,25 @@ def clinic_appointments(request):
     )
     serializer.is_valid(raise_exception=True)
     appointment = serializer.save()
+
+    try:
+        clinic_name = "HIVe Clinic"
+
+        clinic_user = getattr(request.user, "userprofile", None)
+        if clinic_user:
+            clinic = clinic_user.clinics.order_by("clinic_name").first()
+            if clinic and clinic.clinic_name:
+                clinic_name = clinic.clinic_name
+
+        recipient_email = (getattr(request.user, "email", "") or "").strip()
+        if recipient_email:
+            _send_appointment_confirmation_email(appointment, recipient_email, clinic_name)
+    except Exception as exc:  # pragma: no cover - log only in case mail config is unavailable
+        logging.getLogger(__name__).warning(
+            "Could not send appointment confirmation email for appointment %s: %s",
+            appointment.pk,
+            exc,
+        )
 
     return Response(
         {
@@ -580,11 +1107,15 @@ def _upload_post_media(supabase, post, files):
                 print("Community media cleanup failed:", cleanup_error)
         raise
 
+
+
+
 @api_view(["GET", "POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([AllowAny])
 @parser_classes([MultiPartParser, FormParser, JSONParser])
 def community_posts(request):
 
+    # GET: Anyone can view community posts.
     if request.method == "GET":
         posts = (
             CommunityPost.objects
@@ -610,7 +1141,16 @@ def community_posts(request):
             status=status.HTTP_200_OK,
         )
 
-    # ── POST: create a post with optional photos/videos ──────────────────────
+    # POST: Only authenticated users can create posts.
+    if not request.user or not request.user.is_authenticated:
+        return Response(
+            {
+                "success": False,
+                "message": "Please log in to create a community post.",
+            },
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
     files = request.FILES.getlist("media")
 
     media_error = _validate_post_media(files)
@@ -656,6 +1196,20 @@ def community_posts(request):
         .prefetch_related("media_items", "reactions")
         .get(pk=post.pk)
     )
+    
+    actor = get_notification_profile(request.user)
+
+    for recipient in get_active_community_profiles():
+        if actor and recipient.pk == actor.pk:
+            continue
+
+        create_notification(
+            notif_type=Notification.NotifType.COMMUNITY_POST_CREATED,
+            recipient=recipient,
+            message=f'{post.author_name} published a new community post.',
+            actor=actor,
+            obj=post,
+        )
 
     return Response(
         {
@@ -670,6 +1224,7 @@ def community_posts(request):
     )
 
 
+
 # =========================================================
 # CLINIC SERVICES
 # =========================================================
@@ -678,11 +1233,9 @@ def community_posts(request):
 @permission_classes([IsAuthenticated])
 def clinic_services(request):
     """
-    Retrieve or submit services belonging to the authenticated
-    clinic account. New services require administrator approval.
-
-    Notifications:
-        POST: Notify administrators of a new service submission.
+    Retrieve or submit services belonging to the authenticated clinic.
+    Every new service also creates a pending ClinicUpdates request
+    for the existing Admin Changes tab.
     """
 
     try:
@@ -696,13 +1249,12 @@ def clinic_services(request):
             status=status.HTTP_403_FORBIDDEN,
         )
 
-    # Only active, approved clinics can manage services.
-    approved_clinic_exists = Clinic.objects.filter(
+    clinic = Clinic.objects.filter(
         user_profile=user_profile,
         clinic_status="active",
-    ).exists()
+    ).first()
 
-    if not approved_clinic_exists:
+    if clinic is None:
         return Response(
             {
                 "success": False,
@@ -713,7 +1265,7 @@ def clinic_services(request):
             status=status.HTTP_403_FORBIDDEN,
         )
 
-    # Retrieve the current clinic account's services.
+    # GET: Retrieve this clinic's existing services.
     if request.method == "GET":
         services = (
             ClinicService.objects
@@ -735,7 +1287,7 @@ def clinic_services(request):
             status=status.HTTP_200_OK,
         )
 
-    # Prepare the submitted data and uploaded documents.
+    # POST: Validate the submitted service.
     payload = request.data.copy()
 
     if hasattr(payload, "setlist"):
@@ -752,24 +1304,124 @@ def clinic_services(request):
     validated_data = serializer.validated_data.copy()
     files = validated_data.pop("documents", [])
 
-    # Save the service and its documents.
-    with transaction.atomic():
-        service = ClinicService.objects.create(
-            clinic=request.user,
-            title=validated_data["title"],
-            category=validated_data["category"],
-            description=validated_data["description"],
-            status=ClinicService.STATUS_PENDING,
-        )
+    uploaded_paths = []
+    supabase = None
 
-        for uploaded_file in files:
-            ClinicServiceDocument.objects.create(
-                service=service,
-                file=uploaded_file,
-                original_name=uploaded_file.name,
+    try:
+        if files:
+            supabase = create_client(
+                settings.SUPABASE_URL,
+                settings.SUPABASE_SERVICE_ROLE_KEY,
             )
 
-    # Notify administrators after the service has been saved.
+        with transaction.atomic():
+
+            # Create the actual service only once.
+            service = ClinicService.objects.create(
+                clinic=request.user,
+                title=validated_data["title"],
+                category=validated_data["category"],
+                description=validated_data["description"],
+                status=ClinicService.STATUS_PENDING,
+            )
+
+            # Upload supporting documents to Supabase Storage.
+            for uploaded_file in files:
+                original_name = uploaded_file.name
+
+                uploaded_file.name = (
+                    f"service_{service.pk}_{uuid.uuid4().hex}_"
+                    f"{original_name}"
+                )
+
+                try:
+                    bucket = "clinic_documents"
+
+                    storage_path = (
+                        f"clinic_documents/{uploaded_file.name}"
+                    )
+
+                    content_type = (
+                        getattr(uploaded_file, "content_type", None)
+                        or "application/octet-stream"
+                    )
+
+                    uploaded_file.seek(0)
+                    file_bytes = uploaded_file.read()
+
+                    supabase.storage.from_(bucket).upload(
+                        storage_path,
+                        file_bytes,
+                        {
+                            "upsert": "true",
+                            "content-type": content_type,
+                        },
+                    )
+
+                    uploaded_paths.append((bucket, storage_path))
+
+                finally:
+                    uploaded_file.name = original_name
+
+                proof = Proof.objects.create(
+                    proof_name=original_name,
+                    proof_document=f"{bucket}/{storage_path}",
+                    proof_is_signup=False,
+                    up_id=user_profile,
+                )
+
+                ClinicServiceDocument.objects.create(
+                    service=service,
+                    proof=proof,
+                    file="",
+                    original_name=original_name,
+                )
+
+            # IMPORTANT:
+            # Create the request that appears in the EXISTING
+            # Admin Clinic > Changes tab.
+            #
+            # This references the existing service.
+            # It does NOT create another ClinicService.
+
+            ClinicUpdates.objects.create(
+                clinic_id=clinic,
+                update_desc=(
+                    f"New clinic service submitted: {service.title}"
+                ),
+                request_type="service",
+                service_id=service.pk,
+            )
+
+    except Exception as error:
+
+        # Clean up uploaded Supabase files if saving fails.
+        if supabase:
+            for bucket, storage_path in uploaded_paths:
+                try:
+                    supabase.storage.from_(bucket).remove(
+                        [storage_path]
+                    )
+                except Exception as cleanup_error:
+                    print(
+                        "Supabase cleanup failed:",
+                        cleanup_error,
+                    )
+
+        print("Clinic service submission failed:", error)
+
+        return Response(
+            {
+                "success": False,
+                "message": (
+                    "Unable to submit the clinic service. "
+                    "Please try again."
+                ),
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+    # Notify administrators after the database transaction succeeds.
     try:
         admins = get_all_admins()
 
@@ -787,6 +1439,7 @@ def clinic_services(request):
                     actor=user_profile,
                     obj=service,
                 )
+
             except Exception as notification_error:
                 print(
                     "Clinic service admin notification failed:",
@@ -795,8 +1448,7 @@ def clinic_services(request):
 
     except Exception as admin_error:
         print(
-            "Could not retrieve administrators for clinic service "
-            "notification:",
+            "Could not retrieve administrators:",
             admin_error,
         )
 
@@ -814,7 +1466,6 @@ def clinic_services(request):
         },
         status=status.HTTP_201_CREATED,
     )
-    
     
 
 
@@ -1073,22 +1724,18 @@ def clinic_list(request):
 # =========================================================
 # UPDATE EXISTING CLINIC INFORMATION
 # =========================================================
-
 @api_view(["PATCH"])
 @permission_classes([IsAuthenticated])
 def update_clinic_information(request, clinic_id):
     """
-    Update an existing clinic without creating a duplicate.
+    Submit clinic profile changes for administrator approval.
 
-    Editable fields:
-        clinic_name
-        clinic_contact_info
-        clinic_address
-        clinic_desc
+    Official clinic information remains unchanged until approved.
     """
 
     try:
         clinic = Clinic.objects.get(clinic_id=clinic_id)
+
     except Clinic.DoesNotExist:
         return Response(
             {
@@ -1098,14 +1745,18 @@ def update_clinic_information(request, clinic_id):
             status=status.HTTP_404_NOT_FOUND,
         )
 
+    # Verify clinic ownership.
     if not request.user.is_staff:
         try:
             user_profile = request.user.userprofile
+
         except UserProfile.DoesNotExist:
             return Response(
                 {
                     "success": False,
-                    "message": "Your account does not have a user profile.",
+                    "message": (
+                        "Your account does not have a user profile."
+                    ),
                 },
                 status=status.HTTP_403_FORBIDDEN,
             )
@@ -1114,7 +1765,9 @@ def update_clinic_information(request, clinic_id):
             return Response(
                 {
                     "success": False,
-                    "message": "You do not have permission to edit this clinic.",
+                    "message": (
+                        "You do not have permission to edit this clinic."
+                    ),
                 },
                 status=status.HTTP_403_FORBIDDEN,
             )
@@ -1144,7 +1797,9 @@ def update_clinic_information(request, clinic_id):
         return Response(
             {
                 "success": False,
-                "message": "Please provide clinic information to update.",
+                "message": (
+                    "Please provide clinic information to update."
+                ),
             },
             status=status.HTTP_400_BAD_REQUEST,
         )
@@ -1162,6 +1817,28 @@ def update_clinic_information(request, clinic_id):
             },
             status=status.HTTP_400_BAD_REQUEST,
         )
+
+    # Prevent duplicate pending profile requests.
+    pending_request_exists = ClinicUpdates.objects.filter(
+        clinic_id=clinic,
+        request_type="profile",
+        update_status="pending",
+    ).exists()
+
+    if pending_request_exists:
+        return Response(
+            {
+                "success": False,
+                "message": (
+                    "You already have a pending clinic profile change "
+                    "request. Please wait for administrator review."
+                ),
+            },
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    # Validate and collect proposed changes.
+    proposed_data = {}
 
     for field in allowed_fields:
         if field not in request.data:
@@ -1188,7 +1865,9 @@ def update_clinic_information(request, clinic_id):
                 return Response(
                     {
                         "success": False,
-                        "message": "Clinic name must not exceed 255 characters.",
+                        "message": (
+                            "Clinic name must not exceed 255 characters."
+                        ),
                     },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
@@ -1204,17 +1883,48 @@ def update_clinic_information(request, clinic_id):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if field == "clinic_name":
-            setattr(clinic, field, value)
-        else:
-            setattr(clinic, field, value or None)
+        proposed_data[field] = value or None
 
-    clinic.save()
+    # Create a pending request instead of changing the official clinic.
+    changed_field_labels = {
+        "clinic_name": "Clinic Name",
+        "clinic_contact_info": "Contact Information",
+        "clinic_address": "Address",
+        "clinic_desc": "Description",
+    }
+
+    requested_changes = [
+        changed_field_labels[field]
+        for field in proposed_data
+    ]
+
+    update_desc = (
+        "Clinic profile change request: "
+        + ", ".join(requested_changes)
+    )
+
+    with transaction.atomic():
+        update = ClinicUpdates.objects.create(
+            clinic_id=clinic,
+            update_desc=update_desc,
+            request_type="profile",
+            proposed_data=proposed_data,
+        )
 
     return Response(
         {
             "success": True,
-            "message": "Clinic information updated successfully.",
+            "message": (
+                "Clinic profile changes submitted successfully. "
+                "Your changes are pending administrator approval."
+            ),
+            "update": {
+                "update_id": update.update_id,
+                "request_type": update.request_type,
+                "proposed_data": update.proposed_data,
+                "update_desc": update.update_desc,
+                "update_status": update.update_status,
+            },
             "clinic": {
                 "clinic_id": clinic.clinic_id,
                 "clinic_name": clinic.clinic_name,
@@ -1224,9 +1934,8 @@ def update_clinic_information(request, clinic_id):
                 "clinic_status": clinic.clinic_status,
             },
         },
-        status=status.HTTP_200_OK,
+        status=status.HTTP_201_CREATED,
     )
-
 
 # =========================================================
 # CLINIC UPDATE SERIALIZATION HELPER
@@ -1245,10 +1954,39 @@ def _clinic_update_data(update):
             reviewer.get_full_name() or reviewer.username
         )
 
+    service_details = None
+
+    # Retrieve the existing service linked to this request.
+    if update.request_type == "service" and update.service_id:
+        try:
+            clinic_user = update.clinic_id.user_profile.user_id
+
+            service = ClinicService.objects.filter(
+                pk=update.service_id,
+                clinic=clinic_user,
+            ).first()
+
+            if service:
+                service_details = {
+                    "id": service.pk,
+                    "title": service.title,
+                    "category": service.category,
+                    "description": service.description,
+                    "status": service.status,
+                    "created_at": (
+                        service.created_at.isoformat()
+                        if service.created_at else None
+                    ),
+                }
+
+        except (AttributeError, UserProfile.DoesNotExist):
+            service_details = None
+
     return {
         "update_id": update.update_id,
         "clinic_id": update.clinic_id_id,
         "clinic_name": update.clinic_id.clinic_name,
+
         "update_desc": update.update_desc,
         "update_status": update.update_status,
         "update_created_at": (
@@ -1261,13 +1999,21 @@ def _clinic_update_data(update):
             if update.update_reviewed_at
             else None
         ),
+
+        "request_type": update.request_type,
+        "proposed_data": update.proposed_data or {},
+        "service_id": update.service_id,
+        "service_details": service_details,
+
         "reviewed_by": reviewed_by_name,
+
         "proof_id": proof.proof_id if proof else None,
         "proof_name": proof.proof_name if proof else None,
-        "proof_document": str(proof.proof_document) if proof else None,
+        "proof_document": (
+            str(proof.proof_document) if proof else None
+        ),
     }
-
-
+    
 # =========================================================
 # CLINIC UPDATES
 # =========================================================
@@ -1501,8 +2247,6 @@ def clinic_updates(request):
         },
         status=status.HTTP_201_CREATED,
     )
-
-
 # =========================================================
 # ADMINISTRATOR CLINIC UPDATE APPROVAL
 # =========================================================
@@ -1648,8 +2392,14 @@ def admin_clinic_updates(request):
 # COMMUNITY POST COMMENTS
 # ============================================================
 
+
 @api_view(["GET", "POST"])
+@permission_classes([AllowAny])
 def community_post_comments(request, post_id):
+
+    # ==========================================
+    # GET: Retrieve comments and replies
+    # ==========================================
     post = get_object_or_404(
         CommunityPost,
         id=post_id,
@@ -1689,16 +2439,21 @@ def community_post_comments(request, post_id):
             status=status.HTTP_200_OK,
         )
 
+    # ==========================================
+    # POST: Create a comment or reply
+    # ==========================================
     serializer = CommunityCommentSerializer(
         data=request.data,
         context={"request": request},
     )
+
     serializer.is_valid(raise_exception=True)
 
     parent_comment = serializer.validated_data.get(
         "parent_comment"
     )
 
+    # Validate the parent comment if this is a reply.
     if parent_comment:
         if (
             parent_comment.post_id != post.id
@@ -1716,6 +2471,7 @@ def community_post_comments(request, post_id):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+    # Save the comment or reply.
     comment = serializer.save(
         post=post,
         author=(
@@ -1725,6 +2481,37 @@ def community_post_comments(request, post_id):
         ),
     )
 
+    # ==========================================
+    # NOTIFICATION
+    # ==========================================
+    actor = (
+        get_notification_profile(request.user)
+        if request.user.is_authenticated
+        else None
+    )
+
+    # If this is a reply, notify the parent comment owner.
+    if comment.parent_comment_id:
+        notify_community_comment_owner(
+            comment=comment.parent_comment,
+            actor=actor,
+            notif_type=Notification.NotifType.COMMUNITY_COMMENT_REPLY,
+            message="Someone replied to your comment.",
+        )
+
+    # If this is a regular comment, notify the post owner.
+    else:
+        notify_community_post_owner(
+            post=post,
+            actor=actor,
+            notif_type=Notification.NotifType.COMMUNITY_POST_COMMENT,
+            message="Someone commented on your post.",
+            obj=comment,
+        )
+
+    # ==========================================
+    # RESPONSE
+    # ==========================================
     saved_serializer = CommunityCommentSerializer(
         comment,
         context={"request": request},
@@ -1742,7 +2529,7 @@ def community_post_comments(request, post_id):
         },
         status=status.HTTP_201_CREATED,
     )
-    
+
     
 # ============================================================
 # COMMUNITY POST REACTIONS
@@ -1795,7 +2582,18 @@ def community_post_reactions(request, post_id):
             defaults={"reaction_type": reaction_type},
         )
 
-        # Toggle an existing like off when the user likes again.
+        # Notify the post owner only when a new like is created.
+        if created:
+            actor = get_notification_profile(request.user)
+
+            notify_community_post_owner(
+                post=post,
+                actor=actor,
+                notif_type=Notification.NotifType.COMMUNITY_POST_LIKE,
+                message="Someone liked your post.",
+            )
+
+        # Remove an existing like when the user likes again.
         if not created:
             reaction.delete()
 
@@ -1823,7 +2621,7 @@ def community_post_reactions(request, post_id):
             status=status.HTTP_201_CREATED,
         )
 
-    # DELETE
+    # DELETE: Remove the user's like.
     CommunityReaction.objects.filter(
         post=post,
         user=request.user,
@@ -1840,6 +2638,7 @@ def community_post_reactions(request, post_id):
         },
         status=status.HTTP_200_OK,
     )
+
 
 @api_view(["POST", "DELETE"])
 @permission_classes([IsAuthenticated])
@@ -1875,6 +2674,20 @@ def community_comment_reactions(request, comment_id):
                 },
                 status=status.HTTP_200_OK,
             )
+            
+        # Notify the comment owner only when a NEW like is created.
+        if created:
+            actor = get_notification_profile(request.user)
+
+            notify_community_comment_owner(
+                comment=comment,
+                actor=actor,
+                notif_type=Notification.NotifType.COMMUNITY_COMMENT_LIKE,
+                message="Someone liked your comment.",
+            )
+
+
+    def community_comment_reactions(request, comment_id):
 
         return Response(
             {
@@ -2120,3 +2933,819 @@ def update_admin_community_report_status(request, report_id):
         },
         status=status.HTTP_200_OK,
     )
+    
+
+
+# =========================================================
+# OFFICIAL HIV EDUCATIONAL POSTS
+# =========================================================
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def official_posts(request):
+    posts = (
+        OfficialPost.objects
+        .filter(
+            offpost_status__iexact="published",
+            offpost_deleted_at__isnull=True,
+        )
+        .prefetch_related("lines")
+        .order_by("offpost_section_key", "offpost_id")
+    )
+
+    serializer = OfficialPostSerializer(posts, many=True)
+
+    return Response(
+        {
+            "success": True,
+            "count": posts.count(),
+            "posts": serializer.data,
+        },
+        status=status.HTTP_200_OK,
+    )
+    
+# =========================================================
+# CLINIC SERVICE DETAIL
+# =========================================================
+
+@api_view(["GET", "PATCH"])
+@permission_classes([IsAuthenticated])
+def clinic_service_detail(request, service_id):
+    """
+    Retrieve or update a clinic's own service.
+    A clinic cannot edit another clinic's service.
+    """
+
+    try:
+        user_profile = request.user.userprofile
+    except UserProfile.DoesNotExist:
+        return Response(
+            {
+                "success": False,
+                "message": "Your account does not have a user profile.",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    active_clinic = Clinic.objects.filter(
+        user_profile=user_profile,
+        clinic_status="active",
+    ).exists()
+
+    if not active_clinic:
+        return Response(
+            {
+                "success": False,
+                "message": "Only approved clinics can manage clinic services.",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    try:
+        service = ClinicService.objects.get(
+            pk=service_id,
+            clinic=request.user,
+        )
+    except ClinicService.DoesNotExist:
+        return Response(
+            {
+                "success": False,
+                "message": "Clinic service not found.",
+            },
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    if request.method == "GET":
+        serializer = ClinicServiceSerializer(
+            service,
+            context={"request": request},
+        )
+
+        return Response(
+            {
+                "success": True,
+                "service": serializer.data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    title = str(request.data.get("title", service.title)).strip()
+    category = str(request.data.get("category", service.category)).strip()
+    description = str(
+        request.data.get("description", service.description)
+    ).strip()
+
+    if not title or not category or not description:
+        return Response(
+            {
+                "success": False,
+                "message": "Service name, category, and description are required.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if len(title) > 150:
+        return Response(
+            {
+                "success": False,
+                "message": "Service name must not exceed 150 characters.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if len(description) > 1000:
+        return Response(
+            {
+                "success": False,
+                "message": "Service description must not exceed 1000 characters.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    service.title = title
+    service.category = category
+    service.description = description
+    service.save(
+        update_fields=[
+            "title",
+            "category",
+            "description",
+            "updated_at",
+        ]
+    )
+
+    serializer = ClinicServiceSerializer(
+        service,
+        context={"request": request},
+    )
+
+    return Response(
+        {
+            "success": True,
+            "message": "Clinic service updated successfully.",
+            "service": serializer.data,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+# =========================================================
+# CLINIC SCHEDULE HELPERS
+# =========================================================
+
+SCHEDULE_DAY_MAP = {
+    "monday": "mon",
+    "tuesday": "tue",
+    "wednesday": "wed",
+    "thursday": "thu",
+    "friday": "fri",
+    "saturday": "sat",
+    "sunday": "sun",
+}
+
+SCHEDULE_DAY_LABELS = {
+    "mon": "Monday",
+    "tue": "Tuesday",
+    "wed": "Wednesday",
+    "thu": "Thursday",
+    "fri": "Friday",
+    "sat": "Saturday",
+    "sun": "Sunday",
+}
+
+
+def serialize_schedule(schedule):
+    return {
+        "id": schedule.sched_id,
+        "schedule_id": schedule.sched_id,
+        "service_id": schedule.service_id,
+        "day_of_week": SCHEDULE_DAY_LABELS.get(
+            schedule.sched_day_of_week,
+            schedule.sched_day_of_week,
+        ),
+        "start_time": schedule.sched_start_time.strftime("%H:%M"),
+        "end_time": schedule.sched_end_time.strftime("%H:%M"),
+        "slot_duration": schedule.sched_slot_duration,
+        "slot_capacity": schedule.sched_max_patients_per_slot,
+        "is_available": schedule.sched_deactivated_at is None,
+        "note": schedule.sched_note or "",
+        "created_at": (
+            schedule.sched_created_at.isoformat()
+            if schedule.sched_created_at
+            else None
+        ),
+        "deactivated_at": (
+            schedule.sched_deactivated_at.isoformat()
+            if schedule.sched_deactivated_at
+            else None
+        ),
+    }
+
+
+def get_owned_active_clinic_service(request, service_id):
+    """
+    Returns (service, error_response).
+    A clinic can only manage schedules belonging to its own service.
+    """
+
+    try:
+        user_profile = request.user.userprofile
+    except UserProfile.DoesNotExist:
+        return None, Response(
+            {
+                "success": False,
+                "message": "Your account does not have a user profile.",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    active_clinic = Clinic.objects.filter(
+        user_profile=user_profile,
+        clinic_status="active",
+    ).exists()
+
+    if not active_clinic:
+        return None, Response(
+            {
+                "success": False,
+                "message": "Only approved clinics can manage clinic schedules.",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    try:
+        service = ClinicService.objects.get(
+            pk=service_id,
+            clinic=request.user,
+        )
+    except ClinicService.DoesNotExist:
+        return None, Response(
+            {
+                "success": False,
+                "message": "Clinic service not found.",
+            },
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    return service, None
+
+
+def validate_schedule_payload(data, existing=None):
+    """
+    Accepts the frontend field names and validates them
+    before saving to the SCHEDULE database table.
+    """
+
+    day_value = data.get(
+        "day_of_week",
+        existing.sched_day_of_week if existing else "",
+    )
+
+    day_value = str(day_value).strip().lower()
+
+    if day_value in SCHEDULE_DAY_MAP:
+        day_code = SCHEDULE_DAY_MAP[day_value]
+    elif day_value in SCHEDULE_DAY_MAP.values():
+        day_code = day_value
+    else:
+        return None, "Please select a valid day of the week."
+
+    start_value = data.get(
+        "start_time",
+        existing.sched_start_time.strftime("%H:%M")
+        if existing else None,
+    )
+
+    end_value = data.get(
+        "end_time",
+        existing.sched_end_time.strftime("%H:%M")
+        if existing else None,
+    )
+
+    start_time = parse_time(str(start_value)) if start_value else None
+    end_time = parse_time(str(end_value)) if end_value else None
+
+    if not start_time or not end_time:
+        return None, "Please provide a valid start time and end time."
+
+    if start_time >= end_time:
+        return None, "End time must be later than start time."
+
+    try:
+        slot_duration = int(
+            data.get(
+                "slot_duration",
+                existing.sched_slot_duration if existing else 30,
+            )
+        )
+    except (TypeError, ValueError):
+        return None, "Slot duration must be a valid whole number."
+
+    if slot_duration < 1:
+        return None, "Slot duration must be at least 1 minute."
+
+    start_minutes = start_time.hour * 60 + start_time.minute
+    end_minutes = end_time.hour * 60 + end_time.minute
+
+    if slot_duration > end_minutes - start_minutes:
+        return None, "Slot duration cannot exceed the schedule time range."
+
+    try:
+        capacity = int(
+            data.get(
+                "slot_capacity",
+                existing.sched_max_patients_per_slot if existing else 0,
+            )
+        )
+    except (TypeError, ValueError):
+        return None, "Slot capacity must be a valid whole number."
+
+    if capacity < 1:
+        return None, "Slot capacity must be at least 1."
+
+    note = str(
+        data.get(
+            "note",
+            existing.sched_note if existing else "",
+        ) or ""
+    ).strip()
+
+    if len(note) > 200:
+        return None, "Schedule note must not exceed 200 characters."
+
+    is_available = data.get(
+        "is_available",
+        existing.sched_deactivated_at is None if existing else True,
+    )
+
+    if isinstance(is_available, str):
+        is_available = is_available.strip().lower() in (
+            "true",
+            "1",
+            "yes",
+        )
+
+    if not isinstance(is_available, bool):
+        return None, "Availability must be true or false."
+
+    return {
+        "sched_day_of_week": day_code,
+        "sched_start_time": start_time,
+        "sched_end_time": end_time,
+        "sched_slot_duration": slot_duration,
+        "sched_max_patients_per_slot": capacity,
+        "sched_note": note,
+        "is_available": is_available,
+    }, None
+
+
+# =========================================================
+# CLINIC SERVICE SCHEDULES
+# =========================================================
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def clinic_service_schedules(request, service_id):
+    """
+    GET: Retrieve schedules belonging to the selected service.
+    POST: Add a schedule to the selected service.
+    """
+
+    service, error_response = get_owned_active_clinic_service(
+        request,
+        service_id,
+    )
+
+    if error_response:
+        return error_response
+
+    if request.method == "GET":
+        schedules = Schedule.objects.filter(
+            service=service,
+        ).order_by(
+            "sched_day_of_week",
+            "sched_start_time",
+        )
+
+        return Response(
+            {
+                "success": True,
+                "schedules": [
+                    serialize_schedule(schedule)
+                    for schedule in schedules
+                ],
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    payload, validation_error = validate_schedule_payload(
+        request.data,
+    )
+
+    if validation_error:
+        return Response(
+            {
+                "success": False,
+                "message": validation_error,
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        with transaction.atomic():
+            schedule = Schedule.objects.create(
+                service=service,
+                sched_day_of_week=payload["sched_day_of_week"],
+                sched_start_time=payload["sched_start_time"],
+                sched_end_time=payload["sched_end_time"],
+                sched_slot_duration=payload["sched_slot_duration"],
+                sched_max_patients_per_slot=payload[
+                    "sched_max_patients_per_slot"
+                ],
+                sched_note=payload["sched_note"],
+                sched_deactivated_at=(
+                    None
+                    if payload["is_available"]
+                    else timezone.now()
+                ),
+            )
+
+    except Exception as error:
+        print("Schedule creation failed:", error)
+
+        return Response(
+            {
+                "success": False,
+                "message": "Unable to save the clinic schedule.",
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+    return Response(
+        {
+            "success": True,
+            "message": "Clinic schedule added successfully.",
+            "schedule": serialize_schedule(schedule),
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+# =========================================================
+# CLINIC SERVICE SCHEDULE DETAIL
+# =========================================================
+
+@api_view(["PATCH"])
+@permission_classes([IsAuthenticated])
+def clinic_service_schedule_detail(request, schedule_id):
+    """
+    Update a schedule that belongs to the authenticated clinic.
+    """
+
+    try:
+        user_profile = request.user.userprofile
+    except UserProfile.DoesNotExist:
+        return Response(
+            {
+                "success": False,
+                "message": "Your account does not have a user profile.",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    active_clinic = Clinic.objects.filter(
+        user_profile=user_profile,
+        clinic_status="active",
+    ).exists()
+
+    if not active_clinic:
+        return Response(
+            {
+                "success": False,
+                "message": "Only approved clinics can manage clinic schedules.",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    try:
+        schedule = Schedule.objects.select_related(
+            "service",
+        ).get(
+            pk=schedule_id,
+            service__clinic=request.user,
+        )
+    except Schedule.DoesNotExist:
+        return Response(
+            {
+                "success": False,
+                "message": "Schedule not found.",
+            },
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    payload, validation_error = validate_schedule_payload(
+        request.data,
+        existing=schedule,
+    )
+
+    if validation_error:
+        return Response(
+            {
+                "success": False,
+                "message": validation_error,
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        schedule.sched_day_of_week = payload["sched_day_of_week"]
+        schedule.sched_start_time = payload["sched_start_time"]
+        schedule.sched_end_time = payload["sched_end_time"]
+        schedule.sched_slot_duration = payload["sched_slot_duration"]
+        schedule.sched_max_patients_per_slot = payload[
+            "sched_max_patients_per_slot"
+        ]
+        schedule.sched_note = payload["sched_note"]
+
+        schedule.sched_deactivated_at = (
+            None
+            if payload["is_available"]
+            else timezone.now()
+        )
+
+        schedule.save()
+
+    except Exception as error:
+        print("Schedule update failed:", error)
+
+        return Response(
+            {
+                "success": False,
+                "message": "Unable to update the clinic schedule.",
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+    return Response(
+        {
+            "success": True,
+            "message": "Clinic schedule updated successfully.",
+            "schedule": serialize_schedule(schedule),
+        },
+        status=status.HTTP_200_OK,
+    )
+    
+    
+# =========================================================
+# PUBLIC BOOKING OPTIONS
+# =========================================================
+
+
+# =========================================================
+# PUBLIC BOOKING OPTIONS
+# =========================================================
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def public_booking_options(request):
+    """
+    Public clinic directory and appointment booking information.
+
+    Returns:
+        - Active clinics
+        - Approved services belonging to each clinic
+        - Service descriptions and categories
+        - Clinic address, contact number, and email
+        - Active schedules belonging to each service
+
+    Only active clinics, approved services, and active schedules
+    are included.
+    """
+
+    clinics = (
+        Clinic.objects
+        .filter(clinic_status="active")
+        .select_related(
+            "user_profile",
+            "user_profile__user_id",
+        )
+        .order_by("clinic_name")
+    )
+
+    clinic_data = []
+
+    for clinic in clinics:
+
+        # Ensure the clinic has an associated user profile.
+        if not clinic.user_profile:
+            continue
+
+        clinic_user = clinic.user_profile.user_id
+
+        if not clinic_user:
+            continue
+
+        # Retrieve only approved services belonging to this clinic.
+        services = (
+            ClinicService.objects
+            .filter(
+                clinic=clinic_user,
+                status=ClinicService.STATUS_APPROVED,
+            )
+            .prefetch_related("schedules")
+            .order_by("title")
+        )
+
+        service_data = []
+
+        for service in services:
+
+            # Retrieve active schedules belonging to this service.
+            schedules = (
+                service.schedules
+                .filter(sched_deactivated_at__isnull=True)
+                .order_by(
+                    "sched_day_of_week",
+                    "sched_start_time",
+                )
+            )
+
+            schedule_data = []
+
+            for schedule in schedules:
+
+                day_code = schedule.sched_day_of_week
+
+                schedule_data.append({
+                    "id": schedule.sched_id,
+                    "schedule_id": schedule.sched_id,
+                    "service_id": service.pk,
+
+                    "day_of_week": SCHEDULE_DAY_LABELS.get(
+                        day_code,
+                        day_code,
+                    ),
+
+                    "start_time": (
+                        schedule.sched_start_time.strftime("%H:%M")
+                        if schedule.sched_start_time
+                        else None
+                    ),
+
+                    "end_time": (
+                        schedule.sched_end_time.strftime("%H:%M")
+                        if schedule.sched_end_time
+                        else None
+                    ),
+
+                    "slot_duration": schedule.sched_slot_duration,
+
+                    "slot_capacity": (
+                        schedule.sched_max_patients_per_slot
+                    ),
+
+                    "note": schedule.sched_note or "",
+
+                    "break_start_time": (
+                        schedule.sched_break_start_time.strftime("%H:%M")
+                        if schedule.sched_break_start_time
+                        else None
+                    ),
+
+                    "break_end_time": (
+                        schedule.sched_break_end_time.strftime("%H:%M")
+                        if schedule.sched_break_end_time
+                        else None
+                    ),
+
+                    "is_available": True,
+                })
+
+            # One service keeps its own schedules.
+            service_data.append({
+                "id": service.pk,
+                "service_id": service.pk,
+                "title": service.title,
+                "description": service.description or "",
+                "category": service.category,
+                "status": service.status,
+                "schedules": schedule_data,
+            })
+
+        # Do not display clinics without approved services.
+        if not service_data:
+            continue
+
+        clinic_data.append({
+            "clinic_id": clinic.clinic_id,
+            "clinic_name": clinic.clinic_name,
+            "clinic_desc": clinic.clinic_desc or "",
+            "clinic_address": clinic.clinic_address or "",
+            "clinic_contact_info": (
+                clinic.clinic_contact_info or ""
+            ),
+
+            # Email comes from the clinic's associated Django User.
+            "clinic_email": clinic_user.email or "",
+
+            "services": service_data,
+        })
+
+    return Response(
+        {
+            "success": True,
+            "count": len(clinic_data),
+            "clinics": clinic_data,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+# =========================================================
+# COMMUNITY NOTIFICATION HELPERS
+# =========================================================
+
+def get_active_community_profiles():
+    """
+    Get active Community accounts only.
+    Community role = Group ID 2.
+    """
+    return UserProfile.objects.filter(
+        user_id__groups__id=2,
+        user_id__is_active=True,
+        user_status="active",
+    ).distinct()
+
+
+def get_notification_profile(user):
+    """
+    Get the UserProfile belonging to a Django User.
+    """
+    if not user:
+        return None
+
+    try:
+        return user.userprofile
+    except UserProfile.DoesNotExist:
+        return None
+
+
+def notify_community_post_owner(post, actor, notif_type, message, obj=None):
+    """
+    Notify a Community post owner without notifying the actor.
+    """
+    recipient = get_notification_profile(post.author)
+
+    if not recipient:
+        return
+
+    if actor and recipient.pk == actor.pk:
+        return
+
+    if recipient.is_community():
+        create_notification(
+            notif_type=notif_type,
+            recipient=recipient,
+            message=message,
+            actor=actor,
+            obj=obj or post,
+        )
+
+
+def notify_community_comment_owner(comment, actor, notif_type, message):
+    """
+    Notify a Community comment owner without notifying the actor.
+    """
+    recipient = get_notification_profile(comment.author)
+
+    if not recipient:
+        return
+
+    if actor and recipient.pk == actor.pk:
+        return
+
+    if recipient.is_community():
+        create_notification(
+            notif_type=notif_type,
+            recipient=recipient,
+            message=message,
+            actor=actor,
+            obj=comment,
+        )
+
+
+def notify_all_community_users(message, actor=None, obj=None):
+    """
+    Notify all active Community accounts.
+    Used for published or updated Official Posts.
+    """
+    for recipient in get_active_community_profiles():
+        if actor and recipient.pk == actor.pk:
+            continue
+
+        create_notification(
+            notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
+            recipient=recipient,
+            message=message,
+            actor=actor,
+            obj=obj,
+        )

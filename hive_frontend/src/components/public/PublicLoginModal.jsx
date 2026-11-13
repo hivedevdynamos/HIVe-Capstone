@@ -4,9 +4,62 @@ import { useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
 import { useMutation } from "@tanstack/react-query";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
+
 import emailIcon from "../../assets/email.png";
 import passwordIcon from "../../assets/password.png";
-import user from "../../assets/user.png";
+import logo from "../../assets/new_logo.png";
+
+/*
+  HIVe PALETTE
+  #481706 dark maroon brown   #5F2609 deep reddish brown
+  #B2200F crimson red         #CA571F burnt orange
+  #E28D26 amber orange        #EFAD32 golden yellow
+  #F7CA60 soft pastel yellow  #EFD8A5 light cream
+
+  GAME FONTS (same as the pages + navbar)
+  Lilita One -> headings (class f-head)   Fredoka -> body (class f-body)
+*/
+
+const FONT_IMPORT =
+  "@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&display=swap');";
+
+const MODAL_CSS = `
+.f-head{font-family:'Lilita One','Fredoka',cursive;letter-spacing:.02em}
+.f-body{font-family:'Fredoka',system-ui,sans-serif}
+
+@keyframes hive-pop{from{opacity:0;transform:scale(.9) translateY(24px)}to{opacity:1;transform:none}}
+.hive-pop{animation:hive-pop .45s both cubic-bezier(.34,1.56,.64,1)}
+@keyframes hive-fade{from{opacity:0}to{opacity:1}}
+.hive-fade{animation:hive-fade .25s both ease}
+@keyframes hive-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.hive-rise{animation:hive-rise .6s both cubic-bezier(.22,1,.36,1)}
+@keyframes hive-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.hive-float{animation:hive-float 4s ease-in-out infinite}
+@keyframes hive-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.2)}}
+.hive-pulse{animation:hive-pulse 2.4s ease-in-out infinite}
+@keyframes hive-shine{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+.hive-shine{background-size:200% 100%;animation:hive-shine 6s linear infinite}
+@keyframes hive-shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+.hive-shake{animation:hive-shake .45s both ease-in-out}
+@keyframes hive-spin{to{transform:rotate(360deg)}}
+.hive-spin{animation:hive-spin .8s linear infinite}
+
+@media (prefers-reduced-motion:reduce){
+  .hive-pop,.hive-fade,.hive-rise,.hive-float,.hive-pulse,.hive-shine,.hive-shake,.hive-spin{animation:none}
+}
+`;
+
+/* springy pop in / pop out on hover + press */
+const POP =
+  "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-[1.03] active:scale-95";
+
+const FIELD_WRAP =
+  "flex h-12 items-center gap-3 rounded-full border-2 border-[#E28D26]/50 bg-white px-4 text-[#481706] shadow-inner transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] focus-within:scale-[1.02] focus-within:border-[#B2200F] focus-within:ring-4 focus-within:ring-[#E28D26]/25";
+
+const FIELD_INPUT =
+  "min-w-0 flex-1 bg-transparent text-base font-medium text-[#481706] outline-none placeholder:text-[#5F2609]/45";
+
+const LABEL = "f-head mb-1 block pl-2 text-lg text-[#481706]";
 
 function PublicLoginModal({
   open,
@@ -27,9 +80,11 @@ function PublicLoginModal({
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
   const googlePopupRef = useRef(null);
   const googleChannelRef = useRef(null);
 
+  // GOOGLE OAUTH MESSAGE LISTENER
   useEffect(() => {
     const handleGoogleOAuthMessage = (event, fromPopupWindow = true) => {
       if (fromPopupWindow && event.origin !== window.location.origin) {
@@ -43,46 +98,56 @@ function PublicLoginModal({
       if (event.data?.type === "google-oauth-error") {
         googlePopupRef.current = null;
         sessionStorage.removeItem("googleOAuthPopup");
+
         setError(
-          event.data.message || "Google login was not completed successfully.",
+          event.data.message ||
+            "Google login was not completed successfully."
         );
         return;
       }
 
-      if (event.data?.type !== "google-oauth-success" || !event.data.user) {
+      if (
+        event.data?.type !== "google-oauth-success" ||
+        !event.data.user
+      ) {
         return;
       }
 
       const loggedInUser = event.data.user;
+
       const isCommunity =
         Boolean(loggedInUser?.is_superuser) ||
         (Array.isArray(loggedInUser?.roles)
           ? loggedInUser.roles.some((role) =>
-              String(role).toLowerCase().includes("community"),
+              String(role).toLowerCase().includes("community")
             )
           : false);
 
       if (!isCommunity) {
         googlePopupRef.current = null;
         sessionStorage.removeItem("googleOAuthPopup");
+
         setError(
-          "This account is not authorized to access the Community Portal.",
+          "This account is not authorized to access the Community Portal."
         );
         return;
       }
 
       googlePopupRef.current = null;
       sessionStorage.removeItem("googleOAuthPopup");
+
       setUser?.(loggedInUser);
       onClose?.();
       navigate("/community/home");
     };
 
     window.addEventListener("message", handleGoogleOAuthMessage);
+
     const googleChannel = new BroadcastChannel("hive-google-oauth");
     googleChannelRef.current = googleChannel;
+
     googleChannel.addEventListener("message", (event) =>
-      handleGoogleOAuthMessage(event, false),
+      handleGoogleOAuthMessage(event, false)
     );
 
     return () => {
@@ -92,6 +157,7 @@ function PublicLoginModal({
     };
   }, [navigate, onClose, setUser]);
 
+  // LOGIN MUTATION
   const mutation = useMutation({
     mutationFn: async () => {
       if (!executeRecaptcha) {
@@ -109,12 +175,16 @@ function PublicLoginModal({
           remember_me: rememberMe,
         },
         {
-          headers: { "X-CSRFToken": getCookie("csrftoken") },
+          headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+          },
           withCredentials: true,
-        },
+        }
       );
+
       return res;
     },
+
     onSuccess: (res) => {
       if (res.data && res.data.success) {
         const loggedInUser = res.data.user;
@@ -123,39 +193,39 @@ function PublicLoginModal({
           Boolean(loggedInUser?.is_superuser) ||
           (Array.isArray(loggedInUser?.roles)
             ? loggedInUser.roles.some((role) =>
-                String(role).toLowerCase().includes("community"),
+                String(role).toLowerCase().includes("community")
               )
             : false);
 
         const isAdmin = Array.isArray(loggedInUser?.roles)
           ? loggedInUser.roles.some((role) =>
-              String(role).toLowerCase().includes("admin"),
+              String(role).toLowerCase().includes("admin")
             )
           : false;
 
         const isClinic = Array.isArray(loggedInUser?.roles)
           ? loggedInUser.roles.some((role) =>
-              String(role).toLowerCase().includes("clinic"),
+              String(role).toLowerCase().includes("clinic")
             )
           : false;
 
         if (isAdmin) {
           setError(
-            "This account is registered as an Admin account. Please use the Admin Portal to sign in.",
+            "This account is registered as an Admin account. Please use the Admin Portal to sign in."
           );
           return;
         }
 
         if (isClinic) {
           setError(
-            "This account is registered as a Clinic account. Please use the Clinic Portal to sign in.",
+            "This account is registered as a Clinic account. Please use the Clinic Portal to sign in."
           );
           return;
         }
 
         if (!isCommunity) {
           setError(
-            "This account is not authorized to access the Community Portal.",
+            "This account is not authorized to access the Community Portal."
           );
           return;
         }
@@ -164,50 +234,58 @@ function PublicLoginModal({
         onClose?.();
         navigate("/community/home");
       } else {
-        setError(res?.data?.message || "Unexpected response from server.");
+        setError(
+          res?.data?.message || "Unexpected response from server."
+        );
       }
     },
+
     onError: (err) => {
       if (err.response) {
         const data = err.response.data;
+
         setError(
-          data.message || "Login failed. Please check your credentials.",
+          data.message || "Login failed. Please check your credentials."
         );
       } else if (err.request && !err.response) {
         setError("Please check your internet connection.");
       } else {
-        setError("Server error. Please try again.");
+        setError(
+          err.message || "Server error. Please try again."
+        );
       }
     },
+
     onSettled: () => {
       setLoading(false);
     },
   });
 
-  const handleLogin = async (e) => {
+  // HANDLE LOGIN
+  const handleLogin = (e) => {
     e.preventDefault();
     setError("");
-    setLoading(true);
 
-    if (!email) {
-      setError("Email is required");
-      setLoading(false);
+    if (!email.trim()) {
+      setError("Email is required.");
       return;
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError("Please enter a valid email address.");
-      setLoading(false);
-      return;
-    }
-    if (!password) {
-      setError("Password is required");
-      setLoading(false);
       return;
     }
 
+    if (!password) {
+      setError("Password is required.");
+      return;
+    }
+
+    setLoading(true);
     mutation.mutate();
   };
 
-  // Check for error from OAuth callback
+  // OAUTH ERROR
   useEffect(() => {
     if (initialError) {
       setError(initialError);
@@ -217,19 +295,25 @@ function PublicLoginModal({
     if (location.state?.error) {
       setError(location.state.error);
     }
-  }, [initialError, location]);
+  }, [initialError, location.state]);
 
+  // GOOGLE LOGIN
   const handleGoogleLogin = () => {
     setError("");
     googlePopupRef.current = null;
+
     const userAgent = navigator.userAgent || "";
+
     const isMobileDevice =
       /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent) ||
       (navigator.maxTouchPoints > 1 && /Macintosh/i.test(userAgent));
 
     if (isMobileDevice) {
       sessionStorage.removeItem("googleOAuthPopup");
-      window.location.assign(`${API_BASE}/auth_system/google/login/`);
+
+      window.location.assign(
+        `${API_BASE}/auth_system/google/login/`
+      );
       return;
     }
 
@@ -237,19 +321,30 @@ function PublicLoginModal({
 
     const popupWidth = 500;
     const popupHeight = 600;
-    const left = window.screenX + (window.outerWidth - popupWidth) / 2;
-    const top = window.screenY + (window.outerHeight - popupHeight) / 2;
+
+    const left =
+      window.screenX + (window.outerWidth - popupWidth) / 2;
+
+    const top =
+      window.screenY + (window.outerHeight - popupHeight) / 2;
 
     const popup = window.open(
       `${API_BASE}/auth_system/google/login/`,
       "google-oauth",
-      `width=${popupWidth},height=${popupHeight},left=${Math.max(0, left)},top=${Math.max(0, top)},menubar=no,toolbar=no,location=yes,status=no,resizable=yes,scrollbars=yes`,
+      `width=${popupWidth},height=${popupHeight},left=${Math.max(
+        0,
+        left
+      )},top=${Math.max(
+        0,
+        top
+      )},menubar=no,toolbar=no,location=yes,status=no,resizable=yes,scrollbars=yes`
     );
 
     if (!popup) {
       sessionStorage.removeItem("googleOAuthPopup");
+
       setError(
-        "Unable to open Google sign-in. Please allow pop-ups and try again.",
+        "Unable to open Google sign-in. Please allow pop-ups and try again."
       );
       return;
     }
@@ -257,178 +352,294 @@ function PublicLoginModal({
     googlePopupRef.current = popup;
   };
 
+  // RESET FIELDS WHEN MODAL CLOSES
   useEffect(() => {
     if (!open) {
       setEmail("");
       setPassword("");
       setRememberMe(false);
+      setShowPassword(false);
       setError("");
     }
   }, [open]);
+
+  // LOCK PAGE SCROLL + CLOSE ON ESCAPE WHILE OPEN
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") onClose?.();
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose]);
 
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-6 backdrop-blur-sm"
+      className="f-body hive-fade fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#2D1005]/75 px-4 py-6 backdrop-blur-sm sm:items-center"
       onClick={onClose}
     >
+      <style>{FONT_IMPORT}</style>
+      <style>{MODAL_CSS}</style>
+
       <div
-        className="relative w-full max-w-[420px] overflow-hidden rounded-[30px] border border-[#ff7f86] bg-[#fffafa] px-6 py-6 shadow-[0_24px_60px_rgba(229,36,36,0.16)]"
-        style={{ fontFamily: "Poppins, sans-serif" }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="login-modal-title"
+        className="hive-pop relative my-auto w-full max-w-[440px] overflow-hidden rounded-[30px] border-4 border-white bg-gradient-to-b from-[#FFF8E6] via-[#FFF4D6] to-[#EFD8A5] shadow-[0_12px_0_rgba(72,23,6,0.4),0_30px_60px_rgba(72,23,6,0.35)]"
         onClick={(event) => event.stopPropagation()}
       >
+        {/* animated top stripe */}
+        <span className="hive-shine absolute inset-x-0 top-0 h-2.5 bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
+
+        {/* soft glow blobs */}
+        <div className="pointer-events-none absolute -left-16 top-10 h-44 w-44 rounded-full bg-[#F7CA60]/50 blur-3xl" />
+        <div className="pointer-events-none absolute -right-16 bottom-10 h-44 w-44 rounded-full bg-[#CA571F]/20 blur-3xl" />
+
+        {/* CLOSE BUTTON */}
         <button
           type="button"
           onClick={onClose}
           aria-label="Close login modal"
-          className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-[#f3c9cc] bg-white text-xl leading-none text-[#8a3b40] transition-colors hover:bg-[#fff0f1]"
+          className={`f-head absolute right-4 top-5 z-20 flex h-10 w-10 items-center justify-center rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] text-2xl leading-none text-white shadow-[0_4px_0_rgba(72,23,6,0.35)] hover:rotate-90 ${POP}`}
         >
           ×
         </button>
 
-        <div className="px-1 pt-8 text-center">
-          <h2 className="text-[2rem] font-semibold leading-none text-[#AE2A3B] md:text-[2.35rem]">
-            Welcome Back
-          </h2>
-          <p className="mt-1 text-[0.9rem] font-semibold text-[#444040]">
-            Hey! Good to see you again
-          </p>
+        <div className="relative px-6 pb-7 pt-9 sm:px-8">
+          {/* LOGO AND HEADER */}
+          <div className="text-center">
+            <img
+              src={logo}
+              alt="HIVe Logo"
+              className="hive-float mx-auto mb-2 h-20 w-auto object-contain drop-shadow-lg"
+            />
 
-          <h3 className="mt-6 text-[1.35rem] font-semibold uppercase tracking-wide text-[#AE2A3B]">
-            Sign In
-          </h3>
-        </div>
-
-        <form className="mt-6 px-1">
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="block text-[0.8rem] font-semibold text-[#AE2A3B]">
-                Email
-              </label>
-              <div className="flex h-11 items-center gap-3 rounded-[22px] border border-[#C44646] bg-[#FFEDF2] px-4 text-[#6F5D5F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]">
-                <img
-                  src={emailIcon}
-                  alt="Email"
-                  className="h-4.5 w-4.5 shrink-0"
-                />
-                <input
-                  type="email"
-                  placeholder="hive@example.com"
-                  className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setError("");
-                  }}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-[0.8rem] font-semibold text-[#AE2A3B]">
-                Password
-              </label>
-              <div className="flex h-11 items-center gap-3 rounded-[22px] border border-[#C44646] bg-[#FFEDF2] px-4 text-[#6F5D5F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]">
-                <img
-                  src={passwordIcon}
-                  alt="Password"
-                  className="h-4.5 w-4.5 shrink-0"
-                />
-                <input
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Enter password"
-                  className="min-w-0 flex-1 bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    setError("");
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((value) => !value)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="flex items-center justify-center rounded p-1 text-[#8a3b40] transition-colors hover:text-[#AE2A3B]"
-                >
-                  {showPassword ? (
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      className="h-5 w-5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                    >
-                      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
-                      <circle cx="12" cy="12" r="3" />
-                    </svg>
-                  ) : (
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      className="h-5 w-5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                    >
-                      <path d="M3 3l18 18" />
-                      <path d="M9.88 9.88A3 3 0 0114.12 14.12" />
-                      <path d="M10.66 6.28A9 9 0 0121 12c-2.5 4-7 6-9 6-1.06 0-2.06-.18-3-.5" />
-                    </svg>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-1.5 flex items-center justify-between gap-4 px-1 text-sm font-semibold text-[#6F5D5F]">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-[#AE2A3B]"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-              />
-              <span>Remember me</span>
-            </label>
-            <button
-              type="button"
-              onClick={onOpenForgotPassword}
-              className="hover:text-[#AE2A3B]"
+            <h2
+              id="login-modal-title"
+              className="f-head hive-rise text-4xl text-[#481706] sm:text-[2.6rem]"
+              style={{ animationDelay: "80ms" }}
             >
-              Forgot Password?
-            </button>
+              Welcome Back
+            </h2>
+
+            <p
+              className="hive-rise mt-1 text-base font-semibold text-[#5F2609]"
+              style={{ animationDelay: "140ms" }}
+            >
+              Hey! Good to see you again
+            </p>
+
+            <div
+              className="hive-rise mt-3 flex items-center justify-center gap-2"
+              style={{ animationDelay: "200ms" }}
+              aria-hidden="true"
+            >
+              {[0, 1, 2].map((dot) => (
+                <span
+                  key={dot}
+                  className="hive-pulse h-3 w-3 rounded-full border border-[#CA571F] bg-gradient-to-b from-[#F7CA60] to-[#EFAD32]"
+                  style={{ animationDelay: `${dot * 180}ms` }}
+                />
+              ))}
+            </div>
+
+            <h3
+              className="f-head hive-rise mt-3 inline-block rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-5 py-1 text-base uppercase tracking-wide text-[#481706] shadow-[0_3px_0_rgba(72,23,6,0.2)]"
+              style={{ animationDelay: "240ms" }}
+            >
+              Sign In
+            </h3>
           </div>
 
-          {/* Error Message */}
-          {error && (
-            <div className="text-red-600 text-sm text-center p-3 rounded-lg">
-              {error}
-            </div>
-          )}
+          {/* LOGIN FORM */}
+          <form onSubmit={handleLogin} className="mt-6" noValidate>
+            <div className="space-y-4">
+              {/* EMAIL */}
+              <div className="hive-rise" style={{ animationDelay: "300ms" }}>
+                <label htmlFor="login-email" className={LABEL}>
+                  Email
+                </label>
 
-          <button
-            type="submit"
-            disabled={loading}
-            onClick={handleLogin}
-            className="mt-6 w-full rounded-full bg-[#FF667A] py-2.5 text-[0.9rem] font-semibold uppercase tracking-wide text-white shadow-[0_10px_0_rgba(0,0,0,0.15),0_12px_28px_rgba(255,91,112,0.35)] transition-transform hover:-translate-y-0.5"
-          >
-            {loading ? "Signing in..." : "Sign In"}
-          </button>
-          <div className="mt-4">
-            <div className="flex items-center gap-3 my-4">
-              <div className="h-px bg-[#f3c9cc] flex-1" />
-              <span className="text-sm font-semibold text-[#6F5D5F]">or</span>
-              <div className="h-px bg-[#f3c9cc] flex-1" />
+                <div className={FIELD_WRAP}>
+                  <img
+                    src={emailIcon}
+                    alt=""
+                    aria-hidden="true"
+                    className="h-5 w-5 shrink-0"
+                  />
+
+                  <input
+                    id="login-email"
+                    type="email"
+                    placeholder="hive@example.com"
+                    autoComplete="email"
+                    className={FIELD_INPUT}
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setError("");
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* PASSWORD */}
+              <div className="hive-rise" style={{ animationDelay: "360ms" }}>
+                <label htmlFor="login-password" className={LABEL}>
+                  Password
+                </label>
+
+                <div className={FIELD_WRAP}>
+                  <img
+                    src={passwordIcon}
+                    alt=""
+                    aria-hidden="true"
+                    className="h-5 w-5 shrink-0"
+                  />
+
+                  <input
+                    id="login-password"
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Enter password"
+                    autoComplete="current-password"
+                    className={FIELD_INPUT}
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setError("");
+                    }}
+                  />
+
+                  {/* SHOW / HIDE PASSWORD */}
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((value) => !value)}
+                    aria-label={
+                      showPassword ? "Hide password" : "Show password"
+                    }
+                    className="flex items-center justify-center rounded-full p-1 text-[#5F2609] transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-125 hover:text-[#B2200F] active:scale-90"
+                  >
+                    {showPassword ? (
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        className="h-5 w-5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                      >
+                        <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    ) : (
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        className="h-5 w-5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                      >
+                        <path d="M3 3l18 18" />
+                        <path d="M9.88 9.88A3 3 0 0114.12 14.12" />
+                        <path d="M10.66 6.28A9 9 0 0121 12c-2.5 4-7 6-9 6-1.06 0-2.06-.18-3-.5" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* REMEMBER ME AND FORGOT PASSWORD */}
+            <div
+              className="hive-rise mt-4 flex items-center justify-between gap-4 px-2 text-sm font-semibold text-[#5F2609]"
+              style={{ animationDelay: "420ms" }}
+            >
+              <label className="flex cursor-pointer items-center gap-2 transition-transform duration-300 hover:scale-105">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 cursor-pointer rounded accent-[#B2200F]"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                />
+
+                <span>Remember me</span>
+              </label>
+
+              <button
+                type="button"
+                onClick={onOpenForgotPassword}
+                className="font-bold text-[#B2200F] transition-all duration-300 hover:translate-x-0.5 hover:text-[#481706] hover:underline"
+              >
+                Forgot Password?
+              </button>
+            </div>
+
+            {/* ERROR MESSAGE (shakes whenever the message changes) */}
+            {error && (
+              <div
+                key={error}
+                role="alert"
+                className="hive-shake mt-4 flex items-start gap-2 rounded-2xl border-2 border-[#B2200F]/40 bg-white px-4 py-3 text-sm font-semibold text-[#B2200F] shadow-[0_4px_0_rgba(178,32,15,0.15)]"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M12 8v5M12 16h.01" />
+                </svg>
+                <span className="min-w-0 break-words">{error}</span>
+              </div>
+            )}
+
+            {/* SIGN IN BUTTON */}
+            <button
+              type="submit"
+              disabled={loading}
+              className={`f-head mt-6 flex w-full items-center justify-center gap-3 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] py-3 text-xl uppercase tracking-wide text-white shadow-[0_6px_0_rgba(72,23,6,0.45)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:scale-100 ${POP}`}
+            >
+              {loading && (
+                <span
+                  className="hive-spin h-5 w-5 rounded-full border-2 border-white/40 border-t-white"
+                  aria-hidden="true"
+                />
+              )}
+              {loading ? "Signing in..." : "Sign In"}
+            </button>
+
+            {/* GOOGLE SIGN IN */}
+            <div className="my-5 flex items-center gap-3">
+              <div className="h-[3px] flex-1 rounded-full bg-gradient-to-r from-transparent to-[#CA571F]/40" />
+
+              <span className="f-head text-base text-[#5F2609]">or</span>
+
+              <div className="h-[3px] flex-1 rounded-full bg-gradient-to-l from-transparent to-[#CA571F]/40" />
             </div>
 
             <button
               type="button"
-              className="w-full rounded-full border border-[#e6e6e6] bg-white py-2.5 text-[0.95rem] font-semibold text-[#444040] shadow-sm flex items-center justify-center gap-3"
+              className={`f-head flex w-full items-center justify-center gap-3 rounded-full border-2 border-[#481706] bg-white py-2.5 text-lg text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.25)] hover:bg-[#FFF3C4] ${POP}`}
               onClick={handleGoogleLogin}
             >
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white shadow">
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
                   viewBox="0 0 533.5 544.3"
@@ -453,21 +664,23 @@ function PublicLoginModal({
                   />
                 </svg>
               </span>
+
               <span>Sign in with Google</span>
             </button>
-          </div>
 
-          <p className="pb-1 pt-4 text-center text-sm font-semibold text-[#6F5D5F]">
-            Don’t have an account?{" "}
-            <button
-              type="button"
-              onClick={onOpenSignup}
-              className="font-semibold text-[#6F5D5F] hover:text-[#AE2A3B] hover:underline"
-            >
-              Sign up
-            </button>
-          </p>
-        </form>
+            {/* SIGN UP LINK */}
+            <p className="pt-6 text-center text-base font-semibold text-[#5F2609]">
+              Don’t have an account?{" "}
+              <button
+                type="button"
+                onClick={onOpenSignup}
+                className="f-head inline-block text-lg text-[#B2200F] transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-110 hover:text-[#481706] hover:underline active:scale-95"
+              >
+                Sign up
+              </button>
+            </p>
+          </form>
+        </div>
       </div>
     </div>
   );

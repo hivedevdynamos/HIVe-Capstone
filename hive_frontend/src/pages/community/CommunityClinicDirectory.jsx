@@ -1,19 +1,18 @@
-import { useEffect } from "react";
+import PublicClinicDirectory from "../public/PublicClinicDirectory";
 
+/*
+  The Community clinic directory is the Public page with isCommunity turned on.
+  Anything you change in PublicClinicDirectory.jsx (layout, cards, guide map,
+  search, booking form) shows up here automatically.
+
+  isCommunity changes only:
+    - booking goes to /public_hive/appointments/ (signed in, with CSRF)
+    - the form asks for email + name + contact number
+    - footer "Community" link points to /community
+    - separate saved clinics / appointments storage on this device
+*/
 function CommunityClinicDirectory() {
-  useEffect(() => {
-	document.title = "Clinic Directory | HIVe";
-  }, []);
-
-  return (
-	<div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-100 to-indigo-200">
-      <div className="bg-white shadow-xl rounded-2xl p-10 text-center max-w-md w-full">
-        <h1 className="text-4xl font-extrabold text-blue-600 mb-4">Hello 👋</h1>
-
-        <p className="text-gray-700 text-lg">This is the Clinic Directory Page</p>
-      </div>
-    </div>
-  );
+  return <PublicClinicDirectory isCommunity />;
 }
 
 export default CommunityClinicDirectory;

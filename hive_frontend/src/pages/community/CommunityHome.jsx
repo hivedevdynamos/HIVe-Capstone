@@ -1,168 +1,606 @@
-
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
 
-import heroCharacter from "../../assets/6th sec char.png";
-import latestCharacter from "../../assets/4thsec char.png";
-import logoBg from "../../assets/logo-x bg.png";
+import newLogo from "../../assets/new_logo.png";
+import hivLogo from "../../assets/real_HIV_logo.png";
+import virusImg from "../../assets/learn-virus.png";
+import houseOverview from "../../assets/house_overview1.png"; // 1st section background
+import hiNew from "../../assets/hi_new.png"; // 1st section character
+import upperImage from "../../assets/game1.png";
+import lowerImage from "../../assets/game4.jpg";
+import game2 from "../../assets/game2.png";
+import gameplayIcon from "../../assets/3d game.png";
+import assessmentIcon from "../../assets/AI assessment.png";
+import scenarioIcon from "../../assets/scenario.png";
+import playerIcon from "../../assets/player.png";
 
-// Adjust these to match the routes in your App.jsx.
-const CLINICS_PATH = "/clinics";
+/* -------------------------------------------------------------------------- */
+/* ROUTES + API                                                               */
+/* -------------------------------------------------------------------------- */
+
 const FEED_PATH = "/community";
-const LEARN_PATH = "/learn";
+const HOME_PATH = "/community/home";
+const LEARN_PATH = "/community/learn-hiv";
+const CLINICS_PATH = "/community/clinics";
+const PROFILE_PATH = "/community/profile";
+
+const ITCH_URL = "https://itch.io"; // TODO: replace with your game's itch.io page
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
 const COMMUNITY_POSTS_URL = `${API_BASE}/public_hive/community-posts/`;
 
-const infoCards = [
+/*
+  Height of your top navbar in px. The hero is sized to
+  (screen height - NAV_H) so the whole first section fits on screen,
+  exactly like your reference image. Tweak this number if needed.
+*/
+const NAV_H = 118;
+
+/*
+  HIVe PALETTE
+  #481706 dark maroon brown   #5F2609 deep reddish brown
+  #B2200F crimson red         #CA571F burnt orange
+  #E28D26 amber orange        #EFAD32 golden yellow
+  #F7CA60 soft pastel yellow  #EFD8A5 light cream
+*/
+
+/* -------------------------------------------------------------------------- */
+/* STYLES                                                                     */
+/* -------------------------------------------------------------------------- */
+
+const FONT_IMPORT =
+  "@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&display=swap');";
+
+const PAGE_CSS = `
+.community-home { font-family: 'Fredoka', system-ui, sans-serif; }
+.community-home .f-head { font-family: 'Lilita One', 'Fredoka', cursive; letter-spacing: .02em; }
+.community-home .f-body { font-family: 'Fredoka', system-ui, sans-serif; }
+
+/* scroll reveal: animates IN when visible and OUT when it leaves */
+.community-home .reveal {
+  opacity: 0;
+  filter: blur(6px);
+  transition: opacity .8s ease, transform .85s cubic-bezier(.22,1,.36,1), filter .8s ease;
+}
+.community-home .reveal-up { transform: translateY(48px); }
+.community-home .reveal-left { transform: translateX(-64px); }
+.community-home .reveal-right { transform: translateX(64px); }
+.community-home .reveal-zoom { transform: scale(.88); }
+.community-home .reveal-pop { transform: scale(.7) translateY(20px); }
+.community-home .reveal-flip { transform: perspective(900px) rotateX(22deg) translateY(46px) scale(.95); transform-origin: 50% 100%; }
+.community-home .reveal-tilt { transform: translateX(80px) translateY(30px) rotate(8deg) scale(.9); }
+.community-home .reveal-drop { transform: translateY(-36px) scale(.94); }
+.community-home .reveal.is-in { opacity: 1; transform: none; filter: none; }
+
+@keyframes hive-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+@keyframes hive-float-sm { 0%,100% { transform: translateY(0) rotate(var(--tilt,0deg)); } 50% { transform: translateY(-8px) rotate(var(--tilt,0deg)); } }
+@keyframes hive-blob { 0%,100% { opacity: .55; transform: scale(1); } 50% { opacity: .9; transform: scale(1.08); } }
+@keyframes hive-rise { from { opacity: 0; transform: translateY(35px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes hive-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+@keyframes hive-ping { 0% { transform: scale(1); opacity: .7; } 80%,100% { transform: scale(2.4); opacity: 0; } }
+@keyframes hive-shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
+
+/* floating viruses / HIV logo */
+@keyframes hive-drift {
+  0%,100% { transform: translate3d(0,0,0) rotate(var(--r,0deg)); }
+  25% { transform: translate3d(14px,-18px,0) rotate(calc(var(--r,0deg) + 9deg)); }
+  50% { transform: translate3d(-8px,-30px,0) rotate(calc(var(--r,0deg) - 7deg)); }
+  75% { transform: translate3d(-16px,-10px,0) rotate(calc(var(--r,0deg) + 5deg)); }
+}
+@keyframes hive-bob { 0%,100% { transform: translateY(0) scale(1) rotate(var(--r,0deg)); } 50% { transform: translateY(-22px) scale(1.07) rotate(var(--r,0deg)); } }
+@keyframes hive-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+/* shiny sweep across buttons */
+@keyframes hive-shine { 0%,55% { left: -80%; } 100% { left: 140%; } }
+
+/* pulsing glow ring for the main call to action */
+@keyframes hive-ring {
+  0%,100% { box-shadow: 0 8px 0 rgba(72,23,6,.45), 0 0 0 0 rgba(239,173,50,.65); }
+  60% { box-shadow: 0 8px 0 rgba(72,23,6,.45), 0 0 0 16px rgba(239,173,50,0); }
+}
+
+/* ---- NEW: hero entrance + ambient motion ---- */
+@keyframes hive-kenburns {
+  from { transform: scale(1.02) translate3d(0,0,0); }
+  to { transform: scale(1.12) translate3d(-1.2%,-1%,0); }
+}
+@keyframes hive-letter {
+  0% { opacity: 0; transform: translateY(70px) rotate(10deg) scale(.5); filter: blur(8px); }
+  60% { opacity: 1; transform: translateY(-10px) rotate(-3deg) scale(1.08); filter: blur(0); }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+@keyframes hive-enter-right {
+  0% { opacity: 0; transform: translateX(140px) scale(.9); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes hive-enter-up {
+  0% { opacity: 0; transform: translateY(120px) scale(.92); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes hive-pop-in {
+  0% { opacity: 0; transform: scale(.6) translateY(24px); }
+  70% { opacity: 1; transform: scale(1.07) translateY(-3px); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes hive-underline { from { transform: scaleX(0); opacity: 0; } to { transform: scaleX(1); opacity: 1; } }
+@keyframes hive-bounce-down { 0%,100% { transform: translateY(0); opacity: .95; } 50% { transform: translateY(9px); opacity: .45; } }
+@keyframes hive-wheel { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(10px); opacity: 0; } }
+
+.community-home .hive-float { animation: hive-float 5s ease-in-out infinite; }
+.community-home .hive-float-sm { animation: hive-float-sm 4s ease-in-out infinite; }
+.community-home .hive-blob { animation: hive-blob 5s ease-in-out infinite; }
+.community-home .hive-pulse { animation: hive-pulse 2.4s ease-in-out infinite; }
+.community-home .hive-ping { animation: hive-ping 2s cubic-bezier(0,0,.2,1) infinite; }
+.community-home .hive-rise { animation: hive-rise .8s ease-out both; }
+.community-home .hive-rise-delay-1 { animation: hive-rise .8s ease-out .15s both; }
+.community-home .hive-rise-delay-2 { animation: hive-rise .8s ease-out .3s both; }
+.community-home .hive-rise-delay-3 { animation: hive-rise .8s ease-out .45s both; }
+.community-home .hive-rise-delay-4 { animation: hive-rise .8s ease-out .6s both; }
+.community-home .hive-drift { animation: hive-drift 9s ease-in-out infinite; }
+.community-home .hive-bob { animation: hive-bob 6s ease-in-out infinite; }
+.community-home .hive-spin { animation: hive-spin 28s linear infinite; }
+.community-home .hive-ring { animation: hive-ring 2.4s ease-out infinite; }
+.community-home .hive-kenburns { animation: hive-kenburns 26s ease-in-out infinite alternate; will-change: transform; }
+.community-home .hive-letter { animation: hive-letter .95s cubic-bezier(.22,1,.36,1) both; }
+.community-home .hive-enter-right { animation: hive-enter-right 1.1s cubic-bezier(.22,1,.36,1) .35s both; }
+.community-home .hive-enter-up { animation: hive-enter-up 1s cubic-bezier(.22,1,.36,1) .35s both; }
+.community-home .hive-pop-in { animation: hive-pop-in .8s cubic-bezier(.34,1.56,.64,1) both; }
+.community-home .hive-underline { animation: hive-underline .8s cubic-bezier(.22,1,.36,1) 1.5s both; }
+.community-home .hive-bounce-down { animation: hive-bounce-down 1.8s ease-in-out infinite; }
+.community-home .hive-wheel { animation: hive-wheel 1.6s ease-in-out infinite; }
+.community-home .hive-skeleton {
+  background: linear-gradient(90deg, rgba(255,255,255,.05) 25%, rgba(255,255,255,.14) 50%, rgba(255,255,255,.05) 75%);
+  background-size: 800px 100%;
+  animation: hive-shimmer 1.6s linear infinite;
+}
+
+.community-home .btn-shine { position: relative; overflow: hidden; }
+.community-home .btn-shine::after {
+  content: ""; position: absolute; top: 0; left: -80%; width: 45%; height: 100%; pointer-events: none;
+  background: linear-gradient(120deg, transparent, rgba(255,255,255,.65), transparent);
+  transform: skewX(-20deg); animation: hive-shine 3.6s ease-in-out infinite;
+}
+
+/* frosted glass */
+.community-home .glass {
+  background: linear-gradient(135deg, rgba(255,255,255,.62), rgba(255,255,255,.2));
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+  border: 1.5px solid rgba(255,255,255,.75);
+  box-shadow: 0 12px 40px rgba(72,23,6,.18), inset 0 1px 0 rgba(255,255,255,.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .community-home .reveal { opacity: 1; transform: none; filter: none; transition: none; }
+  .community-home .parallax { transform: none !important; }
+  .community-home .hive-float,
+  .community-home .hive-float-sm,
+  .community-home .hive-blob,
+  .community-home .hive-pulse,
+  .community-home .hive-ping,
+  .community-home .hive-rise,
+  .community-home .hive-rise-delay-1,
+  .community-home .hive-rise-delay-2,
+  .community-home .hive-rise-delay-3,
+  .community-home .hive-rise-delay-4,
+  .community-home .hive-drift,
+  .community-home .hive-bob,
+  .community-home .hive-spin,
+  .community-home .hive-ring,
+  .community-home .hive-kenburns,
+  .community-home .hive-letter,
+  .community-home .hive-enter-right,
+  .community-home .hive-enter-up,
+  .community-home .hive-pop-in,
+  .community-home .hive-underline,
+  .community-home .hive-bounce-down,
+  .community-home .hive-wheel,
+  .community-home .hive-skeleton { animation: none !important; }
+  .community-home .btn-shine::after { animation: none; display: none; }
+}
+`;
+
+/* springy pop in / pop out on hover + press */
+const POP =
+  "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-105 active:scale-95";
+const POP_SOFT =
+  "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-1.5 hover:scale-[1.02] active:scale-[0.98]";
+
+/* honeycomb pattern (3rd section) */
+const HEX_BG = `url("data:image/svg+xml,%3Csvg width='28' height='49' viewBox='0 0 28 49' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.35' fill-rule='nonzero'%3E%3Cpath d='M13.99 9.25l13 7.5v15l-13 7.5L1 31.75v-15l12.99-7.5zM3 17.9v12.7l10.99 6.34 11-6.35V17.9l-11-6.34L3 17.9zM0 15l12.98-7.5V0h-2v6.35L0 12.69v2.3zm0 18.5L12.98 41v8h-2v-6.85L0 35.81v-2.3zM15 0v7.5L27.99 15H28v-2.31h-.01L17 6.35V0h-2zm0 49v-8l12.99-7.5H28v2.31h-.01L17 42.15V49h-2z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`;
+
+/* -------------------------------------------------------------------------- */
+/* DATA                                                                       */
+/* -------------------------------------------------------------------------- */
+
+const gameFeatures = [
   {
-    title: "Know Your Status",
-    text: "Regular HIV testing is key to prevention. Find a testing center near you.",
-    linkLabel: "Find a Clinic →",
-    to: CLINICS_PATH,
-    card: "bg-[#fde8ec] border-[#a3206b]",
-    iconColor: "text-[#e11d48]",
-    icon: (
-      <>
-        <path d="M19.7 14a6.9 6.9 0 0 0 .3-2V5l-8-3-3.2 1.2" />
-        <path d="m2 2 20 20" />
-        <path d="M4.7 4.7 4 5v7c0 6 8 10 8 10a20.3 20.3 0 0 0 5.62-4.38" />
-      </>
-    ),
+    title: "3D Gameplay",
+    text: "Explore immersive 3D worlds and interactive scenes.",
+    icon: gameplayIcon,
+    variant: "gold",
   },
   {
-    title: "Join the Conversation",
-    text: "Share experiences, ask questions, and support others in our community feed.",
-    linkLabel: "Go to Feed →",
-    to: FEED_PATH,
-    card: "bg-[#fdf4fb] border-[#f59cf0]",
-    iconColor: "text-[#f472b6]",
-    icon: <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />,
+    title: "Scenario-Based",
+    text: "Learn HIV prevention through real-life situations.",
+    icon: scenarioIcon,
+    variant: "red",
   },
   {
-    title: "Learn About HIV",
-    text: "Access verified information about HIV prevention, treatment, and living well.",
-    linkLabel: "Read More →",
-    to: LEARN_PATH,
-    card: "bg-[#fdf3e3] border-[#fbd98c]",
-    iconColor: "text-[#f59e0b]",
-    icon: (
-      <>
-        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-      </>
-    ),
+    title: "AI Assessment",
+    text: "Behavioral risk insights powered by AI.",
+    icon: assessmentIcon,
+    variant: "red",
+  },
+  {
+    title: "Your Choices Matter",
+    text: "Talk to characters and see how decisions shape outcomes.",
+    icon: playerIcon,
+    variant: "gold",
   },
 ];
 
-// Category colors for the community post cards.
-const categoryStyles = {
-  Awareness: {
-    pill: "bg-[#f4a0a0] text-[#b32525]",
-    avatar: "bg-[#e57f7f]",
+const featureStyles = {
+  gold: {
+    blob: "bg-[#EFAD32]/50",
+    iconBox: "bg-[#EFD8A5] ring-4 ring-[#EFAD32]",
+    bar: "from-[#F7CA60] to-[#E28D26]",
   },
-  Prevention: {
-    pill: "bg-[#2f7a43] text-white",
-    avatar: "bg-[#b9e3c1]",
-  },
-  Support: {
-    pill: "bg-[#1d4ed8] text-white",
-    avatar: "bg-[#a9bdf7]",
-  },
-  Testing: {
-    pill: "bg-[#f0a060] text-white",
-    avatar: "bg-[#f0c9a0]",
-  },
-  General: {
-    pill: "bg-[#d97706] text-white",
-    avatar: "bg-[#f5d48a]",
-  },
-  Others: {
-    pill: "bg-[#7c3aed] text-white",
-    avatar: "bg-[#cdbaf7]",
+  red: {
+    blob: "bg-[#B2200F]/30",
+    iconBox: "bg-[#EFD8A5] ring-4 ring-[#CA571F]",
+    bar: "from-[#CA571F] to-[#B2200F]",
   },
 };
 
-// Staggered offsets for the community cards on desktop.
-const cardOffsets = [
-  "md:ml-[4%]",
-  "md:ml-[13.5%]",
-  "md:ml-[6.5%]",
-  "md:ml-[1.6%]",
+const heroChips = [
+  {
+    label: "Education",
+    icon: (
+      <>
+        <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" />
+        <path d="M9 12l2 2 4-4" />
+      </>
+    ),
+  },
+  {
+    label: "Awareness",
+    icon: (
+      <>
+        <circle cx="11" cy="11" r="7" />
+        <path d="m21 21-4.3-4.3" />
+      </>
+    ),
+  },
+  {
+    label: "Support",
+    icon: <path d="M12 21s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9Z" />,
+  },
 ];
 
-function CircleRow({ count = 17, className = "" }) {
+const pillars = [
+  { label: "Share", text: "Tell your story", dot: "bg-[#F7CA60]" },
+  { label: "Connect", text: "Meet others", dot: "bg-[#CA571F]" },
+  { label: "Support", text: "Lift each other up", dot: "bg-[#EFAD32]" },
+];
+
+const categoryStyles = {
+  Awareness: "bg-[#F7CA60] text-[#481706]",
+  Prevention: "bg-[#E28D26] text-[#481706]",
+  Support: "bg-[#5F2609] text-white",
+  Testing: "bg-[#CA571F] text-white",
+  General: "bg-[#EFD8A5] text-[#481706]",
+  Others: "bg-[#B2200F] text-white",
+};
+
+const categoryAccent = {
+  Awareness: "bg-[#F7CA60]",
+  Prevention: "bg-[#E28D26]",
+  Support: "bg-[#5F2609]",
+  Testing: "bg-[#CA571F]",
+  General: "bg-[#EFD8A5]",
+  Others: "bg-[#B2200F]",
+};
+
+const footerLinks = [
+  { to: FEED_PATH, label: "Community" },
+  { to: HOME_PATH, label: "Home" },
+  { to: LEARN_PATH, label: "Learn HIV" },
+  { to: CLINICS_PATH, label: "Clinic Directory" },
+  { to: PROFILE_PATH, label: "Profile" },
+];
+
+/* ---- floating viruses / HIV logo per section ---- */
+const SHADOW = "drop-shadow-[0_10px_14px_rgba(72,23,6,0.35)]";
+
+const heroFloat = [
+  { src: hivLogo, pos: "right-[4%] top-[9%]", size: "w-14 sm:w-20 lg:w-28 xl:w-32", anim: "hive-bob", dur: "6s", cls: SHADOW },
+  { src: virusImg, pos: "left-[2%] top-[38%]", size: "w-9 sm:w-14 lg:w-16", anim: "hive-drift", dur: "10s", delay: "0.5s", rot: "-12deg", cls: SHADOW },
+  { src: virusImg, pos: "left-[47%] top-[10%]", size: "w-8 sm:w-12 lg:w-14", anim: "hive-spin", dur: "26s", cls: "opacity-80" },
+  { src: hivLogo, pos: "left-[5%] bottom-[8%]", size: "w-12 sm:w-16 lg:w-20", anim: "hive-bob", dur: "7.5s", delay: "1.2s", cls: `hidden sm:block ${SHADOW}` },
+  { src: virusImg, pos: "right-[2%] bottom-[32%]", size: "w-10 sm:w-14 lg:w-20", anim: "hive-drift", dur: "12s", delay: "2s", rot: "15deg", cls: SHADOW },
+  { src: virusImg, pos: "right-[36%] bottom-[10%]", size: "w-14 lg:w-20", anim: "hive-drift", dur: "11s", delay: "1s", cls: "hidden lg:block blur-[1.5px]" },
+];
+
+const gameFloat = [
+  { src: virusImg, pos: "left-[3%] top-[6%]", size: "w-12 sm:w-20 lg:w-28", anim: "hive-drift", dur: "11s", rot: "-10deg", cls: "opacity-90" },
+  { src: hivLogo, pos: "right-[4%] top-[5%]", size: "w-14 sm:w-20 lg:w-28", anim: "hive-bob", dur: "7s", delay: "1s", cls: "opacity-90" },
+  { src: virusImg, pos: "left-[5%] bottom-[5%]", size: "w-10 sm:w-16 lg:w-24", anim: "hive-bob", dur: "8s", delay: "0.6s", cls: "opacity-80" },
+  { src: hivLogo, pos: "right-[6%] bottom-[5%]", size: "w-10 sm:w-14 lg:w-20", anim: "hive-drift", dur: "10s", delay: "1.6s", rot: "12deg", cls: "opacity-80" },
+  { src: virusImg, pos: "left-[48%] top-[2%]", size: "w-8 lg:w-14", anim: "hive-spin", dur: "30s", cls: "hidden sm:block opacity-60 blur-[1px]" },
+];
+
+const postsFloat = [
+  { src: virusImg, pos: "left-[3%] top-[5%]", size: "w-10 sm:w-16 lg:w-24", anim: "hive-drift", dur: "10s", rot: "-8deg", cls: "opacity-30" },
+  { src: hivLogo, pos: "right-[4%] top-[4%]", size: "w-12 sm:w-20 lg:w-28", anim: "hive-bob", dur: "7s", delay: "0.5s", cls: "opacity-30" },
+  { src: virusImg, pos: "left-[6%] bottom-[4%]", size: "w-10 sm:w-14 lg:w-20", anim: "hive-bob", dur: "8s", delay: "1s", cls: "opacity-25" },
+  { src: virusImg, pos: "right-[8%] bottom-[6%]", size: "w-8 lg:w-14", anim: "hive-spin", dur: "30s", cls: "hidden md:block opacity-25" },
+];
+
+/* -------------------------------------------------------------------------- */
+/* ICONS                                                                      */
+/* -------------------------------------------------------------------------- */
+
+const svgBase = {
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  "aria-hidden": true,
+};
+
+const ArrowIcon = () => (
+  <svg viewBox="0 0 24 24" width="17" height="17" {...svgBase}>
+    <path d="M5 12h14" />
+    <path d="m12 5 7 7-7 7" />
+  </svg>
+);
+
+const HeartIcon = () => (
+  <svg viewBox="0 0 24 24" width="15" height="15" {...svgBase}>
+    <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" />
+  </svg>
+);
+
+const CommentIcon = ({ size = 15 }) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} {...svgBase}>
+    <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z" />
+  </svg>
+);
+
+/* -------------------------------------------------------------------------- */
+/* SMALL COMPONENTS                                                           */
+/* -------------------------------------------------------------------------- */
+
+/* Fades/slides in when scrolled into view and back out when it leaves */
+function Reveal({ children, className = "", variant = "up", delay = 0 }) {
+  const ref = useRef(null);
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setShown(true);
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => setShown(entry.isIntersecting),
+      { threshold: 0.15 }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <div
-      className={`flex items-center justify-between gap-2 overflow-hidden px-4 sm:px-8 lg:px-12 ${className}`}
-      aria-hidden="true"
+      ref={ref}
+      className={`reveal reveal-${variant} ${shown ? "is-in" : ""} ${className}`}
+      style={{ transitionDelay: shown ? `${delay}ms` : "0ms" }}
     >
-      {Array.from({ length: count }).map((_, index) => (
-        <span
-          key={index}
-          className="h-8 w-8 shrink-0 rounded-full border border-[#2b2b2b] bg-[#f4c3c3] shadow-[0_6px_5px_rgba(0,0,0,0.28)] sm:h-9 sm:w-9"
+      {children}
+    </div>
+  );
+}
+
+/* Letter-by-letter bouncy heading (each letter keeps the vertical gradient) */
+function SplitText({ text, baseDelay = 0.3, step = 0.05 }) {
+  let index = 0;
+
+  return (
+    <span aria-label={text}>
+      {text.split(" ").map((word, w) => (
+        <span key={w} aria-hidden="true" className="inline-block whitespace-nowrap">
+          {Array.from(word).map((ch, i) => {
+            const delay = baseDelay + index * step;
+            index += 1;
+
+            return (
+              <span
+                key={i}
+                className="hive-letter inline-block bg-gradient-to-b from-[#B2200F] via-[#5F2609] to-[#481706] bg-clip-text text-transparent"
+                style={{ animationDelay: `${delay}s` }}
+              >
+                {ch}
+              </span>
+            );
+          })}
+          {w < text.split(" ").length - 1 ? "\u00A0" : ""}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/* Floating virus / HIV-logo layer: decorative, scales on every screen size.
+   `speed` adds a gentle scroll parallax (only the hero section sets --sy). */
+function FloatField({ items, speed = 0 }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="parallax pointer-events-none absolute inset-0 z-[5] overflow-hidden"
+      style={
+        speed
+          ? { transform: `translate3d(0, calc(var(--sy, 0) * ${speed}px), 0)` }
+          : undefined
+      }
+    >
+      {items.map((it, i) => (
+        <img
+          key={i}
+          src={it.src}
+          alt=""
+          loading="lazy"
+          draggable="false"
+          className={`absolute select-none object-contain ${it.pos} ${it.size} ${it.anim} ${it.cls || ""}`}
+          style={{
+            animationDuration: it.dur,
+            animationDelay: it.delay || "0s",
+            "--r": it.rot || "0deg",
+          }}
         />
       ))}
     </div>
   );
 }
 
-const HeartIcon = () => (
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 24 24"
-    width="12"
-    height="12"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-  </svg>
+/* thick gradient divider between sections */
+const Divider = () => (
+  <div className="h-2.5 w-full bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
 );
 
-const CommentIcon = () => (
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 24 24"
-    width="12"
-    height="12"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
+/* "GET IT ON itch.io" badge */
+const ItchButton = ({ className = "", compact = false }) => (
+  <a
+    href={ITCH_URL}
+    target="_blank"
+    rel="noreferrer"
+    className={`btn-shine flex items-center justify-center rounded-2xl border-[3px] border-white bg-gradient-to-b from-[#2a2a2a] to-black text-left text-white shadow-[0_8px_0_rgba(72,23,6,0.4),0_14px_26px_rgba(0,0,0,0.35)] hover:border-[#FA5C5C] ${
+      compact ? "gap-3 px-4 py-2" : "gap-4 px-6 py-3"
+    } ${POP} ${className}`}
   >
-    <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
-  </svg>
+    <svg viewBox="0 0 24 24" className={compact ? "h-7 w-7" : "h-10 w-10"} fill="#FA5C5C" aria-hidden="true">
+      <path d="M6 7h12a4.5 4.5 0 0 1 4.4 3.6l.5 3A3.2 3.2 0 0 1 17.6 16L15.8 14H8.2L6.4 16A3.2 3.2 0 0 1 1.1 13.6l.5-3A4.5 4.5 0 0 1 6 7zm1.2 2.2v1.2H6v1.6h1.2v1.2h1.6V12H10v-1.6H8.8V9.2H7.2zm8.6.4a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2.4 1.8a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" />
+    </svg>
+    <span className="flex flex-col leading-tight">
+      <span className="text-[11px] font-semibold tracking-wide">GET IT ON</span>
+      <span className={`f-head tracking-tight ${compact ? "text-xl" : "text-3xl"}`}>itch.io</span>
+    </span>
+  </a>
 );
 
-const RibbonIcon = () => (
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 24 24"
-    width="22"
-    height="22"
-    fill="none"
-    stroke="#f0506e"
-    strokeWidth="3"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M12 3a4 4 0 0 0-4 4c0 3 4 6 4 6s4-3 4-6a4 4 0 0 0-4-4Z" />
-    <path d="M10 12 6 21" />
-    <path d="M14 12l4 9" />
-  </svg>
-);
+/* "Mar 4" style date, empty if the API sends nothing usable */
+const formatDate = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+};
+
+/* One community post card (featured = large, compact = timeline entry) */
+function PostCard({ post, featured = false }) {
+  const categoryClass = categoryStyles[post.category] || categoryStyles.Others;
+  const accent = categoryAccent[post.category] || categoryAccent.Others;
+  const author = post.author_display || "Community Member";
+  const date = formatDate(post.created_at);
+
+  return (
+    <Link
+      to={FEED_PATH}
+      className={`group relative flex h-full flex-col overflow-hidden rounded-3xl border-[3px] border-white/80 bg-[#FFF9EC] shadow-[0_8px_0_rgba(0,0,0,0.3)] hover:border-[#F7CA60] hover:shadow-[0_12px_0_rgba(0,0,0,0.3)] ${POP_SOFT} ${
+        featured ? "min-h-[340px] p-6 sm:p-9" : "p-4 sm:p-5"
+      }`}
+    >
+      {/* category colour stripe */}
+      <span className={`absolute left-0 top-0 h-full w-2 ${accent}`} />
+
+      {/* big decorative quote mark */}
+      <span
+        className={`f-head pointer-events-none absolute right-4 top-0 select-none leading-none text-[#EFD8A5]/60 transition-transform duration-500 group-hover:rotate-6 group-hover:scale-110 ${
+          featured ? "text-[7rem]" : "text-[4.5rem]"
+        }`}
+        aria-hidden="true"
+      >
+        &ldquo;
+      </span>
+
+      <div className="relative flex flex-wrap items-center gap-2.5">
+        {featured && (
+          <span className="rounded-full bg-gradient-to-r from-[#B2200F] to-[#CA571F] px-3 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white">
+            Latest story
+          </span>
+        )}
+        <span
+          className={`rounded-full px-3 py-1 text-[10px] font-extrabold uppercase tracking-wide ${categoryClass}`}
+        >
+          {post.category || "Others"}
+        </span>
+        {date && (
+          <span className="text-[11px] font-semibold text-[#5F2609]/60">{date}</span>
+        )}
+      </div>
+
+      <h3
+        className={`f-head relative mt-3 text-[#481706] transition-colors group-hover:text-[#B2200F] ${
+          featured ? "line-clamp-2 text-3xl sm:text-4xl" : "line-clamp-1 text-lg sm:text-xl"
+        }`}
+      >
+        {post.title}
+      </h3>
+
+      <p
+        className={`relative mt-2 text-[#5F2609]/85 ${
+          featured
+            ? "line-clamp-5 text-base leading-8 sm:text-lg"
+            : "line-clamp-2 text-sm leading-6"
+        }`}
+      >
+        {post.content}
+      </p>
+
+      <div className="relative mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-[#EFD8A5] pt-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="f-head flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#EFAD32] to-[#CA571F] text-sm text-white shadow">
+            {author.charAt(0).toUpperCase()}
+          </span>
+          <span className="truncate text-xs font-semibold text-[#5F2609]/80">
+            {author}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-4 text-xs font-semibold text-[#5F2609]/70">
+          <span className="flex items-center gap-1.5">
+            <HeartIcon />
+            {post.likes_count ?? 0}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <CommentIcon />
+            {post.comments_count ?? 0}
+          </span>
+          <span className="flex items-center gap-1 text-[#B2200F] opacity-0 transition-all duration-300 group-hover:translate-x-1 group-hover:opacity-100">
+            <ArrowIcon />
+          </span>
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* PAGE                                                                       */
+/* -------------------------------------------------------------------------- */
 
 function CommunityHome() {
   const [latestPosts, setLatestPosts] = useState([]);
+  const [postsLoading, setPostsLoading] = useState(Boolean(API_BASE));
+  const [showTop, setShowTop] = useState(false);
+
+  const heroRef = useRef(null);
+  const barRef = useRef(null);
 
   useEffect(() => {
     document.title = "Home | HIVe";
@@ -178,387 +616,635 @@ function CommunityHome() {
         setLatestPosts((response.data.posts || []).slice(0, 4));
       } catch (error) {
         console.error("Failed to load latest posts:", error);
+      } finally {
+        setPostsLoading(false);
       }
     };
 
     fetchLatestPosts();
   }, []);
 
+  // Back-to-top visibility + scroll progress bar + hero parallax
+  useEffect(() => {
+    let ticking = false;
+
+    const update = () => {
+      const y = window.scrollY;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+
+      setShowTop(y > 500);
+
+      if (barRef.current) {
+        barRef.current.style.transform = `scaleX(${max > 0 ? Math.min(y / max, 1) : 0})`;
+      }
+
+      if (heroRef.current) {
+        heroRef.current.style.setProperty("--sy", String(Math.min(y, 1000)));
+      }
+
+      ticking = false;
+    };
+
+    const onScroll = () => {
+      if (!ticking) {
+        ticking = true;
+        window.requestAnimationFrame(update);
+      }
+    };
+
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
+
+  const [featuredPost, ...otherPosts] = latestPosts;
+
   return (
-    <div className="w-full bg-[#fff7f7]">
-      {/* HERO SECTION */}
-      <section className="relative min-h-[240px] overflow-hidden border-b-2 border-l border-t border-[#e5a3a3] border-t-[#d9534f] bg-[#fff3f3]">
-        <span className="absolute left-[6%] top-6 inline-flex items-center gap-2 rounded-full bg-[#fcd5d9] px-3 py-1 text-[10px] font-semibold text-[#c81e3a]">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            width="12"
-            height="12"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path d="M12 21s-7-4.35-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.65-7 10-7 10Z" />
-          </svg>
-          HIV Awareness &amp; Community
-        </span>
+    <main className="community-home w-full overflow-x-hidden bg-[#EFD8A5] text-[#481706]">
+      <style>{FONT_IMPORT}</style>
+      <style>{PAGE_CSS}</style>
 
-        <div className="relative z-10 mx-auto flex max-w-[760px] flex-col items-center px-6 pb-8 pt-8 text-center">
-          <h1 className="text-4xl font-semibold text-[#1a1a1a] sm:text-5xl">
-            Welcome to <span className="font-bold text-[#e11d1d]">Hive</span>
-            <span className="text-[10px] text-[#1a1a1a]">.</span>
-          </h1>
-
-          <p className="mt-8 max-w-[520px] text-xs leading-relaxed text-[#8b2d2d] sm:text-[13px]">
-            A safe, supportive community dedicated to HIV education, awareness,
-            and prevention. Together, we can break stigma and build
-            understanding.
-          </p>
-
-          <Link
-            to={LEARN_PATH}
-            className="mt-9 inline-flex items-center gap-2 rounded-xl bg-[#c24545] px-9 py-3 text-lg font-black uppercase tracking-wide text-white shadow-[0_4px_0_rgba(0,0,0,0.2)] transition hover:bg-[#ad3a3a]"
-            style={{ textShadow: "2px 2px 0 rgba(0,0,0,0.45)" }}
-          >
-            Learn More
-            <span aria-hidden="true">→</span>
-          </Link>
-        </div>
-
-        <img
-          src={heroCharacter}
-          alt="HIVe mascot waving"
-          className="pointer-events-none absolute bottom-0 right-0 hidden h-[125%] w-auto max-w-[40%] object-contain object-bottom sm:block"
-        />
-      </section>
-
-      {/* CIRCLES AND INFORMATION CARDS */}
-      <section className="pb-8 pt-8">
-        <CircleRow />
-
-        <div className="mx-auto mt-10 grid max-w-[900px] grid-cols-1 gap-8 px-6 md:grid-cols-3">
-          {infoCards.map((item) => (
-            <article
-              key={item.title}
-              className={`relative flex min-h-[280px] flex-col items-center border-2 px-6 pb-4 pt-9 text-center shadow-[0_3px_6px_rgba(0,0,0,0.12)] ${item.card}`}
-            >
-              <span
-                className="absolute left-1/2 top-0 h-0 w-0 -translate-x-1/2 border-x-[31px] border-t-[20px] border-x-transparent border-t-[#c47a2b]"
-                aria-hidden="true"
-              />
-
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                width="26"
-                height="26"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className={item.iconColor}
-                aria-hidden="true"
-              >
-                {item.icon}
-              </svg>
-
-              <h3 className="mt-3 text-lg font-bold text-[#111]">
-                {item.title}
-              </h3>
-
-              <p className="mt-6 text-[15px] leading-relaxed text-[#222]">
-                {item.text}
-              </p>
-
-              <Link
-                to={item.to}
-                className="mt-auto pt-6 text-[11px] font-extrabold text-[#e11d1d] hover:underline"
-              >
-                {item.linkLabel}
-              </Link>
-            </article>
-          ))}
-        </div>
-
-        <CircleRow className="mt-10" />
-      </section>
-
-      {/* SHARE YOUR EXPERIENCE */}
-      <section
-        className="relative min-h-[540px] overflow-hidden border-t border-[#2b4a6e] pb-8 pt-[88px]"
-        style={{
-          backgroundColor: "#4f86bf",
-          backgroundImage:
-            "repeating-linear-gradient(90deg, rgba(0,0,0,0.14) 0, rgba(0,0,0,0.14) 3px, transparent 3px, transparent 190px)",
-        }}
+      {/* scroll progress bar */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed left-0 top-0 z-[60] h-1.5 w-full"
       >
-        <span className="absolute left-[8%] top-3 z-20 w-[300px] max-w-[80%] rounded-2xl bg-[#c81e1e] py-2.5 text-center text-sm font-black uppercase tracking-wide text-white shadow-[0_4px_0_rgba(0,0,0,0.4)] md:left-[37%] md:w-[340px]">
-          Share your experience!
-        </span>
-
-        {/* Dotted curve */}
-        <svg
-          className="pointer-events-none absolute left-[calc(37%+330px)] top-[30px] z-20 hidden h-[60px] w-[130px] lg:block"
-          viewBox="0 0 130 60"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path
-            d="M0 8 C 40 6, 90 16, 124 50"
-            stroke="#c81e1e"
-            strokeWidth="9"
-            strokeLinecap="round"
-            strokeDasharray="0 22"
-          />
-        </svg>
-
-        {/* Decorative pole */}
         <div
-          className="pointer-events-none absolute bottom-0 left-[79%] top-0 z-10 hidden w-[14px] border-x-2 border-[#2b2b2b] bg-[#fde8e8] md:block"
-          aria-hidden="true"
+          ref={barRef}
+          className="h-full origin-left bg-gradient-to-r from-[#F7CA60] via-[#E28D26] to-[#B2200F]"
+          style={{ transform: "scaleX(0)" }}
         />
-
-        {/* Latest community posts */}
-        <div className="relative z-20 flex flex-col gap-6 px-4 md:px-0">
-          {latestPosts.length === 0 ? (
-            <div className="mx-auto w-full max-w-[520px] rounded-xl border border-[#2b2b2b] bg-white px-5 py-6 text-center text-sm text-[#6b6b6b] shadow-[3px_3px_0_#111] md:ml-[4%] md:mr-0">
-              No posts yet. Be the first to share your experience with the
-              community.
-            </div>
-          ) : (
-            latestPosts.map((post, index) => {
-              const style =
-                categoryStyles[post.category] || categoryStyles.Others;
-
-              return (
-                <Link
-                  key={post.id}
-                  to={FEED_PATH}
-                  className={`relative block w-full rounded-xl border border-[#2b2b2b] bg-white py-2.5 pl-12 pr-10 shadow-[3px_3px_0_#111] transition hover:-translate-y-0.5 md:w-[60%] ${
-                    cardOffsets[index % cardOffsets.length]
-                  }`}
-                >
-                  <span
-                    className={`absolute -left-3 top-1/2 h-9 w-9 -translate-y-1/2 rounded-full ${style.avatar}`}
-                    aria-hidden="true"
-                  />
-
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span
-                        className={`shrink-0 rounded-full px-3 py-0.5 text-[10px] font-bold ${style.pill}`}
-                      >
-                        {post.category}
-                      </span>
-
-                      <span className="truncate text-[10px] font-semibold text-[#9f2f2f]">
-                        by: {post.author_display || "Community Member"}
-                      </span>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-3 text-[10px] text-[#444]">
-                      <span className="flex items-center gap-1">
-                        <HeartIcon />
-                        {post.likes_count ?? 0}
-                      </span>
-
-                      <span className="flex items-center gap-1">
-                        <CommentIcon />
-                        {post.comments_count ?? 0}
-                      </span>
-                    </div>
-                  </div>
-
-                  <p className="mt-1 truncate text-[10px] font-semibold text-[#a63a3a]">
-                    {post.title}
-                  </p>
-
-                  <p className="truncate text-[10px] font-bold text-[#1a1a1a]">
-                    {post.content}
-                  </p>
-
-                  <span className="absolute -bottom-2 right-3">
-                    <RibbonIcon />
-                  </span>
-                </Link>
-              );
-            })
-          )}
-        </div>
-
-        <img
-          src={latestCharacter}
-          alt="HIVe mascot carrying groceries"
-          className="pointer-events-none absolute bottom-0 right-0 z-10 hidden h-full w-auto max-w-[30%] object-contain object-bottom md:block"
-        />
-      </section>
-
-      {/* BOTTOM CIRCLES */}
-      <div className="border-t-2 border-[#555]/70 bg-[#fff7f7] py-3">
-        <CircleRow count={16} />
       </div>
 
-      {/* FOOTER */}
-      <footer className="w-full bg-[#0f0f0f] text-[#d9d9d9]">
-        <div className="mx-auto w-full max-w-[1600px] px-6 py-12 sm:px-8 lg:px-12">
-          <div className="grid grid-cols-1 gap-12 lg:grid-cols-4">
-            {/* Brand and feedback */}
-            <div className="space-y-6">
-              <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-[18px] bg-white shadow-sm">
-                  <img
-                    src={logoBg}
-                    alt="HIVe logo"
-                    className="h-8 w-8 object-contain"
-                  />
-                </div>
+      {/* ============================================================
+          1. HERO: fits the screen under the navbar
+             (house_overview1.png, hi_new.png)
+      ============================================================ */}
+      <section
+        ref={heroRef}
+        className="relative flex w-full flex-col overflow-hidden lg:h-[var(--hero-h)] lg:min-h-[600px]"
+        style={{
+          "--hero-h": `calc(100svh - ${NAV_H}px)`,
+          minHeight: `calc(100svh - ${NAV_H}px)`,
+        }}
+      >
+        {/* slow "camera" zoom on the background */}
+        <div
+          className="hive-kenburns absolute inset-0 bg-cover bg-center bg-no-repeat"
+          style={{ backgroundImage: `url(${houseOverview})` }}
+        />
 
-                <span className="font-extrabold text-white">HIVe</span>
-              </div>
+        {/* light overlays: bright and airy, only enough tint to keep text readable */}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#FFF8E6]/85 via-[#FFF3C4]/40 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/25 via-transparent to-[#EFD8A5]/30" />
+        <div className="hive-blob pointer-events-none absolute -left-24 top-10 h-80 w-80 rounded-full bg-[#F7CA60]/50 blur-3xl" />
+        <div className="hive-blob pointer-events-none absolute -right-20 bottom-24 h-80 w-80 rounded-full bg-white/50 blur-3xl" />
 
-              <p className="max-w-[320px] text-[0.9rem] leading-relaxed text-[#cfcfcf]">
-                An HIV awareness and behavioral analytics platform powered by
-                a mobile game and AI, promoting education without stigma.
-              </p>
+        {/* floating HIV logo + viruses (drift upward slightly while scrolling) */}
+        <FloatField items={heroFloat} speed={-0.14} />
 
-              <div>
-                <label
-                  htmlFor="footer-feedback"
-                  className="mb-2 block text-sm font-semibold text-[#bfbfbf]"
+        {/* ---------- Desktop character: stands on the bottom edge ---------- */}
+        <div
+          className="parallax pointer-events-none absolute bottom-0 right-[3%] z-10 hidden h-full w-[46%] items-end justify-center lg:flex xl:right-[9%] xl:w-[42%]"
+          style={{ transform: "translate3d(0, calc(var(--sy, 0) * 0.1px), 0)" }}
+        >
+          <div className="hive-enter-right flex h-[84%] w-full items-end justify-center">
+            <img
+              src={hiNew}
+              alt="HIVe character"
+              className="hive-float block h-full w-auto max-w-full object-contain object-bottom drop-shadow-[0_20px_30px_rgba(72,23,6,0.35)]"
+            />
+          </div>
+        </div>
+
+        <div className="relative z-20 mx-auto flex w-full max-w-7xl flex-1 flex-col px-5 pt-5 sm:px-10 sm:pt-7 lg:px-16 lg:pb-10 lg:pt-6">
+          {/* ---------- TOP + CENTER: chips and the welcome heading ---------- */}
+          <div className="flex flex-col items-center text-center">
+            <div
+              className="hive-pop-in glass inline-flex flex-wrap items-center justify-center gap-2 rounded-full py-1.5 pl-3 pr-3 sm:gap-3"
+              style={{ animationDelay: "0.1s" }}
+            >
+              <img
+                src={hivLogo}
+                alt="HIV awareness ribbon"
+                className="h-11 w-auto object-contain drop-shadow-[0_3px_6px_rgba(72,23,6,0.35)] sm:h-12"
+              />
+
+              {heroChips.map((chip, i) => (
+                <span
+                  key={chip.label}
+                  className={`hive-pop-in flex items-center gap-1.5 rounded-full border border-[#CA571F]/30 bg-white/70 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#B2200F] hover:border-[#B2200F] hover:bg-white sm:text-xs ${POP}`}
+                  style={{ animationDelay: `${0.3 + i * 0.12}s` }}
                 >
-                  Send your feedback here
-                </label>
-
-                <div className="flex items-center gap-3">
-                  <input
-                    id="footer-feedback"
-                    type="text"
-                    placeholder="Share your thoughts..."
-                    className="w-full rounded-full bg-[#222] px-4 py-3 text-sm text-[#ddd] placeholder:text-[#8a8a8a] focus:outline-none focus:ring-2 focus:ring-[#c24545]"
-                  />
-
-                  <button
-                    type="button"
-                    aria-label="Send feedback"
-                    title="Send feedback"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#8a1b1b] text-white shadow-md transition hover:bg-[#a72a2a]"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      width="18"
-                      height="18"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="m22 2-7 20-4-9-9-4Z" />
-                      <path d="M22 2 11 13" />
-                    </svg>
-                  </button>
-                </div>
-
-                <p className="mt-2 text-xs text-[#888]">
-                  Feedback submission is not connected yet.
-                </p>
-              </div>
+                  <svg viewBox="0 0 24 24" width="14" height="14" {...svgBase}>
+                    {chip.icon}
+                  </svg>
+                  {chip.label}
+                </span>
+              ))}
             </div>
 
-            {/* Footer navigation */}
-            <div className="lg:col-span-3">
-              <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
-                <div>
-                  <h4 className="mb-3 text-sm font-extrabold text-white">
-                    Platform
-                  </h4>
+            <h1 className="f-head mt-4 text-5xl leading-[1.05] drop-shadow-[0_4px_0_rgba(255,255,255,0.85)] sm:text-6xl lg:text-7xl">
+              <SplitText text="Welcome to HIVe." baseDelay={0.45} step={0.055} />
+            </h1>
 
-                  <ul className="space-y-2 text-[0.95rem] text-[#9f9f9f]">
-                    <li>
-                      <Link
-                        to="/"
-                        className="transition-colors hover:text-white hover:underline"
-                      >
-                        HOME
-                      </Link>
-                    </li>
+            {/* underline swoosh that draws itself */}
+            <span className="hive-underline mt-2 block h-1.5 w-40 origin-center rounded-full bg-gradient-to-r from-[#F7CA60] via-[#E28D26] to-[#B2200F] sm:w-56" />
+          </div>
 
-                    <li>
-                      <Link
-                        to={FEED_PATH}
-                        className="transition-colors hover:text-white hover:underline"
-                      >
-                        COMMUNITY
-                      </Link>
-                    </li>
+          {/* ---------- MAIN CONTENT ---------- */}
+          <div className="flex flex-1 items-center py-8 lg:py-4">
+            <div className="relative z-20 mx-auto w-full max-w-xl text-center lg:mx-0 lg:w-[50%] lg:max-w-none lg:text-left">
+              <p className="f-body hive-rise-delay-2 mx-auto max-w-xl rounded-3xl border-2 border-white/80 bg-white/55 px-5 py-4 text-base font-semibold leading-7 text-[#481706] shadow-[0_8px_24px_rgba(72,23,6,0.15)] backdrop-blur-md sm:text-lg lg:mx-0">
+                A safe and supportive space for HIV education, awareness, and
+                prevention. Together, we can break stigma, share knowledge, and
+                build a more informed community.
+              </p>
 
-                    <li>
-                      <Link
-                        to="/play"
-                        className="transition-colors hover:text-white hover:underline"
-                      >
-                        PLAY GAME
-                      </Link>
-                    </li>
+              {/* Buttons */}
+              <div className="mt-7 flex flex-col items-center justify-center gap-4 sm:flex-row sm:flex-wrap lg:justify-start">
+                <Link
+                  to={LEARN_PATH}
+                  className={`hive-pop-in btn-shine hive-ring f-head group inline-flex items-center justify-center gap-3 rounded-full border-4 border-white bg-gradient-to-b from-[#E28D26] via-[#CA571F] to-[#B2200F] px-8 py-3.5 text-lg uppercase tracking-wide text-white sm:text-xl ${POP}`}
+                  style={{ animationDelay: "1.3s" }}
+                >
+                  Explore HIVe
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#B2200F] transition-transform duration-300 group-hover:translate-x-1.5">
+                    <ArrowIcon />
+                  </span>
+                </Link>
 
-                    <li>
-                      <Link
-                        to={LEARN_PATH}
-                        className="transition-colors hover:text-white hover:underline"
-                      >
-                        LEARN HIV
-                      </Link>
-                    </li>
+                <Link
+                  to={FEED_PATH}
+                  className={`hive-pop-in f-head inline-flex items-center justify-center rounded-full border-[3px] border-[#B2200F] bg-white/70 px-7 py-3 text-base uppercase tracking-wide text-[#B2200F] shadow-[0_5px_0_rgba(72,23,6,0.2)] backdrop-blur hover:bg-[#B2200F] hover:text-white sm:text-lg ${POP}`}
+                  style={{ animationDelay: "1.45s" }}
+                >
+                  Visit Community
+                </Link>
 
-                    <li>
-                      <Link
-                        to={CLINICS_PATH}
-                        className="transition-colors hover:text-white hover:underline"
-                      >
-                        CLINIC DIRECTORY
-                      </Link>
-                    </li>
-                  </ul>
-                </div>
-
-                <div>
-                  <h4 className="mb-3 text-sm font-extrabold text-white">
-                    Resources
-                  </h4>
-
-                  <ul className="space-y-2 text-[0.95rem] text-[#9f9f9f]">
-                    <li className="opacity-60">FAQ</li>
-                    <li className="opacity-60">Data Transparency</li>
-                    <li className="opacity-60">Accessibility</li>
-                  </ul>
-                </div>
-
-                <div>
-                  <h4 className="mb-3 text-sm font-extrabold text-white">
-                    Legal
-                  </h4>
-
-                  <ul className="space-y-2 text-[0.95rem] text-[#9f9f9f]">
-                    <li className="opacity-60">Privacy Policy</li>
-                    <li className="opacity-60">Terms of Service</li>
-                    <li className="opacity-60">Contact</li>
-                  </ul>
+                <div className="hive-pop-in" style={{ animationDelay: "1.6s" }}>
+                  <ItchButton compact />
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Copyright */}
-        <div className="border-t border-[#232323] bg-[#0b0b0b] py-4">
-          <div className="mx-auto w-full max-w-[1600px] px-6 text-sm text-[#7f7f7f] sm:px-8 lg:px-12">
+        {/* ---------- Mobile / tablet character: touches the bottom edge ---------- */}
+        <div className="hive-enter-up pointer-events-none relative z-10 flex justify-center lg:hidden">
+          <img
+            src={hiNew}
+            alt="HIVe character"
+            className="hive-float block h-auto max-h-[380px] w-auto max-w-[80%] object-contain object-bottom drop-shadow-[0_20px_30px_rgba(72,23,6,0.35)] sm:max-h-[500px]"
+          />
+        </div>
+
+        {/* scroll cue */}
+        <div
+          aria-hidden="true"
+          className="hive-pop-in pointer-events-none absolute bottom-3 left-1/2 z-20 hidden -translate-x-1/2 lg:block"
+          style={{ animationDelay: "2s" }}
+        >
+          <div className="hive-bounce-down flex h-10 w-6 items-start justify-center rounded-full border-2 border-[#5F2609]/60 bg-white/40 pt-1.5 backdrop-blur">
+            <span className="hive-wheel block h-2 w-1 rounded-full bg-[#B2200F]" />
+          </div>
+        </div>
+      </section>
+
+      <Divider />
+
+      {/* ============================================================
+          2. MEET THE GAME
+      ============================================================ */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#FFF3C4] via-[#F7CA60]/60 to-[#EFAD32]/50 px-4 py-10 sm:px-6 sm:py-14 lg:px-10 lg:py-16">
+        {/* color blobs: they show through the glass */}
+        <div className="hive-blob pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-[#CA571F]/35 blur-3xl" />
+        <div className="hive-blob pointer-events-none absolute -right-24 bottom-10 h-80 w-80 rounded-full bg-[#B2200F]/25 blur-3xl" />
+        <div className="pointer-events-none absolute left-1/3 top-1/2 h-64 w-64 rounded-full bg-white/60 blur-3xl" />
+
+        <FloatField items={gameFloat} />
+
+        <div className="relative z-10 mx-auto max-w-[1400px]">
+          {/* heading */}
+          <div className="mx-auto mb-12 flex max-w-3xl flex-col items-center text-center">
+            <Reveal variant="drop">
+              <div className={`mb-5 inline-flex items-center gap-2 rounded-full border-2 border-white bg-white/80 px-4 py-2 shadow-[0_3px_0_rgba(72,23,6,0.2)] backdrop-blur ${POP}`}>
+                <span className="relative flex h-3 w-3">
+                  <span className="hive-ping absolute inline-flex h-full w-full rounded-full bg-[#B2200F]" />
+                  <span className="relative inline-flex h-3 w-3 rounded-full bg-[#B2200F]" />
+                </span>
+                <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#5F2609]">
+                  Meet the game
+                </span>
+              </div>
+            </Reveal>
+
+            <Reveal variant="pop" delay={80}>
+              <h2 className="f-head text-4xl leading-[1.05] text-[#481706] drop-shadow-[0_3px_0_rgba(255,255,255,0.85)] sm:text-5xl lg:text-6xl">
+                HIVe:{" "}
+                <span className="bg-gradient-to-r from-[#B2200F] to-[#CA571F] bg-clip-text text-transparent">
+                  Chain of Choices
+                </span>
+              </h2>
+            </Reveal>
+
+            <Reveal variant="up" delay={160}>
+              <p className="mt-5 text-base font-medium leading-8 text-[#5F2609] sm:text-lg">
+                An interactive mobile experience that uses behavioral science
+                and AI to promote HIV awareness. Make decisions, meet
+                characters, and see how every choice shapes your story and your
+                risk level.
+              </p>
+            </Reveal>
+          </div>
+
+          <div className="grid items-center gap-12 lg:grid-cols-[0.95fr_1.05fr] lg:gap-14">
+            {/* LEFT: picture collage */}
+            <Reveal variant="left">
+              <div className="relative mx-auto w-full max-w-[620px]">
+                {/* sticker */}
+                <div
+                  className="hive-float-sm absolute -left-2 -top-4 z-20 flex items-center gap-2 rounded-full border-[3px] border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-4 py-1.5 shadow-[0_5px_0_rgba(72,23,6,0.35)] sm:-left-5"
+                  style={{ "--tilt": "-6deg" }}
+                >
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#F7CA60]" />
+                  <span className="f-head text-sm text-white sm:text-base">Mobile Game</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4 sm:gap-5">
+                  <Reveal variant="flip" className="col-span-2">
+                    <div className={`group -rotate-1 overflow-hidden rounded-[26px] border-4 border-white shadow-[0_10px_0_rgba(72,23,6,0.3)] hover:rotate-0 ${POP_SOFT}`}>
+                      <img
+                        src={upperImage}
+                        alt="HIVe: Chain of Choices gameplay"
+                        loading="lazy"
+                        className="h-[200px] w-full object-cover transition-transform duration-700 group-hover:scale-110 sm:h-[290px] lg:h-[320px]"
+                      />
+                    </div>
+                  </Reveal>
+                  <Reveal variant="flip" delay={120}>
+                    <div className={`group rotate-1 overflow-hidden rounded-[22px] border-4 border-white shadow-[0_8px_0_rgba(72,23,6,0.3)] hover:rotate-0 ${POP_SOFT}`}>
+                      <img
+                        src={lowerImage}
+                        alt="HIVe: Chain of Choices scene"
+                        loading="lazy"
+                        className="h-[130px] w-full object-cover transition-transform duration-700 group-hover:scale-110 sm:h-[190px] lg:h-[200px]"
+                      />
+                    </div>
+                  </Reveal>
+                  <Reveal variant="flip" delay={240}>
+                    <div className={`group -rotate-2 overflow-hidden rounded-[22px] border-4 border-white shadow-[0_8px_0_rgba(72,23,6,0.3)] hover:rotate-0 ${POP_SOFT}`}>
+                      <img
+                        src={game2}
+                        alt="HIVe: Chain of Choices gameplay scene"
+                        loading="lazy"
+                        className="h-[130px] w-full object-cover transition-transform duration-700 group-hover:scale-110 sm:h-[190px] lg:h-[200px]"
+                      />
+                    </div>
+                  </Reveal>
+                </div>
+              </div>
+            </Reveal>
+
+            {/* RIGHT: glass feature panel */}
+            <Reveal variant="right" delay={100}>
+              <div className="glass rounded-[34px] p-4 sm:p-6 lg:p-8">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
+                  {gameFeatures.map((feature, index) => {
+                    const s = featureStyles[feature.variant];
+
+                    return (
+                      <Reveal key={feature.title} variant="flip" delay={index * 120} className="h-full">
+                        <article
+                          className={`group relative flex h-full flex-col items-center overflow-hidden rounded-[26px] border-2 border-white/90 bg-white/50 px-5 pb-6 pt-7 text-center shadow-[0_10px_0_rgba(72,23,6,0.16)] backdrop-blur-md hover:rotate-1 ${POP_SOFT}`}
+                        >
+                          <div className={`pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full blur-2xl ${s.blob}`} />
+                          <div className={`absolute inset-x-0 top-0 h-2 bg-gradient-to-r ${s.bar}`} />
+
+                          <div
+                            className={`relative flex h-[72px] w-[72px] items-center justify-center rounded-[22px] border-4 border-white shadow-md transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110 ${s.iconBox}`}
+                          >
+                            <img src={feature.icon} alt="" className="h-10 w-10 object-contain" />
+                          </div>
+
+                          <h3 className="f-head relative mt-4 text-2xl leading-none text-[#481706]">
+                            {feature.title}
+                          </h3>
+                          <p className="relative mt-2 text-sm font-medium leading-snug text-[#5F2609] sm:text-base">
+                            {feature.text}
+                          </p>
+                        </article>
+                      </Reveal>
+                    );
+                  })}
+                </div>
+
+                {/* CTA row */}
+                <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row sm:flex-wrap">
+                  <ItchButton />
+
+                  <Link
+                    to={LEARN_PATH}
+                    className={`btn-shine f-head inline-flex items-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#B2200F] to-[#481706] px-7 py-3 text-lg text-white shadow-[0_5px_0_rgba(72,23,6,0.3)] ${POP}`}
+                  >
+                    Learn About HIV
+                    <ArrowIcon />
+                  </Link>
+                </div>
+
+                <div className="mt-6 flex flex-wrap justify-center gap-2.5">
+                  {["Educational Use", "Privacy Protected", "Anonymized Data"].map((label, i) => (
+                    <Reveal key={label} variant="pop" delay={i * 90}>
+                      <span
+                        className={`flex items-center gap-2 rounded-full border-2 border-white bg-white/60 px-4 py-1.5 text-sm font-semibold text-[#5F2609] shadow-sm backdrop-blur ${POP}`}
+                      >
+                        <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#EFAD32] to-[#B2200F]" />
+                        {label}
+                      </span>
+                    </Reveal>
+                  ))}
+                </div>
+              </div>
+            </Reveal>
+          </div>
+        </div>
+      </section>
+
+      <Divider />
+
+      {/* ============================================================
+          3. COMMUNITY POST HISTORY
+      ============================================================ */}
+      <section className="relative overflow-hidden bg-[#481706] px-4 py-10 sm:px-6 sm:py-14 lg:px-10 lg:py-16">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_85%_10%,rgba(202,87,31,0.30),transparent_55%),linear-gradient(160deg,#2D1005_0%,#481706_55%,#5F2609_100%)]" />
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.12]"
+          style={{ backgroundImage: HEX_BG, backgroundSize: "56px 98px" }}
+        />
+        <div className="hive-blob pointer-events-none absolute -bottom-40 -left-20 h-96 w-96 rounded-full bg-[#CA571F]/20 blur-3xl" />
+
+        <FloatField items={postsFloat} />
+
+        <div className="relative z-10 mx-auto max-w-7xl">
+          {/* Header */}
+          <div className="mb-10 flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
+            <div className="max-w-2xl">
+              <Reveal variant="left">
+                <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#F7CA60]/40 bg-[#5F2609]/60 px-4 py-2">
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className="hive-ping absolute inline-flex h-full w-full rounded-full bg-[#F7CA60]" />
+                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#F7CA60]" />
+                  </span>
+                  <span className="text-xs font-bold uppercase tracking-[0.18em] text-[#F7CA60]">
+                    Community voices
+                  </span>
+                </div>
+              </Reveal>
+
+              <Reveal variant="left" delay={80}>
+                <h2 className="f-head text-4xl leading-[1.05] text-white sm:text-5xl lg:text-6xl">
+                  Share. Connect.{" "}
+                  <span className="bg-gradient-to-r from-[#F7CA60] via-[#EFAD32] to-[#CA571F] bg-clip-text text-transparent">
+                    Support.
+                  </span>
+                </h2>
+              </Reveal>
+
+              <Reveal variant="left" delay={160}>
+                <p className="mt-5 max-w-xl text-base leading-8 text-[#EFD8A5]/85 sm:text-lg">
+                  Every voice matters. Read real stories, ask questions, and
+                  find encouragement from members of the HIVe community.
+                </p>
+              </Reveal>
+            </div>
+
+            <Reveal variant="right">
+              <Link
+                to={FEED_PATH}
+                className={`btn-shine f-head inline-flex w-fit items-center gap-3 rounded-full border-2 border-[#F7CA60] bg-gradient-to-b from-[#F7CA60] to-[#EFAD32] px-8 py-3.5 text-xl text-[#481706] shadow-[0_6px_0_#CA571F] hover:shadow-[0_8px_0_#CA571F] ${POP}`}
+              >
+                Explore Community
+                <ArrowIcon />
+              </Link>
+            </Reveal>
+          </div>
+
+          {/* Pillars */}
+          <div className="mb-10 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {pillars.map((pillar, index) => (
+              <Reveal key={pillar.label} variant="pop" delay={index * 110}>
+                <div className={`flex items-center gap-3 rounded-2xl border border-[#EFD8A5]/20 bg-white/5 px-5 py-4 backdrop-blur-sm hover:border-[#F7CA60]/60 hover:bg-white/10 ${POP_SOFT}`}>
+                  <span className={`h-3 w-3 shrink-0 rounded-full ${pillar.dot}`} />
+                  <div>
+                    <p className="f-head text-lg leading-none text-white">{pillar.label}</p>
+                    <p className="mt-1 text-xs text-[#EFD8A5]/70">{pillar.text}</p>
+                  </div>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+
+          {/* Posts */}
+          {postsLoading ? (
+            <div className="grid gap-6 lg:grid-cols-[1.15fr_1fr]">
+              <div className="hive-skeleton h-[340px] rounded-3xl" />
+              <div className="flex flex-col gap-5">
+                <div className="hive-skeleton h-[110px] rounded-3xl" />
+                <div className="hive-skeleton h-[110px] rounded-3xl" />
+                <div className="hive-skeleton h-[110px] rounded-3xl" />
+              </div>
+            </div>
+          ) : latestPosts.length === 0 ? (
+            <Reveal variant="zoom">
+              <div className="rounded-3xl border-2 border-dashed border-[#EFD8A5]/25 bg-white/5 px-6 py-16 text-center">
+                <div className="hive-float-sm mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#F7CA60]/15 text-[#F7CA60]">
+                  <CommentIcon size={26} />
+                </div>
+
+                <h3 className="f-head mt-5 text-2xl text-white">
+                  No community posts yet
+                </h3>
+
+                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#EFD8A5]/70">
+                  Be the first to start a conversation. Community posts will
+                  appear here once members begin sharing.
+                </p>
+
+                <Link
+                  to={FEED_PATH}
+                  className={`btn-shine f-head mt-7 inline-flex items-center gap-2 rounded-full bg-[#F7CA60] px-7 py-3 text-lg text-[#481706] shadow-[0_5px_0_#CA571F] ${POP}`}
+                >
+                  Share Your Story
+                  <ArrowIcon />
+                </Link>
+              </div>
+            </Reveal>
+          ) : (
+            <div className="grid items-stretch gap-8 lg:grid-cols-[1.15fr_1fr] lg:gap-10">
+              {/* latest story */}
+              {featuredPost && (
+                <Reveal variant="flip" className="h-full">
+                  <PostCard post={featuredPost} featured />
+                </Reveal>
+              )}
+
+              {/* history timeline */}
+              {otherPosts.length > 0 && (
+                <div>
+                  <Reveal variant="right">
+                    <p className="f-head mb-4 flex items-center gap-3 text-xl text-[#F7CA60]">
+                      Recent history
+                      <span className="h-1 flex-1 rounded-full bg-gradient-to-r from-[#F7CA60]/50 to-transparent" />
+                    </p>
+                  </Reveal>
+
+                  <div className="relative space-y-5">
+                    <span className="pointer-events-none absolute bottom-6 left-[10px] top-6 w-1 rounded-full bg-gradient-to-b from-[#F7CA60] via-[#CA571F] to-[#B2200F]/40" />
+
+                    {otherPosts.map((post, index) => (
+                      <Reveal key={post.id} variant="right" delay={index * 130}>
+                        <div className="relative pl-9 sm:pl-10">
+                          <span className="hive-pulse absolute left-0 top-6 h-6 w-6 rounded-full border-4 border-[#481706] bg-gradient-to-br from-[#F7CA60] to-[#CA571F] shadow-[0_0_0_3px_rgba(247,202,96,0.35)]" />
+                          <PostCard post={post} />
+                        </div>
+                      </Reveal>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Bottom call to action */}
+          <Reveal variant="flip" delay={100} className="mt-12">
+            <div className="flex flex-col items-center justify-between gap-4 rounded-3xl border border-[#F7CA60]/30 bg-gradient-to-r from-[#5F2609]/70 to-[#B2200F]/40 px-6 py-6 text-center backdrop-blur-sm sm:flex-row sm:px-8 sm:text-left">
+              <div>
+                <p className="f-head text-2xl text-white">Have something to share?</p>
+                <p className="mt-1 text-sm text-[#EFD8A5]/80">
+                  Your experience could help someone feel less alone.
+                </p>
+              </div>
+
+              <Link
+                to={FEED_PATH}
+                className={`btn-shine f-head inline-flex shrink-0 items-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#8F2A0C] px-7 py-3 text-lg text-white shadow-[0_5px_0_rgba(0,0,0,0.35)] ${POP}`}
+              >
+                Join the Conversation
+                <ArrowIcon />
+              </Link>
+            </div>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ============================================================
+          FOOTER (same style as PublicHome, no feedback box)
+      ============================================================ */}
+      <footer className="f-body relative w-full bg-gradient-to-r from-[#2a0d04] via-[#3a1205] to-[#481706] text-white">
+        <div className="h-1.5 w-full bg-gradient-to-r from-[#EFAD32] via-[#E28D26] to-[#E60002]" />
+
+        <div className="mx-auto w-full max-w-[1600px] px-6 py-12 sm:px-8 lg:px-12">
+          <div className="grid grid-cols-1 gap-12 lg:grid-cols-4">
+            {/* Brand */}
+            <Reveal variant="left">
+              <div className="space-y-6">
+                <div
+                  className="flex h-16 w-[190px] items-center bg-gradient-to-r from-[#EFAD32] to-[#E28D26] pl-4"
+                  style={{ clipPath: "polygon(0 0, 100% 0, 84% 100%, 0 100%)" }}
+                >
+                  <img src={newLogo} alt="HIVe" className="h-14 w-auto object-contain" />
+                </div>
+
+                <p className="max-w-[340px] text-base leading-relaxed text-white/80">
+                  An HIV awareness and behavioral analytics platform powered by a
+                  mobile game and AI promoting education without stigma.
+                </p>
+              </div>
+            </Reveal>
+
+            {/* Links */}
+            <div className="lg:col-span-3">
+              <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
+                <Reveal variant="up">
+                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">
+                    Platform
+                  </h4>
+                  <ul className="space-y-2 text-base font-medium text-white">
+                    {footerLinks.map((link) => (
+                      <li key={link.to}>
+                        <Link
+                          to={link.to}
+                          className="inline-block transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
+                        >
+                          {link.label}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </Reveal>
+
+                <Reveal variant="up" delay={100}>
+                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">
+                    Resources
+                  </h4>
+                  <ul className="space-y-2 text-base font-medium text-white/80">
+                    {["FAQ", "Data Transparency", "Accessibility"].map((item) => (
+                      <li
+                        key={item}
+                        className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
+                      >
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                </Reveal>
+
+                <Reveal variant="up" delay={200}>
+                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">
+                    Legal
+                  </h4>
+                  <ul className="space-y-2 text-base font-medium text-white/80">
+                    {["Privacy Policy", "Terms of Service", "Contact"].map((item) => (
+                      <li
+                        key={item}
+                        className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
+                      >
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                </Reveal>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="border-t border-[#E28D26]/30 bg-[#1a0803] py-4">
+          <div className="mx-auto w-full max-w-[1600px] px-6 text-sm text-white/60 sm:px-8 lg:px-12">
             © 2026 HIVe. All rights reserved.
           </div>
         </div>
       </footer>
-    </div>
+
+      {/* FLOATING BACK TO TOP BUTTON */}
+      <button
+        type="button"
+        aria-label="Back to top"
+        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+        className={`f-head fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full border-4 border-[#F7CA60] bg-gradient-to-br from-[#F7CA60] to-[#EFAD32] text-3xl text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.4)] sm:bottom-8 sm:right-8 sm:h-16 sm:w-16 sm:text-4xl ${POP} ${
+          showTop
+            ? "translate-y-0 opacity-100"
+            : "pointer-events-none translate-y-6 opacity-0"
+        }`}
+      >
+        ↑
+      </button>
+    </main>
   );
 }
 
