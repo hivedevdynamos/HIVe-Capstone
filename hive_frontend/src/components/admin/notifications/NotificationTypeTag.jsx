@@ -18,6 +18,11 @@ export const TYPE_GROUP_MAP = {
     flagged_content:          "Community",
     user_disabled:            "Community",
     user_enabled:             "Community",
+    community_post_created:  "Community",
+    community_post_comment:  "Community",
+    community_post_like:     "Community",
+    community_comment_reply: "Community",
+    community_comment_like:  "Community",
 
     // Public Data
     doh_data_added:           "Public Data",

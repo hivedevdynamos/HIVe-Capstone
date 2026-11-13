@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.urls import path
 from django.urls import include
 from django.http import HttpResponse
+from .health import health, health_db
 
 def home(request):
     return HttpResponse("Welcome to HIVe!")
@@ -21,6 +22,8 @@ urlpatterns = [
     path('gameplay_data/', include('gameplay_data.urls')),
     path('dashboard/', include('dashboard.urls')),
     path("public_hive/", include("public_hive.urls")),
+    path("health", health),
+    path("health/db", health_db),
     
     path('', home, name='home'),
 ]

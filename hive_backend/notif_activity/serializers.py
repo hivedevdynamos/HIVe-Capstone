@@ -142,6 +142,11 @@ DOH_KINDS = {
     "casesagegroup": "age_group",
 }
 
+OFFICIAL_POST_KINDS = {
+    'officialpost':   'official',
+    'preventionpost': 'prevention',
+}
+
 
 class NotificationSerializer(serializers.ModelSerializer):
     notif_actor_name = serializers.SerializerMethodField()
@@ -269,6 +274,9 @@ class NotificationSerializer(serializers.ModelSerializer):
 
                 elif base == PUBLIC_DATA and model in DOH_KINDS:
                     params["kind"] = DOH_KINDS[model]
+
+                elif base == OFFICIAL_POST and model in OFFICIAL_POST_KINDS:
+                    params['kind'] = OFFICIAL_POST_KINDS[model]
 
         if not params:
             return base
