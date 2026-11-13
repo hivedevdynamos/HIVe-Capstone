@@ -25,6 +25,18 @@ class Session(models.Model):
     class Meta:
         verbose_name = "Session"
         verbose_name_plural = "Sessions"
+        indexes = [
+            # For resolve_session (no thread filter)
+            models.Index(
+                fields=["sess_token", "sess_is_active", "sess_started_at"],
+                name="sess_token_active_idx",
+            ),
+            # For save_player_demographics and get_assessment_feedback
+            models.Index(
+                fields=["sess_token", "thread", "sess_is_active", "sess_started_at"],
+                name="sess_token_thread_idx",
+            ),
+        ]
 
     def __str__(self):
         return f"Session {self.sess_nickname} ({self.sess_id})"
