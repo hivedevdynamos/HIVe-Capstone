@@ -1,77 +1,119 @@
 from corsheaders.defaults import default_headers
+from django.core.exceptions import ImproperlyConfigured
 from pathlib import Path
 from dotenv import load_dotenv
 from datetime import timedelta as _td
 import os
 
-#Base Directory
+# Base Directory
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-#load environmental variables
+# Load environment variables (.env is only used locally; Render uses dashboard env vars)
 load_dotenv(BASE_DIR / '.env')
 
-#Static files
-STATIC_URL = '/static/'
-STATIC_ROOT = BASE_DIR / 'staticfiles'
-STATICFILES_DIRS = [
-    BASE_DIR / 'static',
-]
 
-# Static files storage with WhiteNoise
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+def env_bool(name, default=False):
+    return os.environ.get(name, str(default)).strip().lower() in ('1', 'true', 'yes')
 
-#security settings
+
+def env_list(name):
+    """Comma-separated env var -> list, ignoring empty entries."""
+    return [v.strip() for v in os.environ.get(name, '').split(',') if v.strip()]
+
+
+# ---------------------------------------------------------------------------
+# Core / security
+# ---------------------------------------------------------------------------
 SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY')
-DEBUG = os.environ.get('DJANGO_DEBUG').lower() in ('1', 'true', 'yes')
-ALLOWED_HOSTS = [host.strip() for host in os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(',')]
-CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',')]
+if not SECRET_KEY:
+    raise ImproperlyConfigured('DJANGO_SECRET_KEY is not set')
+
+DEBUG = env_bool('DJANGO_DEBUG', False)
+
+# Frontend (Vercel) URL: scheme included, no trailing slash,
+# e.g. https://hivechainofchoices.app
+FRONTEND_URL = os.environ.get(
+    'FRONTEND_URL', 'http://localhost:5173' if DEBUG else ''
+).rstrip('/')
+if not FRONTEND_URL:
+    raise ImproperlyConfigured('FRONTEND_URL is not set')
+
+# e.g. api.hivechainofchoices.app (comma-separated for more than one)
+ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS')
+_render_host = os.environ.get('RENDER_EXTERNAL_HOSTNAME')  # set automatically by Render
+if _render_host:
+    ALLOWED_HOSTS.append(_render_host)
+if DEBUG:
+    ALLOWED_HOSTS += ['localhost', '127.0.0.1']
+
+# Must include the scheme, e.g. https://hivechainofchoices.app
+CSRF_TRUSTED_ORIGINS = env_list('CSRF_TRUSTED_ORIGINS') or [FRONTEND_URL]
+
+# Render terminates TLS and forwards the original protocol in this header
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
+# Shared cookie / CORS settings
+SESSION_COOKIE_SAMESITE = 'Lax'   # frontend and API share hivechainofchoices.app => same-site
+CSRF_COOKIE_SAMESITE = 'Lax'
+SESSION_COOKIE_HTTPONLY = True
+# If your frontend JS must READ the csrftoken cookie, set CSRF_COOKIE_HTTPONLY=False
+# and COOKIE_DOMAIN=.hivechainofchoices.app in Render's env vars.
+CSRF_COOKIE_HTTPONLY = env_bool('CSRF_COOKIE_HTTPONLY', True)
+CSRF_COOKIE_DOMAIN = os.environ.get('COOKIE_DOMAIN') or None
+
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_HEADERS = list(default_headers) + ['x-csrftoken']
+CORS_EXPOSE_HEADERS = ['Content-Disposition']
+
 if not DEBUG:
-    # Production settings
+    # Production
     SECURE_SSL_REDIRECT = True
+    # Don't redirect uptime pings / platform health checks
+    SECURE_REDIRECT_EXEMPT = [r'^health$', r'^health/db$']
     SECURE_HSTS_SECONDS = 31536000
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    SESSION_COOKIE_SAMESITE = 'Lax'  
     SECURE_CONTENT_TYPE_NOSNIFF = True
     X_FRAME_OPTIONS = 'DENY'
-    SECURE_BROWSER_XSS_FILTER = True
-    SECURE_CONTENT_TYPE_NOSNIFF = True
-    SESSION_COOKIE_HTTPONLY = True
-    CSRF_COOKIE_HTTPONLY = True
-    CORS_ALLOWED_ORIGINS = [
-        os.environ.get('FRONTEND_URL')
-    ]
-    CORS_ALLOW_ALL_ORIGINS = False
-    CORS_ALLOW_CREDENTIALS = True
-    CORS_ALLOW_HEADERS = list(default_headers) + [
-        'x-csrftoken',
-    ]
+    CORS_ALLOWED_ORIGINS = [FRONTEND_URL]
 else:
-    # Development settings
+    # Development
     SECURE_SSL_REDIRECT = False
     SECURE_HSTS_SECONDS = 0
     SECURE_HSTS_INCLUDE_SUBDOMAINS = False
     SECURE_HSTS_PRELOAD = False
     SESSION_COOKIE_SECURE = False
     CSRF_COOKIE_SECURE = False
-    SESSION_COOKIE_SAMESITE = 'Lax'
     SESSION_COOKIE_DOMAIN = None
-    CSRF_COOKIE_DOMAIN = None
     CORS_ALLOWED_ORIGINS = [
         "http://localhost:5173",
         "http://localhost:5175",
     ]
-    CORS_ALLOW_ALL_ORIGINS = False
-    CORS_ALLOW_CREDENTIALS = True
-    CORS_ALLOW_HEADERS = list(default_headers) + [
-        'x-csrftoken',
-    ]
 
+# ---------------------------------------------------------------------------
+# Static files (WhiteNoise)
+# ---------------------------------------------------------------------------
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATICFILES_DIRS = [
+    BASE_DIR / 'static',
+]
+
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+    },
+}
+
+# ---------------------------------------------------------------------------
 # Application
+# ---------------------------------------------------------------------------
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -121,7 +163,9 @@ MIDDLEWARE = [
     'csp.middleware.CSPMiddleware',
 ]
 
-# REST framework settings
+# ---------------------------------------------------------------------------
+# REST framework
+# ---------------------------------------------------------------------------
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'auth_system.authentication.CookieJWTAuthentication',
@@ -138,10 +182,13 @@ REST_FRAMEWORK = {
         "anon": "20/min",
         "user": "100/min",
     },
+    # Behind Render's proxy every request would otherwise share one IP, so all
+    # anonymous users would share a single 20/min bucket. Use 2 if you later put
+    # Cloudflare's proxy in front of Render.
+    "NUM_PROXIES": int(os.environ.get('NUM_PROXIES', '1')),
     "EXCEPTION_HANDLER": "auth_system.custom_exception_handler.custom_exception_handler",
 }
 
-# Simple JWT settings (tweak lifetimes as needed)
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': _td(minutes=60),
     'REFRESH_TOKEN_LIFETIME': _td(days=7),
@@ -169,47 +216,47 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'hive_backend.wsgi.application'
 
-# Database
+# ---------------------------------------------------------------------------
+# Database: Supabase TRANSACTION POOLER (port 6543)
+#   POSTGRES_HOST     = aws-0-<region>.pooler.supabase.com  (the pooler host, not db.<ref>.supabase.co)
+#   POSTGRES_USER     = postgres.<project-ref>
+#   POSTGRES_PORT     = 6543
+#   POSTGRES_SSL      = True
+# ---------------------------------------------------------------------------
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': os.environ.get('POSTGRES_DB'),
+        'NAME': os.environ.get('POSTGRES_DB', 'postgres'),
         'USER': os.environ.get('POSTGRES_USER'),
         'PASSWORD': os.environ.get('POSTGRES_PASSWORD'),
         'HOST': os.environ.get('POSTGRES_HOST'),
-        'PORT': os.environ.get('POSTGRES_PORT'),
-        'CONN_MAX_AGE': 0,
+        'PORT': os.environ.get('POSTGRES_PORT', '6543'),
+        'CONN_MAX_AGE': 0,                      # let the pooler manage connections
+        'DISABLE_SERVER_SIDE_CURSORS': True,    # required for transaction pooling
         'OPTIONS': {
-            'sslmode': 'require' if os.environ.get('POSTGRES_SSL') == 'True' else 'disable',
+            'sslmode': 'require' if env_bool('POSTGRES_SSL', False) else 'disable',
         },
     },
 }
 
-# Password validation
+# psycopg 3 uses prepared statements, which break in transaction pooling mode.
+# (psycopg2 does not support this option, so only set it when psycopg 3 is installed.)
+try:
+    import psycopg  # noqa: F401
+    DATABASES['default']['OPTIONS']['prepare_threshold'] = None
+except ImportError:
+    pass
+
+# ---------------------------------------------------------------------------
+# Auth
+# ---------------------------------------------------------------------------
 AUTH_PASSWORD_VALIDATORS = [
-    {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
-    },
+    {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
-#Localization
-LANGUAGE_CODE = 'en-us'
-TIME_ZONE = 'Asia/Manila'
-USE_I18N = True
-USE_TZ = True
-
-DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
-
-# Auth backends (Django + Guardian)
 AUTHENTICATION_BACKENDS = (
     'django.contrib.auth.backends.ModelBackend',
     'guardian.backends.ObjectPermissionBackend',
@@ -217,20 +264,19 @@ AUTHENTICATION_BACKENDS = (
 )
 
 ANONYMOUS_USER_ID = -1
+# Remember to change Site id=1's domain from example.com to api.hivechainofchoices.app
+# (Django admin -> Sites) after the first deploy.
 SITE_ID = 1
-
-FRONTEND_URL = os.environ.get('FRONTEND_URL')
 
 # Allauth account settings (email verification only)
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
-ACCOUNT_EMAIL_VERIFICATION = os.environ.get('ACCOUNT_EMAIL_VERIFICATION')
+ACCOUNT_EMAIL_VERIFICATION = os.environ.get('ACCOUNT_EMAIL_VERIFICATION', 'mandatory')
 ACCOUNT_DEFAULT_HTTP_PROTOCOL = 'http' if DEBUG else 'https'
 
 # Redirect to our custom callback that will set JWT tokens
 LOGIN_REDIRECT_URL = '/auth_system/oauth/callback/'
 
-# Social account settings
 SOCIALACCOUNT_PROVIDERS = {
     'google': {
         'SCOPE': [
@@ -249,7 +295,6 @@ SOCIALACCOUNT_PROVIDERS = {
     }
 }
 
-# Use custom allauth adapters to control email rendering and social signup behavior
 SOCIALACCOUNT_AUTO_SIGNUP = True
 SOCIALACCOUNT_EMAIL_VERIFICATION = 'none'
 SOCIALACCOUNT_QUERY_EMAIL = True
@@ -257,7 +302,9 @@ SOCIALACCOUNT_LOGIN_ON_GET = True
 ACCOUNT_ADAPTER = 'auth_system.adapters.AsyncAccountAdapter'
 SOCIALACCOUNT_ADAPTER = 'auth_system.adapters.CustomSocialAccountAdapter'
 
-# CSP settings
+# ---------------------------------------------------------------------------
+# Content Security Policy (applies to backend responses only: admin, allauth pages)
+# ---------------------------------------------------------------------------
 CONTENT_SECURITY_POLICY = {
     'DIRECTIVES': {
         'default-src': ("'self'",),
@@ -271,33 +318,65 @@ CONTENT_SECURITY_POLICY = {
         ),
         'font-src': ("'self'", 'fonts.gstatic.com'),
         'img-src': ("'self'", 'data:'),
-        'connect-src': ("'self'", os.environ.get('FRONTEND_URL')),
+        'connect-src': ("'self'", FRONTEND_URL),
     }
 }
 
-# Postmark email settings
+# ---------------------------------------------------------------------------
+# Email: Postmark over SMTP port 2525
+# Render free services block outbound ports 25, 465 and 587.
+# The sender domain must be verified in Postmark (DKIM + Return-Path DNS records).
+# ---------------------------------------------------------------------------
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = 'smtp.postmarkapp.com'
-EMAIL_PORT = 587
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '2525'))
 EMAIL_HOST_USER = os.environ.get('POSTMARK_API_TOKEN')
 EMAIL_HOST_PASSWORD = os.environ.get('POSTMARK_API_TOKEN')
 EMAIL_USE_TLS = True
-DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'zandrofrancis.delgado@ctu.edu.ph')
+EMAIL_TIMEOUT = 10  # fail fast instead of hanging a worker
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'noreply@hivechainofchoices.app')
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
+# ---------------------------------------------------------------------------
+# Third-party services
+# ---------------------------------------------------------------------------
 # Google reCAPTCHA
 RECAPTCHA_SITE_KEY = os.environ.get('RECAPTCHA_SITE_KEY')
 RECAPTCHA_SECRET_KEY = os.environ.get('RECAPTCHA_SECRET_KEY')
 RECAPTCHA_VERIFY_URL = 'https://www.google.com/recaptcha/api/siteverify'
 RECAPTCHA_MINIMUM_SCORE = 0.5
 
-# Supabase settings
+# Supabase
 SUPABASE_URL = os.environ.get('SUPABASE_URL')
 SUPABASE_SERVICE_ROLE_KEY = os.environ.get('SUPABASE_SERVICE_ROLE_KEY')
 
-# For Cron jobs
+# For cron jobs
 REPORT_GENERATION_SECRET = os.environ.get('REPORT_GENERATION_SECRET', '')
 
-# For Gemini LLM
+# Gemini LLM
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
 
-CORS_EXPOSE_HEADERS = ['Content-Disposition']
+# ---------------------------------------------------------------------------
+# Localization
+# ---------------------------------------------------------------------------
+LANGUAGE_CODE = 'en-us'
+TIME_ZONE = 'Asia/Manila'
+USE_I18N = True
+USE_TZ = True
+
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# ---------------------------------------------------------------------------
+# Logging: send errors to stdout so they show up in Render's log viewer
+# ---------------------------------------------------------------------------
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {
+        'console': {'class': 'logging.StreamHandler'},
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': os.environ.get('DJANGO_LOG_LEVEL', 'INFO'),
+    },
+}
