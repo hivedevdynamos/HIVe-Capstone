@@ -230,6 +230,9 @@ function CommunityNavbar() {
           time: notification.notif_created_at,
           read: notification.notif_is_read,
           actor: notification.notif_actor_name || "System",
+          type: notification.notif_type,
+          link: notification.notif_link,
+          clinicLink: notification.clinic_notif_link,
         }))
       );
 
@@ -380,6 +383,66 @@ function CommunityNavbar() {
       );
     } finally {
       setUpdatingNotificationId(null);
+    }
+  };
+
+  /* ================================================================ */
+  /* NOTIFICATION DESTINATION                                          */
+  /* ================================================================ */
+
+  const getNotificationDestination = (notification) => {
+    // Prefer a destination supplied by the backend.
+    const backendLink =
+      notification.link || notification.clinicLink;
+
+    if (backendLink) {
+      return backendLink;
+    }
+
+    const message = notification.message?.toLowerCase() || "";
+
+    // Prevention information notifications.
+    if (
+      notification.type === "official_post_updated" &&
+      message.includes("prevention")
+    ) {
+      return "/community";
+    }
+
+    // Other official HIV educational post notifications.
+    if (notification.type === "official_post_updated") {
+      return "/community/learn-hiv";
+    }
+
+    // Default destination.
+    return "/community";
+  };
+
+  /* ================================================================ */
+  /* HANDLE NOTIFICATION ITEM CLICK                                    */
+  /* ================================================================ */
+
+  const handleNotificationItemClick = async (notification) => {
+    if (updatingNotificationId === notification.id) {
+      return;
+    }
+
+    // Mark unread notifications as read.
+    await markNotificationAsRead(notification.id);
+
+    // Close all dropdowns.
+    setIsNotificationOpen(false);
+    setIsProfileMenuOpen(false);
+    setIsMenuOpen(false);
+
+    // Determine the destination.
+    const destination = getNotificationDestination(notification);
+
+    // Navigate to the destination.
+    if (/^https?:\/\//i.test(destination)) {
+      window.location.assign(destination);
+    } else {
+      navigate(destination);
     }
   };
 
@@ -618,13 +681,12 @@ function CommunityNavbar() {
                           key={notification.id}
                           type="button"
                           onClick={() =>
-                            markNotificationAsRead(notification.id)
+                            handleNotificationItemClick(notification)
                           }
                           disabled={
-                            notification.read ||
                             updatingNotificationId === notification.id
                           }
-                          className={`flex w-full items-start gap-3 border-b border-[#E28D26]/20 px-5 py-4 text-left transition hover:bg-[#FFF4DC] disabled:cursor-default ${
+                          className={`flex w-full items-start gap-3 border-b border-[#E28D26]/20 px-5 py-4 text-left transition hover:bg-[#FFF4DC] disabled:cursor-wait disabled:opacity-70 ${
                             notification.read
                               ? "bg-white"
                               : "bg-[#EFAD32]/10"
@@ -660,13 +722,11 @@ function CommunityNavbar() {
                               {formatNotificationTime(notification.time)}
                             </span>
 
-                            {!notification.read && (
-                              <span className="mt-2 block text-sm font-semibold text-[#8C0000]">
-                                {updatingNotificationId === notification.id
-                                  ? "Updating..."
-                                  : "Tap to mark as read"}
-                              </span>
-                            )}
+                            <span className="mt-2 block text-sm font-semibold text-[#8C0000]">
+                              {updatingNotificationId === notification.id
+                                ? "Updating..."
+                                : "Click to view"}
+                            </span>
                           </span>
                         </button>
                       ))
@@ -819,9 +879,7 @@ function CommunityNavbar() {
                 </span>
 
                 <div className="min-w-0">
-                  <p
-                    className="f-head truncate text-lg text-[#EFAD32]"
-                  >
+                  <p className="f-head truncate text-lg text-[#EFAD32]">
                     {displayName}
                   </p>
 

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
+import axios from "axios";
 import logoBg from "../../assets/new_logo.png";
 import newChar from "../../assets/new_char.png";
 import upperImage from "../../assets/game1.png";
@@ -17,8 +18,8 @@ import houseOverview from "../../assets/house_overview1.png"; // 1st section bac
 import hivLogo from "../../assets/real_HIV_logo.png"; // floating HIV logo
 import virusImg from "../../assets/learn-virus.png"; // floating virus
 import house2 from "../../assets/house2.png"; // 3rd section background
-import hiNew from "../../assets/hi_new.png"; // 4th section character
-import groupPhone from "../../assets/group_phone.png"; // 4th section character
+import hiNew from "../../assets/group_phone.png"; // 4th section character
+import groupPhone from "../../assets/hi_new.png"; // 4th section character
 
 /*
   HIVe PALETTE
@@ -37,6 +38,9 @@ const FONT_IMPORT =
 const PAGE_CSS = `
 .f-head{font-family:'Lilita One','Fredoka',cursive;letter-spacing:.02em}
 .f-body{font-family:'Fredoka',system-ui,sans-serif}
+
+/* clamp long community post text */
+.clamp-2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
 /* scroll reveal: animates IN when visible and OUT when it leaves */
 .reveal{opacity:0;transition:opacity .7s ease,transform .7s cubic-bezier(.22,1,.36,1)}
@@ -119,6 +123,71 @@ const POP_SOFT =
 
 /* honeycomb pattern for the 6th section card */
 const HEX_BG = `url("data:image/svg+xml,%3Csvg width='28' height='49' viewBox='0 0 28 49' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.35' fill-rule='nonzero'%3E%3Cpath d='M13.99 9.25l13 7.5v15l-13 7.5L1 31.75v-15l12.99-7.5zM3 17.9v12.7l10.99 6.34 11-6.35V17.9l-11-6.34L3 17.9zM0 15l12.98-7.5V0h-2v6.35L0 12.69v2.3zm0 18.5L12.98 41v8h-2v-6.85L0 35.81v-2.3zM15 0v7.5L27.99 15H28v-2.31h-.01L17 6.35V0h-2zm0 49v-8l12.99-7.5H28v2.31h-.01L17 42.15V49h-2z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`;
+
+/* ================================================================ */
+/* COMMUNITY POSTS (4th section) - real data from the database      */
+/* ================================================================ */
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
+const COMMUNITY_POSTS_URL = `${API_BASE}/public_hive/community-posts/`;
+
+/* same category colors as the Community page */
+const postTones = {
+  Awareness: {
+    tone: "from-[#FFF8E6] to-[#EFD8A5]",
+    accent: "bg-[#B2200F]",
+    badge: "from-[#B2200F] to-[#CA571F]",
+  },
+  Prevention: {
+    tone: "from-[#FFF4D6] to-[#F7CA60]/60",
+    accent: "bg-[#CA571F]",
+    badge: "from-[#CA571F] to-[#B2200F]",
+  },
+  Support: {
+    tone: "from-white to-[#EFD8A5]",
+    accent: "bg-[#5F2609]",
+    badge: "from-[#5F2609] to-[#481706]",
+  },
+  Testing: {
+    tone: "from-[#FFF1DC] to-[#EFAD32]/40",
+    accent: "bg-[#E28D26]",
+    badge: "from-[#E28D26] to-[#CA571F]",
+  },
+  General: {
+    tone: "from-[#FFFBEA] to-[#F7CA60]/50",
+    accent: "bg-[#EFAD32]",
+    badge: "from-[#EFAD32] to-[#E28D26]",
+  },
+  Others: {
+    tone: "from-white to-[#EFD8A5]/70",
+    accent: "bg-[#481706]",
+    badge: "from-[#481706] to-[#5F2609]",
+  },
+};
+
+const MAX_HOME_POSTS = 4;
+
+function timeAgo(dateString) {
+  if (!dateString) return "";
+
+  const timestamp = new Date(dateString).getTime();
+
+  if (Number.isNaN(timestamp)) return "";
+
+  const diff = Date.now() - timestamp;
+  const minutes = Math.floor(diff / 60000);
+
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+
+  const days = Math.floor(hours / 24);
+  if (days < 30) return days === 1 ? "a day ago" : `${days} days ago`;
+
+  return new Date(dateString).toLocaleDateString();
+}
 
 /* Reveal: fades/slides in when scrolled into view and back out when it leaves */
 function Reveal({ children, className = "", variant = "up", delay = 0 }) {
@@ -215,8 +284,8 @@ const communityFloat = [
 ];
 
 const resourceFloat = [
-  { src: virusImg, pos: "left-[1%] top-[5%]", size: "w-10 sm:w-16 lg:w-20", anim: "hive-drift", dur: "11s", rot: "-10deg", cls: "opacity-80" },
-  { src: hivLogo, pos: "right-[1%] bottom-[4%]", size: "w-12 sm:w-16 lg:w-24", anim: "hive-bob", dur: "7s", cls: "opacity-80" },
+  { src: virusImg, pos: "left-[1%] top-[5%]", size: "w-10 sm:w-14 lg:w-16", anim: "hive-drift", dur: "11s", rot: "-10deg", cls: "opacity-70" },
+  { src: hivLogo, pos: "right-[1%] bottom-[4%]", size: "w-10 sm:w-14 lg:w-20", anim: "hive-bob", dur: "7s", cls: "opacity-70" },
 ];
 
 const supportFloat = [
@@ -275,13 +344,6 @@ const aboutPoints = [
   "Powered by AI, HIVe adapts to your choices to provide personalized behavioral risk insights.",
 ];
 
-const posts = [
-  { tone: "from-[#FFF8E6] to-[#EFD8A5]", accent: "bg-[#CA571F]", label: "Awareness", title: "PrEP Changed My Life", body: "I want to talk about how PrEP has given me peace of mind..." },
-  { tone: "from-white to-[#F7CA60]/50", accent: "bg-[#EFAD32]", label: "Prevention", title: "PrEP Changed My Life", body: "I want to talk about how PrEP has given me peace of mind..." },
-  { tone: "from-[#FFF8E6] to-[#EFAD32]/40", accent: "bg-[#E28D26]", label: "Prevention", title: "PrEP Changed My Life", body: "I want to talk about how PrEP has given me peace of mind..." },
-  { tone: "from-white to-[#EFD8A5]", accent: "bg-[#B2200F]", label: "Awareness", title: "PrEP Changed My Life", body: "I want to talk about how PrEP has given me peace of mind..." },
-];
-
 const iconProps = {
   viewBox: "0 0 24 24",
   fill: "none",
@@ -289,14 +351,13 @@ const iconProps = {
   strokeWidth: 2,
   strokeLinecap: "round",
   strokeLinejoin: "round",
-  className: "h-8 w-8",
+  className: "h-6 w-6",
 };
 
 const resources = [
   {
     title: "HIV FACTS",
-    body: "Access accurate, easy-to-understand information about HIV, including prevention, transmission, and common myths. Stay informed to make safer and healthier decisions.",
-    tone: "from-[#F7CA60] to-[#EFD8A5]",
+    body: "Accurate, easy-to-understand information about HIV prevention, transmission, and common myths.",
     icon: (
       <svg {...iconProps}>
         <path d="M4 5a2 2 0 0 1 2-2h12v15H6a2 2 0 0 0-2 2V5z" />
@@ -306,8 +367,7 @@ const resources = [
   },
   {
     title: "SERVICES",
-    body: "Explore available health services such as testing, counseling, and support programs. Find the help you need to take action and protect your well-being.",
-    tone: "from-[#EFAD32] to-[#F7CA60]",
+    body: "Explore testing, counseling, and support programs to take action and protect your well-being.",
     icon: (
       <svg {...iconProps}>
         <path d="M12 21s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z" />
@@ -316,8 +376,7 @@ const resources = [
   },
   {
     title: "TRANSPARENCY",
-    body: "View relevant data, reports, and insights related to HIV awareness and public health efforts. Promoting openness to build trust and informed communities.",
-    tone: "from-[#E28D26] to-[#EFAD32]",
+    body: "View data, reports, and insights on HIV awareness, built on openness and trust.",
     icon: (
       <svg {...iconProps}>
         <path d="M4 20V10M10 20V4M16 20v-8M22 20H2" />
@@ -572,6 +631,11 @@ const openLogin = () => window.dispatchEvent(new Event("hive:open-public-login")
 function PublicHome() {
   const [showTop, setShowTop] = useState(false);
 
+  // 4th section: real community posts from the database.
+  const [communityPosts, setCommunityPosts] = useState([]);
+  const [isLoadingPosts, setIsLoadingPosts] = useState(true);
+  const [postsError, setPostsError] = useState("");
+
   useEffect(() => {
     document.title = "Home | HIVe";
   }, []);
@@ -582,6 +646,54 @@ function PublicHome() {
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Load the latest community posts (same endpoint as the Community page).
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchPosts = async () => {
+      if (!API_BASE) {
+        setPostsError("The backend URL is not configured.");
+        setIsLoadingPosts(false);
+        return;
+      }
+
+      try {
+        setIsLoadingPosts(true);
+
+        const response = await axios.get(COMMUNITY_POSTS_URL, {
+          withCredentials: true,
+        });
+
+        if (!isMounted) return;
+
+        const loaded = Array.isArray(response.data?.posts)
+          ? response.data.posts
+          : [];
+
+        setCommunityPosts(loaded.slice(0, MAX_HOME_POSTS));
+        setPostsError("");
+      } catch (error) {
+        console.error("Failed to load community posts for home:", error);
+
+        if (!isMounted) return;
+
+        setPostsError(
+          error.response?.status === 401 || error.response?.status === 403
+            ? "Join the community to see the latest posts."
+            : "Unable to load community posts right now."
+        );
+      } finally {
+        if (isMounted) setIsLoadingPosts(false);
+      }
+    };
+
+    fetchPosts();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   return (
@@ -892,7 +1004,7 @@ function PublicHome() {
 
       <Divider />
 
-      {/* ================= 4th SECTION (hi_new + group_phone, glued to the bottom line) ================= */}
+      {/* ================= 4th SECTION (hi_new + group_phone, REAL community posts) ================= */}
       <section
         className="relative overflow-hidden pt-12 sm:pt-14 lg:py-14"
         style={{
@@ -925,52 +1037,90 @@ function PublicHome() {
           <div className="grid w-full grid-cols-1 items-center gap-10 lg:grid-cols-[1.15fr_0.85fr]">
             <div className="relative z-10">
               <div className="flex flex-col gap-6 lg:ml-8">
-                {posts.map((item, index) => (
-                  <Reveal
-                    key={index}
-                    variant={index % 2 === 0 ? "left" : "right"}
-                    delay={index * 80}
-                    className={`w-full max-w-[700px] ${index % 2 === 0 ? "" : "sm:ml-12"}`}
-                  >
-                    <article
-                      className={`relative w-full rounded-[18px] border-2 border-[#481706] bg-gradient-to-br ${item.tone} px-5 py-4 shadow-[0_6px_0_rgba(72,23,6,0.55)] sm:px-6 ${POP_SOFT}`}
-                    >
-                      <div
-                        className={`absolute -left-3 top-1/2 h-8 w-8 -translate-y-1/2 rounded-full border-2 border-[#481706] sm:-left-5 sm:h-10 sm:w-10 ${item.accent}`}
-                      />
-                      <div className="flex items-start justify-between gap-4">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#CA571F] sm:text-sm">
-                            <span
-                              className={`rounded-full px-3 py-1 text-white ${
-                                index % 2 === 0
-                                  ? "bg-gradient-to-r from-[#B2200F] to-[#CA571F]"
-                                  : "bg-gradient-to-r from-[#E28D26] to-[#CA571F]"
-                              }`}
-                            >
-                              {item.label}
-                            </span>
-                            <span>by: Health Advocate</span>
-                          </div>
-                          <h3 className="f-head mt-2 text-xl text-[#481706] sm:text-2xl">
-                            {item.title}
-                          </h3>
-                          <p className="mt-1 max-w-[430px] text-sm font-medium leading-snug text-[#5F2609] sm:text-base">
-                            {item.body}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-3 pt-1 text-sm text-[#5F2609]">
-                          <span>♡42</span>
-                          <span>◔12</span>
-                        </div>
-                      </div>
-                      <div className="absolute bottom-[-12px] right-4 text-2xl font-bold text-[#B2200F]">⌂</div>
-                    </article>
-                  </Reveal>
-                ))}
+                {isLoadingPosts ? (
+                  <div className="w-full max-w-[700px] rounded-[18px] border-2 border-[#481706] bg-gradient-to-br from-[#FFF8E6] to-[#EFD8A5] px-6 py-10 text-center shadow-[0_6px_0_rgba(72,23,6,0.55)]">
+                    <span className="mx-auto block h-9 w-9 animate-spin rounded-full border-4 border-[#EFD8A5] border-t-[#B2200F]" />
+                    <p className="mt-3 text-sm font-semibold text-[#5F2609]">
+                      Loading community posts...
+                    </p>
+                  </div>
+                ) : postsError ? (
+                  <div className="hive-screen w-full max-w-[700px] rounded-[18px] border-2 border-[#481706] bg-gradient-to-br from-[#FFF8E6] to-[#EFD8A5] px-6 py-8 text-center shadow-[0_6px_0_rgba(72,23,6,0.55)]">
+                    <p className="f-head text-2xl text-[#B2200F]">
+                      Community posts
+                    </p>
+                    <p className="mt-2 text-sm font-semibold text-[#5F2609]">
+                      {postsError}
+                    </p>
+                  </div>
+                ) : communityPosts.length === 0 ? (
+                  <div className="hive-screen w-full max-w-[700px] rounded-[18px] border-2 border-[#481706] bg-gradient-to-br from-[#FFF8E6] to-[#EFD8A5] px-6 py-8 text-center shadow-[0_6px_0_rgba(72,23,6,0.55)]">
+                    <p className="f-head text-2xl text-[#B2200F]">
+                      No community posts yet
+                    </p>
+                    <p className="mt-2 text-sm font-semibold text-[#5F2609]">
+                      Be the first to share something with the community.
+                    </p>
+                  </div>
+                ) : (
+                  communityPosts.map((post, index) => {
+                    const style = postTones[post.category] || postTones.Others;
+                    const authorName = post.author_display || "Community Member";
+                    const likeCount = post.likes_count || 0;
+                    const commentCount =
+                      post.comments_count ?? post.comment_count ?? 0;
+
+                    return (
+                      <Reveal
+                        key={post.id}
+                        variant={index % 2 === 0 ? "left" : "right"}
+                        delay={index * 80}
+                        className={`w-full max-w-[700px] ${index % 2 === 0 ? "" : "sm:ml-12"}`}
+                      >
+                        <Link to="/public-community" className="block">
+                          <article
+                            className={`relative w-full rounded-[18px] border-2 border-[#481706] bg-gradient-to-br ${style.tone} px-5 py-4 shadow-[0_6px_0_rgba(72,23,6,0.55)] sm:px-6 ${POP_SOFT}`}
+                          >
+                            <div
+                              className={`absolute -left-3 top-1/2 h-8 w-8 -translate-y-1/2 rounded-full border-2 border-[#481706] sm:-left-5 sm:h-10 sm:w-10 ${style.accent}`}
+                            />
+                            <div className="flex items-start justify-between gap-4">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#CA571F] sm:text-sm">
+                                  <span
+                                    className={`rounded-full bg-gradient-to-r px-3 py-1 text-white ${style.badge}`}
+                                  >
+                                    {post.category || "General"}
+                                  </span>
+                                  <span>by: {authorName}</span>
+                                  {post.created_at && (
+                                    <span className="text-[#5F2609]/60">
+                                      · {timeAgo(post.created_at)}
+                                    </span>
+                                  )}
+                                </div>
+                                <h3 className="f-head clamp-2 mt-2 break-words text-xl text-[#481706] sm:text-2xl">
+                                  {post.title}
+                                </h3>
+                                <p className="clamp-2 mt-1 max-w-[430px] break-words text-sm font-medium leading-snug text-[#5F2609] sm:text-base">
+                                  {post.content}
+                                </p>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-3 pt-1 text-sm text-[#5F2609]">
+                                <span>♡{likeCount}</span>
+                                <span>◔{commentCount}</span>
+                              </div>
+                            </div>
+                            <div className="absolute bottom-[-12px] right-4 text-2xl font-bold text-[#B2200F]">⌂</div>
+                          </article>
+                        </Link>
+                      </Reveal>
+                    );
+                  })
+                )}
               </div>
 
-              <div className="mt-10 flex justify-center lg:ml-[180px]">
+              <div className="mt-10 flex flex-wrap items-center justify-center gap-4 lg:ml-[120px] lg:justify-start">
                 <button
                   type="button"
                   onClick={openLogin}
@@ -978,6 +1128,13 @@ function PublicHome() {
                 >
                   JOIN COMMUNITY ▶
                 </button>
+
+                <Link
+                  to="/public-community"
+                  className={`f-head rounded-full border-2 border-white bg-white/90 px-7 py-3 text-lg text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.35)] hover:bg-[#F7CA60] ${POP}`}
+                >
+                  View all posts
+                </Link>
               </div>
             </div>
           </div>
@@ -1001,68 +1158,54 @@ function PublicHome() {
 
       <Divider />
 
-      {/* ================= 5th SECTION ================= */}
-      <section className="relative w-full overflow-hidden bg-gradient-to-b from-[#EFD8A5] to-[#F7CA60]/70 py-12 sm:py-14">
+      {/* ================= 5th SECTION (compact) ================= */}
+      <section className="relative w-full overflow-hidden bg-gradient-to-b from-[#EFD8A5] to-[#F7CA60]/70 py-8 sm:py-10">
         <FloatField items={resourceFloat} />
 
-        <div className="relative z-10 mx-auto w-full max-w-none px-3 sm:px-5 lg:px-8">
+        <div className="relative z-10 mx-auto w-full max-w-[1100px] px-3 sm:px-5 lg:px-8">
           <Reveal variant="zoom">
-            <div className="w-full rounded-[22px] border-[6px] border-[#EFAD32] bg-gradient-to-b from-white to-[#FFF4D6] px-4 py-8 shadow-[0_10px_0_rgba(72,23,6,0.2)] sm:px-8 lg:px-10 lg:py-10">
+            <div className="w-full rounded-[20px] border-4 border-[#EFAD32] bg-gradient-to-b from-white to-[#FFF4D6] px-4 py-5 shadow-[0_6px_0_rgba(72,23,6,0.2)] sm:px-6 lg:px-8 lg:py-6">
               {/* HEADER */}
-              <div className="flex flex-col items-center gap-3 text-center">
-                {/* MAIN TITLE */}
-                <h2 className="f-head bg-gradient-to-r from-[#B2200F] to-[#CA571F] bg-clip-text text-4xl leading-tight text-transparent sm:text-5xl lg:text-6xl">
+              <div className="flex flex-col items-center gap-1 text-center">
+                <h2 className="f-head bg-gradient-to-r from-[#B2200F] to-[#CA571F] bg-clip-text text-3xl leading-tight text-transparent sm:text-4xl">
                   CHAIN OF CHOICES
                 </h2>
 
-                <p className="text-base font-semibold text-[#481706] sm:text-xl">
-                  -- HIVe connects gameplay with real-world health support --
+                <p className="text-sm font-semibold text-[#481706] sm:text-base">
+                  HIVe connects gameplay with real-world health support
                 </p>
-
-                {/* DECORATIVE DOTS */}
-                <div className="mt-1 flex items-center justify-center gap-2 sm:gap-3">
-                  {[...Array(8)].map((_, index) => (
-                    <div
-                      key={index}
-                      className="hive-pulse h-5 w-5 rounded-full border border-[#CA571F] bg-gradient-to-b from-[#F7CA60] to-[#EFAD32] shadow-[0_4px_0_rgba(72,23,6,0.25)] sm:h-8 sm:w-8"
-                      style={{ animationDelay: `${index * 140}ms` }}
-                    />
-                  ))}
-                </div>
               </div>
 
               {/* RESOURCE CARDS */}
-              <div className="mt-8 grid gap-5 md:grid-cols-3 lg:gap-6">
+              <div className="mt-5 grid gap-3 md:grid-cols-3 lg:gap-4">
                 {resources.map((item, i) => (
-                  <Reveal key={item.title} delay={i * 120} className="h-full">
+                  <Reveal key={item.title} delay={i * 100} className="h-full">
                     <article
-                      className={`group flex h-full flex-col items-center rounded-[14px] border-2 border-white/60 bg-gradient-to-b px-5 py-6 text-center shadow-[0_5px_0_rgba(72,23,6,0.25)] ${POP_SOFT} ${
+                      className={`group flex h-full flex-col rounded-[14px] border-2 border-white/70 bg-gradient-to-b px-4 py-4 shadow-[0_4px_0_rgba(72,23,6,0.22)] ${POP_SOFT} ${
                         i === 0
-                          ? "from-[#E6CE2B] to-[#D8BD20]"
+                          ? "from-[#F7DC5C] to-[#EBCB38]"
                           : i === 1
                             ? "from-[#CFE0E2] to-[#B9D1D4]"
                             : "from-[#F3E6A1] to-[#EFD88A]"
                       }`}
                     >
-                      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/60 text-[#B2200F] shadow-sm transition-transform duration-300 group-hover:rotate-6 group-hover:scale-110">
-                        {item.icon}
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/70 text-[#B2200F] shadow-sm transition-transform duration-300 group-hover:rotate-6 group-hover:scale-110">
+                          {item.icon}
+                        </div>
+
+                        <h3 className="f-head text-xl uppercase text-[#481706]">
+                          {item.title}
+                        </h3>
                       </div>
 
-                      <div className="mt-4 text-sm text-[#5F2609]/70">
-                        Navigate to
-                      </div>
-
-                      <h3 className="f-head mt-1 text-2xl uppercase text-[#481706]">
-                        {item.title}
-                      </h3>
-
-                      <p className="mx-auto mt-3 max-w-[340px] flex-1 text-base leading-relaxed text-[#5F2609]">
+                      <p className="mt-2 flex-1 text-sm leading-snug text-[#5F2609]">
                         {item.body}
                       </p>
 
                       <button
                         type="button"
-                        className={`btn-shine f-head mt-5 rounded-[12px] bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-8 py-2.5 text-xl text-white shadow-[0_5px_0_rgba(72,23,6,0.35)] ${POP}`}
+                        className={`btn-shine f-head mt-3 self-start rounded-[10px] bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-5 py-1.5 text-base text-white shadow-[0_3px_0_rgba(72,23,6,0.35)] ${POP}`}
                       >
                         EXPLORE ➊
                       </button>
@@ -1071,43 +1214,38 @@ function PublicHome() {
                 ))}
               </div>
 
-              {/* DASHBOARD INSIGHTS */}
-              <Reveal className="mt-6">
-                <div
-                  className={`rounded-[14px] bg-gradient-to-r from-[#EFD8A5] to-[#F7CA60]/60 px-4 py-5 shadow-[0_5px_0_rgba(72,23,6,0.18)] sm:px-6 ${POP_SOFT}`}
-                >
-                  <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="flex items-center gap-4">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[8px] bg-gradient-to-br from-[#B2200F] to-[#481706] text-xl text-white shadow-sm">
-                        ▥
-                      </div>
-
-                      <div>
-                        <h3 className="f-head text-2xl text-[#481706]">
-                          Dashboard Insights
-                        </h3>
-
-                        <p className="mt-1 max-w-[900px] text-sm leading-relaxed text-[#5F2609] sm:text-base">
-                          Aggregated data powers our public dashboard, providing valuable insights for public health
-                          awareness, research, and prevention strategies—all while maintaining complete user privacy.
-                        </p>
-                      </div>
+              {/* DASHBOARD INSIGHTS (compact strip) */}
+              <Reveal className="mt-4">
+                <div className="flex flex-col gap-3 rounded-[12px] bg-gradient-to-r from-[#EFD8A5] to-[#F7CA60]/60 px-4 py-3 shadow-[0_3px_0_rgba(72,23,6,0.18)] lg:flex-row lg:items-center lg:justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-gradient-to-br from-[#B2200F] to-[#481706] text-base text-white shadow-sm">
+                      ▥
                     </div>
 
-                    <div className="rounded-[10px] bg-white px-4 py-3 shadow-sm">
-                      <div className="space-y-1 text-sm font-medium text-[#481706]">
-                        {[
-                          "Risk Distribution",
-                          "Behavioral Patterns",
-                          "Demographic Trends",
-                        ].map((t) => (
-                          <div key={t} className="flex items-center gap-2">
-                            <span className="h-3 w-3 rounded-full bg-gradient-to-br from-[#EFAD32] to-[#CA571F]" />
-                            {t}
-                          </div>
-                        ))}
-                      </div>
+                    <div>
+                      <h3 className="f-head text-lg text-[#481706]">
+                        Dashboard Insights
+                      </h3>
+                      <p className="text-xs leading-snug text-[#5F2609] sm:text-sm">
+                        Aggregated, privacy-safe data powers our public dashboard for awareness, research, and prevention.
+                      </p>
                     </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      "Risk Distribution",
+                      "Behavioral Patterns",
+                      "Demographic Trends",
+                    ].map((t) => (
+                      <span
+                        key={t}
+                        className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#481706] shadow-sm"
+                      >
+                        <span className="h-2 w-2 rounded-full bg-gradient-to-br from-[#EFAD32] to-[#CA571F]" />
+                        {t}
+                      </span>
+                    ))}
                   </div>
                 </div>
               </Reveal>

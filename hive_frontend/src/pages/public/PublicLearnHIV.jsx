@@ -966,25 +966,11 @@ function PublicLearnHIV({
               </p>
 
               <div>
-                <label
-                  htmlFor="footer-feedback"
-                  className="f-head mb-2 block text-base tracking-wide text-[#E28D26]"
-                >
-                  Send your feedback here
-                </label>
+          
 
                 <div className="flex items-center gap-3">
-                  <input
-                    id="footer-feedback"
-                    placeholder="feedback modal"
-                    className="w-full rounded-full border border-[#E28D26]/40 bg-[#2a0d04]/70 px-4 py-2.5 text-sm text-white placeholder:text-white/50 focus:border-[#E28D26] focus:outline-none"
-                  />
-
-                  <button
-                    type="button"
-                    aria-label="Send feedback"
-                    className={`h-9 w-9 shrink-0 rounded-full border-2 border-[#E60002] bg-[#7a0a0a]/50 shadow-md hover:bg-[#E60002] ${POP} hover:scale-110`}
-                  />
+                  
+                  
                 </div>
               </div>
             </div>

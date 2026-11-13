@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from "react";
 import { X, Trash2, Plus } from "lucide-react";
 
@@ -6,7 +7,9 @@ import ImageUploadField from "./ImageUploadFeild.jsx";
 import PreventionPostSectionNewModal from "./PreventionPostSectionNewModal.jsx";
 import getErrorMessage from "../../../services/admin/getErrorMessage.js";
 
-const LABEL = "block text-xs font-bold uppercase tracking-wide text-[#8A1B1B]";
+const LABEL =
+    "block text-xs font-bold uppercase tracking-wide text-[#8A1B1B]";
+
 const INPUT =
     "w-full rounded-lg border border-[#EAD8D8] bg-white px-3 py-2.5 text-sm text-[#333] placeholder-[#aaa] focus:outline-none focus:ring-2 focus:ring-[#8A1B1B] disabled:opacity-60";
 
@@ -14,11 +17,25 @@ function PreventionPostModal({
     isOpen,
     post,
     sections = [],
+    activePublicCount = 0,
+    publicLimit = 4,
     onClose,
     onSaved,
     onSectionCreated,
 }) {
     const isEditing = Boolean(post);
+
+    const publicCount = Number(activePublicCount);
+    const limit = Number(publicLimit);
+
+    const limitReached = publicCount >= limit;
+
+    // An already active post can still be edited.
+    const editingAlreadyActive =
+        isEditing && post.prevpost_status === "active";
+
+    const canPublish =
+        !limitReached || editingAlreadyActive;
 
     const [sectionId, setSectionId] = useState("");
     const [title, setTitle] = useState("");
@@ -35,7 +52,16 @@ function PreventionPostModal({
         (section) => section.prevsection_status === "active"
     );
 
-    // Reset / prefill whenever the modal opens.
+    /*
+     * INITIALIZE FORM
+     *
+     * Important:
+     * Do not include activePublicCount or publicLimit
+     * in the dependency array.
+     *
+     * Otherwise, changing the public count while the
+     * modal is open could reset the Admin's unsaved form.
+     */
     useEffect(() => {
         if (!isOpen) return;
 
@@ -47,7 +73,9 @@ function PreventionPostModal({
 
             setLines(
                 post.lines?.length
-                    ? post.lines.map((line) => line.prevline_content || "")
+                    ? post.lines.map(
+                          (line) => line.prevline_content || ""
+                      )
                     : [""]
             );
         } else {
@@ -59,7 +87,15 @@ function PreventionPostModal({
 
             setTitle("");
             setImage(null);
-            setPostStatus("active");
+
+            // When all public slots are occupied,
+            // new posts should default to inactive.
+            setPostStatus(
+                Number(activePublicCount) >= Number(publicLimit)
+                    ? "inactive"
+                    : "active"
+            );
+
             setLines([""]);
         }
 
@@ -67,36 +103,45 @@ function PreventionPostModal({
         setSaving(false);
         setSectionModalOpen(false);
 
-        // The form should reset only when the modal or post changes.
+        // Intentionally initialize only when opening
+        // the modal or changing the selected post.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen, post]);
 
     if (!isOpen) return null;
 
-    // Preserve the existing section when editing,
-    // even if that section has already been deactivated.
     const currentSection = sections.find(
         (section) => String(section.prevsection_id) === sectionId
     );
 
     const sectionOptions =
-        currentSection && currentSection.prevsection_status !== "active"
+        currentSection &&
+        currentSection.prevsection_status !== "active"
             ? [currentSection, ...activeSections]
             : activeSections;
 
-    // Handle newly created section.
+    /* --------------------------------------------------
+       SECTION HANDLERS
+    -------------------------------------------------- */
+
     const handleSectionCreated = (newSection) => {
         if (newSection?.prevsection_id) {
             setSectionId(String(newSection.prevsection_id));
         }
 
-        // Ask the parent to refresh its React Query sections list.
         onSectionCreated?.(newSection);
     };
 
-    // Line handlers
+    /* --------------------------------------------------
+       CONTENT LINE HANDLERS
+    -------------------------------------------------- */
+
     const handleLineChange = (index, value) => {
-        setLines((prev) => prev.map((line, i) => (i === index ? value : line)));
+        setLines((prev) =>
+            prev.map((line, i) =>
+                i === index ? value : line
+            )
+        );
     };
 
     const handleAddLine = () => {
@@ -106,10 +151,15 @@ function PreventionPostModal({
     const handleDeleteLine = (index) => {
         if (lines.length === 1) return;
 
-        setLines((prev) => prev.filter((_, i) => i !== index));
+        setLines((prev) =>
+            prev.filter((_, i) => i !== index)
+        );
     };
 
-    // Save
+    /* --------------------------------------------------
+       SAVE POST
+    -------------------------------------------------- */
+
     const handleSave = async () => {
         setError("");
 
@@ -122,7 +172,8 @@ function PreventionPostModal({
         }
 
         const selectedSection = sectionOptions.find(
-            (section) => String(section.prevsection_id) === sectionId
+            (section) =>
+                String(section.prevsection_id) === sectionId
         );
 
         if (!selectedSection) {
@@ -148,15 +199,37 @@ function PreventionPostModal({
             return;
         }
 
+        /*
+         * PUBLIC LIMIT VALIDATION
+         *
+         * Existing active posts may still be edited.
+         * New active posts and inactive-to-active changes
+         * are blocked when the public limit is reached.
+         *
+         * Django independently enforces this restriction.
+         */
+        if (
+            postStatus === "active" &&
+            limitReached &&
+            !editingAlreadyActive
+        ) {
+            setError(
+                `The public Prevention post limit of ${limit} has been reached. Deactivate an existing active post before publishing another. You can still save this post as inactive.`
+            );
+            return;
+        }
+
         setSaving(true);
 
         try {
             const text = cleanedLines.join("\n");
 
-            const lineObjects = cleanedLines.map((line, index) => ({
-                prevline_order: index + 1,
-                prevline_content: line,
-            }));
+            const lineObjects = cleanedLines.map(
+                (line, index) => ({
+                    prevline_order: index + 1,
+                    prevline_content: line,
+                })
+            );
 
             if (isEditing) {
                 const postData = {
@@ -166,11 +239,17 @@ function PreventionPostModal({
                     prevpost_status: postStatus,
                 };
 
-                if (Number(sectionId) !== Number(post.prevpost_section)) {
+                if (
+                    Number(sectionId) !==
+                    Number(post.prevpost_section)
+                ) {
                     postData.prevpost_section = Number(sectionId);
                 }
 
-                await preventionPostService.updatePost(post.prevpost_id, postData);
+                await preventionPostService.updatePost(
+                    post.prevpost_id,
+                    postData
+                );
 
                 await preventionPostService.updateLines(
                     post.prevpost_id,
@@ -189,20 +268,32 @@ function PreventionPostModal({
 
             onSaved();
         } catch (err) {
-            console.error("Error saving prevention post:", err);
+            console.error(
+                "Error saving prevention post:",
+                err
+            );
 
-            setError(getErrorMessage(err, "Failed to save prevention post."));
+            setError(
+                getErrorMessage(
+                    err,
+                    "Failed to save prevention post."
+                )
+            );
         } finally {
             setSaving(false);
         }
     };
+
+    /* --------------------------------------------------
+       RENDER
+    -------------------------------------------------- */
 
     return (
         <>
             <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4">
                 <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-[#EAD8D8] bg-white shadow-2xl">
 
-                    {/* Header */}
+                    {/* HEADER */}
                     <div className="flex flex-shrink-0 items-center justify-between rounded-t-xl border-b border-[#EAD8D8] bg-[#FDF1F1] px-6 py-4">
                         <div>
                             <h3 className="text-lg font-extrabold uppercase tracking-wide text-[#8A1B1B]">
@@ -226,13 +317,66 @@ function PreventionPostModal({
                         </button>
                     </div>
 
-                    {/* Body */}
+                    {/* BODY */}
                     <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
 
-                        {/* 1. Prevention Section */}
+                        {/* PUBLIC LIMIT NOTICE */}
+                        <div
+                            className={`rounded-lg border px-4 py-3 ${
+                                limitReached
+                                    ? "border-red-200 bg-red-50"
+                                    : "border-green-200 bg-green-50"
+                            }`}
+                        >
+                            <div className="flex items-center justify-between gap-3">
+                                <div>
+                                    <p className="text-xs font-bold uppercase tracking-wide text-[#8A1B1B]">
+                                        Public Publishing Limit
+                                    </p>
+
+                                    <p className="mt-1 text-xs text-[#666]">
+                                        {publicCount} of {limit} active public posts
+                                    </p>
+                                </div>
+
+                                <p className="text-xl font-extrabold text-[#8A1B1B]">
+                                    {publicCount}/{limit}
+                                </p>
+                            </div>
+
+                            <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#F8D7D7]">
+                                <div
+                                    className="h-full rounded-full bg-[#8A1B1B] transition-all duration-300"
+                                    style={{
+                                        width: `${
+                                            limit > 0
+                                                ? Math.min(
+                                                      (publicCount / limit) * 100,
+                                                      100
+                                                  )
+                                                : 0
+                                        }%`,
+                                    }}
+                                />
+                            </div>
+
+                            {limitReached ? (
+                                <p className="mt-2 text-xs font-semibold text-red-700">
+                                    The public limit is full. You can still save inactive posts, but cannot publish another post until an existing active post is deactivated.
+                                </p>
+                            ) : (
+                                <p className="mt-2 text-xs font-semibold text-green-700">
+                                    {Math.max(limit - publicCount, 0)} public publishing slot(s) available.
+                                </p>
+                            )}
+                        </div>
+
+                        {/* SECTION */}
                         <div className="space-y-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <label className={LABEL}>Prevention Section</label>
+                                <label className={LABEL}>
+                                    Prevention Section
+                                </label>
 
                                 <button
                                     type="button"
@@ -247,11 +391,15 @@ function PreventionPostModal({
 
                             <select
                                 value={sectionId}
-                                onChange={(e) => setSectionId(e.target.value)}
+                                onChange={(e) =>
+                                    setSectionId(e.target.value)
+                                }
                                 disabled={saving}
                                 className={INPUT}
                             >
-                                <option value="">Select a prevention section</option>
+                                <option value="">
+                                    Select a prevention section
+                                </option>
 
                                 {sectionOptions.map((section) => (
                                     <option
@@ -280,10 +428,12 @@ function PreventionPostModal({
                             )}
                         </div>
 
-                        {/* 2. Title */}
+                        {/* TITLE */}
                         <div className="space-y-2">
                             <div className="flex items-center justify-between">
-                                <label className={LABEL}>Post Title</label>
+                                <label className={LABEL}>
+                                    Post Title
+                                </label>
 
                                 <span className="text-[10px] text-[#999]">
                                     {title.length}/255
@@ -293,7 +443,9 @@ function PreventionPostModal({
                             <input
                                 type="text"
                                 value={title}
-                                onChange={(e) => setTitle(e.target.value)}
+                                onChange={(e) =>
+                                    setTitle(e.target.value)
+                                }
                                 placeholder="Enter post title..."
                                 maxLength={255}
                                 disabled={saving}
@@ -301,19 +453,24 @@ function PreventionPostModal({
                             />
                         </div>
 
-                        {/* 3. Optional image */}
+                        {/* IMAGE */}
                         <ImageUploadField
                             value={image}
                             onChange={setImage}
                             disabled={saving}
                         />
 
-                        {/* 4. Content lines */}
+                        {/* CONTENT LINES */}
                         <div className="space-y-3">
-                            <label className={LABEL}>Post Content</label>
+                            <label className={LABEL}>
+                                Post Content
+                            </label>
 
                             {lines.map((line, index) => (
-                                <div key={index} className="flex items-start gap-3">
+                                <div
+                                    key={index}
+                                    className="flex items-start gap-3"
+                                >
                                     <span className="mt-1 min-w-[52px] flex-shrink-0 rounded-lg border border-[#EAD8D8] bg-[#F8D7D7] px-2 py-1.5 text-center text-xs font-bold text-[#8A1B1B]">
                                         LINE {index + 1}
                                     </span>
@@ -321,7 +478,10 @@ function PreventionPostModal({
                                     <textarea
                                         value={line}
                                         onChange={(e) =>
-                                            handleLineChange(index, e.target.value)
+                                            handleLineChange(
+                                                index,
+                                                e.target.value
+                                            )
                                         }
                                         placeholder="Write text here..."
                                         rows={3}
@@ -331,8 +491,12 @@ function PreventionPostModal({
 
                                     <button
                                         type="button"
-                                        onClick={() => handleDeleteLine(index)}
-                                        disabled={lines.length === 1 || saving}
+                                        onClick={() =>
+                                            handleDeleteLine(index)
+                                        }
+                                        disabled={
+                                            lines.length === 1 || saving
+                                        }
                                         className="mt-1 flex-shrink-0 rounded-lg p-1.5 transition hover:bg-[#F8D7D7] disabled:cursor-not-allowed disabled:opacity-30"
                                         title="Delete line"
                                     >
@@ -352,35 +516,52 @@ function PreventionPostModal({
                             </button>
                         </div>
 
-                        {/* 5. Status */}
+                        {/* STATUS */}
                         <div className="space-y-2">
-                            <label className={LABEL}>Post Status</label>
+                            <label className={LABEL}>
+                                Post Status
+                            </label>
 
                             <select
                                 value={postStatus}
-                                onChange={(e) => setPostStatus(e.target.value)}
+                                onChange={(e) =>
+                                    setPostStatus(e.target.value)
+                                }
                                 disabled={saving}
                                 className={INPUT}
                             >
-                                <option value="active">Active</option>
-                                <option value="inactive">Inactive</option>
+                                <option
+                                    value="active"
+                                    disabled={!canPublish}
+                                >
+                                    Active
+                                    {!canPublish
+                                        ? " (Public limit reached)"
+                                        : ""}
+                                </option>
+
+                                <option value="inactive">
+                                    Inactive
+                                </option>
                             </select>
 
                             <p className="text-xs text-[#a05a5a]">
-                                Active posts will be visible on the public page.
-                                Inactive posts will only be visible in Admin.
+                                Active posts can appear on the public page.
+                                Inactive posts are only visible in Admin.
                             </p>
                         </div>
 
-                        {/* Error */}
+                        {/* ERROR */}
                         {error && (
                             <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2">
-                                <p className="text-xs text-red-700">{error}</p>
+                                <p className="text-xs text-red-700">
+                                    {error}
+                                </p>
                             </div>
                         )}
                     </div>
 
-                    {/* Footer */}
+                    {/* FOOTER */}
                     <div className="flex flex-shrink-0 items-center justify-end gap-3 rounded-b-xl border-t border-[#EAD8D8] bg-[#FFF9F9] px-6 py-4">
                         <button
                             type="button"
@@ -395,15 +576,16 @@ function PreventionPostModal({
                             type="button"
                             onClick={handleSave}
                             disabled={
-                                saving || (!isEditing && activeSections.length === 0)
+                                saving ||
+                                (!isEditing && activeSections.length === 0)
                             }
                             className="rounded-lg bg-[#8A1B1B] px-6 py-2 text-sm font-semibold text-white transition hover:bg-[#6d1515] disabled:opacity-50"
                         >
                             {saving
                                 ? "Saving..."
                                 : isEditing
-                                    ? "Save Changes"
-                                    : "Save New Post"}
+                                  ? "Save Changes"
+                                  : "Save New Post"}
                         </button>
                     </div>
                 </div>

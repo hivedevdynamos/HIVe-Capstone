@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -6,7 +7,6 @@ import {
     Pencil,
     Layers,
     X,
-    RefreshCw,
 } from "lucide-react";
 
 import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
@@ -20,17 +20,8 @@ import ConfirmModal from "../shared/ConfirmModal.jsx";
 import getErrorMessage from "../../../services/admin/getErrorMessage.js";
 
 /* -------------------------------------------------------------------------- */
-/* CONSTANTS  (colors taken from the Admin Accounts screen)                   */
+/* CONSTANTS                                                                  */
 /* -------------------------------------------------------------------------- */
-/*
-    Maroon (primary)   #8A1B1B   hover #6d1515
-    Soft pink chip     #F8D7D7
-    Coral pill button  #F26B6B   hover #E25555
-    Active green       #2E7D3A   hover #256331
-    Inactive grey      #777777
-    Card border        #EAD8D8
-    Card header tint   #FDF1F1
-*/
 
 const STATUS_BADGE = {
     active: "bg-[#2E7D3A] text-white px-3 py-0.5 rounded-full text-xs font-semibold",
@@ -40,31 +31,30 @@ const STATUS_BADGE = {
 const PUBLIC_PAGE_URL =
     import.meta.env.VITE_PUBLIC_URL || "/learn";
 
-// Big maroon button (NEW POST / NEW PREVENTION POST)
 const BTN_PRIMARY =
     "inline-flex items-center justify-center gap-2 rounded-lg bg-[#8A1B1B] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#6d1515] disabled:cursor-not-allowed disabled:opacity-50";
 
-// Soft pink button (View Public Page)
 const BTN_SOFT =
     "inline-flex items-center justify-center gap-2 rounded-lg border border-[#EAD8D8] bg-[#F8D7D7] px-4 py-2 text-sm font-semibold text-[#8A1B1B] transition hover:bg-[#f2c4c4]";
 
-// Small coral pill (same look as the "View" button in Accounts)
 const PILL_BASE =
     "inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-1 text-xs font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-50";
+
 const PILL_CORAL = `${PILL_BASE} bg-[#F26B6B] hover:bg-[#E25555]`;
 const PILL_GREEN = `${PILL_BASE} bg-[#2E7D3A] hover:bg-[#256331]`;
 const PILL_GREY = `${PILL_BASE} bg-[#777777] hover:bg-[#5f5f5f]`;
 
 const CARD = "overflow-hidden rounded-xl border border-[#EAD8D8] bg-white shadow-sm";
+
 const CARD_HEADER =
     "flex flex-wrap items-center justify-between gap-3 border-b border-[#EAD8D8] bg-[#FDF1F1] px-5 py-3";
+
 const CARD_FOOTER = "border-t border-[#EAD8D8] bg-[#FFF9F9] px-5 py-2";
 
 /* -------------------------------------------------------------------------- */
 /* SMALL SHARED PIECES                                                        */
 /* -------------------------------------------------------------------------- */
 
-// Small thumbnail that sits on the LEFT of the text
 function PostMedia({ src, type, alt }) {
     if (!src) return null;
 
@@ -87,7 +77,6 @@ function PostMedia({ src, type, alt }) {
     );
 }
 
-// [IMAGE] TEXT layout
 function PostBody({ media, children }) {
     return (
         <div className="flex items-start gap-4 px-5 py-4">
@@ -104,7 +93,9 @@ function PostFooter({ updatedBy, updatedAt }) {
         <div className={CARD_FOOTER}>
             <p className="text-xs text-[#999]">
                 Last updated by{" "}
-                <span className="font-semibold text-[#8A1B1B]">{updatedBy}</span>
+                <span className="font-semibold text-[#8A1B1B]">
+                    {updatedBy}
+                </span>
                 {updatedAt && <> &bull; {formatDate(updatedAt)}</>}
             </p>
         </div>
@@ -115,8 +106,12 @@ function SectionTitle({ title, subtitle, children }) {
     return (
         <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-                <h1 className="text-2xl font-bold text-[#8A1B1B]">{title}</h1>
-                <p className="mt-1 text-sm text-[#a05a5a]">{subtitle}</p>
+                <h1 className="text-2xl font-bold text-[#8A1B1B]">
+                    {title}
+                </h1>
+                <p className="mt-1 text-sm text-[#a05a5a]">
+                    {subtitle}
+                </p>
             </div>
             {children}
         </div>
@@ -128,6 +123,7 @@ function SectionTitle({ title, subtitle, children }) {
 /* -------------------------------------------------------------------------- */
 
 function OfficialPostList() {
+
     /* ------------------------- OFFICIAL POST STATE ------------------------ */
 
     const [selectedPost, setSelectedPost] = useState(null);
@@ -139,8 +135,6 @@ function OfficialPostList() {
     const [selectedPreventionPost, setSelectedPreventionPost] = useState(null);
     const [preventionModalOpen, setPreventionModalOpen] = useState(false);
 
-    // One confirm dialog for both "toggle post" and "toggle section"
-    // shape: { kind: "post" | "section", item }
     const [confirmTarget, setConfirmTarget] = useState(null);
     const [confirming, setConfirming] = useState(false);
     const [actionError, setActionError] = useState("");
@@ -184,6 +178,31 @@ function OfficialPostList() {
 
     const preventionPosts = preventionResponse?.data || [];
     const preventionSections = sectionResponse?.data || [];
+
+    /* ---------------------- PUBLIC PREVENTION LIMIT ----------------------- */
+
+    const activePublicCount = Number(
+        preventionResponse?.active_public_count ?? 0
+    );
+
+    const preventionPublicLimit = Number(
+        preventionResponse?.public_limit ?? 4
+    );
+
+    const remainingPublicSlots = Math.max(
+        preventionPublicLimit - activePublicCount,
+        0
+    );
+
+    const preventionLimitReached =
+        activePublicCount >= preventionPublicLimit;
+
+    const preventionProgress = preventionPublicLimit > 0
+        ? Math.min(
+            (activePublicCount / preventionPublicLimit) * 100,
+            100
+        )
+        : 0;
 
     /* ---------------------------------------------------------------------- */
     /* OFFICIAL POST HANDLERS                                                 */
@@ -238,7 +257,7 @@ function OfficialPostList() {
     };
 
     /* ---------------------------------------------------------------------- */
-    /* CONFIRM (activate / deactivate) — posts and sections                   */
+    /* CONFIRM ACTIVATE / DEACTIVATE                                          */
     /* ---------------------------------------------------------------------- */
 
     const handleConfirmToggle = async () => {
@@ -258,8 +277,11 @@ function OfficialPostList() {
                 );
             }
 
-            refetchPrevention();
-            refetchSections();
+            await Promise.all([
+                refetchPrevention(),
+                refetchSections(),
+            ]);
+
             setConfirmTarget(null);
         } catch (error) {
             console.error("Error changing status:", error);
@@ -270,12 +292,12 @@ function OfficialPostList() {
         }
     };
 
-    // Build ConfirmModal props from whatever is being toggled
     const confirmProps = (() => {
         if (!confirmTarget) return null;
 
         const isPost = confirmTarget.kind === "post";
         const item = confirmTarget.item;
+
         const currentlyActive = isPost
             ? item.prevpost_status === "active"
             : item.prevsection_status === "active";
@@ -286,21 +308,25 @@ function OfficialPostList() {
             title: `${currentlyActive ? "Deactivate" : "Activate"} this ${label}?`,
             description: currentlyActive
                 ? [
-                      `This action will deactivate this ${label}.`,
-                      isPost
-                          ? "It will no longer be visible on the public page."
-                          : "Its posts will no longer be visible on the public page.",
-                  ]
+                    `This action will deactivate this ${label}.`,
+                    isPost
+                        ? "It will no longer be visible on the public page."
+                        : "Its posts will no longer be visible on the public page.",
+                ]
                 : [
-                      `This action will activate this ${label}.`,
-                      isPost
-                          ? "It will become visible on the public page."
-                          : "Its active posts will become visible on the public page.",
-                  ],
+                    `This action will activate this ${label}.`,
+                    isPost
+                        ? "It will become visible on the public page."
+                        : "Its active posts will become visible on the public page.",
+                ],
             itemLabel: isPost ? "Post" : "Section",
-            itemName: isPost ? item.prevpost_title : item.prevsection_name,
+            itemName: isPost
+                ? item.prevpost_title
+                : item.prevsection_name,
             confirmLabel: currentlyActive ? "Deactivate" : "Activate",
-            loadingLabel: currentlyActive ? "Deactivating..." : "Activating...",
+            loadingLabel: currentlyActive
+                ? "Deactivating..."
+                : "Activating...",
         };
     })();
 
@@ -330,6 +356,7 @@ function OfficialPostList() {
                 ========================================================== */}
 
                 <section className="space-y-5">
+
                     <SectionTitle
                         title="Prevention Posts"
                         subtitle="Manage prevention information by section."
@@ -344,10 +371,94 @@ function OfficialPostList() {
                         </button>
                     </SectionTitle>
 
+                    {/* PUBLIC POST LIMIT */}
+                    <div className="rounded-xl border border-[#EAD8D8] bg-white p-5 shadow-sm">
+
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+
+                            {/* LEFT SIDE: TITLE AND ADMIN REMINDER */}
+                            <div className="min-w-0 flex-1">
+
+                                <p className="text-sm font-bold text-[#8A1B1B]">
+                                    Public Prevention Posts
+                                </p>
+
+                                <p className="mt-1 text-xs text-[#777]">
+                                    Only the four newest active Prevention posts can appear
+                                    on the public Community page.
+                                </p>
+
+                                <div className="mt-3 rounded-lg border border-[#EAD8D8] bg-[#FFF9F9] px-4 py-3">
+                                    <p className="text-xs font-bold text-[#8A1B1B]">
+                                        ADMIN REMINDER
+                                    </p>
+
+                                    <p className="mt-1 text-xs leading-relaxed text-[#666]">
+                                        Maintain a maximum of four active Prevention posts.
+                                        Prioritize accurate, relevant, and essential HIV
+                                        prevention information. This limit helps keep the
+                                        public Community page organized, readable, and easy
+                                        for users to understand.
+                                    </p>
+                                </div>
+
+                            </div>
+
+                            {/* RIGHT SIDE: POST COUNT */}
+                            <div className="text-right">
+                                <p className="text-2xl font-extrabold text-[#8A1B1B]">
+                                    {activePublicCount}/{preventionPublicLimit}
+                                </p>
+
+                                <p className="text-xs font-semibold text-[#777]">
+                                    Active public posts
+                                </p>
+                            </div>
+
+                        </div>
+
+                        {/* PROGRESS BAR */}
+                        <div className="mt-4 h-3 overflow-hidden rounded-full bg-[#F8D7D7]">
+                            <div
+                                className="h-full rounded-full bg-[#8A1B1B] transition-all duration-300"
+                                style={{
+                                    width: `${preventionProgress}%`,
+                                }}
+                            />
+                        </div>
+
+                        {/* REMAINING SLOTS / LIMIT WARNING */}
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+
+                            {preventionLimitReached ? (
+                                <p className="text-xs font-bold text-red-600">
+                                    Public limit reached. Deactivate an active post before
+                                    publishing another.
+                                </p>
+                            ) : (
+                                <p className="text-xs font-semibold text-green-700">
+                                    {remainingPublicSlots} public publishing slot
+                                    {remainingPublicSlots === 1 ? "" : "s"} remaining.
+                                </p>
+                            )}
+
+                            <p className="text-xs text-[#999]">
+                                Inactive posts do not occupy public slots.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                    {/* PREVENTION POST LIST */}
                     {preventionLoading ? (
-                        <p className={DS.tableLoading}>Loading prevention posts...</p>
+                        <p className={DS.tableLoading}>
+                            Loading prevention posts...
+                        </p>
                     ) : preventionError ? (
-                        <p className={DS.tableError}>Error loading prevention posts.</p>
+                        <p className={DS.tableError}>
+                            Error loading prevention posts.
+                        </p>
                     ) : preventionPosts.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-[#d9baba] bg-white px-5 py-10 text-center">
                             <Layers className="mx-auto mb-3 h-8 w-8 text-[#c7a0a0]" />
@@ -364,9 +475,11 @@ function OfficialPostList() {
                         <div className="space-y-4">
                             {preventionPosts.map((post) => (
                                 <div key={post.prevpost_id} className={CARD}>
+
                                     {/* HEADER */}
                                     <div className={CARD_HEADER}>
                                         <div className="flex min-w-0 items-center gap-3">
+
                                             <div className="h-8 w-1 flex-shrink-0 rounded-full bg-[#8A1B1B]" />
 
                                             <div className="min-w-0">
@@ -389,9 +502,11 @@ function OfficialPostList() {
                                                     ? "Active"
                                                     : "Inactive"}
                                             </span>
+
                                         </div>
 
                                         <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
+
                                             <button
                                                 type="button"
                                                 onClick={() => handleEditPreventionPost(post)}
@@ -404,7 +519,10 @@ function OfficialPostList() {
                                             <button
                                                 type="button"
                                                 onClick={() =>
-                                                    setConfirmTarget({ kind: "post", item: post })
+                                                    setConfirmTarget({
+                                                        kind: "post",
+                                                        item: post,
+                                                    })
                                                 }
                                                 className={
                                                     post.prevpost_status === "active"
@@ -416,10 +534,11 @@ function OfficialPostList() {
                                                     ? "DEACTIVATE"
                                                     : "ACTIVATE"}
                                             </button>
+
                                         </div>
                                     </div>
 
-                                    {/* [IMAGE] TEXT */}
+                                    {/* IMAGE / TEXT */}
                                     <PostBody
                                         media={
                                             <PostMedia
@@ -452,10 +571,12 @@ function OfficialPostList() {
                                         updatedBy={post.prevpost_updated_by}
                                         updatedAt={post.prevpost_updated_at}
                                     />
+
                                 </div>
                             ))}
                         </div>
                     )}
+
                 </section>
 
                 {/* DIVIDER */}
@@ -466,11 +587,13 @@ function OfficialPostList() {
                 ========================================================== */}
 
                 <section className="space-y-5">
+
                     <SectionTitle
                         title="Educational Posts"
                         subtitle="Manage official HIV information and educational content."
                     >
                         <div className="flex flex-wrap items-center gap-3">
+
                             <button
                                 type="button"
                                 onClick={() => setNewPostModalOpen(true)}
@@ -489,22 +612,31 @@ function OfficialPostList() {
                                 <ExternalLink className="h-4 w-4" />
                                 View Public Page
                             </a>
+
                         </div>
                     </SectionTitle>
 
                     {officialLoading ? (
-                        <p className={DS.tableLoading}>Loading official posts...</p>
+                        <p className={DS.tableLoading}>
+                            Loading official posts...
+                        </p>
                     ) : officialError ? (
-                        <p className={DS.tableError}>Error loading official posts.</p>
+                        <p className={DS.tableError}>
+                            Error loading official posts.
+                        </p>
                     ) : officialPosts.length === 0 ? (
-                        <p className={DS.tableEmpty}>No official posts found.</p>
+                        <p className={DS.tableEmpty}>
+                            No official posts found.
+                        </p>
                     ) : (
                         <div className="space-y-4">
                             {officialPosts.map((post) => (
                                 <div key={post.offpost_id} className={CARD}>
+
                                     {/* HEADER */}
                                     <div className={CARD_HEADER}>
                                         <div className="flex min-w-0 items-center gap-3">
+
                                             <div className="h-8 w-1 flex-shrink-0 rounded-full bg-[#8A1B1B]" />
 
                                             <div className="min-w-0">
@@ -529,6 +661,7 @@ function OfficialPostList() {
                                                     ? "Active"
                                                     : "Inactive"}
                                             </span>
+
                                         </div>
 
                                         <button
@@ -538,9 +671,10 @@ function OfficialPostList() {
                                         >
                                             UPDATE
                                         </button>
+
                                     </div>
 
-                                    {/* [IMAGE] TEXT */}
+                                    {/* IMAGE / TEXT */}
                                     <PostBody
                                         media={
                                             <PostMedia
@@ -570,11 +704,14 @@ function OfficialPostList() {
                                         updatedBy={post.offpost_updated_by}
                                         updatedAt={post.offpost_updated_at}
                                     />
+
                                 </div>
                             ))}
                         </div>
                     )}
+
                 </section>
+
             </div>
 
             {/* MODALS */}
@@ -596,6 +733,8 @@ function OfficialPostList() {
                 isOpen={preventionModalOpen}
                 post={selectedPreventionPost}
                 sections={preventionSections}
+                activePublicCount={activePublicCount}
+                publicLimit={preventionPublicLimit}
                 onClose={handleClosePreventionModal}
                 onSaved={handlePreventionPostSaved}
                 onSectionCreated={handlePreventionSectionCreated}
@@ -616,6 +755,7 @@ function OfficialPostList() {
                     loadingLabel={confirmProps.loadingLabel}
                 />
             )}
+
         </div>
     );
 }

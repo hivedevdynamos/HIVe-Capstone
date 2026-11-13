@@ -971,26 +971,9 @@ const PublicPlayGame = () => {
               </p>
 
               <form onSubmit={handleFeedback}>
-                <label htmlFor="footer-feedback" className="f-head mb-2 block text-lg tracking-wide text-[#E28D26]">
-                  Send your feedback here
-                </label>
+                
                 <div className="flex items-center gap-3">
-                  <input
-                    id="footer-feedback"
-                    value={feedback}
-                    onChange={(e) => setFeedback(e.target.value)}
-                    placeholder="Share your thoughts..."
-                    className="w-full rounded-full border border-[#E28D26]/40 bg-[#2a0d04]/70 px-4 py-3 text-sm text-white placeholder:text-white/50 focus:border-[#E28D26] focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    aria-label="Send feedback"
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#E60002] bg-[#7a0a0a]/50 text-white shadow-md hover:bg-[#E60002] ${POP} hover:scale-110`}
-                  >
-                    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M5 12h14M13 6l6 6-6 6" />
-                    </svg>
-                  </button>
+                  
                 </div>
                 {sent && <p className="mt-2 text-sm font-semibold text-[#F7CA60]">Thank you for your feedback!</p>}
               </form>

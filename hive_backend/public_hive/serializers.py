@@ -105,7 +105,6 @@ class CommunityPostSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             "id",
-            "author_name",
             "author_display",
             "likes_count",
             "user_reacted",
@@ -114,20 +113,32 @@ class CommunityPostSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+        # author_name is now writable: it is the name the member types
+        # when "Post Anonymously" is turned off.
+        extra_kwargs = {
+            "author_name": {
+                "required": False,
+                "allow_blank": True,
+                "max_length": 150,
+            },
+        }
 
     def get_author_display(self, obj):
         if obj.is_anonymous:
             return "Anonymous"
 
+        # Prefer the name the member chose to show.
+        if obj.author_name:
+            return obj.author_name
+
         if obj.author:
             return (
                 obj.author.get_full_name()
                 or getattr(obj.author, "username", "")
-                or obj.author_name
                 or "Community Member"
             )
 
-        return obj.author_name or "Community Member"
+        return "Community Member"
 
     def get_likes_count(self, obj):
         return obj.reactions.count()
@@ -155,8 +166,20 @@ class CommunityPostSerializer(serializers.ModelSerializer):
             )
 
         return value.strip()
-    
-    
+
+    def validate(self, attrs):
+        is_anonymous = attrs.get("is_anonymous", True)
+        name = (attrs.get("author_name") or "").strip()
+
+        if not is_anonymous and not name:
+            raise serializers.ValidationError(
+                {"author_name": ["Please enter the name you want to show."]}
+            )
+
+        attrs["author_name"] = name
+        return attrs
+
+
 class CommunityReactionSerializer(serializers.ModelSerializer):
     class Meta:
         model = CommunityReaction

@@ -36,7 +36,7 @@ from django.utils import timezone
 # ============================================================
 
 ADMIN_GROUP_ID = 1
-
+PREVENTION_PUBLIC_LIMIT = 4
 
 class IsAdminUser(IsAuthenticated):
     def has_permission(self, request, view):
@@ -52,6 +52,40 @@ class IsAdminUser(IsAuthenticated):
 def get_actor(request):
     return getattr(request.user, "userprofile", None)
 
+
+# ============================================================
+# PREVENTION PUBLIC DISPLAY LIMIT
+# ============================================================
+def lock_prevention_sections():
+    """
+    Locks Prevention sections during create/activation checks
+    to help prevent concurrent requests from exceeding the limit.
+    """
+    list(
+        PreventionPostSection.objects
+        .select_for_update()
+        .order_by("prevsection_id")
+        .values_list("prevsection_id", flat=True)
+    )
+
+
+def get_active_public_prevention_count(exclude_post_id=None):
+    """
+    Counts active, non-deleted Prevention posts that belong
+    to active sections and are eligible for public display.
+    """
+    posts = PreventionPost.objects.filter(
+        prevpost_status="active",
+        prevpost_deleted_at__isnull=True,
+        prevpost_section__prevsection_status="active",
+    )
+
+    if exclude_post_id is not None:
+        posts = posts.exclude(
+            prevpost_id=exclude_post_id
+        )
+
+    return posts.count()
 
 # ============================================================
 # OFFICIAL SECTIONS - ACTIVE LIST
@@ -931,8 +965,68 @@ def update_prevention_section(request, prevsection_id):
 @permission_classes([IsAdminUser])
 def toggle_prevention_section_status(request, prevsection_id):
     try:
-        section = PreventionPostSection.objects.get(
-            prevsection_id=prevsection_id
+        with transaction.atomic():
+
+            # Lock all Prevention sections in a consistent order.
+            lock_prevention_sections()
+
+            section = PreventionPostSection.objects.get(
+                prevsection_id=prevsection_id
+            )
+
+            new_status = (
+                "inactive"
+                if section.prevsection_status == "active"
+                else "active"
+            )
+
+            if new_status == "active":
+
+                # Count posts currently visible publicly.
+                active_public_count = (
+                    get_active_public_prevention_count()
+                )
+
+                # Count active posts in the section being activated.
+                posts_in_section = PreventionPost.objects.filter(
+                    prevpost_section=section,
+                    prevpost_status="active",
+                    prevpost_deleted_at__isnull=True,
+                ).count()
+
+                # Prevent exceeding the four-post public limit.
+                if (
+                    active_public_count + posts_in_section
+                    > PREVENTION_PUBLIC_LIMIT
+                ):
+                    return Response(
+                        {
+                            "success": False,
+                            "error": (
+                                "This section cannot be activated because "
+                                "its active posts would exceed the public "
+                                "Prevention post limit."
+                            ),
+                            "active_public_count": active_public_count,
+                            "posts_in_section": posts_in_section,
+                            "public_limit": PREVENTION_PUBLIC_LIMIT,
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+            section.prevsection_status = new_status
+            section.save(update_fields=["prevsection_status"])
+
+        return Response(
+            {
+                "success": True,
+                "message": (
+                    f'Section "{section.prevsection_name}" is now '
+                    f"{section.prevsection_status}."
+                ),
+                "data": PreventionPostSectionSerializer(section).data,
+            },
+            status=status.HTTP_200_OK,
         )
 
     except PreventionPostSection.DoesNotExist:
@@ -940,27 +1034,6 @@ def toggle_prevention_section_status(request, prevsection_id):
             {"error": "Prevention section not found."},
             status=status.HTTP_404_NOT_FOUND,
         )
-
-    section.prevsection_status = (
-        "inactive"
-        if section.prevsection_status == "active"
-        else "active"
-    )
-
-    section.save()
-
-    return Response(
-        {
-            "success": True,
-            "message": (
-                f'Section "{section.prevsection_name}" is now '
-                f"{section.prevsection_status}."
-            ),
-            "data": PreventionPostSectionSerializer(section).data,
-        },
-        status=status.HTTP_200_OK,
-    )
-
 
 # ============================================================
 # PREVENTION SECTIONS - PUBLIC ACTIVE LIST
@@ -1022,6 +1095,8 @@ def get_prevention_posts(request):
                 "success": True,
                 "count": len(serializer.data),
                 "data": serializer.data,
+                "active_public_count": get_active_public_prevention_count(),
+                "public_limit": PREVENTION_PUBLIC_LIMIT,
             },
             status=status.HTTP_200_OK,
         )
@@ -1128,6 +1203,48 @@ def create_prevention_post(request):
         actor = get_actor(request)
 
         with transaction.atomic():
+
+            lock_prevention_sections()
+
+            # Revalidate the selected section after acquiring the lock.
+            try:
+                section = PreventionPostSection.objects.get(
+                    prevsection_id=section_id,
+                    prevsection_status="active",
+                )
+            except PreventionPostSection.DoesNotExist:
+                return Response(
+                    {
+                        "error": (
+                            "Selected prevention section "
+                            "is invalid or inactive."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            current_count = get_active_public_prevention_count()
+
+            if (
+                post_status == "active"
+                and current_count >= PREVENTION_PUBLIC_LIMIT
+            ):
+                return Response(
+                    {
+                        "success": False,
+                        "error": (
+                            "You have reached the maximum of "
+                            "4 active Prevention posts for the "
+                            "Community page. Please deactivate "
+                            "an existing post before publishing "
+                            "another one."
+                        ),
+                        "active_public_count": current_count + 1,
+                        "public_limit": PREVENTION_PUBLIC_LIMIT,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
             post = PreventionPost.objects.create(
                 prevpost_section=section,
                 prevpost_image=image,
@@ -1159,8 +1276,7 @@ def create_prevention_post(request):
             actor=actor,
             obj=post,
         )
-        
-        # Notify active Community accounts about the new Prevention Post.
+
         if (
             post.prevpost_status == "active"
             and post.prevpost_deleted_at is None
@@ -1181,6 +1297,8 @@ def create_prevention_post(request):
                 "data": PreventionPostSerializer(post).data,
                 "message": "Prevention post created successfully.",
                 "success": True,
+                "active_public_count": get_active_public_prevention_count(),
+                "public_limit": PREVENTION_PUBLIC_LIMIT,
             },
             status=status.HTTP_201_CREATED,
         )
@@ -1194,6 +1312,7 @@ def create_prevention_post(request):
             },
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
+        
 
 
 # ============================================================
@@ -1204,69 +1323,120 @@ def create_prevention_post(request):
 @permission_classes([IsAdminUser])
 def update_prevention_post(request, prevpost_id):
     try:
-        post = PreventionPost.objects.get(
-            prevpost_id=prevpost_id,
-            prevpost_deleted_at__isnull=True,
-        )
+        actor = get_actor(request)
 
-    except PreventionPost.DoesNotExist:
-        return Response(
-            {"error": "Prevention post not found."},
-            status=status.HTTP_404_NOT_FOUND,
-        )
+        with transaction.atomic():
 
-    serializer = PreventionPostSerializer(
-        post,
-        data=request.data,
-        partial=True,
-    )
+            lock_prevention_sections()
 
-    if not serializer.is_valid():
-        return Response(
-            {"errors": serializer.errors},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+            try:
+                post = PreventionPost.objects.select_for_update().get(
+                    prevpost_id=prevpost_id,
+                    prevpost_deleted_at__isnull=True,
+                )
 
-    actor = get_actor(request)
+            except PreventionPost.DoesNotExist:
+                return Response(
+                    {"error": "Prevention post not found."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
 
-    serializer.save(
-        prevpost_updated_by=actor
-    )
+            serializer = PreventionPostSerializer(
+                post,
+                data=request.data,
+                partial=True,
+            )
 
-    log_activity_and_notify(
-        action=ActivityLog.Action.UPDATE,
-        object_repr=f"Prevention Post: {post.prevpost_title}",
-        notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
-        recipients=get_all_admins(),
-        message=(
-            f'Prevention post "{post.prevpost_title}" was updated.'
-        ),
-        actor=actor,
-        obj=post,
-    )
-    
-    # Notify Community about updates to active Prevention Posts.
-    if (
-        post.prevpost_status == "active"
-        and post.prevpost_deleted_at is None
-    ):
-        notify_all_community_users(
+            if not serializer.is_valid():
+                return Response(
+                    {"errors": serializer.errors},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            new_status = serializer.validated_data.get(
+                "prevpost_status",
+                post.prevpost_status,
+            )
+
+            new_section = serializer.validated_data.get(
+                "prevpost_section",
+                post.prevpost_section,
+            )
+
+            if (
+                new_status == "active"
+                and new_section
+                and new_section.prevsection_status == "active"
+            ):
+                current_count = get_active_public_prevention_count(
+                    exclude_post_id=post.prevpost_id
+                )
+
+                if current_count >= PREVENTION_PUBLIC_LIMIT:
+                    return Response(
+                        {
+                            "success": False,
+                            "error": (
+                                "Cannot publish this Prevention post. "
+                                "The Community page already has "
+                                "4 active Prevention posts. "
+                                "Deactivate an existing post first."
+                            ),
+                            "active_public_count": current_count + 1,
+                            "public_limit": PREVENTION_PUBLIC_LIMIT,
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+            serializer.save(
+                prevpost_updated_by=actor
+            )
+
+        log_activity_and_notify(
+            action=ActivityLog.Action.UPDATE,
+            object_repr=f"Prevention Post: {post.prevpost_title}",
+            notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
+            recipients=get_all_admins(),
             message=(
-                f'HIV prevention information updated: '
-                f'"{post.prevpost_title}".'
+                f'Prevention post "{post.prevpost_title}" was updated.'
             ),
             actor=actor,
             obj=post,
         )
 
-    return Response(
-        {
-            "data": PreventionPostSerializer(post).data,
-            "message": "Prevention post updated successfully.",
-            "success": True,
-        },
-        status=status.HTTP_200_OK,
-    )
+        if (
+            post.prevpost_status == "active"
+            and post.prevpost_deleted_at is None
+        ):
+            notify_all_community_users(
+                message=(
+                    f'HIV prevention information updated: '
+                    f'"{post.prevpost_title}".'
+                ),
+                actor=actor,
+                obj=post,
+            )
+
+        return Response(
+            {
+                "data": PreventionPostSerializer(post).data,
+                "message": "Prevention post updated successfully.",
+                "success": True,
+                "active_public_count": get_active_public_prevention_count(),
+                "public_limit": PREVENTION_PUBLIC_LIMIT,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    except Exception as e:
+        return Response(
+            {
+                "error": (
+                    f"Unable to update prevention post: {str(e)}"
+                )
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
 
 # ============================================================
@@ -1377,119 +1547,183 @@ def update_prevention_post_lines(request, prevpost_id):
 @permission_classes([IsAdminUser])
 def toggle_prevention_post_status(request, prevpost_id):
     try:
-        post = PreventionPost.objects.get(
-            prevpost_id=prevpost_id,
-            prevpost_deleted_at__isnull=True,
+        actor = get_actor(request)
+
+        with transaction.atomic():
+
+            lock_prevention_sections()
+
+            try:
+                post = PreventionPost.objects.select_for_update().get(
+                    prevpost_id=prevpost_id,
+                    prevpost_deleted_at__isnull=True,
+                )
+
+            except PreventionPost.DoesNotExist:
+                return Response(
+                    {"error": "Prevention post not found."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            new_status = (
+                "inactive"
+                if post.prevpost_status == "active"
+                else "active"
+            )
+
+            if (
+                new_status == "active"
+                and post.prevpost_section
+                and post.prevpost_section.prevsection_status == "active"
+            ):
+                current_count = get_active_public_prevention_count(
+                    exclude_post_id=post.prevpost_id
+                )
+
+                if current_count >= PREVENTION_PUBLIC_LIMIT:
+                    return Response(
+                        {
+                            "success": False,
+                            "error": (
+                                "Cannot activate this Prevention post. "
+                                "The Community page already has "
+                                "4 active Prevention posts. "
+                                "Deactivate an existing post first."
+                            ),
+                            "active_public_count": current_count + 1,
+                            "public_limit": PREVENTION_PUBLIC_LIMIT,
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+            post.prevpost_status = new_status
+            post.prevpost_updated_by = actor
+            post.save()
+
+        action = (
+            ActivityLog.Action.DEACTIVATE
+            if new_status == "inactive"
+            else ActivityLog.Action.ACTIVATE
         )
 
-    except PreventionPost.DoesNotExist:
-        return Response(
-            {"error": "Prevention post not found."},
-            status=status.HTTP_404_NOT_FOUND,
-        )
-
-    actor = get_actor(request)
-
-    new_status = (
-        "inactive"
-        if post.prevpost_status == "active"
-        else "active"
-    )
-
-    post.prevpost_status = new_status
-    post.prevpost_updated_by = actor
-    post.save()
-
-    action = (
-        ActivityLog.Action.DEACTIVATE
-        if new_status == "inactive"
-        else ActivityLog.Action.ACTIVATE
-    )
-
-    log_activity_and_notify(
-        action=action,
-        object_repr=f"Prevention Post: {post.prevpost_title}",
-        notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
-        recipients=get_all_admins(),
-        message=(
-            f'Prevention post "{post.prevpost_title}" '
-            f"set to {new_status}."
-        ),
-        actor=actor,
-        obj=post,
-    )
-    
-    # Notify Community only when the Prevention Post is activated.
-    if (
-        new_status == "active"
-        and post.prevpost_deleted_at is None
-    ):
-        notify_all_community_users(
+        log_activity_and_notify(
+            action=action,
+            object_repr=f"Prevention Post: {post.prevpost_title}",
+            notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
+            recipients=get_all_admins(),
             message=(
-                f'New HIV prevention content is now available: '
-                f'"{post.prevpost_title}".'
+                f'Prevention post "{post.prevpost_title}" '
+                f"set to {new_status}."
             ),
             actor=actor,
             obj=post,
         )
 
-    return Response(
-        {
-            "data": PreventionPostSerializer(post).data,
-            "message": (
-                f'"{post.prevpost_title}" is now {new_status}.'
-            ),
-            "success": True,
-        },
-        status=status.HTTP_200_OK,
-    )
+        if (
+            new_status == "active"
+            and post.prevpost_deleted_at is None
+        ):
+            notify_all_community_users(
+                message=(
+                    f'New HIV prevention content is now available: '
+                    f'"{post.prevpost_title}".'
+                ),
+                actor=actor,
+                obj=post,
+            )
 
+        return Response(
+            {
+                "data": PreventionPostSerializer(post).data,
+                "message": (
+                    f'"{post.prevpost_title}" is now {new_status}.'
+                ),
+                "success": True,
+                "active_public_count": get_active_public_prevention_count(),
+                "public_limit": PREVENTION_PUBLIC_LIMIT,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    except Exception as e:
+        return Response(
+            {
+                "error": (
+                    f"Unable to update Prevention post status: {str(e)}"
+                )
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
 # ============================================================
 # PREVENTION POSTS - DELETE
 # ============================================================
-
 @api_view(["DELETE"])
 @permission_classes([IsAdminUser])
 def delete_prevention_post(request, prevpost_id):
     try:
-        post = PreventionPost.objects.get(
-            prevpost_id=prevpost_id,
-            prevpost_deleted_at__isnull=True,
+        actor = get_actor(request)
+
+        with transaction.atomic():
+            # Lock Prevention sections to coordinate with
+            # other operations enforcing the public limit.
+            lock_prevention_sections()
+
+            try:
+                post = PreventionPost.objects.select_for_update().get(
+                    prevpost_id=prevpost_id,
+                    prevpost_deleted_at__isnull=True,
+                )
+
+            except PreventionPost.DoesNotExist:
+                return Response(
+                    {"error": "Prevention post not found."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            # Soft-delete the post.
+            post.prevpost_deleted_at = timezone.now()
+            post.prevpost_updated_by = actor
+
+            post.save(
+                update_fields=[
+                    "prevpost_deleted_at",
+                    "prevpost_updated_by",
+                ]
+            )
+
+        # Notify admins after the database transaction succeeds.
+        log_activity_and_notify(
+            action=ActivityLog.Action.DEACTIVATE,
+            object_repr=f"Prevention Post: {post.prevpost_title}",
+            notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
+            recipients=get_all_admins(),
+            message=(
+                f'Prevention post "{post.prevpost_title}" was removed.'
+            ),
+            actor=actor,
+            obj=post,
         )
 
-    except PreventionPost.DoesNotExist:
         return Response(
-            {"error": "Prevention post not found."},
-            status=status.HTTP_404_NOT_FOUND,
+            {
+                "message": "Prevention post removed successfully.",
+                "success": True,
+                "active_public_count": get_active_public_prevention_count(),
+                "public_limit": PREVENTION_PUBLIC_LIMIT,
+            },
+            status=status.HTTP_200_OK,
         )
 
-    actor = get_actor(request)
-
-    post.prevpost_deleted_at = timezone.now()
-    post.prevpost_updated_by = actor
-    post.save()
-
-    log_activity_and_notify(
-        action=ActivityLog.Action.DEACTIVATE,
-        object_repr=f"Prevention Post: {post.prevpost_title}",
-        notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
-        recipients=get_all_admins(),
-        message=(
-            f'Prevention post "{post.prevpost_title}" was removed.'
-        ),
-        actor=actor,
-        obj=post,
-    )
-
-    return Response(
-        {
-            "message": "Prevention post removed successfully.",
-            "success": True,
-        },
-        status=status.HTTP_200_OK,
-    )
-
+    except Exception as e:
+        return Response(
+            {
+                "error": (
+                    f"Unable to delete Prevention post: {str(e)}"
+                )
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
 # ============================================================
 # PREVENTION POSTS - PUBLIC LIST
@@ -1508,9 +1742,9 @@ def get_public_prevention_posts(request):
         .select_related("prevpost_section")
         .prefetch_related("lines")
         .order_by(
-            "prevpost_section__prevsection_name",
-            "prevpost_id",
-        )
+            "-prevpost_updated_at",
+            "-prevpost_id",
+        )[:PREVENTION_PUBLIC_LIMIT]
     )
 
     serializer = PreventionPostSerializer(
@@ -1523,6 +1757,7 @@ def get_public_prevention_posts(request):
             "success": True,
             "count": len(serializer.data),
             "data": serializer.data,
+            "limit": PREVENTION_PUBLIC_LIMIT,
         },
         status=status.HTTP_200_OK,
     )

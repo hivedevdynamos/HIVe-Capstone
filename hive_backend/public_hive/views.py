@@ -1141,14 +1141,28 @@ def community_posts(request):
             status=status.HTTP_200_OK,
         )
 
-    # POST: Only authenticated users can create posts.
+    # POST: Only signed-in, active Community members can create posts.
     if not request.user or not request.user.is_authenticated:
         return Response(
             {
                 "success": False,
-                "message": "Please log in to create a community post.",
+                "message": "Please join the community to create a post.",
             },
             status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    member_profile = get_active_community_profile(request.user)
+
+    if member_profile is None:
+        return Response(
+            {
+                "success": False,
+                "message": (
+                    "Only active Community members can post. "
+                    "Please join the community first."
+                ),
+            },
+            status=status.HTTP_403_FORBIDDEN,
         )
 
     files = request.FILES.getlist("media")
@@ -1163,15 +1177,27 @@ def community_posts(request):
     serializer = CommunityPostSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
 
+    is_anonymous = serializer.validated_data.get("is_anonymous", True)
+    typed_name = serializer.validated_data.get("author_name", "").strip()
+
+    # Not anonymous  -> use the name the member typed.
+    # Anonymous      -> keep the account name privately for moderators;
+    #                   the API only shows "Anonymous" publicly.
+    stored_name = (
+        typed_name
+        if not is_anonymous
+        else (
+            request.user.get_full_name()
+            or getattr(request.user, "username", "")
+            or "Community Member"
+        )
+    )
+
     try:
         with transaction.atomic():
             post = serializer.save(
                 author=request.user,
-                author_name=(
-                    request.user.get_full_name()
-                    or getattr(request.user, "username", "")
-                    or "Community Member"
-                ),
+                author_name=stored_name,
             )
 
             if files:
@@ -1196,8 +1222,9 @@ def community_posts(request):
         .prefetch_related("media_items", "reactions")
         .get(pk=post.pk)
     )
-    
-    actor = get_notification_profile(request.user)
+
+    actor = member_profile
+    public_name = "Someone" if post.is_anonymous else post.author_name
 
     for recipient in get_active_community_profiles():
         if actor and recipient.pk == actor.pk:
@@ -1206,7 +1233,7 @@ def community_posts(request):
         create_notification(
             notif_type=Notification.NotifType.COMMUNITY_POST_CREATED,
             recipient=recipient,
-            message=f'{post.author_name} published a new community post.',
+            message=f"{public_name} published a new community post.",
             actor=actor,
             obj=post,
         )
@@ -1638,7 +1665,7 @@ def admin_clinic_services(request):
 
                 notification_message = (
                     f"Your clinic service '{service.title}' "
-                    "was rejected. Reason: {rejection_reason}"
+                    f"was rejected. Reason: {rejection_reason}"
                 )
 
             create_notification(
@@ -2440,6 +2467,28 @@ def community_post_comments(request, post_id):
         )
 
     # ==========================================
+    # POST: only signed-in, active Community
+    # members may comment or reply
+    # ==========================================
+    if not request.user.is_authenticated:
+        return Response(
+            {
+                "success": False,
+                "message": "Please join the community to comment.",
+            },
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    if get_active_community_profile(request.user) is None:
+        return Response(
+            {
+                "success": False,
+                "message": "Only active Community members can comment.",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    # ==========================================
     # POST: Create a comment or reply
     # ==========================================
     serializer = CommunityCommentSerializer(
@@ -2674,20 +2723,16 @@ def community_comment_reactions(request, comment_id):
                 },
                 status=status.HTTP_200_OK,
             )
-            
+
         # Notify the comment owner only when a NEW like is created.
-        if created:
-            actor = get_notification_profile(request.user)
+        actor = get_notification_profile(request.user)
 
-            notify_community_comment_owner(
-                comment=comment,
-                actor=actor,
-                notif_type=Notification.NotifType.COMMUNITY_COMMENT_LIKE,
-                message="Someone liked your comment.",
-            )
-
-
-    def community_comment_reactions(request, comment_id):
+        notify_community_comment_owner(
+            comment=comment,
+            actor=actor,
+            notif_type=Notification.NotifType.COMMUNITY_COMMENT_LIKE,
+            message="Someone liked your comment.",
+        )
 
         return Response(
             {
@@ -2700,6 +2745,7 @@ def community_comment_reactions(request, comment_id):
             status=status.HTTP_201_CREATED,
         )
 
+    # DELETE: Remove the user's like.
     CommunityCommentReaction.objects.filter(
         comment=comment,
         user=request.user,
@@ -3500,11 +3546,6 @@ def clinic_service_schedule_detail(request, schedule_id):
 # PUBLIC BOOKING OPTIONS
 # =========================================================
 
-
-# =========================================================
-# PUBLIC BOOKING OPTIONS
-# =========================================================
-
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def public_booking_options(request):
@@ -3687,6 +3728,20 @@ def get_notification_profile(user):
         return user.userprofile
     except UserProfile.DoesNotExist:
         return None
+
+
+def get_active_community_profile(user):
+    """Return the UserProfile only if it is an active Community member."""
+    profile = get_notification_profile(user)
+
+    if (
+        profile
+        and profile.is_community()
+        and profile.user_status == "active"
+    ):
+        return profile
+
+    return None
 
 
 def notify_community_post_owner(post, actor, notif_type, message, obj=None):

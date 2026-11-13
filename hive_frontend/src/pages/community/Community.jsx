@@ -20,7 +20,7 @@ import RequestDataModal from "../../components/community/RequestDataModal";
 
   PAGE LAYOUT
   1st section (hero):  [ Prevention Note | DOH Data ]  then a bar: [ logo | search | Request Data | Join Community (public) / New Post (community) ]
-  2nd section:         Community posts
+  2nd section:         Community posts (+ New Post button under the feed)
   Last:                Footer
 */
 
@@ -411,6 +411,8 @@ function Community({ isPublic = false }) {
   const [isCategoryOpen, setIsCategoryOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("Category");
   const [isAnonymous, setIsAnonymous] = useState(true);
+  // Name shown on the post when "Post Anonymously" is turned off.
+  const [customName, setCustomName] = useState("");
 
   const [postTitle, setPostTitle] = useState("");
   const [postContent, setPostContent] = useState("");
@@ -469,7 +471,7 @@ function Community({ isPublic = false }) {
   const [showTop, setShowTop] = useState(false);
   const [chartRef, chartInView] = useInView(0.25);
 
-  const preventionNote = preventionPosts[0] || null;
+  const visiblePreventionPosts = preventionPosts.slice(0, 4);
 
   useEffect(() => {
     const onScroll = () => setShowTop(window.scrollY > 500);
@@ -1009,6 +1011,7 @@ function Community({ isPublic = false }) {
 
       setErrorMessage(
         error.response?.data?.detail ||
+          error.response?.data?.message ||
           "Unable to submit your reply. Please try again."
       );
     } finally {
@@ -1071,7 +1074,13 @@ function Community({ isPublic = false }) {
     }
   };
 
+  // Public visitors cannot post: they are sent to join the community.
   const openNewPost = () => {
+    if (isPublic) {
+      window.dispatchEvent(new Event("hive:open-public-login"));
+      return;
+    }
+
     setErrorMessage("");
     setSuccessMessage("");
     setIsNewPostOpen(true);
@@ -1146,6 +1155,12 @@ function Community({ isPublic = false }) {
     setErrorMessage("");
     setSuccessMessage("");
 
+    // Public visitors must join the community before posting.
+    if (isPublic) {
+      window.dispatchEvent(new Event("hive:open-public-login"));
+      return;
+    }
+
     if (!postTitle.trim()) {
       setErrorMessage("Please enter a post title.");
       return;
@@ -1158,6 +1173,11 @@ function Community({ isPublic = false }) {
 
     if (!postCategories.includes(selectedCategory)) {
       setErrorMessage("Please select a category.");
+      return;
+    }
+
+    if (!isAnonymous && !customName.trim()) {
+      setErrorMessage("Please enter the name you want to show.");
       return;
     }
 
@@ -1176,6 +1196,7 @@ function Community({ isPublic = false }) {
       formData.append("content", postContent.trim());
       formData.append("category", selectedCategory);
       formData.append("is_anonymous", isAnonymous ? "true" : "false");
+      formData.append("author_name", isAnonymous ? "" : customName.trim());
       selectedMedia.forEach((file) => formData.append("media", file));
 
       // Do not set Content-Type: the browser adds the multipart boundary.
@@ -1198,27 +1219,32 @@ function Community({ isPublic = false }) {
       setPostContent("");
       setSelectedCategory("Category");
       setIsAnonymous(true);
+      setCustomName("");
       setIsNewPostOpen(false);
       setIsCategoryOpen(false);
       setSuccessMessage("Your post was published successfully!");
     } catch (error) {
       console.error("Failed to publish community post:", error);
 
-      if (
-        error.response?.status === 401 ||
-        error.response?.status === 403
-      ) {
+      const data = error.response?.data;
+      const status = error.response?.status;
+
+      if (status === 401) {
+        setErrorMessage("Please join the community to publish a post.");
+      } else if (status === 403) {
         setErrorMessage(
-          "You must be logged in with an authorized account to publish a post. If you are already logged in, check your authentication and CSRF settings."
+          data?.message ||
+            "Only active Community members can post. Please join the community."
         );
-      } else if (error.response?.data) {
-        const data = error.response.data;
+      } else if (data) {
         const detail =
+          data.message ||
           data.detail ||
           data.title?.[0] ||
           data.content?.[0] ||
           data.category?.[0] ||
-          data.message;
+          data.author_name?.[0] ||
+          data.non_field_errors?.[0];
 
         setErrorMessage(
           typeof detail === "string"
@@ -1309,12 +1335,14 @@ function Community({ isPublic = false }) {
                     <span className="f-head inline-block rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-3 py-0.5 text-xs uppercase tracking-wide text-[#481706] shadow">
                       Prevention Note
                     </span>
-                    <h2 className="f-head mt-0.5 break-words text-xl leading-tight text-white sm:text-2xl">
-                      {isLoadingPrevention
-                        ? "Loading prevention note..."
-                        : preventionNote?.prevpost_title ||
-                          "HIV Prevention"}
+
+                    <h2 className="f-head mt-1 break-words text-xl leading-tight text-white sm:text-2xl">
+                      HIV Prevention
                     </h2>
+
+                    <p className="mt-1 text-xs font-semibold text-[#F7CA60]">
+                      {visiblePreventionPosts.length} of 4 available posts
+                    </p>
                   </div>
                 </div>
 
@@ -1324,59 +1352,87 @@ function Community({ isPublic = false }) {
                     <div className="flex flex-col items-center gap-3 py-10 text-center">
                       <span className="h-9 w-9 animate-spin rounded-full border-4 border-[#EFD8A5] border-t-[#B2200F]" />
                       <p className="text-sm font-semibold text-[#5F2609]">
-                        Loading the latest prevention information...
+                        Loading prevention information...
                       </p>
                     </div>
                   ) : preventionError ? (
                     <p className="rounded-xl border border-[#B2200F]/30 bg-[#B2200F]/10 p-4 text-sm font-semibold text-[#B2200F]">
                       {preventionError}
                     </p>
-                  ) : !preventionNote ? (
+                  ) : visiblePreventionPosts.length === 0 ? (
                     <p className="rounded-xl border-2 border-dashed border-[#EFAD32] bg-white/70 p-4 text-center text-sm font-semibold text-[#5F2609]">
                       No prevention information is available yet.
                     </p>
                   ) : (
-                    <>
-                      {preventionNote.prevpost_image && (
-                        <img
-                          src={preventionNote.prevpost_image}
-                          alt={
-                            preventionNote.prevpost_title ||
-                            "HIV prevention information"
-                          }
-                          className="max-h-48 w-full rounded-2xl border-2 border-[#EFAD32] object-cover shadow-md"
-                        />
-                      )}
+                    visiblePreventionPosts.map((preventionPost, postIndex) => (
+                      <article
+                        key={preventionPost.prevpost_id || postIndex}
+                        className="overflow-hidden rounded-2xl border-2 border-[#EFAD32]/70 bg-white shadow-sm"
+                      >
+                        {/* Post number and title */}
+                        <div className="border-b border-[#EFAD32]/50 bg-gradient-to-r from-[#FFF4D6] to-[#F7CA60]/40 px-4 py-3">
+                          <div className="mb-1 flex items-center justify-between gap-2">
+                            <span className="rounded-full bg-gradient-to-r from-[#CA571F] to-[#B2200F] px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-white">
+                              Prevention {postIndex + 1}
+                            </span>
 
-                      {preventionNote.prevpost_text && (
-                        <p className="rounded-2xl bg-gradient-to-br from-[#F7CA60]/60 to-[#EFAD32]/40 p-4 text-sm font-semibold leading-relaxed text-[#481706]">
-                          {preventionNote.prevpost_text}
-                        </p>
-                      )}
+                            <span className="text-[10px] font-semibold text-[#5F2609]/70">
+                              {postIndex + 1}/4
+                            </span>
+                          </div>
 
-                      {Array.isArray(preventionNote.lines) &&
-                        preventionNote.lines.length > 0 && (
-                          <ul className="space-y-2.5">
-                            {preventionNote.lines.map((line, index) => (
-                              <li
-                                key={line.prevline_id || index}
-                                className="hive-rise flex items-start gap-3 rounded-xl border-l-4 border-[#CA571F] bg-white px-3.5 py-3 text-sm font-medium leading-relaxed text-[#481706] shadow-sm transition-all duration-300 hover:translate-x-1 hover:shadow-md"
-                                style={{
-                                  animationDelay: `${420 + index * 90}ms`,
-                                }}
-                              >
-                                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#CA571F] to-[#B2200F] text-white shadow">
-                                  <CheckIcon />
-                                </span>
+                          <h3 className="f-head break-words text-lg leading-tight text-[#B2200F]">
+                            {preventionPost.prevpost_title || "HIV Prevention"}
+                          </h3>
+                        </div>
 
-                                <span className="min-w-0 break-words">
-                                  {line.prevline_content}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                    </>
+                        <div className="space-y-3 p-4">
+                          {/* Image (square, left) | Text (right) */}
+                          {(preventionPost.prevpost_image ||
+                            preventionPost.prevpost_text) && (
+                            <div className="flex items-start gap-3">
+                              {preventionPost.prevpost_image && (
+                                <img
+                                  src={preventionPost.prevpost_image}
+                                  alt={
+                                    preventionPost.prevpost_title ||
+                                    "HIV prevention information"
+                                  }
+                                  className="aspect-square h-24 w-24 shrink-0 rounded-xl border-2 border-[#EFAD32] object-cover shadow-sm sm:h-28 sm:w-28"
+                                />
+                              )}
+
+                              {preventionPost.prevpost_text && (
+                                <p className="min-w-0 flex-1 break-words rounded-xl bg-gradient-to-br from-[#F7CA60]/50 to-[#EFAD32]/30 p-3 text-sm font-semibold leading-relaxed text-[#481706]">
+                                  {preventionPost.prevpost_text}
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Post information lines */}
+                          {Array.isArray(preventionPost.lines) &&
+                            preventionPost.lines.length > 0 && (
+                              <ul className="space-y-2">
+                                {preventionPost.lines.map((line, index) => (
+                                  <li
+                                    key={line.prevline_id || index}
+                                    className="flex items-start gap-3 rounded-xl border-l-4 border-[#CA571F] bg-[#FFF8E6] px-3 py-3 text-sm font-medium leading-relaxed text-[#481706]"
+                                  >
+                                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#CA571F] to-[#B2200F] text-white shadow">
+                                      <CheckIcon />
+                                    </span>
+
+                                    <span className="min-w-0 break-words">
+                                      {line.prevline_content}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                        </div>
+                      </article>
+                    ))
                   )}
                 </div>
 
@@ -1705,7 +1761,9 @@ function Community({ isPublic = false }) {
 
                     <p className="mt-2 text-sm text-[#5F2609]">
                       {posts.length === 0
-                        ? "Be the first to share something with the community."
+                        ? isPublic
+                          ? "Join the community to share something with everyone."
+                          : "Be the first to share something with the community."
                         : "Try another keyword or select a different category."}
                     </p>
 
@@ -2103,6 +2161,29 @@ function Community({ isPublic = false }) {
                   })
                 )}
               </div>
+
+              {/* NEW POST BUTTON (under the feed) */}
+              <div className="mt-6 flex justify-center border-t-2 border-dashed border-[#EFAD32]/60 pt-5">
+                {isPublic ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      window.dispatchEvent(new Event("hive:open-public-login"))
+                    }
+                    className={`f-head relative h-12 overflow-hidden rounded-full border-2 border-white bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-10 text-base uppercase tracking-wide text-white shadow-[0_5px_0_#481706] hive-shine ${POP}`}
+                  >
+                    Join Community
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={openNewPost}
+                    className={`f-head relative h-12 overflow-hidden rounded-full border-2 border-white bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-10 text-base uppercase tracking-wide text-white shadow-[0_5px_0_#481706] hive-shine ${POP}`}
+                  >
+                    + New Post
+                  </button>
+                )}
+              </div>
             </div>
           </Reveal>
 
@@ -2282,8 +2363,8 @@ function Community({ isPublic = false }) {
           </aside>
         </div>
 
-        {/* ================= NEW POST MODAL ================= */}
-        {isNewPostOpen && (
+        {/* ================= NEW POST MODAL (community members only) ================= */}
+        {isNewPostOpen && !isPublic && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-[#481706]/70 px-4 py-6 backdrop-blur-sm">
             <div className="hive-screen relative my-auto max-h-[90vh] w-full max-w-[560px] overflow-y-auto rounded-[28px] border-4 border-white bg-gradient-to-b from-[#FFF8E6] to-[#EFD8A5] px-5 py-6 shadow-[0_24px_60px_rgba(0,0,0,0.4)] sm:px-7 sm:py-7">
               <button
@@ -2469,19 +2550,25 @@ function Community({ isPublic = false }) {
                   )}
                 </div>
 
+                {/* POST ANONYMOUSLY TOGGLE */}
                 <div className="flex items-center justify-between rounded-[18px] border border-[#EFAD32]/60 bg-white/70 px-4 py-3">
                   <div>
                     <p className="text-sm font-bold text-[#B2200F]">
                       Post Anonymously
                     </p>
                     <p className="text-xs text-[#5F2609]">
-                      Your name won't be shown publicly.
+                      {isAnonymous
+                        ? "Your name won't be shown publicly."
+                        : "The name below will be shown on your post."}
                     </p>
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => setIsAnonymous((value) => !value)}
+                    onClick={() => {
+                      setIsAnonymous((value) => !value);
+                      setErrorMessage("");
+                    }}
                     className={`relative h-7 w-12 rounded-full transition-colors duration-300 ${
                       isAnonymous ? "bg-[#B2200F]" : "bg-[#EFAD32]/60"
                     }`}
@@ -2496,15 +2583,29 @@ function Community({ isPublic = false }) {
                   </button>
                 </div>
 
+                {/* YOUR NAME: locked when anonymous, editable when not */}
                 <div>
                   <label className={labelCls}>Your Name</label>
 
-                  <input
-                    type="text"
-                    readOnly
-                    value={isAnonymous ? "Anonymous" : "Your account name"}
-                    className={inputCls}
-                  />
+                  {isAnonymous ? (
+                    <input
+                      type="text"
+                      readOnly
+                      value="Anonymous"
+                      className={`${inputCls} cursor-not-allowed opacity-70`}
+                    />
+                  ) : (
+                    <input
+                      type="text"
+                      value={customName}
+                      onChange={(event) => setCustomName(event.target.value)}
+                      maxLength={150}
+                      placeholder="Enter the name you want to show"
+                      aria-label="Your display name"
+                      autoFocus
+                      className={inputCls}
+                    />
+                  )}
                 </div>
 
                 {errorMessage && (
@@ -2646,27 +2747,6 @@ function Community({ isPublic = false }) {
                 An HIV awareness and behavioral analytics platform powered by
                 a mobile game and AI promoting education without stigma.
               </p>
-
-              <div>
-                <label
-                  htmlFor="footer-feedback"
-                  className="f-head mb-2 block text-lg tracking-wide text-[#E28D26]"
-                >
-                  Send your feedback here
-                </label>
-                <div className="flex items-center gap-3">
-                  <input
-                    id="footer-feedback"
-                    placeholder="feedback modal"
-                    className="w-full rounded-full border border-[#E28D26]/40 bg-[#2a0d04]/70 px-4 py-3 text-sm text-white placeholder:text-white/50 focus:border-[#E28D26] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    aria-label="Send feedback"
-                    className={`h-10 w-10 shrink-0 rounded-full border-2 border-[#E60002] bg-[#7a0a0a]/50 shadow-md hover:bg-[#E60002] ${POP} hover:scale-110`}
-                  />
-                </div>
-              </div>
             </div>
 
             <div className="lg:col-span-3">
