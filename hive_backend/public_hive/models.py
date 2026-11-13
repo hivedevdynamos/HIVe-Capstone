@@ -21,6 +21,40 @@ class ClinicAppointment(models.Model):
     ]
 
     patient_name = models.CharField(max_length=150, blank=True)
+    
+        # Community account that booked the appointment
+    patient_profile = models.ForeignKey(
+        "auth_system.UserProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="clinic_appointments",
+    )
+
+    # Email used for the appointment
+    patient_email = models.EmailField(
+        max_length=254,
+        blank=True,
+        default="",
+    )
+
+    # Clinic selected by the patient
+    clinic = models.ForeignKey(
+        "auth_system.Clinic",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="appointments",
+    )
+
+    # Specific clinic service selected
+    clinic_service = models.ForeignKey(
+        "ClinicService",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="appointments",
+    )
     appointment_date = models.DateField(null=True, blank=True)
     appointment_time = models.CharField(max_length=20, blank=True)
     service = models.CharField(max_length=150, blank=True)
@@ -190,6 +224,96 @@ class ClinicServiceDocument(models.Model):
         null=True,
         blank=True,
     )
+    
+# =========================================================
+# SCHEDULE SERVICES
+# =========================================================
+
+class Schedule(models.Model):
+    DAY_CHOICES = [
+        ("mon", "Monday"),
+        ("tue", "Tuesday"),
+        ("wed", "Wednesday"),
+        ("thu", "Thursday"),
+        ("fri", "Friday"),
+        ("sat", "Saturday"),
+        ("sun", "Sunday"),
+    ]
+
+    sched_id = models.AutoField(
+        primary_key=True,
+        db_column="SCHED_ID"
+    )
+
+    sched_day_of_week = models.CharField(
+        max_length=3,
+        choices=DAY_CHOICES,
+        db_column="SCHED_DAY_OF_WEEK"
+    )
+
+    sched_start_time = models.TimeField(
+        db_column="SCHED_START_TIME"
+    )
+
+    sched_end_time = models.TimeField(
+        db_column="SCHED_END_TIME"
+    )
+
+    sched_slot_duration = models.PositiveIntegerField(
+        db_column="SCHED_SLOT_DURATION"
+    )
+
+    sched_max_patients_per_slot = models.PositiveIntegerField(
+        db_column="SCHED_MAX_PATIENTS_PER_SLOT"
+    )
+
+    # Schedule note displayed in Book Appointment
+    sched_note = models.TextField(
+        blank=True,
+        null=True,
+        db_column="SCHED_NOTE"
+    )
+
+    # Database-configured break period
+    sched_break_start_time = models.TimeField(
+        null=True,
+        blank=True,
+        db_column="SCHED_BREAK_START_TIME"
+    )
+
+    sched_break_end_time = models.TimeField(
+        null=True,
+        blank=True,
+        db_column="SCHED_BREAK_END_TIME"
+    )
+
+    sched_created_at = models.DateTimeField(
+        auto_now_add=True,
+        db_column="SCHED_CREATED_AT"
+    )
+
+    sched_deactivated_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        db_column="SCHED_DEACTIVATED_AT"
+    )
+
+    service = models.ForeignKey(
+        ClinicService,
+        on_delete=models.CASCADE,
+        related_name="schedules",
+        db_column="SERVICE_ID"
+    )
+
+    class Meta:
+        db_table = '"SCHEDULE"'
+        ordering = ["sched_day_of_week", "sched_start_time"]
+        
+    def __str__(self):
+        return (
+            f"{self.service.title} - "
+            f"{self.get_sched_day_of_week_display()}"
+        )
 
 # =========================================================
 # COMMUNITY COMMENTS AND REPLIES

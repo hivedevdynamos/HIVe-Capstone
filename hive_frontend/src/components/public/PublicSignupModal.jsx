@@ -1,11 +1,131 @@
-
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import { useMutation } from "@tanstack/react-query";
 import axios from "axios";
 import { getCookie, API_BASE } from "../../UserContext.jsx";
 import user from "../../assets/user.png";
 import logo from "../../assets/new_logo.png";
+
+/*
+  HIVe PALETTE
+  #481706 dark maroon brown   #5F2609 deep reddish brown
+  #B2200F crimson red         #CA571F burnt orange
+  #E28D26 amber orange        #EFAD32 golden yellow
+  #F7CA60 soft pastel yellow  #EFD8A5 light cream
+
+  GAME FONTS (same as the pages + navbar)
+  Lilita One -> headings (class f-head)   Fredoka -> body (class f-body)
+*/
+
+const FONT_IMPORT =
+  "@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&display=swap');";
+
+const MODAL_CSS = `
+.f-head{font-family:'Lilita One','Fredoka',cursive;letter-spacing:.02em}
+.f-body{font-family:'Fredoka',system-ui,sans-serif}
+
+@keyframes hive-pop{from{opacity:0;transform:scale(.9) translateY(24px)}to{opacity:1;transform:none}}
+.hive-pop{animation:hive-pop .45s both cubic-bezier(.34,1.56,.64,1)}
+@keyframes hive-fade{from{opacity:0}to{opacity:1}}
+.hive-fade{animation:hive-fade .25s both ease}
+@keyframes hive-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.hive-rise{animation:hive-rise .6s both cubic-bezier(.22,1,.36,1)}
+@keyframes hive-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.hive-float{animation:hive-float 4s ease-in-out infinite}
+@keyframes hive-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.2)}}
+.hive-pulse{animation:hive-pulse 2.4s ease-in-out infinite}
+@keyframes hive-shine{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+.hive-shine{background-size:200% 100%;animation:hive-shine 6s linear infinite}
+@keyframes hive-shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+.hive-shake{animation:hive-shake .45s both ease-in-out}
+@keyframes hive-spin{to{transform:rotate(360deg)}}
+.hive-spin{animation:hive-spin .8s linear infinite}
+
+@media (prefers-reduced-motion:reduce){
+  .hive-pop,.hive-fade,.hive-rise,.hive-float,.hive-pulse,.hive-shine,.hive-shake,.hive-spin{animation:none}
+}
+`;
+
+/* springy pop in / pop out on hover + press */
+const POP =
+  "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-[1.03] active:scale-95";
+
+const FIELD_WRAP =
+  "flex h-12 items-center gap-3 rounded-full border-2 border-[#E28D26]/50 bg-white px-4 text-[#481706] shadow-inner transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] focus-within:scale-[1.02] focus-within:border-[#B2200F] focus-within:ring-4 focus-within:ring-[#E28D26]/25";
+
+const FIELD_INPUT =
+  "min-w-0 flex-1 bg-transparent text-base font-medium text-[#481706] outline-none placeholder:text-[#5F2609]/45";
+
+const LABEL = "f-head mb-1 block pl-2 text-lg text-[#481706]";
+
+const iconProps = {
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1.8,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  "aria-hidden": true,
+};
+
+const EyeIcon = ({ open }) =>
+  open ? (
+    <svg {...iconProps} className="h-5 w-5">
+      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  ) : (
+    <svg {...iconProps} className="h-5 w-5">
+      <path d="M3 3l18 18" />
+      <path d="M9.88 9.88A3 3 0 0114.12 14.12" />
+      <path d="M10.66 6.28A9 9 0 0121 12c-2.5 4-7 6-9 6-1.06 0-2.06-.18-3-.5" />
+    </svg>
+  );
+
+/* Section title used to group the fields. */
+function SectionTitle({ children, delay = 0 }) {
+  return (
+    <div
+      className="hive-rise mb-3 flex items-center gap-3"
+      style={{ animationDelay: `${delay}ms` }}
+    >
+      <span className="h-7 w-2 shrink-0 rounded-full bg-gradient-to-b from-[#EFAD32] to-[#B2200F]" />
+      <h4 className="f-head text-xl text-[#481706]">{children}</h4>
+      <span className="h-[3px] flex-1 rounded-full bg-gradient-to-r from-[#EFAD32]/70 to-transparent" />
+    </div>
+  );
+}
+
+/* One labelled field with a staggered entrance. */
+function Field({ label, delay = 0, children }) {
+  return (
+    <div className="hive-rise" style={{ animationDelay: `${delay}ms` }}>
+      <label className={LABEL}>{label}</label>
+      {children}
+    </div>
+  );
+}
+
+/* Simple 4-step password strength (display only, no effect on validation). */
+function getStrength(value) {
+  let score = 0;
+
+  if (value.length >= 8) score += 1;
+  if (/[a-z]/.test(value) && /[A-Z]/.test(value)) score += 1;
+  if (/\d/.test(value)) score += 1;
+  if (/[^A-Za-z0-9]/.test(value)) score += 1;
+
+  return score;
+}
+
+const STRENGTH_LABELS = ["Too weak", "Weak", "Okay", "Good", "Strong"];
+const STRENGTH_COLORS = [
+  "bg-[#B2200F]",
+  "bg-[#B2200F]",
+  "bg-[#E28D26]",
+  "bg-[#EFAD32]",
+  "bg-[#1b7f46]",
+];
 
 function PublicSignupModal({ open, onClose, onOpenLogin }) {
   const { executeRecaptcha } = useGoogleReCaptcha();
@@ -32,6 +152,8 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
   const [showConfirm, setShowConfirm] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [isResending, setIsResending] = useState(false);
+
+  const strength = useMemo(() => getStrength(password), [password]);
 
   useEffect(() => {
     return () => {
@@ -254,461 +376,538 @@ function PublicSignupModal({ open, onClose, onOpenLogin }) {
     }
   }, [open]);
 
+  // LOCK PAGE SCROLL + CLOSE ON ESCAPE WHILE OPEN
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") onClose?.();
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
 
-  const inputClass =
-    "w-full bg-transparent text-sm font-medium text-[#481706] outline-none placeholder:text-[#5F2609]/50";
-
-  const fieldClass =
-    "flex h-11 items-center rounded-xl border border-[#E28D26]/60 bg-[#EFD8A5]/35 px-4 transition focus-within:border-[#B2200F] focus-within:ring-2 focus-within:ring-[#EFAD32]/30";
-
-  const labelClass = "block text-xs font-bold text-[#5F2609]";
+  const passwordsMatch =
+    confirmPassword.length > 0 && password === confirmPassword;
+  const passwordsDiffer =
+    confirmPassword.length > 0 && password !== confirmPassword;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#481706]/65 px-3 py-4 backdrop-blur-sm sm:items-center sm:py-6"
+      className="f-body hive-fade fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#2D1005]/75 px-3 py-4 backdrop-blur-sm sm:items-center sm:py-6"
       onClick={onClose}
     >
+      <style>{FONT_IMPORT}</style>
+      <style>{MODAL_CSS}</style>
+
       <div
-        className="relative my-auto w-full max-w-[920px] max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl border border-[#EFAD32]/50 bg-[#FFFCF5] shadow-[0_24px_70px_rgba(72,23,6,0.3)] sm:rounded-[26px]"
-        style={{ fontFamily: "Poppins, sans-serif" }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="signup-modal-title"
+        className="hive-pop relative my-auto w-full max-w-[940px] overflow-hidden rounded-[30px] border-4 border-white bg-gradient-to-b from-[#FFF8E6] via-[#FFF4D6] to-[#EFD8A5] shadow-[0_12px_0_rgba(72,23,6,0.4),0_30px_60px_rgba(72,23,6,0.35)]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Decorative top accent */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
+        {/* animated top stripe */}
+        <span className="hive-shine absolute inset-x-0 top-0 h-2.5 bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
+
+        {/* soft glow blobs */}
+        <div className="pointer-events-none absolute -left-20 top-24 h-56 w-56 rounded-full bg-[#F7CA60]/50 blur-3xl" />
+        <div className="pointer-events-none absolute -right-20 bottom-24 h-56 w-56 rounded-full bg-[#CA571F]/20 blur-3xl" />
 
         {/* Close button */}
         <button
           type="button"
           onClick={onClose}
           aria-label="Close signup modal"
-          className="absolute right-4 top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-[#EFD8A5] bg-white text-xl text-[#5F2609] transition hover:border-[#B2200F] hover:bg-[#EFD8A5]/40 hover:text-[#B2200F]"
+          className={`f-head absolute right-4 top-5 z-20 flex h-10 w-10 items-center justify-center rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] text-2xl leading-none text-white shadow-[0_4px_0_rgba(72,23,6,0.35)] hover:rotate-90 ${POP}`}
         >
           ×
         </button>
 
-        {/* Header */}
-        <div className="px-4 pt-6 text-center sm:px-8">
-          <img
-            src={logo}
-            alt="HIVe Logo"
-            className="mx-auto h-16 w-auto object-contain sm:h-20"
-          />
+        <div className="relative px-5 pb-8 pt-9 sm:px-9">
+          {/* Header */}
+          <div className="text-center">
+            <img
+              src={logo}
+              alt="HIVe Logo"
+              className="hive-float mx-auto h-20 w-auto object-contain drop-shadow-lg sm:h-24"
+            />
 
-          <h2 className="mt-2 text-3xl font-extrabold leading-tight text-[#481706] sm:text-[2.1rem]">
-            Sign Up
-          </h2>
+            <h2
+              id="signup-modal-title"
+              className="f-head hive-rise mt-1 text-4xl text-[#481706] sm:text-5xl"
+              style={{ animationDelay: "80ms" }}
+            >
+              Sign Up
+            </h2>
 
-          <p className="mt-1 text-sm font-medium text-[#5F2609]/75">
-            Hello! Let’s join our community.
-          </p>
+            <p
+              className="hive-rise mt-1 text-base font-semibold text-[#5F2609]"
+              style={{ animationDelay: "140ms" }}
+            >
+              Hello! Let’s join our community.
+            </p>
 
-          <div className="mx-auto mt-4 h-1 w-16 rounded-full bg-gradient-to-r from-[#B2200F] to-[#EFAD32]" />
-
-          <h3 className="mt-4 text-sm font-extrabold uppercase tracking-[0.15em] text-[#B2200F]">
-            Create Account
-          </h3>
-
-          {/* Profile picture */}
-          <div className="mt-5 flex flex-col items-center gap-2">
-            <div className="relative h-24 w-24 overflow-hidden rounded-full border-[3px] border-[#EFAD32] bg-[#EFD8A5]/60 shadow-md">
-              {profilePicturePreview ? (
-                <img
-                  src={profilePicturePreview}
-                  alt="Profile preview"
-                  className="h-full w-full object-cover"
+            <div
+              className="hive-rise mt-3 flex items-center justify-center gap-2"
+              style={{ animationDelay: "200ms" }}
+              aria-hidden="true"
+            >
+              {[0, 1, 2].map((dot) => (
+                <span
+                  key={dot}
+                  className="hive-pulse h-3 w-3 rounded-full border border-[#CA571F] bg-gradient-to-b from-[#F7CA60] to-[#EFAD32]"
+                  style={{ animationDelay: `${dot * 180}ms` }}
                 />
-              ) : (
-                <img
-                  src={user}
-                  alt="User avatar"
-                  className="h-full w-full object-contain p-5"
-                />
-              )}
+              ))}
+            </div>
+
+            <h3
+              className="f-head hive-rise mt-3 inline-block rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-5 py-1 text-base uppercase tracking-wide text-[#481706] shadow-[0_3px_0_rgba(72,23,6,0.2)]"
+              style={{ animationDelay: "240ms" }}
+            >
+              Create Account
+            </h3>
+
+            {/* Profile picture */}
+            <div
+              className="hive-rise mt-5 flex flex-col items-center gap-2"
+              style={{ animationDelay: "300ms" }}
+            >
+              <div
+                className={`group relative h-28 w-28 rounded-full bg-gradient-to-br from-[#F7CA60] via-[#EFAD32] to-[#CA571F] p-[4px] shadow-[0_6px_0_rgba(72,23,6,0.3)] hover:rotate-3 ${POP}`}
+              >
+                <div className="relative h-full w-full overflow-hidden rounded-full border-2 border-white bg-[#EFD8A5]">
+                  {profilePicturePreview ? (
+                    <img
+                      src={profilePicturePreview}
+                      alt="Profile preview"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <img
+                      src={user}
+                      alt="User avatar"
+                      className="h-full w-full object-contain p-5"
+                    />
+                  )}
+
+                  <label
+                    htmlFor="profile-picture-input"
+                    className="absolute inset-0 flex cursor-pointer items-center justify-center bg-[#481706]/45 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+                  >
+                    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#B2200F] shadow-lg">
+                      <svg {...iconProps} className="h-5 w-5" strokeWidth={2.2}>
+                        <path d="M12 5v14M5 12h14" />
+                      </svg>
+                    </span>
+                  </label>
+                </div>
+
+                <span className="f-head absolute -bottom-1 -right-1 flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] text-white shadow-[0_3px_0_rgba(72,23,6,0.35)]">
+                  <svg {...iconProps} className="h-4 w-4">
+                    <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+                    <circle cx="12" cy="13" r="3.5" />
+                  </svg>
+                </span>
+              </div>
+
+              <input
+                id="profile-picture-input"
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleProfilePictureChange}
+                className="sr-only"
+              />
 
               <label
                 htmlFor="profile-picture-input"
-                className="absolute inset-0 flex cursor-pointer items-center justify-center rounded-full bg-[#481706]/30 opacity-0 transition hover:opacity-100"
+                className="f-head cursor-pointer text-base text-[#B2200F] transition-all duration-300 hover:scale-105 hover:text-[#481706] hover:underline"
               >
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#FFFCF5] text-[#B2200F] shadow">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24"
-                    className="h-5 w-5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <path d="M12 5v14M5 12h14" />
-                  </svg>
-                </span>
+                {profilePicture ? "Change profile image" : "Add profile image"}
               </label>
             </div>
-
-            <input
-              id="profile-picture-input"
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleProfilePictureChange}
-              className="sr-only"
-            />
-
-            <label
-              htmlFor="profile-picture-input"
-              className="cursor-pointer text-xs font-bold text-[#5F2609] transition hover:text-[#B2200F]"
-            >
-              Add profile image
-            </label>
-          </div>
-        </div>
-
-        {/* Validation errors */}
-        {validationErrors.length > 0 && (
-          <div className="mx-4 mt-4 rounded-xl border border-[#B2200F]/30 bg-[#B2200F]/5 p-4 sm:mx-8">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm font-bold text-[#B2200F]">
-                  Please check the following:
-                </p>
-
-                <ul className="mt-2 space-y-1">
-                  {validationErrors.map((message) => (
-                    <li key={message} className="flex gap-2 text-xs text-[#5F2609]">
-                      <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#CA571F]" />
-                      {message}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setValidationErrors([])}
-                aria-label="Dismiss validation errors"
-                className="text-lg leading-none text-[#5F2609] hover:text-[#B2200F]"
-              >
-                ×
-              </button>
-            </div>
-          </div>
-        )}
-
-        <form
-          className="mt-5 px-4 pb-6 sm:px-8"
-          onSubmit={handleSubmit}
-        >
-          <div className="grid gap-4 md:grid-cols-2 md:gap-x-8">
-            {/* LEFT COLUMN */}
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <label className={labelClass}>Email</label>
-                <div className={fieldClass}>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      setError("");
-                    }}
-                    placeholder="hive@example.com"
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className={labelClass}>First name</label>
-                <div className={fieldClass}>
-                  <input
-                    type="text"
-                    value={firstName}
-                    onChange={(e) => {
-                      setFirstName(e.target.value);
-                      setError("");
-                    }}
-                    placeholder="Enter first name"
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className={labelClass}>Middle name (optional)</label>
-                <div className={fieldClass}>
-                  <input
-                    type="text"
-                    value={middleName}
-                    onChange={(e) => {
-                      setMiddleName(e.target.value);
-                      setError("");
-                    }}
-                    placeholder="Enter middle name"
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className={labelClass}>Last name</label>
-                <div className={fieldClass}>
-                  <input
-                    type="text"
-                    value={lastName}
-                    onChange={(e) => {
-                      setLastName(e.target.value);
-                      setError("");
-                    }}
-                    placeholder="Enter last name"
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* RIGHT COLUMN */}
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <label className={labelClass}>Contact number</label>
-                <div className={fieldClass}>
-                  <input
-                    type="tel"
-                    value={contactNumber}
-                    onChange={(e) => {
-                      setContactNumber(e.target.value);
-                      setError("");
-                    }}
-                    placeholder="09XXXXXXXXX"
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className={labelClass}>Address</label>
-                <div className={fieldClass}>
-                  <input
-                    type="text"
-                    value={address}
-                    onChange={(e) => {
-                      setAddress(e.target.value);
-                      setError("");
-                    }}
-                    placeholder="Enter address"
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className={labelClass}>Sex</label>
-                <div className={fieldClass}>
-                  <select
-                    value={sex}
-                    onChange={(e) => {
-                      setSex(e.target.value);
-                      setError("");
-                    }}
-                    className={inputClass}
-                  >
-                    <option value="">Select sex</option>
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className={labelClass}>Date of birth</label>
-                <div className={fieldClass}>
-                  <input
-                    type="date"
-                    value={dateOfBirth}
-                    onChange={(e) => {
-                      setDateOfBirth(e.target.value);
-                      setError("");
-                    }}
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-            </div>
           </div>
 
-          {/* PASSWORD FIELDS */}
-          <div className="mt-4 grid gap-4 md:grid-cols-2 md:gap-x-8">
-            <div className="space-y-1.5">
-              <label className={labelClass}>Password</label>
-
-              <div className={fieldClass + " gap-3"}>
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    setError("");
-                  }}
-                  placeholder="Enter password"
-                  className={inputClass}
-                />
-
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((value) => !value)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="shrink-0 text-[#5F2609] transition hover:text-[#B2200F]"
-                >
-                  {showPassword ? (
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      className="h-5 w-5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                    >
-                      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
-                      <circle cx="12" cy="12" r="3" />
-                    </svg>
-                  ) : (
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      className="h-5 w-5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                    >
-                      <path d="M3 3l18 18" />
-                      <path d="M9.88 9.88A3 3 0 0114.12 14.12" />
-                      <path d="M10.66 6.28A9 9 0 0121 12c-2.5 4-7 6-9 6-1.06 0-2.06-.18-3-.5" />
-                    </svg>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className={labelClass}>Confirm password</label>
-
-              <div className={fieldClass + " gap-3"}>
-                <input
-                  type={showConfirm ? "text" : "password"}
-                  value={confirmPassword}
-                  onChange={(e) => {
-                    setConfirmPassword(e.target.value);
-                    setError("");
-                  }}
-                  placeholder="Re-enter password"
-                  className={inputClass}
-                />
-
-                <button
-                  type="button"
-                  onClick={() => setShowConfirm((value) => !value)}
-                  aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
-                  className="shrink-0 text-[#5F2609] transition hover:text-[#B2200F]"
-                >
-                  {showConfirm ? (
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      className="h-5 w-5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                    >
-                      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
-                      <circle cx="12" cy="12" r="3" />
-                    </svg>
-                  ) : (
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      className="h-5 w-5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                    >
-                      <path d="M3 3l18 18" />
-                      <path d="M9.88 9.88A3 3 0 0114.12 14.12" />
-                      <path d="M10.66 6.28A9 9 0 0121 12c-2.5 4-7 6-9 6-1.06 0-2.06-.18-3-.5" />
-                    </svg>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* ERROR MESSAGE */}
-          {error && (
+          {/* Validation errors */}
+          {validationErrors.length > 0 && (
             <div
-              className="mt-4 rounded-xl border border-[#B2200F]/20 bg-[#B2200F]/5 p-3 text-center text-sm font-medium text-[#B2200F]"
+              key={validationErrors.join("|")}
               role="alert"
+              className="hive-shake mt-5 rounded-2xl border-2 border-[#B2200F]/40 bg-white p-4 shadow-[0_4px_0_rgba(178,32,15,0.15)]"
             >
-              {error}
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="f-head text-lg text-[#B2200F]">
+                    Please check the following:
+                  </p>
+
+                  <ul className="mt-2 space-y-1">
+                    {validationErrors.map((message) => (
+                      <li
+                        key={message}
+                        className="flex gap-2 text-sm font-medium text-[#5F2609]"
+                      >
+                        <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-gradient-to-br from-[#EFAD32] to-[#B2200F]" />
+                        {message}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setValidationErrors([])}
+                  aria-label="Dismiss validation errors"
+                  className="text-2xl leading-none text-[#5F2609] transition-all duration-300 hover:rotate-90 hover:text-[#B2200F]"
+                >
+                  ×
+                </button>
+              </div>
             </div>
           )}
 
-          {/* SUCCESS MESSAGE */}
-          {successMessage && (
-            <div
-              className="mt-4 rounded-xl border border-[#CA571F]/30 bg-[#F7CA60]/20 p-3 text-center text-sm font-semibold text-[#5F2609]"
-              role="status"
-              aria-live="polite"
-            >
-              {successMessage}
+          <form className="mt-7" onSubmit={handleSubmit} noValidate>
+            <div className="grid gap-x-10 gap-y-6 md:grid-cols-2">
+              {/* LEFT COLUMN */}
+              <div>
+                <SectionTitle delay={340}>About you</SectionTitle>
+
+                <div className="space-y-4">
+                  <Field label="First name" delay={380}>
+                    <div className={FIELD_WRAP}>
+                      <input
+                        type="text"
+                        value={firstName}
+                        onChange={(e) => {
+                          setFirstName(e.target.value);
+                          setError("");
+                        }}
+                        placeholder="Enter first name"
+                        autoComplete="given-name"
+                        className={FIELD_INPUT}
+                      />
+                    </div>
+                  </Field>
+
+                  <Field label="Middle name (optional)" delay={420}>
+                    <div className={FIELD_WRAP}>
+                      <input
+                        type="text"
+                        value={middleName}
+                        onChange={(e) => {
+                          setMiddleName(e.target.value);
+                          setError("");
+                        }}
+                        placeholder="Enter middle name"
+                        autoComplete="additional-name"
+                        className={FIELD_INPUT}
+                      />
+                    </div>
+                  </Field>
+
+                  <Field label="Last name" delay={460}>
+                    <div className={FIELD_WRAP}>
+                      <input
+                        type="text"
+                        value={lastName}
+                        onChange={(e) => {
+                          setLastName(e.target.value);
+                          setError("");
+                        }}
+                        placeholder="Enter last name"
+                        autoComplete="family-name"
+                        className={FIELD_INPUT}
+                      />
+                    </div>
+                  </Field>
+
+                  <Field label="Sex" delay={500}>
+                    <div className={FIELD_WRAP}>
+                      <select
+                        value={sex}
+                        onChange={(e) => {
+                          setSex(e.target.value);
+                          setError("");
+                        }}
+                        className={`${FIELD_INPUT} cursor-pointer`}
+                      >
+                        <option value="">Select sex</option>
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </div>
+                  </Field>
+
+                  <Field label="Date of birth" delay={540}>
+                    <div className={FIELD_WRAP}>
+                      <input
+                        type="date"
+                        value={dateOfBirth}
+                        onChange={(e) => {
+                          setDateOfBirth(e.target.value);
+                          setError("");
+                        }}
+                        autoComplete="bday"
+                        className={FIELD_INPUT}
+                      />
+                    </div>
+                  </Field>
+                </div>
+              </div>
+
+              {/* RIGHT COLUMN */}
+              <div className="flex flex-col">
+                <SectionTitle delay={340}>Contact details</SectionTitle>
+
+                <div className="space-y-4">
+                  <Field label="Email" delay={380}>
+                    <div className={FIELD_WRAP}>
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          setError("");
+                        }}
+                        placeholder="hive@example.com"
+                        autoComplete="email"
+                        className={FIELD_INPUT}
+                      />
+                    </div>
+                  </Field>
+
+                  <Field label="Contact number" delay={420}>
+                    <div className={FIELD_WRAP}>
+                      <input
+                        type="tel"
+                        value={contactNumber}
+                        onChange={(e) => {
+                          setContactNumber(e.target.value);
+                          setError("");
+                        }}
+                        placeholder="09XXXXXXXXX"
+                        autoComplete="tel"
+                        className={FIELD_INPUT}
+                      />
+                    </div>
+                  </Field>
+
+                  <Field label="Address" delay={460}>
+                    <div className={FIELD_WRAP}>
+                      <input
+                        type="text"
+                        value={address}
+                        onChange={(e) => {
+                          setAddress(e.target.value);
+                          setError("");
+                        }}
+                        placeholder="Enter address"
+                        autoComplete="street-address"
+                        className={FIELD_INPUT}
+                      />
+                    </div>
+                  </Field>
+                </div>
+
+                {/* SECURITY */}
+                <div className="mt-6">
+                  <SectionTitle delay={500}>Secure your account</SectionTitle>
+
+                  <div className="space-y-4">
+                    <Field label="Password" delay={540}>
+                      <div className={FIELD_WRAP}>
+                        <input
+                          type={showPassword ? "text" : "password"}
+                          value={password}
+                          onChange={(e) => {
+                            setPassword(e.target.value);
+                            setError("");
+                          }}
+                          placeholder="Enter password"
+                          autoComplete="new-password"
+                          className={FIELD_INPUT}
+                        />
+
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((value) => !value)}
+                          aria-label={showPassword ? "Hide password" : "Show password"}
+                          className="shrink-0 rounded-full p-1 text-[#5F2609] transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-125 hover:text-[#B2200F] active:scale-90"
+                        >
+                          <EyeIcon open={showPassword} />
+                        </button>
+                      </div>
+
+                      {/* strength meter */}
+                      {password && (
+                        <div className="hive-pop mt-2 px-2">
+                          <div className="flex gap-1.5">
+                            {[1, 2, 3, 4].map((bar) => (
+                              <span
+                                key={bar}
+                                className={`h-2 flex-1 rounded-full transition-all duration-500 ${
+                                  strength >= bar
+                                    ? STRENGTH_COLORS[strength]
+                                    : "bg-[#EFD8A5]"
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <p className="mt-1 text-xs font-bold text-[#5F2609]">
+                            Strength: {STRENGTH_LABELS[strength]}
+                          </p>
+                        </div>
+                      )}
+                    </Field>
+
+                    <Field label="Confirm password" delay={580}>
+                      <div className={FIELD_WRAP}>
+                        <input
+                          type={showConfirm ? "text" : "password"}
+                          value={confirmPassword}
+                          onChange={(e) => {
+                            setConfirmPassword(e.target.value);
+                            setError("");
+                          }}
+                          placeholder="Re-enter password"
+                          autoComplete="new-password"
+                          className={FIELD_INPUT}
+                        />
+
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirm((value) => !value)}
+                          aria-label={
+                            showConfirm
+                              ? "Hide confirm password"
+                              : "Show confirm password"
+                          }
+                          className="shrink-0 rounded-full p-1 text-[#5F2609] transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-125 hover:text-[#B2200F] active:scale-90"
+                        >
+                          <EyeIcon open={showConfirm} />
+                        </button>
+                      </div>
+
+                      {passwordsMatch && (
+                        <p className="hive-pop mt-1 pl-3 text-xs font-bold text-[#1b7f46]">
+                          ✓ Passwords match
+                        </p>
+                      )}
+
+                      {passwordsDiffer && (
+                        <p className="hive-pop mt-1 pl-3 text-xs font-bold text-[#B2200F]">
+                          Passwords do not match yet
+                        </p>
+                      )}
+                    </Field>
+                  </div>
+                </div>
+              </div>
             </div>
-          )}
 
-          {/* RESEND VERIFICATION */}
-          {successMessage && (
-            <div className="mt-3 text-center text-sm font-medium text-[#5F2609]">
-              <span>Didn't get your verification email? </span>
-
-              <button
-                type="button"
-                className="font-bold text-[#B2200F] transition hover:text-[#481706] hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={!email || resendCooldown > 0 || isResending}
-                onClick={() => {
-                  setError("");
-                  setIsResending(true);
-                  resendMutation.mutate();
-                }}
+            {/* ERROR MESSAGE */}
+            {error && (
+              <div
+                key={error}
+                role="alert"
+                className="hive-shake mt-6 flex items-start gap-2 rounded-2xl border-2 border-[#B2200F]/40 bg-white px-4 py-3 text-sm font-semibold text-[#B2200F] shadow-[0_4px_0_rgba(178,32,15,0.15)]"
               >
-                {isResending
-                  ? "Sending..."
-                  : resendCooldown > 0
-                    ? `Wait ${resendCooldown}s`
-                    : "Tap here to resend it."}
+                <svg {...iconProps} className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2}>
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M12 8v5M12 16h.01" />
+                </svg>
+                <span className="min-w-0 break-words">{error}</span>
+              </div>
+            )}
+
+            {/* SUCCESS MESSAGE */}
+            {successMessage && (
+              <div
+                className="hive-pop mt-6 flex items-start gap-3 rounded-2xl border-2 border-[#1b7f46]/40 bg-white px-4 py-3 shadow-[0_4px_0_rgba(27,127,70,0.18)]"
+                role="status"
+                aria-live="polite"
+              >
+                <svg
+                  {...iconProps}
+                  className="mt-0.5 h-6 w-6 shrink-0 text-[#1b7f46]"
+                  strokeWidth={2.2}
+                >
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="m8 12.5 2.8 2.8L16 9.5" />
+                </svg>
+                <p className="min-w-0 break-words text-sm font-semibold text-[#5F2609]">
+                  {successMessage}
+                </p>
+              </div>
+            )}
+
+            {/* RESEND VERIFICATION */}
+            {successMessage && (
+              <div className="mt-3 text-center text-sm font-semibold text-[#5F2609]">
+                <span>Didn't get your verification email? </span>
+
+                <button
+                  type="button"
+                  className="font-bold text-[#B2200F] transition-all duration-300 hover:text-[#481706] hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={!email || resendCooldown > 0 || isResending}
+                  onClick={() => {
+                    setError("");
+                    setIsResending(true);
+                    resendMutation.mutate();
+                  }}
+                >
+                  {isResending
+                    ? "Sending..."
+                    : resendCooldown > 0
+                      ? `Wait ${resendCooldown}s`
+                      : "Tap here to resend it."}
+                </button>
+              </div>
+            )}
+
+            {/* CREATE ACCOUNT BUTTON */}
+            <div className="mt-7 flex justify-center">
+              <button
+                type="submit"
+                disabled={loading}
+                className={`f-head flex w-full max-w-[340px] items-center justify-center gap-3 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] py-3 text-xl uppercase tracking-wide text-white shadow-[0_6px_0_rgba(72,23,6,0.45)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:scale-100 ${POP}`}
+              >
+                {loading && (
+                  <span
+                    className="hive-spin h-5 w-5 rounded-full border-2 border-white/40 border-t-white"
+                    aria-hidden="true"
+                  />
+                )}
+                {loading ? "Creating account..." : "Create Account"}
               </button>
             </div>
-          )}
 
-          {/* CREATE ACCOUNT BUTTON */}
-          <div className="mt-6 flex justify-center">
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full max-w-[280px] rounded-full bg-gradient-to-r from-[#B2200F] to-[#CA571F] py-3 text-sm font-extrabold uppercase tracking-wider text-white shadow-[0_5px_0_#5F2609] transition hover:-translate-y-0.5 hover:shadow-[0_7px_0_#5F2609] active:translate-y-1 active:shadow-none disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading ? "Creating account..." : "Create Account"}
-            </button>
-          </div>
-
-          {/* LOGIN LINK */}
-          <p className="pt-5 text-center text-sm font-medium text-[#5F2609]">
-            Already have an account?{" "}
-            <button
-              type="button"
-              onClick={onOpenLogin}
-              className="font-extrabold text-[#B2200F] transition hover:text-[#481706] hover:underline"
-            >
-              Sign in
-            </button>
-          </p>
-        </form>
+            {/* LOGIN LINK */}
+            <p className="pt-6 text-center text-base font-semibold text-[#5F2609]">
+              Already have an account?{" "}
+              <button
+                type="button"
+                onClick={onOpenLogin}
+                className="f-head inline-block text-lg text-[#B2200F] transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-110 hover:text-[#481706] hover:underline active:scale-95"
+              >
+                Sign in
+              </button>
+            </p>
+          </form>
+        </div>
       </div>
     </div>
   );

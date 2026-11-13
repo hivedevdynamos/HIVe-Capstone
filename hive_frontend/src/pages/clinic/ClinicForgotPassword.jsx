@@ -4,7 +4,45 @@ import { getCookie, API_BASE } from "../../UserContext.jsx";
 import axios from "axios";
 import { useMutation } from "@tanstack/react-query";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
-import logo from "../../assets/logo.png";
+import logo from "../../assets/new_logo.png";
+import emailIcon from "../../assets/email.png";
+import learnVirus from "../../assets/learn-virus.png";
+
+/*
+  CLINIC PALETTE
+  #FF3D3D bright red   #1A1A1A near black   #FFE4E1 soft pink
+  #B22222 dark red     #E0E0E0 light grey
+  FONT: Poppins
+*/
+
+const FONT_IMPORT =
+  "@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');";
+
+const PAGE_CSS = `
+.f-body{font-family:'Poppins',system-ui,sans-serif}
+.f-head{font-family:'Poppins',system-ui,sans-serif;font-weight:700;letter-spacing:-.01em}
+.f-label{font-family:'Poppins',system-ui,sans-serif;font-weight:600}
+@keyframes hive-pop{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+.hive-pop{animation:hive-pop .6s both cubic-bezier(.22,1,.36,1)}
+@keyframes hive-drift{0%,100%{transform:translate(0,0) rotate(var(--r,0deg))}50%{transform:translate(8px,-16px) rotate(calc(var(--r,0deg) + 8deg))}}
+.hive-drift{animation:hive-drift 7s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.hive-pop,.hive-drift{animation:none}}
+`;
+
+const INPUT_WRAP =
+  "flex h-12 items-center gap-3 rounded-full border-2 border-[#E0E0E0] bg-white px-4 transition-all duration-200 hover:border-[#FF3D3D]/60 focus-within:border-[#B22222] focus-within:shadow-[0_0_0_4px_rgba(255,61,61,0.2)]";
+
+const INPUT_TEXT =
+  "min-w-0 flex-1 bg-transparent text-sm font-medium text-[#1A1A1A] outline-none placeholder:font-normal placeholder:text-[#1A1A1A]/40";
+
+const virusDecorations = [
+  { top: "8%", left: "5%", size: "3.5rem", rotate: "-8deg", opacity: 0.5 },
+  { top: "40%", left: "3%", size: "4rem", rotate: "-4deg", opacity: 0.45 },
+  { top: "82%", left: "8%", size: "3rem", rotate: "-14deg", opacity: 0.45 },
+  { top: "10%", right: "5%", size: "3.5rem", rotate: "10deg", opacity: 0.5 },
+  { top: "48%", right: "4%", size: "3rem", rotate: "-14deg", opacity: 0.45 },
+  { top: "84%", right: "7%", size: "3.25rem", rotate: "12deg", opacity: 0.45 },
+];
 
 function ClinicForgotPassword() {
   useEffect(() => {
@@ -71,61 +109,95 @@ function ClinicForgotPassword() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-6 bg-[#E5F5EA] font-[Poppins,_sans-serif]">
-      <div className="w-full max-w-[500px]">
-        <div className="bg-white rounded-3xl px-8 py-10 shadow-lg relative">
+    <div className="f-body relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-gradient-to-br from-[#1A1A1A] via-[#3a0d0d] to-[#B22222] px-4 py-10 text-[#1A1A1A]">
+      <style>{FONT_IMPORT}</style>
+      <style>{PAGE_CSS}</style>
+
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/40" />
+
+      {virusDecorations.map((v, i) => (
+        <img
+          key={i}
+          src={learnVirus}
+          alt=""
+          aria-hidden="true"
+          className="hive-drift pointer-events-none absolute hidden select-none drop-shadow-lg sm:block"
+          style={{
+            top: v.top,
+            left: v.left,
+            right: v.right,
+            width: v.size,
+            height: v.size,
+            opacity: v.opacity,
+            "--r": v.rotate,
+            animationDelay: `${i * 300}ms`,
+          }}
+        />
+      ))}
+
+      <div className="hive-pop relative z-10 w-full max-w-[480px]">
+        <div className="relative overflow-hidden rounded-[28px] border-4 border-white bg-gradient-to-br from-white via-[#FFF5F3] to-[#FFE4E1] px-6 pb-8 pt-14 shadow-[0_10px_0_rgba(0,0,0,0.55)] sm:px-9">
+          <span className="absolute inset-x-0 top-0 h-2.5 bg-gradient-to-r from-[#1A1A1A] via-[#B22222] to-[#FF3D3D]" />
+
           <button
             type="button"
             onClick={() => navigate("/clinic")}
-            className="absolute left-5 top-5 flex items-center gap-2 text-[#2C473E] hover:opacity-70 transition"
+            className="absolute left-5 top-6 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-sm font-semibold text-[#1A1A1A]/70 transition hover:bg-[#FFE4E1] hover:text-[#B22222] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3D3D]/30"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
               viewBox="0 0 24 24"
-              className="h-5 w-5"
+              className="h-4 w-4"
               fill="none"
               stroke="currentColor"
-              strokeWidth="2"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
             >
               <path d="M19 12H5M12 19l-7-7 7-7" />
             </svg>
-            <span className="text-sm font-medium">Back to login</span>
+            Back to login
           </button>
 
-          <div className="text-center mb-8">
-            <div className="flex justify-center mb-4">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-sm overflow-hidden">
-                <img
-                  src={logo}
-                  alt="HIVe Logo"
-                  className="h-full w-full object-cover scale-150"
-                />
-              </div>
+          <div className="mb-7 text-center">
+            <div className="mb-4 flex justify-center">
+              <img
+                src={logo}
+                alt="HIVe Logo"
+                className="h-16 w-auto object-contain"
+              />
             </div>
 
-            <h1 className="text-4xl font-bold text-[#2C473E] mb-2">
-              Forgot Password?
+            <span className="f-label inline-block rounded-full border-2 border-white bg-gradient-to-r from-[#FF3D3D] to-[#B22222] px-4 py-1 text-xs tracking-wide text-white shadow-md">
+              Clinic Portal
+            </span>
+
+            <h1 className="f-head mt-3 text-3xl text-[#1A1A1A] sm:text-4xl">
+              Forgot password?
             </h1>
-            <p className="text-[#141414] font-medium text-base">
-              No worries! Enter your email and we'll send you an email to reset
-              your password.
+            <p className="mx-auto mt-2 max-w-sm text-sm font-medium text-[#1A1A1A]/70 sm:text-base">
+              Enter your clinic email and we'll send you a link to reset your
+              password.
             </p>
           </div>
 
-          <form className="space-y-6">
-            <div>
+          <form className="space-y-5" onSubmit={handleSubmit} noValidate>
+            <div className="space-y-1.5">
               <label
-                htmlFor="email"
-                className="mb-2 block text-sm font-semibold text-[#4EBD6E]"
+                htmlFor="clinic-forgot-email"
+                className="f-label block text-sm text-[#B22222]"
               >
                 Email
               </label>
-              <div className="flex h-11 items-center gap-3 rounded-[22px] border border-[#4EBD6E] px-4 bg-[#E5F5EA]">
+              <div className={INPUT_WRAP}>
+                <img src={emailIcon} alt="" className="h-5 w-5 shrink-0" />
                 <input
-                  id="email"
+                  id="clinic-forgot-email"
                   type="email"
-                  placeholder="Enter your email"
-                  className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
+                  autoComplete="email"
+                  placeholder="hive@example.com"
+                  className={INPUT_TEXT}
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
@@ -137,16 +209,19 @@ function ClinicForgotPassword() {
             </div>
 
             {error && (
-              <div className="text-red-600 text-sm text-center p-3 rounded-lg">
+              <div
+                role="alert"
+                className="rounded-2xl border-2 border-[#B22222]/40 bg-[#FFE4E1] px-4 py-3 text-center text-sm font-semibold text-[#B22222]"
+              >
                 {error}
               </div>
             )}
 
             {successMessage && (
               <div
-                className="text-green-700 text-sm text-center p-3 rounded-lg"
                 role="status"
                 aria-live="polite"
+                className="rounded-2xl border-2 border-[#1A1A1A]/15 bg-white px-4 py-3 text-center text-sm font-semibold text-[#1A1A1A]"
               >
                 {successMessage}
               </div>
@@ -155,14 +230,13 @@ function ClinicForgotPassword() {
             <button
               type="submit"
               disabled={loading}
-              onClick={handleSubmit}
-              className="mt-6 w-full rounded-full bg-[#4EBD6E] py-2.5 text-[0.9rem] font-semibold uppercase tracking-wide text-white shadow-[0_10px_0_rgba(0,0,0,0.15),0_12px_28px_rgba(78,189,110,0.35)] transition-transform hover:-translate-y-0.5 disabled:opacity-70 disabled:cursor-not-allowed"
+              className="f-head w-full rounded-full border-2 border-white bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-4 py-3 text-base tracking-wide text-white shadow-[0_6px_0_rgba(0,0,0,0.5)] transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-[0_3px_0_rgba(0,0,0,0.5)] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3D3D]/40 disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0"
             >
               {loading
-                ? "Verifying email..."
+                ? "Sending link..."
                 : successMessage
-                  ? "Didn't get your reset email? Tap here to resend it"
-                  : "Verify email"}
+                  ? "Didn't get it? Resend email"
+                  : "Send reset link"}
             </button>
           </form>
         </div>

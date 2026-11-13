@@ -1,559 +1,465 @@
-
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import axios from "axios";
+import { useQuery } from "@tanstack/react-query";
 
-import bannerBg from "../../assets/image 124.png";
-import profileCharacter from "../../assets/character.png";
-import logoBg from "../../assets/new_logo.png";
+import userIcon from "../../assets/user.png";
+import { API_BASE, UserContext } from "../../UserContext";
+import {
+  COMMUNITY_ROUTES,
+  CommunityPageShell,
+  HeroBanner,
+  POP,
+  POP_SOFT,
+  Reveal,
+  SectionHeader,
+} from "./CommunityShared";
 
-// Adjust these routes to match your App.jsx.
-const FEED_PATH = "/community";
-const POSTS_PATH = "/community";
-const APPOINTMENTS_PATH = "/community";
+/* ------------------------------------------------------------------
+   Uses the SAME endpoint as the Community feed (it already works):
+   GET /public_hive/community-posts/  ->  { posts: [...] }
+   Then keeps only the posts that belong to the logged-in user.
+------------------------------------------------------------------- */
+const BASE = (import.meta.env.VITE_API_BASE_URL || API_BASE || "").replace(
+  /\/+$/,
+  ""
+);
+const COMMUNITY_POSTS_URL = `${BASE}/public_hive/community-posts/`;
 
-// Temporary profile data.
-// Replace with logged-in user data from your backend later.
-const initialProfile = {
-  displayName: "MEOW",
-  gender: "Female",
-  avatarUrl: "",
+const FEED_PATH = COMMUNITY_ROUTES.feed;
+const ACCOUNT_PATH = COMMUNITY_ROUTES.account;
+
+const POSTS_PER_PAGE = 5;
+
+/* ---------- data helpers ---------- */
+
+const asText = (value) => {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  return value.name || value.title || "";
 };
 
-// Temporary sample posts.
-const myPosts = [
-  {
-    id: 1,
-    title: "My Testing Journey - Why I Got Tested",
-    meta: "Today · 1:00 PM",
-    category: "Testing",
-    preview: "I was nervous at first, but learning about HIV testing helped me...",
-  },
-  {
-    id: 2,
-    title: "Understanding HIV Prevention",
-    meta: "Yesterday · 3:30 PM",
-    category: "Prevention",
-    preview: "Knowing the facts about prevention can help us make informed decisions...",
-  },
-  {
-    id: 3,
-    title: "Myths and Facts About HIV",
-    meta: "October 25 · 10:00 AM",
-    category: "Education",
-    preview: "There are many misconceptions about HIV. Let's learn the facts...",
-  },
-];
+function formatDateTime(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  })} · ${d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+}
 
-// Temporary sample appointments.
-const myAppointments = [
-  {
-    id: 1,
-    clinic: "Cebu City Health Department",
-    service: "HIV Testing",
-    date: "November 10, 2026",
-    time: "9:00 AM",
-    status: "Pending",
-  },
-  {
-    id: 2,
-    clinic: "Davao City Health Office",
-    service: "Consultation",
-    date: "November 15, 2026",
-    time: "1:00 PM",
-    status: "Approved",
-  },
-  {
-    id: 3,
-    clinic: "Southern Philippines Medical Center",
-    service: "HIV Testing",
-    date: "November 20, 2026",
-    time: "10:00 AM",
-    status: "Completed",
-  },
-];
+const lower = (v) => String(v ?? "").trim().toLowerCase();
 
-const CalendarIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    width="20"
-    height="20"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <rect x="3" y="4" width="18" height="17" rx="2" />
-    <path d="M16 2v4M8 2v4M3 10h18" />
-  </svg>
-);
+/*
+  Decide if a post belongs to the logged-in user.
+  It checks (in this order):
+   1. an "is mine" flag from the backend  (is_mine / is_owner / mine / is_author)
+   2. an author id that matches the user's id
+   3. the author name (only when the post is not anonymous)
+  If your posts are anonymous AND the backend sends no flag or id,
+  they cannot be matched: see the note in the reply.
+*/
+function isMyPost(post, user) {
+  if (!user || !post) return false;
+
+  if (
+    post.is_mine === true ||
+    post.is_owner === true ||
+    post.mine === true ||
+    post.is_author === true
+  ) {
+    return true;
+  }
+
+  const userId = user.id ?? user.pk ?? user.user_id;
+  const postIds = [
+    post.author_id,
+    post.user_id,
+    post.owner_id,
+    post.created_by,
+    post.author,
+    post.user,
+    post.owner,
+  ]
+    .map((v) => (v && typeof v === "object" ? v.id ?? v.pk : v))
+    .filter((v) => v !== null && v !== undefined && v !== "");
+
+  if (userId !== undefined && userId !== null) {
+    if (postIds.some((v) => String(v) === String(userId))) return true;
+  }
+
+  const myNames = [
+    [user.first_name, user.last_name],
+    [user.first_name, user.middle_name, user.last_name],
+  ]
+    .map((parts) => lower(parts.filter(Boolean).join(" ")))
+    .concat([lower(user.username), lower(user.email)])
+    .filter(Boolean);
+
+  const authorNames = [post.author_display, post.author_name, post.author_username]
+    .map(lower)
+    .filter((n) => n && n !== "anonymous" && n !== "community member");
+
+  return authorNames.some((n) => myNames.includes(n));
+}
+
+/* Map whatever field names the backend uses into one shape. */
+function normalizePost(p, index) {
+  return {
+    id: p.id ?? p.post_id ?? index,
+    title: asText(p.title ?? p.post_title) || "Untitled post",
+    preview: asText(p.content ?? p.text ?? p.post_content ?? p.body),
+    category: asText(p.category ?? p.tag ?? p.topic),
+    meta: formatDateTime(p.created_at ?? p.post_created_at ?? p.date),
+    time: new Date(p.created_at ?? p.post_created_at ?? p.date ?? 0).getTime() || 0,
+    likes: Number(p.likes_count ?? 0) || 0,
+  };
+}
+
+async function fetchCommunityPosts() {
+  const res = await axios.get(COMMUNITY_POSTS_URL, { withCredentials: true });
+  const body = res.data;
+  if (Array.isArray(body?.posts)) return body.posts;
+  if (Array.isArray(body)) return body;
+  if (Array.isArray(body?.data)) return body.data;
+  return [];
+}
+
+/* ---------- icons ---------- */
+
+const iconProps = {
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  "aria-hidden": true,
+};
 
 const EditIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    width="20"
-    height="20"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
+  <svg {...iconProps} width="20" height="20">
     <path d="M12 20h9" />
     <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z" />
   </svg>
 );
 
 const ArrowIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    width="17"
-    height="17"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
+  <svg {...iconProps} width="17" height="17">
     <path d="M5 12h14M12 5l7 7-7 7" />
   </svg>
 );
 
-function SectionHeader({ label, description }) {
-  return (
-    <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#B2200F] text-white shadow-md">
-          <CalendarIcon />
-        </div>
+const PostIcon = () => (
+  <svg {...iconProps} width="22" height="22">
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" />
+    <path d="M14 3v5h5M9 13h6M9 17h6" />
+  </svg>
+);
 
-        <div>
-          <h2 className="text-xl font-extrabold text-[#481706] sm:text-2xl">
-            {label}
-          </h2>
-          <p className="text-xs text-[#79513A] sm:text-sm">
-            {description}
-          </p>
-        </div>
-      </div>
+const HeartIcon = () => (
+  <svg {...iconProps} width="16" height="16">
+    <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" />
+  </svg>
+);
+
+const CommentIcon = () => (
+  <svg {...iconProps} width="16" height="16">
+    <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z" />
+  </svg>
+);
+
+/* ---------- small pieces ---------- */
+
+function EmptyState({ title, text }) {
+  return (
+    <div className="rounded-2xl border-2 border-dashed border-[#CA571F]/40 bg-white/70 px-6 py-10 text-center">
+      <h3 className="f-head text-2xl text-[#481706]">{title}</h3>
+      <p className="mt-1 text-base font-medium text-[#5F2609]">{text}</p>
+      <Link
+        to={FEED_PATH}
+        className={`f-head mt-5 inline-flex items-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-7 py-2.5 text-lg text-white shadow-[0_5px_0_rgba(72,23,6,0.4)] ${POP}`}
+      >
+        Go to Community
+        <ArrowIcon />
+      </Link>
     </div>
   );
 }
 
+function LoadingState({ label }) {
+  return (
+    <div className="rounded-2xl border-2 border-white bg-white/80 px-6 py-10 text-center shadow-[0_6px_0_rgba(72,23,6,0.15)]">
+      <div
+        className="mx-auto mb-3 h-9 w-9 animate-spin rounded-full border-4 border-[#EFD8A5] border-t-[#B2200F]"
+        role="status"
+        aria-label={label}
+      />
+      <p className="text-base font-medium text-[#5F2609]">{label}</p>
+    </div>
+  );
+}
+
+function ErrorState({ title, onRetry }) {
+  return (
+    <div className="rounded-2xl border-2 border-[#B2200F]/30 bg-[#FFE9E4] px-6 py-8 text-center">
+      <h3 className="f-head text-2xl text-[#B2200F]">{title}</h3>
+      <p className="mt-1 text-sm font-medium text-[#5F2609]">
+        Please check your connection and try again.
+      </p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className={`f-head mt-4 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-7 py-2 text-lg text-white shadow-[0_4px_0_rgba(72,23,6,0.35)] ${POP}`}
+      >
+        Try again
+      </button>
+    </div>
+  );
+}
+
+/* ---------- page ---------- */
+
 function CommunityProfile() {
-  const [profile, setProfile] = useState(initialProfile);
-  const [isEditing, setIsEditing] = useState(false);
-  const [editedName, setEditedName] = useState(initialProfile.displayName);
+  const { user } = useContext(UserContext);
+  const [visibleCount, setVisibleCount] = useState(POSTS_PER_PAGE);
 
   useEffect(() => {
     document.title = "My Profile | HIVe";
   }, []);
 
-  const saveProfile = () => {
-    const cleanedName = editedName.trim();
+  // All community posts (same source as the Community feed).
+  const postsQuery = useQuery({
+    queryKey: ["community_profile_posts"],
+    queryFn: fetchCommunityPosts,
+    enabled: Boolean(user),
+    retry: false,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+  });
 
-    if (!cleanedName) {
-      alert("Please enter a display name.");
-      return;
-    }
+  // Only the logged-in user's posts, newest first = their history.
+  const myPosts = (postsQuery.data || [])
+    .filter((p) => isMyPost(p, user))
+    .map(normalizePost)
+    .sort((a, b) => b.time - a.time);
 
-    setProfile((previous) => ({
-      ...previous,
-      displayName: cleanedName,
-    }));
+  const shownPosts = myPosts.slice(0, visibleCount);
+  const hasMore = myPosts.length > visibleCount;
 
-    setIsEditing(false);
-  };
-
-  const cancelEditing = () => {
-    setEditedName(profile.displayName);
-    setIsEditing(false);
-  };
-
-  const getStatusStyle = (status) => {
-    switch (status) {
-      case "Approved":
-        return "bg-green-100 text-green-700";
-      case "Completed":
-        return "bg-blue-100 text-blue-700";
-      case "Pending":
-        return "bg-[#FFF0CF] text-[#9B5A0B]";
-      default:
-        return "bg-gray-100 text-gray-600";
-    }
-  };
+  /* ----- profile values from the logged-in user (same as Account) ----- */
+  const fullName =
+    [user?.first_name, user?.middle_name, user?.last_name]
+      .filter(Boolean)
+      .join(" ")
+      .trim() || "Community Member";
+  const shortName =
+    [user?.first_name, user?.last_name].filter(Boolean).join(" ").trim() ||
+    "Community Member";
+  const avatar = user?.profile_img || userIcon;
 
   return (
-    <div className="min-h-screen w-full bg-[#FFF9EE]">
+    <CommunityPageShell>
+      <HeroBanner
+        overlap
+        pill="Your HIVe Space"
+        title="My Profile"
+        subtitle="See your details and the history of your community posts."
+      />
 
-      {/* HERO BANNER */}
-      <section
-        className="relative flex h-[260px] items-center overflow-hidden bg-[#481706] bg-cover bg-center sm:h-[340px] lg:h-[410px]"
-        style={{ backgroundImage: `url(${bannerBg})` }}
-      >
-        <div className="absolute inset-0 bg-[#481706]/35" />
+      <div className="flow-root w-full flex-1 bg-gradient-to-b from-[#EFD8A5] via-[#F7CA60]/40 to-[#EFD8A5]">
+        {/* PROFILE CARD (overlaps the hero) */}
+        <section className="relative z-10 mx-auto -mt-16 w-full max-w-[1200px] px-4 sm:px-6 lg:px-8">
+          <Reveal variant="zoom">
+            <div className="relative overflow-hidden rounded-[28px] border-4 border-white bg-gradient-to-br from-white via-[#FFF8E6] to-[#EFD8A5] p-5 pt-8 shadow-[0_10px_0_rgba(72,23,6,0.35)] sm:p-8 sm:pt-10">
+              <span className="hive-shine absolute inset-x-0 top-0 h-2.5 bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
 
-        <div className="relative z-10 mx-auto w-full max-w-[1400px] px-6 sm:px-10 lg:px-16">
-          <div className="max-w-xl">
-            <span className="mb-3 inline-block rounded-full border border-white/40 bg-white/15 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.2em] text-white backdrop-blur-sm">
-              Your HIVe Space
-            </span>
+              <div className="flex flex-col items-center gap-6 text-center sm:flex-row sm:text-left">
+                {/* AVATAR */}
+                <div className="relative shrink-0">
+                  <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#F7CA60] to-[#E28D26] opacity-60 blur-xl" />
+                  <div
+                    className={`hive-float relative h-28 w-28 overflow-hidden rounded-full border-4 border-white bg-[#F7CA60] shadow-[0_8px_0_rgba(72,23,6,0.3)] sm:h-32 sm:w-32 ${POP_SOFT}`}
+                  >
+                    <img
+                      src={avatar}
+                      alt={`${shortName} profile`}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                </div>
 
-            <h1
-              className="text-5xl font-black leading-tight text-white sm:text-6xl lg:text-7xl"
-              style={{
-                textShadow: "0 4px 12px rgba(0,0,0,0.35)",
-              }}
+                {/* DETAILS */}
+                <div className="min-w-0 flex-1">
+                  <p className="f-head text-lg uppercase tracking-wide text-[#CA571F]">
+                    Community Member
+                  </p>
+
+                  <h2 className="f-head mt-1 break-words text-4xl text-[#B2200F] sm:text-5xl">
+                    {fullName}
+                  </h2>
+
+                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                    {user?.sex && (
+                      <span className="rounded-full border-2 border-[#CA571F]/30 bg-[#FCE9D6] px-4 py-1 text-sm font-bold text-[#9B421A]">
+                        {user.sex}
+                      </span>
+                    )}
+                    <span className="rounded-full border-2 border-[#EFAD32]/60 bg-[#FDF4D9] px-4 py-1 text-sm font-bold text-[#81530B]">
+                      HIVe Community
+                    </span>
+                  </div>
+                </div>
+
+                {/* ACTIONS */}
+                <div className="flex flex-wrap justify-center gap-3 sm:justify-end">
+                  <Link
+                    to={FEED_PATH}
+                    className={`f-head inline-flex items-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-6 py-2.5 text-lg text-white shadow-[0_5px_0_rgba(72,23,6,0.4)] ${POP}`}
+                  >
+                    Community Feed
+                    <ArrowIcon />
+                  </Link>
+
+                  <Link
+                    to={ACCOUNT_PATH}
+                    className={`f-head inline-flex items-center gap-2 rounded-full border-2 border-[#EFAD32] bg-white px-6 py-2.5 text-lg text-[#5F2609] shadow-[0_5px_0_rgba(72,23,6,0.2)] ${POP}`}
+                  >
+                    <EditIcon />
+                    Edit Profile
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </Reveal>
+        </section>
+
+        {/* CONTENT */}
+        <div className="mx-auto w-full max-w-[1200px] space-y-14 px-4 pb-14 pt-12 sm:px-6 lg:px-8">
+          {/* MY POSTS: history */}
+          <section>
+            <SectionHeader
+              icon={<PostIcon />}
+              description="Everything you've shared in the HIVe community, newest first."
             >
-              My Profile
-            </h1>
+              My Posts History
+            </SectionHeader>
 
-            <p className="mt-3 max-w-md text-sm leading-relaxed text-white/90 sm:text-base">
-              Manage your profile, view your community posts, and keep track
-              of your clinic appointments.
-            </p>
-          </div>
-        </div>
+            {postsQuery.isLoading ? (
+              <LoadingState label="Loading your posts..." />
+            ) : postsQuery.isError ? (
+              <ErrorState
+                title="Couldn't load your posts"
+                onRetry={() => postsQuery.refetch()}
+              />
+            ) : myPosts.length === 0 ? (
+              <EmptyState
+                title="No posts yet"
+                text="Share your story in the community feed and it will show up here."
+              />
+            ) : (
+              <div className="relative">
+                {/* timeline line */}
+                <span className="pointer-events-none absolute bottom-6 left-[11px] top-6 w-1 rounded-full bg-gradient-to-b from-[#F7CA60] via-[#CA571F] to-[#B2200F]/40" />
 
-        
-      </section>
+                <div className="space-y-5">
+                  {shownPosts.map((post, i) => (
+                    <Reveal
+                      key={post.id}
+                      variant={i % 2 === 0 ? "left" : "right"}
+                      delay={(i % POSTS_PER_PAGE) * 60}
+                    >
+                      <div className="relative pl-10 sm:pl-12">
+                        {/* timeline dot */}
+                        <span className="hive-pulse absolute left-0 top-7 h-6 w-6 rounded-full border-4 border-[#EFD8A5] bg-gradient-to-br from-[#F7CA60] to-[#CA571F] shadow-[0_0_0_3px_rgba(202,87,31,0.35)]" />
 
-      {/* PROFILE INFORMATION */}
-      <section className="relative z-10 mx-auto -mt-8 w-full max-w-[1200px] px-4 sm:px-6 lg:px-8">
-        <div className="rounded-2xl border border-[#EFD8A5] bg-white p-5 shadow-[0_8px_30px_rgba(72,23,6,0.10)] sm:p-7">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+                        <article
+                          className={`group flex flex-col gap-4 rounded-[24px] border-4 border-white bg-gradient-to-br from-white via-[#FFF8E6] to-[#EFD8A5] p-5 shadow-[0_8px_0_rgba(72,23,6,0.3)] hover:-rotate-[0.4deg] sm:flex-row sm:items-center sm:justify-between sm:p-6 ${POP_SOFT}`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="mb-2 flex flex-wrap items-center gap-3">
+                              {post.category && (
+                                <span className="f-head rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-4 py-1 text-sm uppercase tracking-wide text-[#481706]">
+                                  {post.category}
+                                </span>
+                              )}
+                              {post.meta && (
+                                <span className="text-sm font-semibold text-[#8C6A55]">
+                                  {post.meta}
+                                </span>
+                              )}
+                            </div>
 
-            {/* AVATAR */}
-            <div className="flex shrink-0 items-center gap-4">
-              <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-4 border-[#E28D26] bg-[#F7CA60] shadow-md sm:h-28 sm:w-28">
-                {profile.avatarUrl ? (
-                  <img
-                    src={profile.avatarUrl}
-                    alt={`${profile.displayName} profile`}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <span className="text-4xl font-black text-[#5F2609] sm:text-5xl">
-                    {profile.displayName.charAt(0).toUpperCase()}
-                  </span>
+                            <h3 className="f-head break-words text-2xl text-[#481706] transition-colors duration-300 group-hover:text-[#B2200F] sm:text-3xl">
+                              {post.title}
+                            </h3>
+
+                            {post.preview && (
+                              <p className="mt-2 line-clamp-2 text-base font-medium leading-relaxed text-[#5F2609]">
+                                {post.preview}
+                              </p>
+                            )}
+
+                            <div className="mt-3 flex items-center gap-5 text-sm font-bold text-[#5F2609]">
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="text-[#B2200F]">
+                                  <HeartIcon />
+                                </span>
+                                {post.likes}
+                              </span>
+                          
+                            </div>
+                          </div>
+
+                          <Link
+                            to={FEED_PATH}
+                            className="f-head inline-flex shrink-0 items-center gap-2 self-start text-lg text-[#B2200F] transition-all duration-300 hover:gap-3 hover:text-[#CA571F] sm:self-center"
+                          >
+                            View Post
+                            <ArrowIcon />
+                          </Link>
+                        </article>
+                      </div>
+                    </Reveal>
+                  ))}
+                </div>
+
+                {/* show more / show less */}
+                {(hasMore || visibleCount > POSTS_PER_PAGE) && (
+                  <Reveal variant="zoom">
+                    <div className="flex flex-wrap justify-center gap-3 pt-6">
+                      {hasMore && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setVisibleCount((c) => c + POSTS_PER_PAGE)
+                          }
+                          className={`f-head inline-flex items-center gap-2 rounded-full border-2 border-[#B2200F] bg-white px-8 py-2.5 text-lg text-[#B2200F] hover:bg-[#B2200F] hover:text-white ${POP}`}
+                        >
+                          Show more ({myPosts.length - visibleCount} left)
+                        </button>
+                      )}
+
+                      {visibleCount > POSTS_PER_PAGE && (
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCount(POSTS_PER_PAGE)}
+                          className={`f-head inline-flex items-center gap-2 rounded-full border-2 border-[#EFAD32] bg-white px-8 py-2.5 text-lg text-[#5F2609] ${POP}`}
+                        >
+                          Show less
+                        </button>
+                      )}
+                    </div>
+                  </Reveal>
                 )}
               </div>
-            </div>
-
-            {/* PROFILE DETAILS */}
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#CA571F]">
-                Community Member
-              </p>
-
-              {isEditing ? (
-                <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center">
-                  <input
-                    type="text"
-                    value={editedName}
-                    onChange={(event) => setEditedName(event.target.value)}
-                    maxLength={30}
-                    aria-label="Display name"
-                    placeholder="Enter display name"
-                    className="w-full max-w-xs rounded-lg border border-[#E28D26] bg-[#FFF9EE] px-4 py-2.5 text-base font-bold text-[#481706] outline-none focus:ring-2 focus:ring-[#E28D26]"
-                  />
-
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={saveProfile}
-                      className="rounded-lg bg-[#B2200F] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#8F190C]"
-                    >
-                      Save
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={cancelEditing}
-                      className="rounded-lg border border-[#EFD8A5] px-4 py-2.5 text-sm font-bold text-[#5F2609] transition hover:bg-[#FFF9EE]"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <h2 className="mt-1 break-words text-2xl font-black text-[#481706] sm:text-3xl">
-                  {profile.displayName}
-                </h2>
-              )}
-
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-[#FCE9D6] px-4 py-1.5 text-xs font-bold text-[#9B421A]">
-                  {profile.gender}
-                </span>
-
-                <span className="rounded-full bg-[#FDF4D9] px-4 py-1.5 text-xs font-bold text-[#81530B]">
-                  HIVe Community
-                </span>
-              </div>
-            </div>
-
-            {/* ACTION BUTTONS */}
-            <div className="flex flex-wrap gap-3 sm:justify-end">
-              <Link
-                to={FEED_PATH}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#B2200F] px-5 py-3 text-sm font-bold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-[#8F190C] hover:shadow-lg"
-              >
-                Community Feed
-                <ArrowIcon />
-              </Link>
-
-              {!isEditing && (
-                <button
-                  type="button"
-                  onClick={() => setIsEditing(true)}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E28D26] bg-[#FFF9EE] px-5 py-3 text-sm font-bold text-[#5F2609] transition hover:bg-[#F7CA60]/40"
-                >
-                  <EditIcon />
-                  Edit Profile
-                </button>
-              )}
-            </div>
-          </div>
+            )}
+          </section>
         </div>
-      </section>
-
-      {/* PROFILE CONTENT */}
-      <main className="mx-auto w-full max-w-[1200px] space-y-8 px-4 py-10 sm:px-6 lg:px-8">
-
-        {/* MY POSTS */}
-        <section className="rounded-2xl border border-[#EFD8A5] bg-white p-5 shadow-sm sm:p-8">
-          <SectionHeader
-            label="My Posts"
-            description="Your recent contributions to the HIVe community."
-          />
-
-          <div className="space-y-4">
-            {myPosts.map((post) => (
-              <article
-                key={post.id}
-                className="group flex flex-col gap-4 rounded-xl border border-[#F0D7BD] bg-[#FFF9EE] p-4 transition hover:border-[#E28D26] hover:shadow-md sm:flex-row sm:items-center sm:justify-between sm:p-5"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="mb-2 flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-[#FCE9D6] px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-[#9B421A]">
-                      {post.category}
-                    </span>
-
-                    <span className="text-xs text-[#8C7768]">
-                      {post.meta}
-                    </span>
-                  </div>
-
-                  <h3 className="text-base font-extrabold text-[#481706] transition group-hover:text-[#B2200F] sm:text-lg">
-                    {post.title}
-                  </h3>
-
-                  <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-[#725B4A]">
-                    {post.preview}
-                  </p>
-                </div>
-
-                <Link
-                  to={POSTS_PATH}
-                  className="inline-flex shrink-0 items-center gap-2 self-start text-sm font-bold text-[#B2200F] transition hover:gap-3 hover:text-[#CA571F] sm:self-center"
-                >
-                  View Post
-                  <ArrowIcon />
-                </Link>
-              </article>
-            ))}
-          </div>
-
-          <div className="mt-6 flex justify-center">
-            <Link
-              to={POSTS_PATH}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#B2200F] px-6 py-3 text-sm font-bold text-[#B2200F] transition hover:bg-[#B2200F] hover:text-white"
-            >
-              View All My Posts
-              <ArrowIcon />
-            </Link>
-          </div>
-        </section>
-
-        {/* MY APPOINTMENTS */}
-        <section className="rounded-2xl border border-[#EFD8A5] bg-white p-5 shadow-sm sm:p-8">
-          <SectionHeader
-            label="My Appointments"
-            description="Keep track of your clinic appointment requests."
-          />
-
-          <div className="space-y-4">
-            {myAppointments.map((appointment) => (
-              <article
-                key={appointment.id}
-                className="rounded-xl border border-[#F0D7BD] bg-[#FFF9EE] p-4 transition hover:border-[#E28D26] hover:shadow-md sm:p-5"
-              >
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <h3 className="text-base font-extrabold text-[#481706] sm:text-lg">
-                      {appointment.clinic}
-                    </h3>
-
-                    <p className="mt-1 text-sm font-semibold text-[#CA571F]">
-                      {appointment.service}
-                    </p>
-
-                    <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-[#725B4A] sm:text-sm">
-                      <span className="inline-flex items-center gap-2">
-                        <CalendarIcon />
-                        {appointment.date}
-                      </span>
-
-                      <span className="inline-flex items-center gap-2">
-                        {appointment.time}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center justify-between gap-3 sm:flex-col sm:items-end">
-                    <span
-                      className={`rounded-full px-4 py-1.5 text-xs font-bold ${getStatusStyle(
-                        appointment.status
-                      )}`}
-                    >
-                      {appointment.status}
-                    </span>
-
-                    <Link
-                      to={APPOINTMENTS_PATH}
-                      className="text-sm font-bold text-[#B2200F] transition hover:text-[#CA571F] hover:underline"
-                    >
-                      View Details →
-                    </Link>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-
-          <div className="mt-6 flex flex-col items-center justify-center gap-3 rounded-xl bg-[#FFF3D8] px-5 py-6 text-center sm:flex-row sm:justify-between sm:text-left">
-            <div>
-              <h3 className="font-extrabold text-[#481706]">
-                Need a clinic appointment?
-              </h3>
-              <p className="mt-1 text-sm text-[#79513A]">
-                Find a clinic and request an appointment through the directory.
-              </p>
-            </div>
-
-            <Link
-              to="/community/clinics"
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#B2200F] px-5 py-3 text-sm font-bold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-[#8F190C]"
-            >
-              Find a Clinic
-              <ArrowIcon />
-            </Link>
-          </div>
-        </section>
-      </main>
-
-      {/* FOOTER */}
-      <footer className="w-full bg-[#481706] text-[#EFD8A5]">
-        <div className="mx-auto w-full max-w-[1500px] px-6 py-12 sm:px-8 lg:px-12">
-          <div className="grid grid-cols-1 gap-10 lg:grid-cols-4">
-
-            {/* BRAND */}
-            <div className="space-y-5 lg:col-span-1">
-              <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white shadow-sm">
-                  <img
-                    src={logoBg}
-                    alt="HIVe logo"
-                    className="h-9 w-9 object-contain"
-                  />
-                </div>
-
-                <span className="text-xl font-black text-white">
-                  HIVe
-                </span>
-              </div>
-
-              <p className="max-w-[320px] text-sm leading-relaxed text-[#EFD8A5]/80">
-                An HIV awareness and behavioral analytics platform powered by
-                a mobile game and AI, promoting education without stigma.
-              </p>
-            </div>
-
-            {/* PLATFORM LINKS */}
-            <div>
-              <h4 className="mb-4 font-extrabold text-white">
-                Platform
-              </h4>
-
-              <ul className="space-y-3 text-sm text-[#EFD8A5]/75">
-                <li>
-                  <Link to="/" className="transition hover:text-[#EFAD32]">
-                    Home
-                  </Link>
-                </li>
-                <li>
-                  <Link to={FEED_PATH} className="transition hover:text-[#EFAD32]">
-                    Community
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/play" className="transition hover:text-[#EFAD32]">
-                    Play Game
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/learn" className="transition hover:text-[#EFAD32]">
-                    Learn HIV
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/clinics" className="transition hover:text-[#EFAD32]">
-                    Clinic Directory
-                  </Link>
-                </li>
-              </ul>
-            </div>
-
-            {/* RESOURCES */}
-            <div>
-              <h4 className="mb-4 font-extrabold text-white">
-                Resources
-              </h4>
-
-              <ul className="space-y-3 text-sm text-[#EFD8A5]/75">
-                <li className="opacity-70">Frequently Asked Questions</li>
-                <li className="opacity-70">Data Transparency</li>
-                <li className="opacity-70">Accessibility</li>
-              </ul>
-            </div>
-
-            {/* LEGAL */}
-            <div>
-              <h4 className="mb-4 font-extrabold text-white">
-                Legal
-              </h4>
-
-              <ul className="space-y-3 text-sm text-[#EFD8A5]/75">
-                <li className="opacity-70">Privacy Policy</li>
-                <li className="opacity-70">Terms of Service</li>
-                <li className="opacity-70">Contact</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        {/* COPYRIGHT */}
-        <div className="border-t border-white/10 bg-[#351004] py-5">
-          <div className="mx-auto w-full max-w-[1500px] px-6 text-xs text-[#EFD8A5]/60 sm:px-8 lg:px-12">
-            © 2026 HIVe. All rights reserved.
-          </div>
-        </div>
-      </footer>
-    </div>
+      </div>
+    </CommunityPageShell>
   );
 }
 

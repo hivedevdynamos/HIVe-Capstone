@@ -4,6 +4,15 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import clinicTop from "../../assets/clinicTop.png";
 
+/*
+  CLINIC PALETTE
+  #FF3D3D bright red   #1A1A1A near black   #FFE4E1 soft pink
+  #B22222 dark red     #E0E0E0 light grey   (#FFF5F3 = pink tint)
+*/
+
+const CARD =
+  "rounded-3xl border-2 border-[#E0E0E0] bg-white shadow-[0_6px_0_rgba(26,26,26,0.08)]";
+
 function ClinicDashboard() {
   const navigate = useNavigate();
 
@@ -196,7 +205,13 @@ function ClinicDashboard() {
       return counts;
     }, {});
 
-    const serviceColors = ["#1d9070", "#d84d3f", "#32c463", "#9aa06d"];
+    const serviceColors = [
+      "#B22222",
+      "#FF3D3D",
+      "#1A1A1A",
+      "#E0E0E0",
+      "#FFE4E1",
+    ];
 
     const services = Object.entries(serviceCounts)
       .map(([label, count], index) => ({
@@ -221,7 +236,7 @@ function ClinicDashboard() {
   const summaryCards = [
     {
       value: dashboardData.total,
-      label: "Total Appointments",
+      label: "Total appointments",
       icon: (
         <svg
           viewBox="0 0 24 24"
@@ -229,6 +244,9 @@ function ClinicDashboard() {
           fill="none"
           stroke="currentColor"
           strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
         >
           <path d="M7 3v4M17 3v4M4 9h16M5 7h14a1 1 0 011 1v11a1 1 0 01-1 1H5a1 1 0 01-1-1V8a1 1 0 011-1z" />
         </svg>
@@ -244,6 +262,9 @@ function ClinicDashboard() {
           fill="none"
           stroke="currentColor"
           strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
         >
           <circle cx="12" cy="12" r="9" />
           <path d="M12 7v5l3 2" />
@@ -260,35 +281,33 @@ function ClinicDashboard() {
           fill="none"
           stroke="currentColor"
           strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
         >
           <path d="M20 6L9 17l-5-5" />
-          <circle cx="12" cy="12" r="9" />
         </svg>
       ),
     },
     {
       value: dashboardData.servicesCount,
-      label: "Services Recorded",
-      icon: <div className="h-6 w-6 rounded-md border-2 border-current" />,
+      label: "Services recorded",
+      icon: (
+        <svg
+          viewBox="0 0 24 24"
+          className="h-6 w-6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="4" y="4" width="16" height="16" rx="3" />
+          <path d="M12 8v8M8 12h8" />
+        </svg>
+      ),
     },
-  ];
-
-  const quickLinks = [
-    { label: "Dashboard", path: "/clinic/dashboard" },
-    { label: "Appointments", path: "/clinic/appointments" },
-    { label: "Services", path: "/clinic/services" },
-    { label: "Profile", path: "/clinic/profile" },
-  ];
-
-  const healthResources = [
-    { label: "CDC HIV Info", href: "https://www.cdc.gov/hiv/" },
-    {
-      label: "WHO HIV/AIDS",
-      href: "https://www.who.int/health-topics/hiv-aids",
-    },
-    { label: "UNAIDS", href: "https://www.unaids.org/" },
-    { label: "PrEP Locator", href: "https://preplocator.org/" },
-    { label: "DOH Philippines", href: "https://doh.gov.ph/" },
   ];
 
   const serviceTotal = dashboardData.services.reduce(
@@ -296,7 +315,7 @@ function ClinicDashboard() {
     0
   );
 
-  let serviceGradient = "conic-gradient(#d7e7d9 0deg 360deg)";
+  let serviceGradient = "conic-gradient(#E0E0E0 0deg 360deg)";
 
   if (serviceTotal > 0) {
     let currentDegree = 0;
@@ -312,175 +331,189 @@ function ClinicDashboard() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#f4f7f4]">
-      <section className="relative h-[260px] overflow-hidden shadow-[0_2px_0_rgba(0,0,0,0.12)]">
+    <div className="flex min-h-screen flex-col bg-[#FFF5F3] font-[Poppins,sans-serif] text-[#1A1A1A]">
+      {/* HERO */}
+      <section className="relative overflow-hidden bg-[#1A1A1A]">
         <img
           src={clinicTop}
-          alt="Clinic dashboard banner"
+          alt=""
+          aria-hidden="true"
           className="absolute inset-0 h-full w-full object-cover"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-black/40 via-black/18 to-black/10" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#1A1A1A]/90 via-[#1A1A1A]/70 to-[#B22222]/60" />
 
-        <div className="relative mx-auto flex h-full max-w-[1600px] flex-col justify-between px-4 py-6 sm:px-6 lg:px-10">
-          <div className="max-w-2xl pt-4 text-white">
-            <h1 className="text-[2.4rem] font-extrabold leading-none sm:text-[3.4rem] lg:text-[4.25rem]">
-              Clinic Overview
-            </h1>
-            <p className="mt-2 text-[0.95rem] font-medium text-white/90 sm:text-[1rem]">
-              Your clinic dashboard at a glance
-            </p>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-4">
-            {summaryCards.map((card) => (
-              <article
-                key={card.label}
-                className="flex items-center justify-between rounded-[14px] border border-[#c7e7d0] bg-[#eefbf3]/95 px-4 py-4 shadow-[0_6px_0_rgba(0,0,0,0.16)] backdrop-blur-sm"
-              >
-                <div>
-                  <div className="text-[2.7rem] font-medium leading-none text-[#186e5d]">
-                    {loading ? "—" : card.value}
-                  </div>
-                  <div className="mt-1 text-[0.95rem] font-medium text-[#2e5f57]">
-                    {card.label}
-                  </div>
-                </div>
-
-                <div className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-[#d2e8d8] bg-white text-[#2f7d70] shadow-[0_4px_0_rgba(0,0,0,0.12)]">
-                  {card.icon}
-                </div>
-              </article>
-            ))}
-          </div>
+        <div className="relative mx-auto w-full max-w-[1600px] px-4 pb-16 pt-8 sm:px-6 sm:pb-20 sm:pt-12 lg:px-10 lg:pb-24 lg:pt-14">
+          <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-5xl lg:text-6xl">
+            Clinic overview
+          </h1>
+          <p className="mt-2 max-w-xl text-sm font-medium text-white/85 sm:text-base">
+            Your appointments, services and activity at a glance.
+          </p>
         </div>
       </section>
 
-      <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 pt-4 sm:px-6 lg:px-10">
+      {/* SUMMARY CARDS (overlap the hero) */}
+      <div className="relative z-10 mx-auto -mt-10 w-full max-w-[1600px] px-4 sm:-mt-12 sm:px-6 lg:px-10">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          {summaryCards.map((card) => (
+            <article
+              key={card.label}
+              className={`${CARD} flex items-center justify-between gap-3 px-4 py-4 sm:px-5 sm:py-5`}
+            >
+              <div className="min-w-0">
+                <div className="text-3xl font-extrabold leading-none text-[#B22222] sm:text-4xl">
+                  {loading ? "—" : card.value}
+                </div>
+                <div className="mt-1.5 text-xs font-semibold text-[#1A1A1A]/70 sm:text-sm">
+                  {card.label}
+                </div>
+              </div>
+
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFE4E1] text-[#B22222] sm:h-12 sm:w-12">
+                {card.icon}
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+
+      <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 pb-10 pt-6 sm:px-6 lg:px-10">
         {error && (
           <div
             role="alert"
-            className="mb-5 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800"
+            className="mb-5 rounded-2xl border-2 border-[#B22222]/40 bg-[#FFE4E1] px-4 py-3 text-sm font-semibold text-[#B22222]"
           >
             {error}
           </div>
         )}
 
-        <section className="rounded-[12px] border border-[#b8d4bf] bg-[#eefaf0] px-4 py-4 shadow-[0_5px_0_rgba(0,0,0,0.12)] sm:px-5">
-          <h2 className="text-[1.05rem] font-semibold text-[#6d7d2b] sm:text-[1.15rem]">
-            Appointments per Month ({currentYear})
-          </h2>
+        {/* MONTHLY CHART */}
+        <section className={`${CARD} px-4 py-5 sm:px-6 sm:py-6`}>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-lg font-bold text-[#1A1A1A] sm:text-xl">
+              Appointments per month
+            </h2>
+            <span className="rounded-full bg-[#FFE4E1] px-3 py-1 text-xs font-bold text-[#B22222]">
+              {currentYear}
+            </span>
+          </div>
 
-          <div className="mt-4 overflow-hidden rounded-[8px] bg-[#f8fbf7] px-3 py-4 sm:px-5">
-            <div className="relative h-[250px]">
-              <div className="absolute inset-0 grid grid-rows-4">
+          <div className="mt-5">
+            <div className="relative h-56 sm:h-64">
+              {/* grid lines */}
+              <div
+                className="absolute inset-0 grid grid-rows-4"
+                aria-hidden="true"
+              >
                 {[...Array(4)].map((_, index) => (
                   <div
                     key={index}
-                    className="border-t border-dotted border-[#a8aea5]"
+                    className="border-t border-dashed border-[#E0E0E0]"
                   />
                 ))}
               </div>
 
-              <div className="absolute inset-0 grid grid-cols-12 items-end gap-1 px-2 pb-8 pt-4 sm:gap-3 sm:px-6">
-                {dashboardData.monthlyCounts.map((bar, index) => {
+              <div className="absolute inset-0 grid grid-cols-12 items-end gap-1 pt-6 sm:gap-3">
+                {dashboardData.monthlyCounts.map((bar) => {
                   const height =
                     bar.count === 0
                       ? "0%"
                       : `${Math.max(
-                          5,
-                          (bar.count / dashboardData.maxMonthlyCount) * 75
+                          6,
+                          (bar.count / dashboardData.maxMonthlyCount) * 100
                         )}%`;
-
-                  const colors = [
-                    "#7a8880",
-                    "#9aa06d",
-                    "#66792d",
-                    "#61722c",
-                  ];
 
                   return (
                     <div
                       key={bar.month}
-                      className="relative flex h-full min-w-0 flex-col items-center justify-end"
+                      className="group relative flex h-full min-w-0 flex-col items-center justify-end"
                     >
-                      <div className="mb-2 hidden w-full rounded-sm bg-white px-1 py-1 text-center text-[0.5rem] leading-tight text-[#37463d] shadow-[0_3px_8px_rgba(0,0,0,0.12)] sm:block">
-                        <div className="font-semibold">{bar.label}</div>
-                        <div>
-                          {bar.count} appointment{bar.count === 1 ? "" : "s"}
-                        </div>
-                      </div>
+                      <span
+                        role="tooltip"
+                        className="pointer-events-none absolute -top-1 z-10 hidden whitespace-nowrap rounded-lg bg-[#1A1A1A] px-2 py-1 text-[11px] font-semibold text-white shadow-lg group-hover:block"
+                      >
+                        {bar.label}: {bar.count}
+                      </span>
+
+                      {bar.count > 0 && (
+                        <span className="mb-1 text-[10px] font-bold text-[#B22222] sm:text-xs">
+                          {bar.count}
+                        </span>
+                      )}
 
                       <div
                         title={`${bar.label}: ${bar.count} appointment${bar.count === 1 ? "" : "s"}`}
-                        className="w-full max-w-[38px] rounded-t-[4px]"
-                        style={{
-                          height,
-                          backgroundColor: colors[index % colors.length],
-                        }}
+                        className="w-full max-w-[40px] rounded-t-lg bg-gradient-to-t from-[#B22222] to-[#FF3D3D] transition-opacity group-hover:opacity-80"
+                        style={{ height }}
                       />
-
-                      <div className="absolute -bottom-6 text-[0.65rem] text-[#202020] sm:text-[0.9rem]">
-                        {bar.month}
-                      </div>
                     </div>
                   );
                 })}
               </div>
+            </div>
 
-              <div className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 -rotate-90 text-[0.65rem] font-semibold tracking-[0.12em] text-[#7b8475] sm:text-[0.75rem]">
-                APPOINTMENTS
-              </div>
+            {/* month labels */}
+            <div className="mt-2 grid grid-cols-12 gap-1 sm:gap-3">
+              {dashboardData.monthlyCounts.map((bar) => (
+                <div
+                  key={bar.month}
+                  className="truncate text-center text-[0.6rem] font-semibold text-[#1A1A1A]/70 sm:text-xs"
+                >
+                  {bar.month}
+                </div>
+              ))}
             </div>
           </div>
         </section>
 
         <div className="mt-6 grid gap-6 lg:grid-cols-2">
-          <section className="rounded-[16px] border border-[#78ea88] bg-[#edf8ee] px-4 py-4 shadow-[0_4px_0_rgba(0,0,0,0.12)] sm:px-5">
+          {/* TODAY APPOINTMENTS */}
+          <section className={`${CARD} px-4 py-5 sm:px-6 sm:py-6`}>
             <div className="flex items-center justify-between gap-3">
-              <h3 className="text-[1.15rem] font-semibold text-[#4f6a58]">
-                Today Appointments
+              <h3 className="text-lg font-bold text-[#1A1A1A] sm:text-xl">
+                Today's appointments
               </h3>
 
               <button
                 type="button"
                 onClick={() => navigate("/clinic/appointments")}
-                className="text-[0.9rem] font-medium text-[#3d4b41] transition hover:text-[#1d7d5f]"
+                className="rounded-full border-2 border-[#E0E0E0] px-4 py-1.5 text-sm font-semibold text-[#B22222] transition hover:border-[#FF3D3D] hover:bg-[#FFE4E1] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3D3D]/30"
               >
-                View All →
+                View all
               </button>
             </div>
 
             <div className="mt-4 space-y-3">
               {loading ? (
-                <p className="rounded-lg bg-white/70 px-4 py-6 text-center text-sm text-[#567e4d]">
+                <p className="rounded-2xl bg-[#FFF5F3] px-4 py-8 text-center text-sm text-[#1A1A1A]/70">
                   Loading appointments...
                 </p>
               ) : dashboardData.todayAppointments.length === 0 ? (
-                <p className="rounded-lg bg-white/70 px-4 py-6 text-center text-sm text-[#567e4d]">
+                <p className="rounded-2xl bg-[#FFF5F3] px-4 py-8 text-center text-sm text-[#1A1A1A]/70">
                   No appointments scheduled for today.
                 </p>
               ) : (
                 dashboardData.todayAppointments.map((appointment) => (
                   <article
                     key={appointment.id}
-                    className="flex flex-col justify-between gap-3 rounded-[10px] bg-[#9ddb9d] px-5 py-4 shadow-[0_4px_0_rgba(0,0,0,0.16)] sm:flex-row sm:items-center"
+                    className="flex flex-col justify-between gap-3 rounded-2xl border-2 border-[#FFE4E1] border-l-8 border-l-[#B22222] bg-[#FFF5F3] px-4 py-3.5 sm:flex-row sm:items-center"
                   >
-                    <div>
-                      <h4 className="text-[0.95rem] font-extrabold text-[#202020]">
+                    <div className="min-w-0">
+                      <h4 className="break-words text-[0.95rem] font-bold text-[#1A1A1A]">
                         {appointment.patient_name || "Patient name not provided"}
                       </h4>
 
-                      <p className="mt-1 text-[0.82rem] font-semibold text-[#567e4d]">
-                        {appointment.service || "Service not specified"} -{" "}
+                      <p className="mt-0.5 break-words text-sm font-medium text-[#1A1A1A]/70">
+                        {appointment.service || "Service not specified"} ·{" "}
                         {formatTime(appointment.appointment_time)}
                       </p>
 
-                      <p className="mt-1 text-xs text-[#365a36]">
+                      <span className="mt-2 inline-flex rounded-full bg-white px-3 py-0.5 text-xs font-bold text-[#B22222] ring-1 ring-[#B22222]/30">
                         {getStatusLabel(appointment.status)}
-                      </p>
+                      </span>
                     </div>
 
-                    <div className="self-start rounded-[10px] bg-[#d8f0d4] px-4 py-2 text-[0.72rem] font-semibold text-[#596259] shadow-[0_2px_0_rgba(0,0,0,0.10)] sm:self-center">
+                    <div className="self-start whitespace-nowrap rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-[#1A1A1A]/80 ring-1 ring-[#E0E0E0] sm:self-center">
                       {formatDate(appointment.appointment_date)}
                     </div>
                   </article>
@@ -489,57 +522,59 @@ function ClinicDashboard() {
             </div>
           </section>
 
-          <section className="rounded-[16px] border border-[#9ce8aa] bg-[#edf8ee] px-4 py-4 shadow-[0_4px_0_rgba(0,0,0,0.12)] sm:px-5">
-            <h3 className="text-[1.15rem] font-semibold text-[#4f6a58]">
-              Appointment Services
+          {/* SERVICES DONUT */}
+          <section className={`${CARD} px-4 py-5 sm:px-6 sm:py-6`}>
+            <h3 className="text-lg font-bold text-[#1A1A1A] sm:text-xl">
+              Appointment services
             </h3>
-
-            <p className="mt-1 text-xs text-[#66796b]">
-              Based on services recorded in appointment data
+            <p className="mt-1 text-xs text-[#1A1A1A]/60 sm:text-sm">
+              Based on services recorded in appointment data.
             </p>
 
-            <div className="mt-4 flex flex-col items-center gap-6 lg:flex-row lg:justify-between lg:gap-8">
-              <div className="relative flex h-[210px] w-[210px] shrink-0 items-center justify-center">
+            <div className="mt-5 flex flex-col items-center gap-6 sm:flex-row sm:justify-around">
+              <div className="relative flex h-[200px] w-[200px] shrink-0 items-center justify-center sm:h-[210px] sm:w-[210px]">
                 <div
-                  className="absolute inset-0 rounded-full"
+                  className="absolute inset-0 rounded-full ring-4 ring-[#FFF5F3]"
                   style={{ background: serviceGradient }}
                 />
 
-                <div className="absolute h-[118px] w-[118px] rounded-full bg-[#edf8ee]" />
+                <div className="absolute h-[118px] w-[118px] rounded-full bg-white" />
 
                 <div className="absolute flex flex-col items-center text-center">
-                  <span className="text-2xl font-bold text-[#186e5d]">
+                  <span className="text-3xl font-extrabold text-[#B22222]">
                     {loading ? "—" : serviceTotal}
                   </span>
-                  <span className="text-xs text-[#4f6a58]">
+                  <span className="text-xs font-semibold text-[#1A1A1A]/70">
                     Appointments
                   </span>
                 </div>
               </div>
 
-              <div className="w-full max-w-[240px] space-y-3">
+              <div className="w-full max-w-xs space-y-3 sm:max-w-[240px]">
                 {loading ? (
-                  <p className="text-sm text-[#4f5a53]">
+                  <p className="text-sm text-[#1A1A1A]/70">
                     Loading service data...
                   </p>
                 ) : dashboardData.services.length === 0 ? (
-                  <p className="text-sm text-[#4f5a53]">
+                  <p className="text-sm text-[#1A1A1A]/70">
                     No service data available yet.
                   </p>
                 ) : (
                   dashboardData.services.map((item) => (
                     <div
                       key={item.label}
-                      className="flex items-start gap-3 text-[0.76rem] text-[#4f5a53]"
+                      className="flex items-start gap-3 text-sm text-[#1A1A1A]"
                     >
                       <span
-                        className="mt-0.5 h-3 w-3 shrink-0 rounded-sm"
+                        className="mt-1 h-3 w-3 shrink-0 rounded-sm ring-1 ring-[#1A1A1A]/15"
                         style={{ backgroundColor: item.color }}
                       />
                       <span className="min-w-0 flex-1 break-words">
                         {item.label}
                       </span>
-                      <span className="font-semibold">{item.count}</span>
+                      <span className="font-bold text-[#B22222]">
+                        {item.count}
+                      </span>
                     </div>
                   ))
                 )}
@@ -548,8 +583,6 @@ function ClinicDashboard() {
           </section>
         </div>
       </main>
-
-     
     </div>
   );
 }

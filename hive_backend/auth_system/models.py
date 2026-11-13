@@ -156,7 +156,7 @@ class Invitation_Code(models.Model):
 class Proof(models.Model):
     proof_id = models.AutoField(primary_key=True)
     proof_name = models.CharField(max_length=255)
-    proof_document = models.FileField(upload_to='proofs/')
+    proof_document = models.FileField(upload_to='proofs/', max_length=500,)
     proof_is_signup = models.BooleanField(default=False)  # True if uploaded during sign-up, False if for clinic updates
     proof_created_at = models.DateTimeField(auto_now_add=True)
 
@@ -229,51 +229,150 @@ class Clinic(models.Model):
     def has_pending_updates(self):
         """Check if clinic has pending updates awaiting approval"""
         return self.updates.filter(update_status='pending').exists()
-    
+
 class ClinicUpdates(models.Model):
     STATUS_CHOICES = [
         ('pending', 'Pending Review'),
         ('approved', 'Approved'),
         ('rejected', 'Rejected'),
     ]
-    
+
+    REQUEST_TYPE_CHOICES = [
+        ('general', 'General Update'),
+        ('profile', 'Clinic Profile Change'),
+        ('service', 'New Clinic Service'),
+    ]
+
     update_id = models.AutoField(primary_key=True)
+
     update_desc = models.TextField()
+
     update_status = models.CharField(
-        max_length=20, 
-        choices=STATUS_CHOICES, 
+        max_length=20,
+        choices=STATUS_CHOICES,
         default='pending'
     )
-    update_reviewed_at = models.DateTimeField(blank=True, null=True)
-    update_created_at = models.DateTimeField(auto_now_add=True)
-    
-    proof_id = models.ForeignKey(Proof, on_delete=models.DO_NOTHING, null=True, blank=True, related_name='clinic_updates')
-    clinic_id = models.ForeignKey(Clinic, on_delete=models.DO_NOTHING, related_name='updates')
-    reviewed_by = models.ForeignKey(User, on_delete=models.DO_NOTHING, null=True, blank=True, related_name='reviewed_updates')
-    
+
+    request_type = models.CharField(
+        max_length=20,
+        choices=REQUEST_TYPE_CHOICES,
+        default='general'
+    )
+
+    # Stores the proposed clinic profile changes.
+    proposed_data = models.JSONField(
+        default=dict,
+        blank=True
+    )
+
+    # References an existing ClinicService record.
+    # This is an ID reference, NOT another service record.
+    service_id = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        db_index=True
+    )
+
+    update_reviewed_at = models.DateTimeField(
+        blank=True,
+        null=True
+    )
+
+    update_created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    proof_id = models.ForeignKey(
+        Proof,
+        on_delete=models.DO_NOTHING,
+        null=True,
+        blank=True,
+        related_name='clinic_updates'
+    )
+
+    clinic_id = models.ForeignKey(
+        Clinic,
+        on_delete=models.DO_NOTHING,
+        related_name='updates'
+    )
+
+    reviewed_by = models.ForeignKey(
+        User,
+        on_delete=models.DO_NOTHING,
+        null=True,
+        blank=True,
+        related_name='reviewed_updates'
+    )
+
     class Meta:
         verbose_name = 'Clinic Update'
         verbose_name_plural = 'Clinic Updates'
         ordering = ['-update_created_at']
-    
+
     def approve(self):
-        """Admin approves clinic update"""
+        """Approve a clinic registration, profile change, or service."""
+
+        if self.request_type == 'profile':
+            allowed_fields = {
+                'clinic_name',
+                'clinic_contact_info',
+                'clinic_address',
+                'clinic_desc',
+            }
+
+            for field, value in self.proposed_data.items():
+                if field in allowed_fields:
+                    setattr(self.clinic_id, field, value or None)
+
+            self.clinic_id.save()
+
+        elif self.request_type == 'service' and self.service_id:
+            from django.apps import apps
+
+            ClinicService = apps.get_model(
+                'public_hive',
+                'ClinicService'
+            )
+
+            ClinicService.objects.filter(
+                pk=self.service_id,
+                clinic=self.clinic_id.user_profile.user_id
+            ).update(
+                status='approved',
+                rejection_reason=''
+            )
+
         self.update_status = 'approved'
         self.update_reviewed_at = timezone.now()
         self.save()
-        
-        # If this is a pending clinic, activate it upon first approval
+
+        # Preserve existing first-registration approval behavior.
         if self.clinic_id.clinic_status == 'pending':
             self.clinic_id.approve()
-    
+
     def reject(self):
-        """Admin rejects clinic update"""
+        """Reject a clinic registration, profile change, or service."""
+
+        if self.request_type == 'service' and self.service_id:
+            from django.apps import apps
+
+            ClinicService = apps.get_model(
+                'public_hive',
+                'ClinicService'
+            )
+
+            ClinicService.objects.filter(
+                pk=self.service_id,
+                clinic=self.clinic_id.user_profile.user_id
+            ).update(
+                status='rejected'
+            )
+
         self.update_status = 'rejected'
         self.update_reviewed_at = timezone.now()
         self.save()
 
-        # If this was the registration update, mark clinic as disapproved
+        # Preserve existing first-registration rejection behavior.
         if self.clinic_id.clinic_status == 'pending':
             self.clinic_id.clinic_status = 'disapproved'
             self.clinic_id.save()
-

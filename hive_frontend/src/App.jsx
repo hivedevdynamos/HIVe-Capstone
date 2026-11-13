@@ -175,10 +175,7 @@ function App() {
           <Route path="/admin/data" element={<AdminPublicData />} />
           <Route path="/admin/reports" element={<AdminReports />} />
           <Route path="/admin/accounts/clinic" element={<AdminClinic />} />
-          <Route
-            path="/admin/accounts/community"
-            element={<AdminCommunity />}
-          />
+          <Route path="/admin/accounts/community" element={<AdminCommunity />} />
           <Route path="/admin/submission" element={<AdminSubmission />} />
           <Route path="/admin/post" element={<AdminOfficialPost />} />
           <Route path="/admin/invite" element={<AdminInvitation />} />

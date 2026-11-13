@@ -1,4 +1,3 @@
-
 import {
   useContext,
   useEffect,
@@ -16,6 +15,15 @@ import UserContext, {
 
 import userIcon from "../../assets/user.png";
 import logo from "../../assets/new_logo.png";
+
+/*
+  CLINIC PALETTE
+  #FF3D3D bright red   #1A1A1A near black   #FFE4E1 soft pink
+  #B22222 dark red     #E0E0E0 light grey   (#FFF5F3 = pink tint)
+*/
+
+const FOCUS =
+  "focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3D3D]/30";
 
 function ClinicNavbar() {
   const { user, logout } = useContext(UserContext);
@@ -35,6 +43,22 @@ function ClinicNavbar() {
 
   const profileMenuRef = useRef(null);
   const notificationRef = useRef(null);
+
+  // ==========================================
+  // PROFESSIONAL TYPEFACE (Inter)
+  // ==========================================
+
+  useEffect(() => {
+    const id = "inter-font";
+    if (document.getElementById(id)) return;
+
+    const link = document.createElement("link");
+    link.id = id;
+    link.rel = "stylesheet";
+    link.href =
+      "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap";
+    document.head.appendChild(link);
+  }, []);
 
   // ==========================================
   // FETCH REAL NOTIFICATIONS FROM DJANGO
@@ -248,7 +272,7 @@ function ClinicNavbar() {
   };
 
   // ==========================================
-  // FORMAT NOTIFICATION DATE
+  // FORMAT NOTIFICATION DATE (short)
   // ==========================================
 
   const formatNotificationDate = (dateValue) => {
@@ -263,7 +287,6 @@ function ClinicNavbar() {
     return date.toLocaleString("en-PH", {
       month: "short",
       day: "numeric",
-      year: "numeric",
       hour: "numeric",
       minute: "2-digit",
     });
@@ -290,77 +313,88 @@ function ClinicNavbar() {
   };
 
   // ==========================================
-  // DESKTOP NAVIGATION STYLES
+  // NAVIGATION STYLES
   // ==========================================
 
   const navItemClasses = ({ isActive }) =>
     [
-      "relative rounded-full px-6 py-3 text-sm font-extrabold uppercase tracking-wide transition-all duration-200",
+      "rounded-full px-6 py-2.5 text-base font-semibold tracking-tight transition-all duration-200",
+      FOCUS,
       isActive
-        ? "bg-[#B2200F] text-white shadow-[0_4px_12px_rgba(178,32,15,0.22)]"
-        : "text-[#B2200F] hover:bg-[#FCE8E8] hover:text-[#8F190C]",
+        ? "bg-gradient-to-b from-[#FF3D3D] to-[#B22222] text-white shadow-sm"
+        : "text-[#1A1A1A] hover:bg-[#FFE4E1] hover:text-[#B22222]",
     ].join(" ");
-
-  // ==========================================
-  // MOBILE NAVIGATION STYLES
-  // ==========================================
 
   const mobileNavClasses = ({ isActive }) =>
     [
-      "rounded-xl px-4 py-3.5 text-base font-bold uppercase tracking-wide transition-all duration-200",
+      "rounded-2xl px-4 py-3.5 text-lg font-semibold transition-all duration-200",
+      FOCUS,
       isActive
-        ? "bg-[#B2200F] text-white shadow-sm"
-        : "text-[#B2200F] hover:bg-[#FCE8E8]",
+        ? "bg-gradient-to-b from-[#FF3D3D] to-[#B22222] text-white"
+        : "text-[#1A1A1A] hover:bg-[#FFE4E1] hover:text-[#B22222]",
     ].join(" ");
 
+  const iconButton =
+    "relative flex h-11 w-11 items-center justify-center rounded-full border border-[#E0E0E0] bg-white text-[#1A1A1A] transition hover:border-[#FF3D3D] hover:bg-[#FFE4E1] hover:text-[#B22222] " +
+    FOCUS;
+
+  const displayName = user?.clinic_name || user?.email || "Clinic Name";
+
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-[#F3CACA] bg-white shadow-[0_5px_20px_rgba(178,32,15,0.08)] font-[Poppins,sans-serif]">
+    <header
+      className="sticky top-0 z-40 w-full border-b border-[#E0E0E0] bg-white/95 antialiased backdrop-blur"
+      style={{
+        fontFamily:
+          '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif',
+      }}
+    >
+      {/* Brand accent line */}
+      <div
+        className="h-1 w-full bg-gradient-to-r from-[#1A1A1A] via-[#B22222] to-[#FF3D3D]"
+        aria-hidden="true"
+      />
 
       {/* MAIN NAVBAR */}
-      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-4 md:px-8 lg:py-5">
-
+      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-3 py-3 sm:px-6 lg:px-8">
         {/* LOGO AND BRAND */}
-        <div className="flex shrink-0 items-center gap-3">
-
-          {/* LOGO */}
-          <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border border-[#F3CACA] bg-white p-[2px] shadow-sm md:h-[65px] md:w-[65px]">
+        <NavLink
+          to="/clinic/dashboard"
+          className={`flex shrink-0 items-center gap-2.5 rounded-full pr-2 ${FOCUS}`}
+          aria-label="HIVe clinic dashboard"
+        >
+          <span className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-[#FFE4E1] bg-white p-[2px] shadow-sm sm:h-14 sm:w-14">
             <img
               src={logo}
               alt="HIVe logo"
               className="h-full w-full scale-[1.45] object-contain"
             />
-          </div>
-
-          {/* BRAND NAME */}
-          <div className="flex flex-col">
-            <span className="text-[1.6rem] font-black leading-tight tracking-tight text-[#B2200F] md:text-[1.8rem]">
-              HIVe
-            </span>
-          </div>
-        </div>
+          </span>
+          <span className="text-3xl font-extrabold leading-none tracking-tight text-[#B22222]">
+            HIVe
+          </span>
+        </NavLink>
 
         {/* DESKTOP NAVIGATION */}
-        <nav className="hidden flex-1 items-center justify-center gap-2 lg:flex">
+        <nav
+          className="hidden flex-1 items-center justify-center gap-2 lg:flex"
+          aria-label="Main"
+        >
           <NavLink to="/clinic/dashboard" className={navItemClasses}>
             Dashboard
           </NavLink>
-
           <NavLink to="/clinic/appointments" className={navItemClasses}>
             Appointments
           </NavLink>
-
           <NavLink to="/clinic/services" className={navItemClasses}>
             Clinics
           </NavLink>
-
           <NavLink to="/clinic/profile" className={navItemClasses}>
             Profile
           </NavLink>
         </nav>
 
         {/* RIGHT SIDE ACTIONS */}
-        <div className="flex shrink-0 items-center gap-3">
-
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           {/* NOTIFICATIONS */}
           <div className="relative" ref={notificationRef}>
             <button
@@ -375,81 +409,73 @@ function ClinicNavbar() {
                   fetchNotifications();
                 }
               }}
-              className="relative flex h-12 w-12 items-center justify-center rounded-full border border-[#F3CACA] bg-white text-[#B2200F] shadow-sm transition hover:border-[#B2200F] hover:bg-[#FCE8E8]"
+              className={iconButton}
             >
               <svg
                 viewBox="0 0 24 24"
-                className="h-6 w-6"
+                className="h-5 w-5"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.8"
                 strokeLinecap="round"
                 strokeLinejoin="round"
+                aria-hidden="true"
               >
                 <path d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5" />
                 <path d="M10 17a2 2 0 004 0" />
               </svg>
 
-              {/* REAL UNREAD COUNT */}
               {unreadCount > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#B2200F] px-1 text-[10px] font-extrabold text-white ring-2 ring-white">
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FF3D3D] px-1 text-[10px] font-bold text-white ring-2 ring-white">
                   {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
               )}
             </button>
 
-            {/* NOTIFICATION DROPDOWN */}
+            {/* NOTIFICATION DROPDOWN (compact)
+                Mobile: fixed panel that always fits the screen.
+                sm and up: dropdown anchored under the bell. */}
             {isNotificationOpen && (
-              <div className="absolute right-0 top-full z-50 mt-3 w-[350px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#F3CACA] bg-white shadow-[0_18px_40px_rgba(178,32,15,0.14)]">
-
-                {/* HEADER */}
-                <div className="flex items-center justify-between border-b border-[#F8DEDE] bg-[#FFF5F5] px-4 py-3">
-                  <div>
-                    <h3 className="font-extrabold text-[#B2200F]">
-                      Notifications
-                    </h3>
-
-                    <p className="text-xs text-[#79513A]">
-                      {unreadCount} unread notification
-                      {unreadCount !== 1 ? "s" : ""}
+              <div className="fixed inset-x-3 top-[4.75rem] z-50 flex max-h-[min(420px,calc(100vh-6rem))] flex-col overflow-hidden rounded-2xl border border-[#E0E0E0] bg-white shadow-[0_16px_40px_rgba(26,26,26,0.18)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-3 sm:w-[360px]">
+                {/* HEADER: title, unread count, mark all, close */}
+                <div className="flex items-center justify-between gap-3 bg-gradient-to-r from-[#1A1A1A] to-[#B22222] px-4 py-2.5 text-white">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold">Notifications</h3>
+                    <p className="text-[11px] text-white/75">
+                      {unreadCount} unread
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setIsNotificationOpen(false)}
-                    aria-label="Close notifications"
-                    className="rounded-full px-2 py-1 text-lg text-[#B2200F] transition hover:bg-[#FCE8E8]"
-                  >
-                    &times;
-                  </button>
-                </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleMarkAllAsRead}
+                        disabled={isMarkingAll}
+                        className="rounded-full px-2.5 py-1 text-[11px] font-semibold text-white/90 underline-offset-2 transition hover:bg-white/15 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {isMarkingAll ? "Marking..." : "Mark all read"}
+                      </button>
+                    )}
 
-                {/* MARK ALL AS READ */}
-                {unreadCount > 0 && (
-                  <div className="flex justify-end border-b border-[#F8DEDE] px-4 py-2">
                     <button
                       type="button"
-                      onClick={handleMarkAllAsRead}
-                      disabled={isMarkingAll}
-                      className="text-xs font-bold text-[#B2200F] transition hover:text-[#8F190C] disabled:cursor-not-allowed disabled:opacity-50"
+                      onClick={() => setIsNotificationOpen(false)}
+                      aria-label="Close notifications"
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-xl leading-none transition hover:bg-white/15 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/40"
                     >
-                      {isMarkingAll
-                        ? "Marking as read..."
-                        : "Mark all as read"}
+                      &times;
                     </button>
                   </div>
-                )}
+                </div>
 
-                {/* NOTIFICATION CONTENT */}
-                <div className="max-h-[380px] overflow-y-auto">
-
+                {/* NOTIFICATION CONTENT (scrolls inside a fixed max height) */}
+                <div className="max-h-[300px] min-h-0 flex-1 overflow-y-auto overscroll-contain">
                   {/* LOADING */}
                   {isLoadingNotifications && notifications.length === 0 && (
                     <div className="p-6 text-center">
-                      <div className="mx-auto h-7 w-7 animate-spin rounded-full border-2 border-[#F3CACA] border-t-[#B2200F]" />
-
-                      <p className="mt-3 text-sm text-[#79513A]">
+                      <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-[#E0E0E0] border-t-[#B22222]" />
+                      <p className="mt-2 text-xs text-[#1A1A1A]/70">
                         Loading notifications...
                       </p>
                     </div>
@@ -457,15 +483,15 @@ function ClinicNavbar() {
 
                   {/* ERROR */}
                   {notificationError && (
-                    <div className="p-4 text-center">
-                      <p className="text-sm text-[#B2200F]">
+                    <div className="m-3 rounded-xl border border-[#B22222]/30 bg-[#FFE4E1] p-3 text-center">
+                      <p className="text-xs font-semibold text-[#B22222]">
                         {notificationError}
                       </p>
 
                       <button
                         type="button"
                         onClick={fetchNotifications}
-                        className="mt-2 text-xs font-bold text-[#B2200F] underline"
+                        className="mt-1 text-xs font-semibold text-[#B22222] underline"
                       >
                         Try again
                       </button>
@@ -476,33 +502,33 @@ function ClinicNavbar() {
                   {!isLoadingNotifications &&
                     !notificationError &&
                     notifications.length === 0 && (
-                      <div className="px-5 py-10 text-center">
-                        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#FCE8E8] text-[#B2200F]">
+                      <div className="px-5 py-7 text-center">
+                        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#FFE4E1] text-[#B22222]">
                           <svg
                             viewBox="0 0 24 24"
-                            className="h-7 w-7"
+                            className="h-5 w-5"
                             fill="none"
                             stroke="currentColor"
                             strokeWidth="1.7"
                             strokeLinecap="round"
                             strokeLinejoin="round"
+                            aria-hidden="true"
                           >
                             <path d="M18 8a6 6 0 00-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
                             <path d="M10 21h4" />
                           </svg>
                         </div>
 
-                        <p className="mt-3 font-bold text-[#481706]">
+                        <p className="mt-2 text-sm font-semibold text-[#1A1A1A]">
                           No notifications yet
                         </p>
-
-                        <p className="mt-1 text-xs text-[#79513A]">
+                        <p className="mt-0.5 text-xs text-[#1A1A1A]/60">
                           Your clinic notifications will appear here.
                         </p>
                       </div>
                     )}
 
-                  {/* REAL NOTIFICATION LIST */}
+                  {/* NOTIFICATION LIST (compact rows) */}
                   {notifications.map((notification) => (
                     <button
                       key={notification.notif_id}
@@ -511,92 +537,54 @@ function ClinicNavbar() {
                       disabled={
                         markingNotificationId === notification.notif_id
                       }
+                      title={notification.notif_message}
                       className={[
-                        "flex w-full gap-3 border-b border-[#F8DEDE] px-4 py-4 text-left transition hover:bg-[#FFF5F5]",
+                        "relative flex w-full items-start gap-2.5 border-b border-[#E0E0E0] px-4 py-2.5 text-left transition last:border-b-0 hover:bg-[#FFE4E1]/60 focus:outline-none focus-visible:bg-[#FFE4E1] disabled:opacity-60",
                         notification.notif_is_read
                           ? "bg-white"
-                          : "bg-[#FFF5F5]",
+                          : "bg-[#FFF5F3]",
                       ].join(" ")}
                     >
-                      {/* NOTIFICATION ICON */}
-                      <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FCE8E8] text-[#B2200F]">
-                        <svg
-                          viewBox="0 0 24 24"
-                          className="h-5 w-5"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <rect x="3" y="5" width="18" height="14" rx="2" />
-                          <path d="m3 7 9 6 9-6" />
-                        </svg>
+                      {/* UNREAD DOT */}
+                      <span
+                        className={[
+                          "mt-1.5 h-2 w-2 shrink-0 rounded-full",
+                          notification.notif_is_read
+                            ? "bg-transparent"
+                            : "bg-[#FF3D3D]",
+                        ].join(" ")}
+                        aria-hidden="true"
+                      />
 
-                        {!notification.notif_is_read && (
-                          <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[#B2200F] ring-2 ring-white" />
-                        )}
-                      </div>
-
-                      {/* NOTIFICATION DETAILS */}
+                      {/* DETAILS */}
                       <div className="min-w-0 flex-1">
                         <p
                           className={[
-                            "text-sm text-[#481706]",
+                            "line-clamp-2 break-words text-[13px] leading-snug text-[#1A1A1A]",
                             notification.notif_is_read
-                              ? "font-medium"
-                              : "font-extrabold",
+                              ? "font-normal"
+                              : "font-semibold",
                           ].join(" ")}
                         >
                           {notification.notif_message}
                         </p>
 
-                        <p className="mt-1 text-xs text-[#79513A]">
-                          From: {notification.notif_actor_name || "System"}
-                        </p>
-
-                        <p className="mt-1 text-[11px] text-[#A58C78]">
+                        <p className="mt-0.5 truncate text-[11px] text-[#1A1A1A]/55">
+                          {notification.notif_actor_name || "System"}
                           {formatNotificationDate(
                             notification.notif_created_at
-                          )}
+                          )
+                            ? ` · ${formatNotificationDate(
+                                notification.notif_created_at
+                              )}`
+                            : ""}
+                          {markingNotificationId === notification.notif_id
+                            ? " · Updating..."
+                            : ""}
                         </p>
-
-                        {markingNotificationId === notification.notif_id && (
-                          <p className="mt-1 text-[11px] font-semibold text-[#B2200F]">
-                            Updating...
-                          </p>
-                        )}
-
-                        {notification.notif_is_read &&
-                          markingNotificationId !== notification.notif_id && (
-                            <p className="mt-1 text-[11px] text-[#A58C78]">
-                              Click to open
-                            </p>
-                          )}
-
-                        {!notification.notif_is_read &&
-                          markingNotificationId !== notification.notif_id && (
-                            <p className="mt-1 text-[11px] font-bold text-[#B2200F]">
-                              Click to mark as read and open
-                            </p>
-                          )}
                       </div>
                     </button>
                   ))}
-                </div>
-
-                {/* FOOTER */}
-                <div className="border-t border-[#F8DEDE] bg-[#FFF5F5] p-3">
-                  <button
-                    type="button"
-                    onClick={fetchNotifications}
-                    disabled={isLoadingNotifications}
-                    className="w-full rounded-xl border border-[#F3CACA] bg-white px-4 py-2.5 text-sm font-bold text-[#B2200F] transition hover:bg-[#FCE8E8] disabled:opacity-50"
-                  >
-                    {isLoadingNotifications
-                      ? "Refreshing..."
-                      : "Refresh notifications"}
-                  </button>
                 </div>
               </div>
             )}
@@ -607,8 +595,8 @@ function ClinicNavbar() {
             className="relative hidden items-center gap-3 md:flex"
             ref={profileMenuRef}
           >
-            <span className="max-w-[160px] truncate text-sm font-bold text-[#B2200F]">
-              {user?.clinic_name || user?.email || "Clinic Name"}
+            <span className="max-w-[180px] truncate text-base font-semibold text-[#1A1A1A]">
+              {displayName}
             </span>
 
             <button
@@ -620,7 +608,7 @@ function ClinicNavbar() {
               aria-haspopup="menu"
               aria-expanded={isProfileMenuOpen}
               aria-label="Open profile menu"
-              className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 border-[#B2200F] bg-[#FCE8E8] shadow-sm transition hover:scale-105"
+              className={`flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border-2 border-[#B22222] bg-[#FFE4E1] transition hover:scale-105 ${FOCUS}`}
             >
               <img
                 src={user?.profile_img || userIcon}
@@ -629,34 +617,34 @@ function ClinicNavbar() {
               />
             </button>
 
-            {/* PROFILE DROPDOWN */}
             {isProfileMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-full z-50 mt-3 w-48 overflow-hidden rounded-2xl border border-[#F3CACA] bg-white shadow-[0_18px_40px_rgba(178,32,15,0.14)]"
+                className="absolute right-0 top-full z-50 mt-3 w-60 overflow-hidden rounded-2xl border border-[#E0E0E0] bg-white shadow-[0_16px_40px_rgba(26,26,26,0.18)]"
               >
-                <div className="border-b border-[#F8DEDE] bg-[#FFF5F5] px-4 py-3">
-                  <p className="truncate text-xs font-bold text-[#79513A]">
+                <div className="bg-gradient-to-r from-[#1A1A1A] to-[#B22222] px-4 py-3 text-white">
+                  <p className="truncate text-xs font-medium text-white/80">
                     Signed in as
                   </p>
-
-                  <p className="mt-1 truncate text-sm font-extrabold text-[#B2200F]">
-                    {user?.clinic_name || user?.email || "Clinic Name"}
+                  <p className="mt-0.5 truncate text-sm font-semibold">
+                    {displayName}
                   </p>
                 </div>
 
                 <NavLink
                   to="/clinic/account"
+                  role="menuitem"
                   onClick={() => setIsProfileMenuOpen(false)}
-                  className="block px-4 py-3 text-sm font-semibold text-[#B2200F] transition-colors hover:bg-[#FCE8E8]"
+                  className="block px-4 py-3 text-base font-medium text-[#1A1A1A] transition-colors hover:bg-[#FFE4E1] hover:text-[#B22222]"
                 >
                   Account
                 </NavLink>
 
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={handleLogout}
-                  className="block w-full border-t border-[#F8DEDE] px-4 py-3 text-left text-sm font-bold text-[#B2200F] transition-colors hover:bg-[#FFF0F0]"
+                  className="block w-full border-t border-[#E0E0E0] px-4 py-3 text-left text-base font-semibold text-[#B22222] transition-colors hover:bg-[#FFE4E1]"
                 >
                   Logout
                 </button>
@@ -670,15 +658,16 @@ function ClinicNavbar() {
             onClick={() => setIsMenuOpen((state) => !state)}
             aria-label={isMenuOpen ? "Close menu" : "Open menu"}
             aria-expanded={isMenuOpen}
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-[#F3CACA] bg-white text-[#B2200F] shadow-sm transition hover:bg-[#FCE8E8] lg:hidden"
+            className={`${iconButton} lg:hidden`}
           >
             <svg
               viewBox="0 0 24 24"
-              className="h-6 w-6"
+              className="h-5 w-5"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
               strokeLinecap="round"
+              aria-hidden="true"
             >
               {isMenuOpen ? (
                 <path d="M6 6l12 12M18 6L6 18" />
@@ -696,8 +685,8 @@ function ClinicNavbar() {
 
       {/* MOBILE NAVIGATION */}
       {isMenuOpen && (
-        <div className="border-t border-[#F3CACA] bg-white px-4 py-4 shadow-[0_12px_24px_rgba(178,32,15,0.06)] lg:hidden">
-          <nav className="flex flex-col gap-2">
+        <div className="max-h-[calc(100vh-5rem)] overflow-y-auto border-t border-[#E0E0E0] bg-white px-3 py-4 shadow-[0_16px_30px_rgba(26,26,26,0.12)] sm:px-6 lg:hidden">
+          <nav className="flex flex-col gap-1.5" aria-label="Mobile">
             <NavLink
               to="/clinic/dashboard"
               onClick={() => setIsMenuOpen(false)}
@@ -705,7 +694,6 @@ function ClinicNavbar() {
             >
               Dashboard
             </NavLink>
-
             <NavLink
               to="/clinic/appointments"
               onClick={() => setIsMenuOpen(false)}
@@ -713,7 +701,6 @@ function ClinicNavbar() {
             >
               Appointments
             </NavLink>
-
             <NavLink
               to="/clinic/services"
               onClick={() => setIsMenuOpen(false)}
@@ -721,7 +708,6 @@ function ClinicNavbar() {
             >
               Clinics
             </NavLink>
-
             <NavLink
               to="/clinic/profile"
               onClick={() => setIsMenuOpen(false)}
@@ -729,7 +715,6 @@ function ClinicNavbar() {
             >
               Profile
             </NavLink>
-
             <NavLink
               to="/clinic/account"
               onClick={() => setIsMenuOpen(false)}
@@ -738,10 +723,10 @@ function ClinicNavbar() {
               Account
             </NavLink>
 
-            <div className="my-2 border-t border-[#F3CACA]" />
+            <div className="my-2 border-t border-[#E0E0E0]" />
 
-            <div className="flex items-center gap-3 px-4 py-2">
-              <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border border-[#F3CACA] bg-[#FFF5F5]">
+            <div className="flex items-center gap-3 rounded-2xl bg-[#FFF5F3] px-4 py-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#B22222] bg-[#FFE4E1]">
                 <img
                   src={user?.profile_img || userIcon}
                   alt="User profile"
@@ -750,11 +735,10 @@ function ClinicNavbar() {
               </div>
 
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-[#B2200F]">
+                <p className="truncate text-base font-semibold text-[#1A1A1A]">
                   {user?.clinic_name || "Clinic Name"}
                 </p>
-
-                <p className="truncate text-xs text-[#79513A]">
+                <p className="truncate text-sm text-[#1A1A1A]/60">
                   {user?.email || ""}
                 </p>
               </div>
@@ -763,7 +747,7 @@ function ClinicNavbar() {
             <button
               type="button"
               onClick={handleLogout}
-              className="mt-2 rounded-xl border border-[#F3CACA] bg-[#FFF0F0] px-4 py-3.5 text-left text-sm font-extrabold uppercase tracking-wide text-[#B2200F] transition hover:bg-[#B2200F] hover:text-white"
+              className={`mt-2 rounded-2xl border-2 border-[#B22222] bg-white px-4 py-3.5 text-left text-lg font-semibold text-[#B22222] transition hover:bg-[#B22222] hover:text-white ${FOCUS}`}
             >
               Logout
             </button>

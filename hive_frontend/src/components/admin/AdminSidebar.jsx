@@ -13,6 +13,7 @@ import invitationIcon from "../../assets/add_admin.png";
 import settingsIcon from "../../assets/settings.png";
 import logoutIcon from "../../assets/logout.png";
 
+
 function AdminSidebar({
   isCollapsed = false,
   isMobileOpen = false,

@@ -141,30 +141,28 @@ def notification_list(request):
 @permission_classes([IsAuthenticated])
 def mark_notification_read(request, notif_id):
     try:
-        # Superuser cannot mark individual notifications
-        # as read — they have no profile
-        if request.user.is_superuser and get_user_profile(request) is None:
-            return Response(
-                {'error': 'Superuser cannot mark notifications as read. Please use a proper admin account.'},
-                status=status.HTTP_403_FORBIDDEN
-            )
+        notifications_qs = get_notification_queryset(request)
+
+        notification = notifications_qs.get(notif_id=notif_id)
+
         notification.notif_is_read = True
         notification.notif_read_at = timezone.now()
-        notifications_qs = get_notification_queryset(request)
-        notification = notifications_qs.get(notif_id=notif_id)
-        notification.notif_is_read = True
-        notification.save()
+        notification.save(
+            update_fields=['notif_is_read', 'notif_read_at']
+        )
 
         return Response({
             'data': NotificationSerializer(notification).data,
             'message': 'Notification marked as read.',
             'success': True,
         })
+
     except Notification.DoesNotExist:
         return Response(
             {'error': 'Notification not found.'},
             status=status.HTTP_404_NOT_FOUND
         )
+
     except Exception as e:
         return Response(
             {'error': str(e)},

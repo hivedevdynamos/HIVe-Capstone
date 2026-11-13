@@ -4,6 +4,143 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import userIcon from "../../assets/user.png";
 import { API_BASE, getCookie, UserContext } from "../../UserContext";
 
+/*
+  CLINIC PALETTE
+  #FF3D3D bright red   #1A1A1A near black   #FFE4E1 soft pink
+  #B22222 dark red     #E0E0E0 light grey   (#FFF5F3 = pink tint)
+*/
+
+const FOCUS =
+  "focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3D3D]/30";
+
+const viewBoxClass =
+  "flex min-h-[48px] items-center break-words rounded-2xl border-2 border-[#E0E0E0] bg-[#FFF5F3] px-4 py-3 text-sm font-semibold text-[#1A1A1A]";
+
+const inputClass =
+  "w-full rounded-full border-2 border-[#E0E0E0] bg-white px-5 py-3 text-sm font-medium text-[#1A1A1A] outline-none transition-all duration-200 placeholder:font-normal placeholder:text-[#1A1A1A]/40 hover:border-[#FF3D3D]/60 focus:border-[#B22222] focus:shadow-[0_0_0_4px_rgba(255,61,61,0.2)]";
+
+const primaryBtn =
+  "inline-flex items-center justify-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-6 py-2.5 text-sm font-bold text-white shadow-[0_5px_0_rgba(26,26,26,0.45)] transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-[0_2px_0_rgba(26,26,26,0.45)] disabled:cursor-not-allowed disabled:opacity-60 " +
+  FOCUS;
+
+const ghostBtn =
+  "inline-flex items-center justify-center rounded-full border-2 border-[#1A1A1A] bg-white px-6 py-2.5 text-sm font-bold text-[#1A1A1A] transition hover:bg-[#1A1A1A] hover:text-white disabled:opacity-50 " +
+  FOCUS;
+
+// ======================================================
+// SMALL COMPONENTS
+// ======================================================
+function FieldLabel({ htmlFor, children }) {
+  return (
+    <label
+      htmlFor={htmlFor}
+      className="mb-1.5 block px-1 text-sm font-semibold text-[#B22222]"
+    >
+      {children}
+    </label>
+  );
+}
+
+function Section({ title, hint, children }) {
+  return (
+    <section>
+      <div className="mb-4 flex items-center gap-3">
+        <span
+          className="h-6 w-1.5 rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222]"
+          aria-hidden="true"
+        />
+        <div>
+          <h3 className="text-base font-bold text-[#1A1A1A]">{title}</h3>
+          {hint && <p className="mt-0.5 text-xs text-[#1A1A1A]/60">{hint}</p>}
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function TextField({
+  id,
+  label,
+  editing,
+  value,
+  displayValue,
+  onChange,
+  type = "text",
+  placeholder,
+  className = "",
+  inputProps = {},
+}) {
+  return (
+    <div className={`min-w-0 ${className}`}>
+      {editing ? (
+        <>
+          <FieldLabel htmlFor={id}>{label}</FieldLabel>
+          <input
+            id={id}
+            type={type}
+            value={value}
+            onChange={onChange}
+            placeholder={placeholder}
+            className={inputClass}
+            {...inputProps}
+          />
+        </>
+      ) : (
+        <>
+          <FieldLabel>{label}</FieldLabel>
+          <p className={viewBoxClass}>{displayValue || "Not provided"}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function EyeIcon({ open }) {
+  return open ? (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  ) : (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M3 3l18 18" />
+      <path d="M9.88 9.88A3 3 0 0114.12 14.12" />
+      <path d="M10.66 6.28A9 9 0 0121 12c-2.5 4-7 6-9 6-1.06 0-2.06-.18-3-.5" />
+    </svg>
+  );
+}
+
+function PasswordField({ id, label, value, onChange, show, onToggle, placeholder, toggleLabel }) {
+  return (
+    <div className="min-w-0">
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <div className="relative">
+        <input
+          id={id}
+          type={show ? "text" : "password"}
+          value={value}
+          onChange={onChange}
+          placeholder={placeholder}
+          autoComplete="new-password"
+          className={`${inputClass} pr-14`}
+        />
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={toggleLabel}
+          className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-[#1A1A1A]/60 transition hover:bg-[#FFE4E1] hover:text-[#B22222]"
+        >
+          <EyeIcon open={show} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ======================================================
+// MAIN PAGE
+// ======================================================
 function ClinicAccount() {
   const { user } = useContext(UserContext);
   const queryClient = useQueryClient();
@@ -67,6 +204,7 @@ function ClinicAccount() {
       setProfilePicture(null);
       setProfilePicturePreview("");
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, isEditing]);
 
   useEffect(() => {
@@ -262,405 +400,363 @@ function ClinicAccount() {
     setConfirmPassword("");
   };
 
-  return (
-    <div className="flex min-h-screen items-start justify-center overflow-hidden px-3 py-3 sm:min-h-[calc(100vh-120px)] sm:items-center sm:px-4 sm:py-6">
-      <div className="mx-auto w-full max-w-[920px] overflow-hidden rounded-[24px] bg-white px-4 py-5 shadow-lg sm:px-8 sm:py-10">
-        <div className="px-1 py-1 sm:px-2 sm:py-2">
-          <div className="text-center">
-            <p className="text-[0.8rem] font-semibold uppercase tracking-[0.3em] text-[#4EBD6E]">
-              Clinic Account
-            </p>
-          </div>
+  const fullName =
+    [user?.first_name, user?.middle_name, user?.last_name]
+      .filter(Boolean)
+      .join(" ")
+      .trim() || "Clinic Account";
 
-          <div className="mt-4 grid gap-4 px-0 sm:mt-6 sm:gap-6 sm:px-1 md:grid-cols-[220px_1fr] md:gap-8">
-            <div className="flex flex-col items-center gap-3 text-center md:items-center md:text-center">
-              <button
-                type="button"
-                onClick={() => isEditing && fileInputRef.current?.click()}
-                disabled={!isEditing}
-                className="relative h-28 w-28 overflow-hidden rounded-full border border-[#4EBD6E] bg-[#E5F5EA] sm:h-32 sm:w-32"
-                aria-label="Profile picture"
-              >
-                <img
-                  src={profileImage}
-                  alt="Profile"
-                  className="h-full w-full object-cover"
-                />
+  const hasUnsavedChanges = isEditing && hasProfileChanges();
+
+  return (
+    <div className="min-h-screen bg-[#FFF5F3] font-[Poppins,sans-serif] text-[#1A1A1A]">
+      {/* Page header */}
+      <header className="bg-gradient-to-r from-[#1A1A1A] via-[#3a0d0d] to-[#B22222]">
+        <div className="mx-auto w-full max-w-[1600px] px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+          <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">
+            Clinic account
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/80 sm:text-base">
+            View and update the personal details linked to your clinic login.
+          </p>
+        </div>
+      </header>
+
+      {/* Validation pop-up */}
+      {validationErrors.length > 0 && (
+        <div
+          role="alert"
+          className="fixed inset-x-3 top-3 z-[60] overflow-hidden rounded-2xl border-4 border-white bg-gradient-to-br from-white to-[#FFE4E1] shadow-[0_8px_0_rgba(26,26,26,0.5)] sm:left-auto sm:right-4 sm:top-4 sm:w-[min(92vw,380px)]"
+        >
+          <div className="flex items-start justify-between gap-3 p-4">
+            <div>
+              <p className="text-base font-bold text-[#B22222]">
+                A few things need attention
+              </p>
+              <ul className="mt-2 space-y-1.5 text-sm font-medium text-[#1A1A1A]">
+                {validationErrors.map((message) => (
+                  <li key={message} className="flex gap-2">
+                    <span className="mt-[0.4rem] h-2 w-2 shrink-0 rounded-full bg-gradient-to-br from-[#FF3D3D] to-[#B22222]" />
+                    <span>{message}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <button
+              type="button"
+              onClick={() => setValidationErrors([])}
+              aria-label="Dismiss validation errors"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xl leading-none text-[#1A1A1A]/60 transition hover:bg-[#FFE4E1] hover:text-[#B22222]"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+
+      <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <div className="grid items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+          {/* ================= PROFILE CARD ================= */}
+          <aside className="overflow-hidden rounded-3xl border-2 border-[#E0E0E0] bg-white shadow-[0_6px_0_rgba(26,26,26,0.08)] lg:sticky lg:top-24">
+            <div className="h-20 bg-gradient-to-r from-[#B22222] to-[#FF3D3D]" aria-hidden="true" />
+
+            <div className="-mt-14 px-6 pb-7 text-center">
+              <div className="flex items-center justify-between gap-2">
+                <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-[#B22222] ring-1 ring-[#B22222]/30">
+                  Clinic account
+                </span>
                 {isEditing && (
-                  <span className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs font-semibold uppercase tracking-[0.2em] text-white opacity-0 transition-opacity hover:opacity-100">
-                    Change
+                  <span className="rounded-full bg-[#1A1A1A] px-3 py-1 text-xs font-bold text-white">
+                    Editing
                   </span>
                 )}
-              </button>
+              </div>
 
-              {validationErrors.length > 0 && (
-                <div className="fixed inset-x-3 top-3 z-[60] rounded-2xl border border-[#b9e3c4] bg-white p-4 shadow-[0_18px_45px_rgba(44,71,62,0.18)] sm:right-4 sm:top-4 sm:left-auto sm:w-[min(92vw,360px)]">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-semibold text-[#2C473E]">
-                        There are a few issues that need attention
-                      </p>
-                      <ul className="mt-2 space-y-1 text-sm text-[#6F5D5F]">
-                        {validationErrors.map((message) => (
-                          <li key={message} className="flex gap-2">
-                            <span className="mt-[0.35rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[#4EBD6E]" />
-                            <span>{message}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
+              <div className="mt-3 flex flex-col items-center">
+                <button
+                  type="button"
+                  onClick={() => isEditing && fileInputRef.current?.click()}
+                  disabled={!isEditing}
+                  className={`group relative h-32 w-32 overflow-hidden rounded-full border-4 border-white bg-[#FFE4E1] shadow-[0_6px_0_rgba(26,26,26,0.2)] ring-2 ring-[#B22222] sm:h-36 sm:w-36 ${
+                    isEditing ? "cursor-pointer" : "cursor-default"
+                  } ${FOCUS}`}
+                  aria-label={isEditing ? "Change profile picture" : "Profile picture"}
+                >
+                  <img
+                    src={profileImage}
+                    alt="Profile"
+                    className="h-full w-full object-cover"
+                  />
+                  {isEditing && (
+                    <span className="absolute inset-0 flex items-center justify-center bg-[#1A1A1A]/60 text-xs font-bold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                      Change photo
+                    </span>
+                  )}
+                </button>
+
+                <h2 className="mt-4 break-words text-xl font-extrabold leading-tight text-[#1A1A1A]">
+                  {fullName}
+                </h2>
+                <p className="mt-1 max-w-full break-all text-sm text-[#1A1A1A]/60">
+                  {user?.email || "Email not provided"}
+                </p>
+
+                {isEditing && (
+                  <>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleProfilePictureChange}
+                      className="sr-only"
+                      aria-label="Upload profile picture"
+                    />
                     <button
                       type="button"
-                      onClick={() => setValidationErrors([])}
-                      aria-label="Dismiss validation errors"
-                      className="text-lg leading-none text-[#2C473E] transition-colors hover:text-[#4EBD6E]"
+                      onClick={() => fileInputRef.current?.click()}
+                      className={`mt-5 rounded-full border-2 border-[#B22222] bg-[#FFE4E1] px-5 py-2 text-sm font-bold text-[#B22222] transition hover:bg-[#B22222] hover:text-white ${FOCUS}`}
                     >
-                      ×
+                      Update photo
+                    </button>
+                    <p className="mt-2 max-w-[220px] break-all text-xs text-[#1A1A1A]/60">
+                      {profilePicture
+                        ? `Selected: ${profilePicture.name}`
+                        : "Choose a clear photo of yourself."}
+                    </p>
+                  </>
+                )}
+              </div>
+            </div>
+          </aside>
+
+          {/* ================= INFORMATION CARD ================= */}
+          <section className="min-w-0 overflow-hidden rounded-3xl border-2 border-[#E0E0E0] bg-white shadow-[0_6px_0_rgba(26,26,26,0.08)]">
+            <div className="flex flex-col gap-4 border-b-2 border-[#FFE4E1] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7">
+              <div>
+                <h2 className="text-xl font-extrabold text-[#1A1A1A] sm:text-2xl">
+                  Account information
+                </h2>
+                <p className="mt-1 text-sm text-[#1A1A1A]/60">
+                  {isEditing
+                    ? "Change the details you need, then press Save changes."
+                    : "Your details are shown below. Press Edit profile to change them."}
+                </p>
+              </div>
+
+              {!isEditing && (
+                <button
+                  type="button"
+                  onClick={handleEditToggle}
+                  className={`${primaryBtn} shrink-0`}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                  Edit profile
+                </button>
+              )}
+            </div>
+
+            <form onSubmit={handleSave} className="p-5 sm:p-7" noValidate>
+              {successMessage && (
+                <div
+                  role="status"
+                  className="mb-6 rounded-2xl border-2 border-[#1A1A1A]/15 bg-[#FFF5F3] px-4 py-3 text-sm font-semibold leading-relaxed text-[#1A1A1A]"
+                >
+                  {successMessage}
+                </div>
+              )}
+
+              {error && (
+                <div
+                  role="alert"
+                  className="mb-6 rounded-2xl border-2 border-[#B22222]/40 bg-[#FFE4E1] px-4 py-3 text-sm font-semibold leading-relaxed text-[#B22222]"
+                >
+                  {error}
+                </div>
+              )}
+
+              <div className="space-y-8">
+                <Section title="Personal information">
+                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    <TextField
+                      id="first_name"
+                      label="First name"
+                      editing={isEditing}
+                      value={firstName}
+                      displayValue={user?.first_name}
+                      onChange={(event) => setFirstName(event.target.value)}
+                      placeholder="Enter your first name"
+                    />
+                    <TextField
+                      id="middle_name"
+                      label="Middle name"
+                      editing={isEditing}
+                      value={middleName}
+                      displayValue={user?.middle_name}
+                      onChange={(event) => setMiddleName(event.target.value)}
+                      placeholder="Enter your middle name"
+                    />
+                    <TextField
+                      id="last_name"
+                      label="Last name"
+                      editing={isEditing}
+                      value={lastName}
+                      displayValue={user?.last_name}
+                      onChange={(event) => setLastName(event.target.value)}
+                      placeholder="Enter your last name"
+                    />
+                    <TextField
+                      id="dob"
+                      label="Date of birth"
+                      type="date"
+                      editing={isEditing}
+                      value={dob}
+                      displayValue={user?.dob}
+                      onChange={(event) => setDob(event.target.value)}
+                    />
+
+                    <div className="min-w-0">
+                      {isEditing ? (
+                        <>
+                          <FieldLabel htmlFor="sex">Sex</FieldLabel>
+                          <select
+                            id="sex"
+                            value={sex}
+                            onChange={(event) => setSex(event.target.value)}
+                            className={inputClass}
+                          >
+                            <option value="">Select sex</option>
+                            <option value="Male">Male</option>
+                            <option value="Female">Female</option>
+                            <option value="Other">Other</option>
+                          </select>
+                        </>
+                      ) : (
+                        <>
+                          <FieldLabel>Sex</FieldLabel>
+                          <p className={viewBoxClass}>{user?.sex || "Not provided"}</p>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </Section>
+
+                <Section title="Contact information">
+                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    <div className="min-w-0">
+                      <FieldLabel>Email</FieldLabel>
+                      <p className={`${viewBoxClass} justify-between gap-3`}>
+                        <span className="min-w-0 break-all">{email || "Not provided"}</span>
+                        <span className="shrink-0 rounded-full bg-[#E0E0E0] px-2.5 py-0.5 text-[10px] font-bold text-[#1A1A1A]/70">
+                          Locked
+                        </span>
+                      </p>
+                    </div>
+
+                    <TextField
+                      id="phone"
+                      label="Contact number"
+                      editing={isEditing}
+                      value={phone}
+                      displayValue={user?.phone}
+                      onChange={(event) =>
+                        setPhone(event.target.value.replace(/\D/g, "").slice(0, 11))
+                      }
+                      placeholder="11-digit mobile number"
+                      inputProps={{ inputMode: "numeric", maxLength: 11 }}
+                    />
+
+                    <TextField
+                      id="address"
+                      label="Address"
+                      className="sm:col-span-2 xl:col-span-3"
+                      editing={isEditing}
+                      value={address}
+                      displayValue={user?.address}
+                      onChange={(event) => setAddress(event.target.value)}
+                      placeholder="Enter your address"
+                    />
+                  </div>
+                </Section>
+
+                {isEditing && (
+                  <Section
+                    title="Password"
+                    hint="Leave both boxes empty to keep your current password."
+                  >
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <PasswordField
+                        id="password"
+                        label="New password"
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                        show={showPassword}
+                        onToggle={() => setShowPassword((value) => !value)}
+                        placeholder="At least 8 characters"
+                        toggleLabel={showPassword ? "Hide password" : "Show password"}
+                      />
+                      <PasswordField
+                        id="confirm_password"
+                        label="Confirm new password"
+                        value={confirmPassword}
+                        onChange={(event) => setConfirmPassword(event.target.value)}
+                        show={showConfirm}
+                        onToggle={() => setShowConfirm((value) => !value)}
+                        placeholder="Type the new password again"
+                        toggleLabel={
+                          showConfirm ? "Hide confirm password" : "Show confirm password"
+                        }
+                      />
+                    </div>
+                  </Section>
+                )}
+              </div>
+
+              {isEditing && (
+                <div className="mt-8 flex flex-col gap-3 border-t-2 border-[#FFE4E1] pt-6 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-xs text-[#1A1A1A]/60">
+                    {hasUnsavedChanges ? (
+                      <span className="inline-flex items-center gap-2 font-bold text-[#B22222]">
+                        <span className="h-2 w-2 rounded-full bg-[#FF3D3D]" />
+                        You have unsaved changes
+                      </span>
+                    ) : (
+                      "No changes yet."
+                    )}
+                  </p>
+
+                  <div className="flex flex-col-reverse gap-3 sm:flex-row">
+                    <button
+                      type="button"
+                      onClick={handleCancelEdit}
+                      disabled={updateMutation.isPending}
+                      className={ghostBtn}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={updateMutation.isPending}
+                      className={primaryBtn}
+                    >
+                      {updateMutation.isPending ? (
+                        <>
+                          <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                          Saving...
+                        </>
+                      ) : (
+                        "Save changes"
+                      )}
                     </button>
                   </div>
                 </div>
               )}
-
-              {isEditing && (
-                <>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleProfilePictureChange}
-                    className="sr-only"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="rounded-full border border-[#4EBD6E] bg-white px-4 py-2 text-sm font-semibold text-[#2C473E] transition hover:bg-[#f3fbf4]"
-                  >
-                    Update photo
-                  </button>
-                </>
-              )}
-            </div>
-
-            <div className="grid gap-3 md:grid-cols-2 md:gap-x-6 md:gap-y-4">
-              <div className="space-y-1.5">
-                <label className="block text-[0.8rem] font-semibold text-[#4EBD6E]">
-                  First name
-                </label>
-                <div className="flex h-11 items-center rounded-[22px] border border-[#4EBD6E] bg-[#E5F5EA] px-4 text-[#6F5D5F]">
-                  {isEditing ? (
-                    <input
-                      type="text"
-                      value={firstName}
-                      onChange={(event) => setFirstName(event.target.value)}
-                      placeholder="Enter your first name"
-                      className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
-                    />
-                  ) : (
-                    <p className="w-full text-[0.85rem] font-semibold text-[#6F5D5F]">
-                      {user?.first_name || "Not provided"}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-[0.8rem] font-semibold text-[#4EBD6E]">
-                  Middle name
-                </label>
-                <div className="flex h-11 items-center rounded-[22px] border border-[#4EBD6E] bg-[#E5F5EA] px-4 text-[#6F5D5F]">
-                  {isEditing ? (
-                    <input
-                      type="text"
-                      value={middleName}
-                      onChange={(event) => setMiddleName(event.target.value)}
-                      placeholder="Enter your middle name"
-                      className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
-                    />
-                  ) : (
-                    <p className="w-full text-[0.85rem] font-semibold text-[#6F5D5F]">
-                      {user?.middle_name || "Not provided"}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-[0.8rem] font-semibold text-[#4EBD6E]">
-                  Last name
-                </label>
-                <div className="flex h-11 items-center rounded-[22px] border border-[#4EBD6E] bg-[#E5F5EA] px-4 text-[#6F5D5F]">
-                  {isEditing ? (
-                    <input
-                      type="text"
-                      value={lastName}
-                      onChange={(event) => setLastName(event.target.value)}
-                      placeholder="Enter your last name"
-                      className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
-                    />
-                  ) : (
-                    <p className="w-full text-[0.85rem] font-semibold text-[#6F5D5F]">
-                      {user?.last_name || "Not provided"}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-[0.8rem] font-semibold text-[#4EBD6E]">
-                  Date of birth
-                </label>
-                <div className="flex h-11 items-center rounded-[22px] border border-[#4EBD6E] bg-[#E5F5EA] px-4 text-[#6F5D5F]">
-                  {isEditing ? (
-                    <input
-                      type="date"
-                      value={dob}
-                      onChange={(event) => setDob(event.target.value)}
-                      className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none"
-                    />
-                  ) : (
-                    <p className="w-full text-[0.85rem] font-semibold text-[#6F5D5F]">
-                      {user?.dob || "Not provided"}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-[0.8rem] font-semibold text-[#4EBD6E]">
-                  Email
-                </label>
-                <div className="flex h-11 items-center rounded-[22px] border border-[#4EBD6E] bg-[#E5F5EA] px-4 text-[#6F5D5F]">
-                  <p className="w-full text-[0.85rem] font-semibold text-[#6F5D5F] opacity-80">
-                    {email || "Not provided"}
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-[0.8rem] font-semibold text-[#4EBD6E]">
-                  Contact number
-                </label>
-                <div className="flex h-11 items-center rounded-[22px] border border-[#4EBD6E] bg-[#E5F5EA] px-4 text-[#6F5D5F]">
-                  {isEditing ? (
-                    <input
-                      type="text"
-                      value={phone}
-                      onChange={(event) => setPhone(event.target.value)}
-                      placeholder="Enter your contact number"
-                      className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
-                    />
-                  ) : (
-                    <p className="w-full text-[0.85rem] font-semibold text-[#6F5D5F]">
-                      {user?.phone || "Not provided"}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-[0.8rem] font-semibold text-[#4EBD6E]">
-                  Sex
-                </label>
-                <div className="flex h-11 items-center rounded-[22px] border border-[#4EBD6E] bg-[#E5F5EA] px-4 text-[#6F5D5F]">
-                  {isEditing ? (
-                    <select
-                      value={sex}
-                      onChange={(event) => setSex(event.target.value)}
-                      className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none"
-                    >
-                      <option value="">Select sex</option>
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Other">Other</option>
-                    </select>
-                  ) : (
-                    <p className="w-full text-[0.85rem] font-semibold text-[#6F5D5F]">
-                      {user?.sex || "Not provided"}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="md:col-span-2">
-                <div className="space-y-1.5">
-                  <label className="block text-[0.8rem] font-semibold text-[#4EBD6E]">
-                    Address
-                  </label>
-                  <div className="flex h-11 items-center rounded-[22px] border border-[#4EBD6E] bg-[#E5F5EA] px-4 text-[#6F5D5F]">
-                    {isEditing ? (
-                      <input
-                        type="text"
-                        value={address}
-                        onChange={(event) => setAddress(event.target.value)}
-                        placeholder="Enter your address"
-                        className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
-                      />
-                    ) : (
-                      <p className="w-full text-[0.85rem] font-semibold text-[#6F5D5F]">
-                        {user?.address || "Not provided"}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {isEditing && (
-                <>
-                  <div className="md:col-span-2">
-                    <div className="space-y-1.5">
-                      <label className="block text-[0.8rem] font-semibold text-[#4EBD6E]">
-                        Password
-                      </label>
-                      <div className="flex h-11 items-center gap-3 rounded-[22px] border border-[#4EBD6E] bg-[#E5F5EA] px-4 text-[#6F5D5F]">
-                        <input
-                          type={showPassword ? "text" : "password"}
-                          value={password}
-                          onChange={(event) => setPassword(event.target.value)}
-                          placeholder="Leave empty to keep current password"
-                          className="min-w-0 flex-1 bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword((value) => !value)}
-                          aria-label={
-                            showPassword ? "Hide password" : "Show password"
-                          }
-                          className="flex shrink-0 items-center justify-center rounded p-1 text-[#8a3b40] transition-colors hover:text-[#AE2A3B]"
-                        >
-                          {showPassword ? (
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              viewBox="0 0 24 24"
-                              className="h-5 w-5"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.6"
-                            >
-                              <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
-                              <circle cx="12" cy="12" r="3" />
-                            </svg>
-                          ) : (
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              viewBox="0 0 24 24"
-                              className="h-5 w-5"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.6"
-                            >
-                              <path d="M3 3l18 18" />
-                              <path d="M9.88 9.88A3 3 0 0114.12 14.12" />
-                              <path d="M10.66 6.28A9 9 0 0121 12c-2.5 4-7 6-9 6-1.06 0-2.06-.18-3-.5" />
-                            </svg>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="md:col-span-2">
-                    <div className="space-y-1.5">
-                      <label className="block text-[0.8rem] font-semibold text-[#4EBD6E]">
-                        Confirm password
-                      </label>
-                      <div className="flex h-11 items-center gap-3 rounded-[22px] border border-[#4EBD6E] bg-[#E5F5EA] px-4 text-[#6F5D5F]">
-                        <input
-                          type={showConfirm ? "text" : "password"}
-                          value={confirmPassword}
-                          onChange={(event) =>
-                            setConfirmPassword(event.target.value)
-                          }
-                          placeholder="Confirm new password"
-                          className="min-w-0 flex-1 bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowConfirm((value) => !value)}
-                          aria-label={
-                            showConfirm
-                              ? "Hide confirm password"
-                              : "Show confirm password"
-                          }
-                          className="flex shrink-0 items-center justify-center rounded p-1 text-[#8a3b40] transition-colors hover:text-[#AE2A3B]"
-                        >
-                          {showConfirm ? (
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              viewBox="0 0 24 24"
-                              className="h-5 w-5"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.6"
-                            >
-                              <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
-                              <circle cx="12" cy="12" r="3" />
-                            </svg>
-                          ) : (
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              viewBox="0 0 24 24"
-                              className="h-5 w-5"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.6"
-                            >
-                              <path d="M3 3l18 18" />
-                              <path d="M9.88 9.88A3 3 0 0114.12 14.12" />
-                              <path d="M10.66 6.28A9 9 0 0121 12c-2.5 4-7 6-9 6-1.06 0-2.06-.18-3-.5" />
-                            </svg>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-
-          {error && (
-            <p className="mt-5 text-center text-sm font-semibold text-[#AE2A3B]">
-              {error}
-            </p>
-          )}
-
-          {successMessage && (
-            <p className="mt-5 text-center text-sm font-semibold text-[#2f7a48]">
-              {successMessage}
-            </p>
-          )}
-
-          <div className="mt-5 flex flex-col gap-3 sm:mt-6 sm:flex-row sm:justify-center">
-            {!isEditing ? (
-              <button
-                type="button"
-                onClick={handleEditToggle}
-                className="w-full rounded-full bg-[#4EBD6E] px-6 py-3 text-sm font-semibold uppercase tracking-wide text-white shadow-[0_10px_0_rgba(0,0,0,0.15),0_12px_28px_rgba(78,189,110,0.35)] transition-transform hover:-translate-y-0.5 sm:w-auto"
-              >
-                Edit profile
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={handleCancelEdit}
-                  className="w-full rounded-full border border-[#4EBD6E] bg-white px-6 py-3 text-sm font-semibold uppercase tracking-wide text-[#2C473E] transition hover:bg-[#f3fbf4] sm:w-auto"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSave}
-                  disabled={updateMutation.isPending}
-                  className="w-full rounded-full bg-[#4EBD6E] px-6 py-3 text-sm font-semibold uppercase tracking-wide text-white shadow-[0_10px_0_rgba(0,0,0,0.15),0_12px_28px_rgba(78,189,110,0.35)] transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
-                >
-                  {updateMutation.isPending ? "Saving..." : "Save changes"}
-                </button>
-              </>
-            )}
-          </div>
+            </form>
+          </section>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

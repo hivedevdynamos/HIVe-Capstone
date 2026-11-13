@@ -1,16 +1,12 @@
 from django.contrib.contenttypes.models import ContentType
+
+from auth_system.models import UserProfile
 from .models import Notification, ActivityLog
+
 
 def create_notification(notif_type, recipient, message, actor=None, obj=None):
     """
     Create a notification for a user.
-    
-    Args:
-        notif_type  : Notification.NotifType choice
-        recipient   : UserProfile instance of who receives the notification
-        message     : str — the notification message
-        actor       : UserProfile instance of who triggered it (None = system)
-        obj         : the related object (Clinic, Report, etc.) or None
     """
     content_type = None
     object_id = None
@@ -32,13 +28,6 @@ def create_notification(notif_type, recipient, message, actor=None, obj=None):
 def log_activity(action, object_repr, actor=None, obj=None, details=None):
     """
     Create an activity log entry.
-
-    Args:
-        action      : ActivityLog.Action choice
-        object_repr : str — human-readable name of the target object
-        actor       : UserProfile instance of who did it (None = system)
-        obj         : the actual object being acted upon or None
-        details     : dict — optional extra context (e.g. changed fields)
     """
     content_type = None
     object_id = None
@@ -58,15 +47,17 @@ def log_activity(action, object_repr, actor=None, obj=None, details=None):
 
 
 def log_activity_and_notify(
-    action, object_repr, notif_type, recipients,
-    message, actor=None, obj=None, details=None
+    action,
+    object_repr,
+    notif_type,
+    recipients,
+    message,
+    actor=None,
+    obj=None,
+    details=None
 ):
     """
-    Convenience function — logs activity AND notifies multiple recipients
-    in one call. Use this for events that need both.
-
-    Args:
-        recipients  : list of UserProfile instances to notify
+    Log an activity and notify multiple recipients.
     """
     log_activity(
         action=action,
@@ -79,6 +70,35 @@ def log_activity_and_notify(
     for recipient in recipients:
         create_notification(
             notif_type=notif_type,
+            recipient=recipient,
+            message=message,
+            actor=actor,
+            obj=obj,
+        )
+
+
+def notify_all_community_users(message, actor=None, obj=None):
+    """
+    Notify all active Community users.
+
+    The person who triggered the notification will not
+    receive their own notification.
+    """
+
+    recipients = UserProfile.objects.filter(
+        user_id__groups__id=2,
+        user_id__is_active=True,
+        user_status="active",
+    ).distinct()
+
+    for recipient in recipients:
+
+        # Do not notify the person who performed the action.
+        if actor and recipient.pk == actor.pk:
+            continue
+
+        create_notification(
+            notif_type=Notification.NotifType.OFFICIAL_POST_UPDATED,
             recipient=recipient,
             message=message,
             actor=actor,

@@ -63,6 +63,7 @@ NOTIF_LINK_MAP = {
 CLINIC_DASHBOARD = "/clinic/dashboard"
 CLINIC_PROFILE = "/clinic/profile"
 CLINIC_SERVICES = "/clinic/services"
+CLINIC_APPOINTMENTS = "/clinic/appointments"
 
 
 # ── Clinic-specific notification destinations ──
@@ -83,6 +84,9 @@ CLINIC_NOTIF_LINK_MAP = {
     # Clinic account status
     N.CLINIC_DEACTIVATED: CLINIC_DASHBOARD,
     N.CLINIC_REACTIVATED: CLINIC_DASHBOARD,
+    
+    # Clinic appointments
+    N.APPOINTMENT_BOOKED: CLINIC_APPOINTMENTS,
 }
 
 

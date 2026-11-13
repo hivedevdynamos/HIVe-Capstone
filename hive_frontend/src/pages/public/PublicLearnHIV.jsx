@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import learnBg from "../../assets/learn-bg.png";
@@ -6,7 +7,6 @@ import learnVirus from "../../assets/learn-virus.png";
 import logoBg from "../../assets/new_logo.png";
 
 // ---- PLACEHOLDER IMAGES: replace these files in /assets later ----
-import learnHeroChar from "../../assets/Com-doc char.png";
 import postImg1 from "../../assets/game3.png";
 import postImg2 from "../../assets/game3.png";
 import postImg3 from "../../assets/game3.png";
@@ -22,7 +22,49 @@ import playImage from "../../assets/game3.png";
   #B2200F crimson red         #CA571F burnt orange
   #E28D26 amber orange        #EFAD32 golden yellow
   #F7CA60 soft pastel yellow  #EFD8A5 light cream
+
+  GAME FONTS
+  Lilita One -> headings (class f-head)
+  Fredoka -> body (class f-body)
 */
+
+const FONT_IMPORT =
+  "@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&display=swap');";
+
+const PAGE_CSS = `
+.f-head{font-family:'Lilita One','Fredoka',cursive;letter-spacing:.02em}
+.f-body{font-family:'Fredoka',system-ui,sans-serif}
+
+/* scroll reveal */
+.reveal{opacity:0;transition:opacity .6s ease,transform .6s cubic-bezier(.22,1,.36,1)}
+.reveal-up{transform:translateY(32px)}
+.reveal-left{transform:translateX(-40px)}
+.reveal-right{transform:translateX(40px)}
+.reveal-zoom{transform:scale(.92)}
+.reveal.is-in{opacity:1;transform:none}
+
+@keyframes hive-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+.hive-float{animation:hive-float 4.5s ease-in-out infinite}
+@keyframes hive-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+.hive-rise{animation:hive-rise .8s both cubic-bezier(.22,1,.36,1)}
+@keyframes hive-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+.hive-pulse{animation:hive-pulse 2.4s ease-in-out infinite}
+@keyframes hive-drift{0%,100%{transform:translate(0,0) rotate(var(--r,0deg))}50%{transform:translate(6px,-12px) rotate(calc(var(--r,0deg) + 8deg))}}
+.hive-drift{animation:hive-drift 7s ease-in-out infinite}
+@keyframes hive-shine{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+.hive-shine{background-size:200% 100%;animation:hive-shine 6s linear infinite}
+
+@media (prefers-reduced-motion:reduce){
+  .reveal{opacity:1;transform:none;transition:none}
+  .hive-float,.hive-rise,.hive-pulse,.hive-drift,.hive-shine{animation:none}
+}
+`;
+
+const POP =
+  "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-105 active:scale-95";
+
+const POP_SOFT =
+  "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-[1.02] active:scale-[0.99]";
 
 const API_BASE = (
   import.meta.env.VITE_API_BASE_URL ||
@@ -34,7 +76,6 @@ const OFFICIAL_POSTS_URL = `${API_BASE}/official_posts/public/`;
 
 const heroPills = ["FAQ", "HIV Information", "Based on WHO guidelines"];
 
-// Used when a post from the database has no image of its own.
 const fallbackImages = [postImg1, postImg2, postImg3];
 
 const quickFacts = [
@@ -59,23 +100,44 @@ const quickFacts = [
 ];
 
 const virusDecorations = [
-  { top: "7%", left: "10%", size: "3.5rem", rotate: "-8deg", opacity: 0.85 },
-  { top: "25%", left: "3%", size: "2.75rem", rotate: "12deg", opacity: 0.7 },
-  { top: "60%", left: "7%", size: "4rem", rotate: "-4deg", opacity: 0.9 },
-  { top: "80%", left: "20%", size: "2.5rem", rotate: "15deg", opacity: 0.65 },
-  { top: "12%", left: "30%", size: "2rem", rotate: "-12deg", opacity: 0.6 },
-  { top: "45%", left: "15%", size: "2.5rem", rotate: "18deg", opacity: 0.55 },
-  { top: "10%", right: "11%", size: "3.5rem", rotate: "10deg", opacity: 0.8 },
-  { top: "35%", right: "3%", size: "4rem", rotate: "-14deg", opacity: 0.7 },
-  { top: "67%", right: "8%", size: "3rem", rotate: "8deg", opacity: 0.85 },
-  { top: "82%", right: "23%", size: "2.5rem", rotate: "-10deg", opacity: 0.6 },
-  { top: "20%", right: "29%", size: "2.25rem", rotate: "-8deg", opacity: 0.55 },
-  { top: "52%", right: "16%", size: "2rem", rotate: "14deg", opacity: 0.65 },
-  { top: "5%", left: "48%", size: "2rem", rotate: "12deg", opacity: 0.45 },
-  { top: "84%", left: "43%", size: "2.25rem", rotate: "-15deg", opacity: 0.5 },
+  { top: "6%", left: "3%", size: "3rem", rotate: "-8deg", opacity: 0.85 },
+  { top: "20%", left: "1%", size: "2.25rem", rotate: "12deg", opacity: 0.7 },
+  { top: "36%", left: "5%", size: "2.5rem", rotate: "20deg", opacity: 0.75 },
+  { top: "52%", left: "2%", size: "3.25rem", rotate: "-4deg", opacity: 0.9 },
+  { top: "68%", left: "6%", size: "2rem", rotate: "15deg", opacity: 0.65 },
+  { top: "84%", left: "3%", size: "2.75rem", rotate: "-14deg", opacity: 0.8 },
+  { top: "10%", left: "14%", size: "2rem", rotate: "-12deg", opacity: 0.6 },
+  { top: "30%", left: "11%", size: "1.75rem", rotate: "18deg", opacity: 0.55 },
+  { top: "76%", left: "13%", size: "2.25rem", rotate: "8deg", opacity: 0.65 },
+  { top: "90%", left: "20%", size: "1.75rem", rotate: "-6deg", opacity: 0.5 },
+  { top: "4%", left: "25%", size: "1.75rem", rotate: "12deg", opacity: 0.5 },
+  { top: "88%", left: "30%", size: "2rem", rotate: "-15deg", opacity: 0.55 },
+  { top: "3%", left: "42%", size: "1.75rem", rotate: "10deg", opacity: 0.4 },
+  { top: "92%", left: "46%", size: "2rem", rotate: "-15deg", opacity: 0.45 },
+  { top: "5%", left: "58%", size: "2rem", rotate: "-10deg", opacity: 0.4 },
+  { top: "90%", left: "60%", size: "1.75rem", rotate: "14deg", opacity: 0.45 },
+  { top: "6%", right: "25%", size: "1.75rem", rotate: "-8deg", opacity: 0.5 },
+  { top: "88%", right: "28%", size: "2rem", rotate: "16deg", opacity: 0.55 },
+  { top: "12%", right: "14%", size: "2rem", rotate: "12deg", opacity: 0.6 },
+  { top: "32%", right: "12%", size: "1.75rem", rotate: "-18deg", opacity: 0.55 },
+  { top: "72%", right: "13%", size: "2.25rem", rotate: "6deg", opacity: 0.65 },
+  { top: "92%", right: "18%", size: "1.75rem", rotate: "-10deg", opacity: 0.5 },
+  { top: "8%", right: "4%", size: "3rem", rotate: "10deg", opacity: 0.8 },
+  { top: "22%", right: "2%", size: "2.25rem", rotate: "-6deg", opacity: 0.7 },
+  { top: "38%", right: "5%", size: "3.25rem", rotate: "-14deg", opacity: 0.75 },
+  { top: "54%", right: "2%", size: "2.5rem", rotate: "18deg", opacity: 0.7 },
+  { top: "68%", right: "5%", size: "2.75rem", rotate: "8deg", opacity: 0.85 },
+  { top: "84%", right: "3%", size: "2rem", rotate: "-10deg", opacity: 0.65 },
 ];
 
-/* Convert section keys into safe, consistent navigation IDs. */
+const publicPlatformLinks = [
+  { to: "/", label: "Home" },
+  { to: "/public-community", label: "Community" },
+  { to: "/play", label: "Play Game" },
+  { to: "/learn", label: "Learn HIV" },
+  { to: "/clinics", label: "Clinic Directory" },
+];
+
 function getSectionId(sectionKey, postId) {
   const slug = String(sectionKey || "")
     .trim()
@@ -86,26 +148,78 @@ function getSectionId(sectionKey, postId) {
   return `${slug || "official-post"}-${postId}`;
 }
 
-/* "What is HIV?" should always be the first post. */
-function isWhatIsHiv(post) {
-  const haystack = `${post.title || ""} ${post.section_key || ""}`
+function normalizedPostText(post) {
+  return `${post.title || ""} ${post.section_key || ""}`
     .toLowerCase()
     .replace(/[^a-z0-9 ]+/g, " ");
-  return /what\s*is\s*hiv/.test(haystack);
 }
 
-/* Render basic Markdown bold markers without injecting HTML. */
+function isWhatIsHiv(post) {
+  return /what\s*is\s*hiv/.test(normalizedPostText(post));
+}
+
+function isDohUpdates(post) {
+  return /updates?\s*from\s*doh/.test(normalizedPostText(post));
+}
+
+/* "What is HIV?" and "Updates from DOH" are always open; the rest open on click */
+function isDefaultPost(post) {
+  return isWhatIsHiv(post) || isDohUpdates(post);
+}
+
+function getPostRank(post) {
+  if (isWhatIsHiv(post)) return 0;
+  if (isDohUpdates(post)) return 1;
+  return 2;
+}
+
+function Reveal({ children, className = "", variant = "up", delay = 0 }) {
+  const ref = useRef(null);
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setShown(true);
+      return undefined;
+    }
+
+    const io = new IntersectionObserver(
+      ([entry]) => setShown(entry.isIntersecting),
+      { threshold: 0.12 }
+    );
+
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      className={`reveal reveal-${variant} ${shown ? "is-in" : ""} ${className}`}
+      style={{ transitionDelay: shown ? `${delay}ms` : "0ms" }}
+    >
+      {children}
+    </div>
+  );
+}
+
+const Divider = () => (
+  <div className="h-1.5 w-full bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
+);
+
 function FormattedText({ content }) {
   if (!content) return null;
 
   const paragraphs = String(content).split(/\n\s*\n/);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {paragraphs.map((paragraph, paragraphIndex) => (
         <p
           key={paragraphIndex}
-          className="whitespace-pre-line text-sm leading-relaxed text-[#5F2609] sm:text-base"
+          className="whitespace-pre-line text-sm font-medium leading-relaxed text-[#5F2609] sm:text-[0.95rem]"
         >
           {paragraph.split(/(\*\*.*?\*\*)/g).map((part, partIndex) => {
             if (part.startsWith("**") && part.endsWith("**")) {
@@ -143,29 +257,34 @@ function LinkIcon() {
 
 function SectionHeader({ children, id, number }) {
   return (
-    <div id={id} className="mb-5 flex scroll-mt-6 items-center gap-3">
-      {number !== undefined ? (
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#CA571F] to-[#B2200F] text-sm font-extrabold text-white shadow-md">
-          {number}
-        </span>
-      ) : (
-        <span className="h-6 w-1.5 rounded-full bg-gradient-to-b from-[#EFAD32] to-[#B2200F]" />
-      )}
+    <Reveal>
+      <div id={id} className="mb-4 flex scroll-mt-24 items-center gap-3">
+        {number !== undefined ? (
+          <span className="f-head flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-[#CA571F] to-[#B2200F] text-lg text-white shadow-[0_3px_0_rgba(72,23,6,0.3)]">
+            {number}
+          </span>
+        ) : (
+          <span className="h-7 w-1.5 shrink-0 rounded-full bg-gradient-to-b from-[#EFAD32] to-[#B2200F]" />
+        )}
 
-      <h2 className="text-xl font-extrabold text-[#481706] sm:text-2xl">
-        {children}
-      </h2>
+        <h2 className="f-head text-2xl text-[#481706] sm:text-3xl">
+          {children}
+        </h2>
 
-      <span className="hidden h-[3px] flex-1 rounded-full bg-gradient-to-r from-[#EFAD32]/70 to-transparent sm:block" />
-    </div>
+        <span className="hidden h-[3px] flex-1 rounded-full bg-gradient-to-r from-[#EFAD32] via-[#E28D26]/60 to-transparent sm:block" />
+      </div>
+    </Reveal>
   );
 }
 
-/* Dynamic official post card — image + content, alternating sides. */
+/* Dynamic official post card */
 function OfficialPostCard({ post, index }) {
   const hasLines = Array.isArray(post.lines) && post.lines.length > 0;
+
   const orderedLines = hasLines
-    ? [...post.lines].sort((a, b) => Number(a.line_order) - Number(b.line_order))
+    ? [...post.lines].sort(
+        (a, b) => Number(a.line_order) - Number(b.line_order)
+      )
     : [];
 
   const [imageFailed, setImageFailed] = useState(false);
@@ -174,94 +293,111 @@ function OfficialPostCard({ post, index }) {
   const imageOnRight = index % 2 === 1;
 
   return (
-    <article className="relative overflow-hidden rounded-3xl border-2 border-[#EFAD32]/50 bg-gradient-to-br from-white via-[#FFF8E6] to-[#EFD8A5]/60 shadow-[0_10px_0_rgba(72,23,6,0.12),0_18px_30px_rgba(72,23,6,0.12)]">
-      <span className="absolute inset-x-0 top-0 h-2 bg-gradient-to-r from-[#481706] via-[#B2200F] via-50% to-[#EFAD32]" />
+    <Reveal variant={imageOnRight ? "right" : "left"}>
+      <article className="relative overflow-hidden rounded-3xl border-2 border-white bg-gradient-to-br from-white via-[#FFF8E6] to-[#EFD8A5] shadow-[0_6px_0_rgba(72,23,6,0.28)]">
+        <span className="hive-shine absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
 
-      <div
-        className={`grid gap-6 p-6 pt-8 sm:p-8 sm:pt-10 lg:grid-cols-[0.85fr_1.15fr] lg:gap-10 ${
-          imageOnRight ? "lg:[&>*:first-child]:order-2" : ""
-        }`}
-      >
-        {/* IMAGE */}
-        <div className="relative flex items-center justify-center">
-          <div className="absolute inset-4 rounded-[2rem] bg-gradient-to-br from-[#F7CA60] to-[#E28D26] opacity-60 blur-2xl" />
-          <div
-            className={`relative w-full overflow-hidden rounded-2xl border-4 border-white bg-[#EFD8A5] shadow-[0_12px_24px_rgba(72,23,6,0.3)] transition-transform duration-500 hover:rotate-0 ${
-              imageOnRight ? "rotate-1" : "-rotate-1"
-            }`}
-          >
-            <img
-              src={imageSrc}
-              alt={post.title || "Official post"}
-              loading="lazy"
-              onError={() => setImageFailed(true)}
-              className="aspect-[4/3] w-full object-cover"
-            />
+        <div
+          className={`grid gap-5 p-4 pt-6 sm:p-6 sm:pt-7 lg:grid-cols-[0.75fr_1.25fr] lg:gap-8 lg:p-7 lg:pt-8 ${
+            imageOnRight
+              ? "lg:grid-cols-[1.25fr_0.75fr] lg:[&>*:first-child]:order-2"
+              : ""
+          }`}
+        >
+          {/* IMAGE */}
+          <div className="relative flex items-center justify-center">
+            <div className="absolute inset-3 rounded-3xl bg-gradient-to-br from-[#F7CA60] to-[#E28D26] opacity-50 blur-xl" />
+
+            <div
+              className={`group relative w-full overflow-hidden rounded-2xl border-2 border-white bg-[#EFD8A5] shadow-[0_6px_0_rgba(72,23,6,0.25)] transition-transform duration-500 hover:rotate-0 ${
+                imageOnRight ? "rotate-1" : "-rotate-1"
+              }`}
+            >
+              <img
+                src={imageSrc}
+                alt={post.title || "Official post"}
+                loading="lazy"
+                onError={() => setImageFailed(true)}
+                className="aspect-[16/11] w-full object-cover transition-transform duration-700 group-hover:scale-105"
+              />
+            </div>
+          </div>
+
+          {/* CONTENT */}
+          <div className="flex flex-col justify-center">
+            <h3 className="f-head mb-3 text-2xl text-[#B2200F] sm:text-3xl">
+              {post.title}
+            </h3>
+
+            {hasLines ? (
+              <ul className="space-y-2">
+                {orderedLines.map((line, lineIndex) => (
+                  <li
+                    key={line.id ?? `${post.id}-${line.line_order}`}
+                    className={`flex items-start gap-2.5 rounded-xl border border-[#CA571F]/25 bg-white/80 px-3 py-2 shadow-[0_2px_0_rgba(72,23,6,0.1)] ${POP_SOFT}`}
+                    style={{ transitionDelay: `${lineIndex * 20}ms` }}
+                  >
+                    <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-gradient-to-br from-[#EFAD32] to-[#B2200F]" />
+
+                    <span className="min-w-0">
+                      <FormattedText content={line.line_content} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <FormattedText content={post.text} />
+            )}
+
+            {post.subtext && (
+              <div className="mt-4 flex items-start gap-3 rounded-xl border border-[#EFAD32] bg-gradient-to-r from-[#F7CA60]/60 to-[#EFD8A5] px-4 py-3 shadow-[0_2px_0_rgba(72,23,6,0.12)]">
+                <span className="mt-0.5 h-5 w-1 shrink-0 rounded-full bg-[#B2200F]" />
+
+                <div className="text-sm font-semibold leading-relaxed text-[#481706]">
+                  <FormattedText content={post.subtext} />
+                </div>
+              </div>
+            )}
           </div>
         </div>
-
-        {/* CONTENT */}
-        <div className="flex flex-col justify-center">
-          <h3 className="mb-4 text-xl font-extrabold text-[#B2200F] sm:text-2xl">
-            {post.title}
-          </h3>
-
-          <FormattedText content={post.text} />
-
-          {hasLines && (
-            <ul className="mt-5 space-y-3">
-              {orderedLines.map((line) => (
-                <li
-                  key={line.id ?? `${post.id}-${line.line_order}`}
-                  className="flex items-start gap-3 rounded-xl bg-white/70 px-4 py-3 text-sm leading-relaxed text-[#5F2609] shadow-sm sm:text-base"
-                >
-                  <span className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-gradient-to-br from-[#EFAD32] to-[#B2200F]" />
-                  <span className="min-w-0">
-                    <FormattedText content={line.line_content} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {post.subtext && (
-            <div className="mt-6 flex items-start gap-3 rounded-xl border-2 border-[#EFAD32] bg-gradient-to-r from-[#F7CA60]/60 to-[#EFD8A5] px-5 py-4 shadow-sm">
-              <span className="mt-1 h-6 w-1.5 shrink-0 rounded-full bg-[#B2200F]" />
-              <div className="text-sm font-semibold leading-relaxed text-[#481706]">
-                <FormattedText content={post.subtext} />
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </article>
+      </article>
+    </Reveal>
   );
 }
 
+/* QUICK FACTS: VERTICAL LEFT SIDEBAR */
 function QuickFacts() {
   return (
-    <div className="grid gap-5 sm:grid-cols-3">
-      {quickFacts.map((fact) => (
-        <div
+    <div className="flex flex-col gap-4">
+      {quickFacts.map((fact, i) => (
+        <Reveal
           key={fact.title}
-          className={`group overflow-hidden rounded-2xl border-2 border-white bg-gradient-to-b ${fact.tone} shadow-[0_8px_0_rgba(72,23,6,0.25)] transition-transform duration-300 hover:-translate-y-2`}
+          variant="left"
+          delay={i * 90}
+          className="w-full"
         >
-          <div className="h-36 overflow-hidden bg-[#EFD8A5]/60">
-            <img
-              src={fact.image}
-              alt={fact.title}
-              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
-            />
+          <div
+            className={`group overflow-hidden rounded-3xl border-2 border-white bg-gradient-to-b ${fact.tone} shadow-[0_6px_0_rgba(72,23,6,0.28)] ${POP_SOFT}`}
+          >
+            <div className="h-28 overflow-hidden bg-[#EFD8A5]/60">
+              <img
+                src={fact.image}
+                alt={fact.title}
+                className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+              />
+            </div>
+
+            <div className="p-4 text-center">
+              <h3 className="f-head text-xl uppercase tracking-wide text-[#481706]">
+                {fact.title}
+              </h3>
+
+              <p className="mt-1 text-sm font-medium leading-relaxed text-[#481706]/90">
+                {fact.text}
+              </p>
+            </div>
           </div>
-          <div className="p-5 text-center">
-            <h3 className="text-lg font-extrabold uppercase tracking-wide text-[#481706]">
-              {fact.title}
-            </h3>
-            <p className="mt-2 text-sm font-medium leading-relaxed text-[#481706]/90">
-              {fact.text}
-            </p>
-          </div>
-        </div>
+        </Reveal>
       ))}
     </div>
   );
@@ -269,79 +405,84 @@ function QuickFacts() {
 
 function FindClinicSection() {
   return (
-    <div className="grid items-center gap-6 overflow-hidden rounded-3xl border-2 border-[#EFAD32]/60 bg-gradient-to-br from-[#F7CA60] via-[#EFAD32] to-[#E28D26] shadow-[0_10px_0_rgba(72,23,6,0.2)] md:grid-cols-[1.2fr_0.8fr]">
-      <div className="flex flex-col items-start gap-4 p-6 sm:p-8">
-        <p className="text-sm font-semibold leading-relaxed text-[#481706] sm:text-base">
-          Ready to get tested or talk to someone about HIV? Find a clinic near
-          you through our Clinic Directory for testing, counseling, and
-          treatment services.
-        </p>
+    <Reveal variant="zoom">
+      <div className="grid items-center gap-4 overflow-hidden rounded-3xl border-2 border-white bg-gradient-to-br from-[#F7CA60] via-[#EFAD32] to-[#E28D26] shadow-[0_6px_0_rgba(72,23,6,0.28)] md:grid-cols-[1.4fr_0.6fr]">
+        <div className="flex flex-col items-start gap-4 p-5 sm:p-7">
+          <p className="text-base font-semibold leading-relaxed text-[#481706] sm:text-lg">
+            Ready to get tested or talk to someone about HIV? Find a clinic near
+            you through our Clinic Directory for testing, counseling, and
+            treatment services.
+          </p>
 
-        <Link
-          to="/clinics"
-          className="rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-7 py-3 text-sm font-extrabold text-white shadow-[0_5px_0_rgba(72,23,6,0.4)] transition hover:-translate-y-1 active:translate-y-0"
-        >
-          Go to Clinic Directory
-        </Link>
-      </div>
+          <Link
+            to="/clinics"
+            className={`f-head rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-7 py-2.5 text-lg text-white shadow-[0_4px_0_rgba(72,23,6,0.35)] ${POP}`}
+          >
+            Go to Clinic Directory
+          </Link>
+        </div>
 
-      <div className="h-48 md:h-full md:min-h-[220px]">
-        <img
-          src={clinicImage}
-          alt="Clinic"
-          className="h-full w-full object-cover"
-        />
+        <div className="group h-40 overflow-hidden md:h-full md:min-h-[180px]">
+          <img
+            src={clinicImage}
+            alt="Clinic"
+            className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+          />
+        </div>
       </div>
-    </div>
+    </Reveal>
   );
 }
 
 function PlayAndLearnSection() {
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#481706] via-[#5F2609] to-[#B2200F] shadow-[0_10px_0_rgba(72,23,6,0.35)]">
-      <div className="pointer-events-none absolute -right-10 -top-10 h-56 w-56 rounded-full bg-[#EFAD32]/20 blur-3xl" />
+    <Reveal variant="zoom">
+      <div className="relative overflow-hidden rounded-3xl border-2 border-[#F7CA60]/70 bg-gradient-to-br from-[#481706] via-[#5F2609] to-[#B2200F] shadow-[0_6px_0_rgba(72,23,6,0.35)]">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-[#EFAD32]/25 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-14 -left-10 h-44 w-44 rounded-full bg-[#CA571F]/30 blur-3xl" />
 
-      <div className="relative grid items-center gap-6 p-6 sm:p-8 md:grid-cols-[1.3fr_0.7fr]">
-        <div className="flex flex-col items-start gap-3">
-          <span className="rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-[#481706]">
-            Play &amp; learn
-          </span>
+        <div className="relative grid items-center gap-5 p-5 sm:p-7 md:grid-cols-[1.4fr_0.6fr]">
+          <div className="flex flex-col items-start gap-3">
+            <span className="f-head rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-3.5 py-1 text-xs uppercase tracking-wide text-[#481706]">
+              Play &amp; learn
+            </span>
 
-          <h2 className="text-xl font-extrabold text-white sm:text-2xl">
-            Put your knowledge to the test
-          </h2>
+            <h2 className="f-head text-2xl text-white sm:text-4xl">
+              Put your knowledge to the test
+            </h2>
 
-          <p className="max-w-lg text-sm leading-relaxed text-[#EFD8A5]">
-            Make choices in HIVe: Chain of Choices and see how your decisions
-            shape your story — and your health.
-          </p>
+            <p className="max-w-xl text-sm font-medium leading-relaxed text-[#EFD8A5] sm:text-base">
+              Make choices in HIVe: Chain of Choices and see how your decisions
+              shape your story — and your health.
+            </p>
 
-          <div className="flex flex-wrap gap-3 pt-1">
-            <Link
-              to="/play"
-              className="rounded-full border-2 border-[#F7CA60] bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-6 py-2.5 text-sm font-extrabold text-white shadow-[0_4px_0_rgba(0,0,0,0.3)] transition hover:-translate-y-1"
-            >
-              Play the game
-            </Link>
+            <div className="flex flex-wrap gap-3 pt-1">
+              <Link
+                to="/play"
+                className={`f-head rounded-full border-2 border-[#F7CA60] bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-6 py-2 text-lg text-white shadow-[0_4px_0_rgba(0,0,0,0.3)] ${POP}`}
+              >
+                Play the game
+              </Link>
 
-            <Link
-              to="/play"
-              className="rounded-full border-2 border-[#F7CA60]/60 px-6 py-2.5 text-sm font-bold text-[#F7CA60] transition hover:bg-[#F7CA60]/15"
-            >
-              Learn more
-            </Link>
+              <Link
+                to="/play"
+                className={`f-head rounded-full border-2 border-[#F7CA60]/70 px-6 py-2 text-lg text-[#F7CA60] hover:bg-[#F7CA60]/15 ${POP}`}
+              >
+                Learn more
+              </Link>
+            </div>
+          </div>
+
+          <div className="flex justify-center">
+            <img
+              src={playImage}
+              alt="HIVe game"
+              className="hive-float max-h-44 w-auto rounded-2xl border-2 border-[#F7CA60] object-cover shadow-[0_10px_20px_rgba(0,0,0,0.4)]"
+            />
           </div>
         </div>
-
-        <div className="flex justify-center">
-          <img
-            src={playImage}
-            alt="HIVe game"
-            className="max-h-56 w-auto rounded-2xl border-4 border-[#F7CA60] object-cover shadow-[0_12px_24px_rgba(0,0,0,0.4)]"
-          />
-        </div>
       </div>
-    </div>
+    </Reveal>
   );
 }
 
@@ -358,34 +499,47 @@ function SourcesSection() {
   ];
 
   return (
-    <div>
-      <h2 className="mb-4 text-sm font-extrabold tracking-[0.18em] text-[#481706]">
-        SOURCES
-      </h2>
+    <Reveal>
+      <div>
+        <h2 className="f-head mb-3 text-xl tracking-[0.12em] text-[#481706]">
+          SOURCES
+        </h2>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {sources.map((source) => (
-          <a
-            key={source.href}
-            href={source.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex min-w-0 items-center gap-2 rounded-full bg-gradient-to-r from-[#B2200F] to-[#CA571F] px-5 py-3 text-sm font-semibold text-white underline decoration-white/60 underline-offset-2 shadow-[0_4px_0_rgba(72,23,6,0.3)] transition hover:-translate-y-1"
-          >
-            <LinkIcon />
-            <span className="truncate">{source.label}</span>
-          </a>
-        ))}
+        <div className="grid gap-3 sm:grid-cols-2">
+          {sources.map((source) => (
+            <a
+              key={source.href}
+              href={source.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`flex min-w-0 items-center gap-3 rounded-full border-2 border-white bg-gradient-to-r from-[#B2200F] to-[#CA571F] px-5 py-2.5 text-sm font-semibold text-white underline decoration-white/60 underline-offset-2 shadow-[0_4px_0_rgba(72,23,6,0.28)] ${POP_SOFT}`}
+            >
+              <LinkIcon />
+              <span className="truncate">{source.label}</span>
+            </a>
+          ))}
+        </div>
       </div>
-    </div>
+    </Reveal>
   );
 }
 
-function PublicLearnHIV() {
+/*
+  Shared Learn HIV page.
+  - Public side:    <PublicLearnHIV />
+  - Community side: <PublicLearnHIV platformLinks={[...]} />
+*/
+function PublicLearnHIV({
+  platformLinks = publicPlatformLinks,
+  navOffset = "7rem",
+}) {
   const [activeTopic, setActiveTopic] = useState("");
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [showTop, setShowTop] = useState(false);
+  const [selectedId, setSelectedId] = useState(""); // "" = default view (What is HIV? + Updates from DOH)
+  const pendingScrollRef = useRef("");
 
   useEffect(() => {
     document.title = "Learn HIV | HIVe";
@@ -411,10 +565,8 @@ function PublicLearnHIV() {
 
         const result = await response.json();
 
-        // Django returns the posts inside result.data.
         const receivedPosts = Array.isArray(result.data) ? result.data : [];
 
-        // Convert Django field names into the names used by this React page.
         const formattedPosts = receivedPosts.map((post) => ({
           id: post.offpost_id,
           section_key: post.offpost_section_key,
@@ -433,14 +585,13 @@ function PublicLearnHIV() {
             : [],
         }));
 
-        // Newest first, then pin "What is HIV?" to the very top.
         const sortedPosts = formattedPosts
           .sort((a, b) => {
             const dateA = new Date(a.created_at || 0).getTime();
             const dateB = new Date(b.created_at || 0).getTime();
             return dateB - dateA;
           })
-          .sort((a, b) => Number(isWhatIsHiv(b)) - Number(isWhatIsHiv(a)));
+          .sort((a, b) => getPostRank(a) - getPostRank(b));
 
         if (isMounted) {
           setPosts(sortedPosts);
@@ -471,17 +622,83 @@ function PublicLearnHIV() {
     };
   }, []);
 
-  const topics = posts.map((post) => ({
+  // Back-to-top button visibility
+  useEffect(() => {
+    const onScroll = () => setShowTop(window.scrollY > 500);
+
+    onScroll();
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Highlight the topic currently visible on screen
+  useEffect(() => {
+    if (posts.length === 0 || typeof IntersectionObserver === "undefined") {
+      return undefined;
+    }
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) setActiveTopic(entry.target.id);
+        });
+      },
+      { rootMargin: "-30% 0px -60% 0px" }
+    );
+
+    posts.forEach((post) => {
+      const el = document.getElementById(
+        getSectionId(post.section_key, post.id)
+      );
+
+      if (el) io.observe(el);
+    });
+
+    return () => io.disconnect();
+  }, [posts, selectedId]);
+
+  // After a hidden topic opens, scroll to it once it has rendered
+  useEffect(() => {
+    const id = pendingScrollRef.current;
+    if (!id) return;
+    pendingScrollRef.current = "";
+    requestAnimationFrame(() => {
+      document.getElementById(id)?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    });
+  }, [selectedId]);
+
+  // Default: "What is HIV?" + "Updates from DOH". After a click: only that topic.
+  const isOpen = (post) =>
+    selectedId
+      ? getSectionId(post.section_key, post.id) === selectedId
+      : isDefaultPost(post);
+
+  const topics = posts.map((post, index) => ({
     label: post.title || "Official post",
     id: getSectionId(post.section_key, post.id),
+    number: index + 1,
   }));
 
-  const handleTopicClick = (id) => {
-    setActiveTopic(id);
-    document.getElementById(id)?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
+  const handleTopicClick = (topic) => {
+    setActiveTopic(topic.id);
+
+    // clicking the open topic again goes back to the default view
+    if (topic.id === selectedId) {
+      const firstDefault = posts.find(isDefaultPost);
+      pendingScrollRef.current = firstDefault
+        ? getSectionId(firstDefault.section_key, firstDefault.id)
+        : "";
+      setSelectedId("");
+      return;
+    }
+
+    pendingScrollRef.current = topic.id;
+    setSelectedId(topic.id);
   };
 
   const retryLoadingPosts = () => {
@@ -489,210 +706,269 @@ function PublicLearnHIV() {
   };
 
   return (
-    <div className="m-0 flex min-h-screen w-full flex-col bg-gradient-to-b from-[#EFD8A5] via-[#F7CA60]/40 to-[#EFD8A5] p-0 font-['Poppins',_sans-serif] text-[#481706]">
+    <div className="f-body m-0 flex min-h-screen w-full flex-col overflow-x-hidden bg-[#EFD8A5] p-0 text-[#481706]">
+      <style>{FONT_IMPORT}</style>
+      <style>{PAGE_CSS}</style>
+
       <main className="m-0 w-full flex-1 p-0">
-        {/* HERO */}
+
+        {/* ================= HERO ================= */}
         <section
-          className="relative w-full overflow-hidden px-4 py-9 sm:px-8 sm:py-12 lg:px-12 lg:py-14"
+          className="relative w-full overflow-hidden px-4 pb-10 pt-[calc(2rem+var(--nav-offset))] sm:px-8 sm:pb-12 sm:pt-[calc(2.5rem+var(--nav-offset))] lg:px-16 lg:pb-14 lg:pt-[calc(3rem+var(--nav-offset))]"
           style={{
+            "--nav-offset": navOffset,
             backgroundImage: `linear-gradient(135deg, #481706 0%, #5F2609 25%, #B2200F 60%, #CA571F 100%), url(${learnBg})`,
             backgroundBlendMode: "multiply",
             backgroundSize: "cover",
             backgroundPosition: "center",
           }}
         >
-          {virusDecorations.map((v, i) => (
-            <img
-              key={i}
-              src={learnVirus}
-              alt=""
-              aria-hidden="true"
-              className="pointer-events-none absolute hidden select-none drop-shadow-lg sm:block"
-              style={{
-                top: v.top,
-                left: v.left,
-                right: v.right,
-                width: v.size,
-                height: v.size,
-                transform: `rotate(${v.rotate})`,
-                opacity: v.opacity,
-              }}
-            />
-          ))}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/40" />
 
-          <div className="relative z-10 mx-auto grid min-h-[300px] w-full max-w-6xl items-center gap-6 py-6 sm:min-h-[360px] lg:min-h-[420px] lg:grid-cols-[1.2fr_0.8fr]">
-            <div className="flex translate-y-10 flex-col items-center gap-5 text-center sm:gap-6 lg:items-start lg:text-left">
-              <span className="rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-5 py-2 text-sm font-extrabold text-[#481706] shadow-lg">
-                HIV Information
-              </span>
-
-              <h1 className="max-w-4xl text-3xl font-extrabold leading-tight text-white drop-shadow-[0_4px_0_rgba(72,23,6,0.5)] sm:text-4xl md:text-5xl lg:text-[3.5rem]">
-                Know the facts. Make informed choices
-              </h1>
-
-              <p className="max-w-2xl text-sm leading-relaxed text-[#EFD8A5] sm:text-base">
-                Official HIV information and educational content published by
-                HIVe administrators.
-              </p>
-
-              <div className="flex flex-wrap justify-center gap-3 pt-2 lg:justify-start">
-                {heroPills.map((pill) => (
-                  <span
-                    key={pill}
-                    className="rounded-full border border-[#F7CA60]/80 bg-[#481706]/30 px-4 py-2.5 text-xs font-semibold text-[#F7CA60] backdrop-blur-sm sm:px-5 sm:text-sm"
-                  >
-                    {pill}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div className="relative hidden items-end justify-center lg:flex">
-              <div className="absolute bottom-0 h-64 w-64 rounded-full bg-[#F7CA60]/40 blur-3xl" />
-              <img
-                src={learnHeroChar}
-                alt="HIVe character"
-                className="relative z-10 translate-x-[-40px] translate-y-6 scale-130 max-h-[400px] w-auto object-contain drop-shadow-[0_16px_20px_rgba(0,0,0,0.4)]"
-              />
-            </div>
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0"
+            style={{ top: navOffset }}
+          >
+            {virusDecorations
+              .filter((_, i) => i % 2 === 0)
+              .map((v, i) => (
+                <img
+                  key={i}
+                  src={learnVirus}
+                  alt=""
+                  aria-hidden="true"
+                  className="hive-drift pointer-events-none absolute hidden select-none drop-shadow-lg sm:block"
+                  style={{
+                    top: v.top,
+                    left: v.left,
+                    right: v.right,
+                    width: v.size,
+                    height: v.size,
+                    opacity: v.opacity,
+                    "--r": v.rotate,
+                    animationDelay: `${i * 300}ms`,
+                    animationDuration: `${6 + (i % 4)}s`,
+                  }}
+                />
+              ))}
           </div>
 
-          <div className="absolute inset-x-0 bottom-0 h-2.5 bg-gradient-to-r from-[#EFAD32] via-[#F7CA60] to-[#EFAD32]" />
+          <div className="relative z-10 mx-auto flex w-full max-w-[1700px] flex-col items-center gap-4 text-center">
+            <span
+              className="f-head hive-rise rounded-full border-2 border-white/80 bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-5 py-1.5 text-base uppercase tracking-wide text-[#481706] shadow-lg"
+              style={{ animationDelay: "60ms" }}
+            >
+              HIV Information
+            </span>
+
+            <h1
+              className="f-head hive-rise bg-gradient-to-b from-[#FFF3E2] via-[#E8C49F] to-[#C18B58] bg-clip-text text-4xl uppercase leading-[1.1] text-transparent drop-shadow-[0_4px_6px_rgba(0,0,0,0.85)] sm:text-5xl lg:text-6xl xl:text-7xl"
+              style={{ animationDelay: "160ms" }}
+            >
+              Know the facts.
+              <br />
+              Make informed choices
+            </h1>
+
+            <div
+              className="hive-rise flex flex-wrap justify-center gap-2.5 pt-1"
+              style={{ animationDelay: "280ms" }}
+            >
+              {heroPills.map((pill) => (
+                <span
+                  key={pill}
+                  className={`f-head -skew-x-12 border border-[#EFAD32] bg-[#5F2609]/70 px-4 py-1.5 text-sm tracking-wide text-[#EFAD32] shadow-[0_4px_10px_rgba(0,0,0,0.35)] hover:bg-[#EFAD32] hover:text-[#481706] sm:text-base ${POP}`}
+                >
+                  <span className="inline-block skew-x-12">{pill}</span>
+                </span>
+              ))}
+            </div>
+          </div>
         </section>
 
-        <div className="mx-auto w-full max-w-7xl px-4 pb-0 pt-8 sm:px-8 sm:pt-10 lg:px-12">
-          {/* QUICK FACTS */}
-          <div className="mb-10">
-            <SectionHeader>Quick Facts</SectionHeader>
-            <QuickFacts />
-          </div>
+        <Divider />
 
-          {loading && (
-            <div className="rounded-3xl border-2 border-[#EFAD32]/50 bg-white px-6 py-12 text-center">
-              <div
-                className="mx-auto mb-4 h-9 w-9 animate-spin rounded-full border-4 border-[#EFD8A5] border-t-[#B2200F]"
-                role="status"
-                aria-label="Loading official posts"
-              />
-              <p className="text-sm font-medium text-[#5F2609]">
-                Loading official HIV information...
-              </p>
-            </div>
-          )}
+        {/* ================= CONTENT ================= */}
+        <div className="w-full bg-gradient-to-b from-[#EFD8A5] via-[#F7CA60]/40 to-[#EFD8A5]">
+          <div className="mx-auto w-full max-w-[1600px] px-4 pb-4 pt-8 sm:px-8 sm:pt-10 lg:px-12">
 
-          {!loading && error && (
-            <div className="rounded-3xl border-2 border-[#B2200F]/40 bg-white px-6 py-10 text-center">
-              <h2 className="text-lg font-bold text-[#481706]">
-                Unable to load official posts
-              </h2>
-              <p className="mt-2 text-sm text-[#5F2609]">{error}</p>
-              <button
-                type="button"
-                onClick={retryLoadingPosts}
-                className="mt-5 rounded-full bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-6 py-2.5 text-sm font-bold text-white shadow-[0_4px_0_rgba(72,23,6,0.35)] transition hover:-translate-y-1"
-              >
-                Try again
-              </button>
-            </div>
-          )}
+            {/* TWO-COLUMN LAYOUT */}
+            <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)]">
 
-          {!loading && !error && posts.length > 0 && (
-            <>
-              <nav
-                aria-label="Official post sections"
-                className="sticky top-2 z-30 flex flex-wrap justify-center gap-3 rounded-2xl border border-[#EFAD32]/50 bg-[#EFD8A5]/90 p-3 shadow-md backdrop-blur-md sm:justify-start"
-              >
-                {topics.map((topic) => {
-                  const isActive = topic.id === activeTopic;
+              {/* ================= LEFT SIDEBAR ================= */}
+              <aside className="w-full lg:sticky lg:top-24">
+                <div className="mb-5">
+                  <SectionHeader>Quick Facts</SectionHeader>
+                </div>
 
-                  return (
+                {/* Prevention, Testing, Treatment */}
+                <QuickFacts />
+              </aside>
+
+              {/* ================= RIGHT CONTENT ================= */}
+              <div className="min-w-0">
+
+                {loading && (
+                  <div className="rounded-3xl border-2 border-white bg-white px-6 py-10 text-center shadow-[0_6px_0_rgba(72,23,6,0.2)]">
+                    <div
+                      className="mx-auto mb-3 h-9 w-9 animate-spin rounded-full border-4 border-[#EFD8A5] border-t-[#B2200F]"
+                      role="status"
+                      aria-label="Loading official posts"
+                    />
+
+                    <p className="text-sm font-medium text-[#5F2609]">
+                      Loading official HIV information...
+                    </p>
+                  </div>
+                )}
+
+                {!loading && error && (
+                  <div className="rounded-3xl border-2 border-white bg-white px-6 py-9 text-center shadow-[0_6px_0_rgba(178,32,15,0.3)]">
+                    <h2 className="f-head text-xl text-[#481706]">
+                      Unable to load official posts
+                    </h2>
+
+                    <p className="mt-2 text-sm text-[#5F2609]">{error}</p>
+
                     <button
-                      key={topic.id}
                       type="button"
-                      onClick={() => handleTopicClick(topic.id)}
-                      aria-pressed={isActive}
-                      className={`rounded-full px-4 py-2.5 text-sm transition hover:-translate-y-0.5 sm:px-5 ${
-                        isActive
-                          ? "bg-gradient-to-b from-[#CA571F] to-[#B2200F] font-bold text-white shadow-[0_3px_0_rgba(72,23,6,0.35)]"
-                          : "border border-[#EFAD32] bg-white font-medium text-[#5F2609]"
-                      }`}
+                      onClick={retryLoadingPosts}
+                      className={`f-head mt-5 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-7 py-2 text-lg text-white shadow-[0_4px_0_rgba(72,23,6,0.3)] ${POP}`}
                     >
-                      {topic.label}
+                      Try again
                     </button>
-                  );
-                })}
-              </nav>
+                  </div>
+                )}
 
-              <div className="mt-10 flex flex-col gap-12">
-                {posts.map((post, index) => {
-                  const sectionId = getSectionId(post.section_key, post.id);
+                {!loading && !error && posts.length > 0 && (
+                  <>
+                    {/* OFFICIAL POST NAVIGATION */}
+                    <nav
+                      aria-label="Official post sections"
+                      className="sticky top-2 z-30 flex flex-wrap justify-center gap-2 rounded-2xl border border-[#EFAD32]/60 bg-[#EFD8A5]/90 p-2 shadow-[0_4px_0_rgba(72,23,6,0.12)] backdrop-blur-md sm:justify-start"
+                    >
+                      {topics.map((topic) => {
+                        const isActive = selectedId
+                          ? topic.id === selectedId
+                          : topic.id === activeTopic;
 
-                  return (
-                    <section key={post.id}>
-                      <SectionHeader id={sectionId} number={index + 1}>
-                        {post.title}
-                      </SectionHeader>
+                        return (
+                          <button
+                            key={topic.id}
+                            type="button"
+                            onClick={() => handleTopicClick(topic)}
+                            aria-pressed={isActive}
+                            className={`rounded-full px-4 py-1.5 text-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 ${
+                              isActive
+                                ? "f-head border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] text-base text-white shadow-[0_3px_0_rgba(72,23,6,0.3)]"
+                                : "border border-[#EFAD32] bg-white font-semibold text-[#5F2609]"
+                            }`}
+                          >
+                            {topic.label}
+                          </button>
+                        );
+                      })}
+                    </nav>
 
-                      <OfficialPostCard post={post} index={index} />
-                    </section>
-                  );
-                })}
+                    {/* OFFICIAL POSTS */}
+                    <div className="mt-8 flex flex-col gap-9">
+                      {posts.map((post, index) => {
+                        if (!isOpen(post)) return null;
+
+                        const sectionId = getSectionId(
+                          post.section_key,
+                          post.id
+                        );
+
+                        return (
+                          <section key={post.id}>
+                            <SectionHeader
+                              id={sectionId}
+                              number={index + 1}
+                            >
+                              {post.title}
+                            </SectionHeader>
+
+                            <OfficialPostCard
+                              post={post}
+                              index={index}
+                            />
+                          </section>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+
+                {!loading && !error && posts.length === 0 && (
+                  <div className="rounded-3xl border-2 border-white bg-white px-6 py-10 text-center shadow-[0_6px_0_rgba(72,23,6,0.2)]">
+                    <h2 className="f-head text-xl text-[#481706]">
+                      No official posts available yet
+                    </h2>
+
+                    <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-[#5F2609]">
+                      Official HIV information will appear here after an
+                      administrator publishes a post.
+                    </p>
+                  </div>
+                )}
+
               </div>
-            </>
-          )}
+            </div>
 
-          {!loading && !error && posts.length === 0 && (
-            <div className="rounded-3xl border-2 border-[#EFAD32]/50 bg-white px-6 py-12 text-center">
-              <h2 className="text-lg font-bold text-[#481706]">
-                No official posts available yet
-              </h2>
-              <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-[#5F2609]">
-                Official HIV information will appear here after an
-                administrator publishes a post.
+            {/* ================= FIND A CLINIC ================= */}
+            <div className="mt-9">
+              <SectionHeader id="find-a-clinic">
+                Find a Clinic
+              </SectionHeader>
+
+              <FindClinicSection />
+            </div>
+
+            {/* ================= OTHER SECTIONS ================= */}
+            <div className="mt-9 flex flex-col gap-9">
+              <PlayAndLearnSection />
+              <SourcesSection />
+
+              <p className="f-head pb-3 text-center text-sm tracking-wide text-[#B2200F]">
+                2026 HIVe: Crossroads — Gamified HIV Education Platform
               </p>
             </div>
-          )}
 
-          {/* Keep the clinic directory available to public visitors. */}
-          <div className="mt-12">
-            <SectionHeader id="find-a-clinic">Find a Clinic</SectionHeader>
-            <FindClinicSection />
-          </div>
-
-          <div className="mt-12 flex flex-col gap-12">
-            <PlayAndLearnSection />
-            <SourcesSection />
-
-            <p className="pb-4 text-center text-xs font-bold text-[#B2200F]">
-              2026 HIVe: Crossroads — Gamified HIV Education Platform
-            </p>
           </div>
         </div>
       </main>
 
-      {/* FOOTER */}
-      <footer className="m-0 mt-auto w-full shrink-0 bg-gradient-to-b from-[#481706] to-[#2e0d03] p-0 text-[#EFD8A5]">
-        <div className="h-2.5 w-full bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
+      {/* ================= FOOTER ================= */}
+      <footer className="f-body relative w-full bg-gradient-to-r from-[#2a0d04] via-[#3a1205] to-[#481706] text-white">
+        <div className="h-1.5 w-full bg-gradient-to-r from-[#EFAD32] via-[#E28D26] to-[#E60002]" />
 
-        <div className="m-0 w-full px-5 py-10 sm:px-8 sm:py-12 lg:px-12">
-          <div className="mx-auto grid w-full max-w-[1600px] grid-cols-1 gap-10 lg:grid-cols-4 lg:gap-12">
-            <div className="space-y-6">
-              <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-[18px] bg-white shadow-sm">
-                  <img src={logoBg} alt="HIVe" className="h-8 w-8 object-contain" />
-                </div>
-                <span className="font-extrabold text-[#F7CA60]">HIVe</span>
+        <div className="mx-auto w-full max-w-[1600px] px-6 py-9 sm:px-8 lg:px-12">
+          <div className="grid grid-cols-1 gap-9 lg:grid-cols-4">
+
+            <div className="space-y-5">
+              <div
+                className="flex h-14 w-[170px] items-center bg-gradient-to-r from-[#EFAD32] to-[#E28D26] pl-4"
+                style={{
+                  clipPath: "polygon(0 0, 100% 0, 84% 100%, 0 100%)",
+                }}
+              >
+                <img
+                  src={logoBg}
+                  alt="HIVe"
+                  className="h-12 w-auto object-contain"
+                />
               </div>
 
-              <p className="max-w-[320px] text-[0.9rem] leading-relaxed text-[#EFD8A5]/80">
-                An HIV awareness and behavioral analytics platform powered by a
-                mobile game and AI promoting education without stigma.
+              <p className="max-w-[340px] text-sm leading-relaxed text-white/80">
+                An HIV awareness and behavioral analytics platform powered by
+                a mobile game and AI promoting education without stigma.
               </p>
 
               <div>
                 <label
                   htmlFor="footer-feedback"
-                  className="mb-2 block text-sm font-semibold text-[#EFAD32]"
+                  className="f-head mb-2 block text-base tracking-wide text-[#E28D26]"
                 >
                   Send your feedback here
                 </label>
@@ -700,60 +976,101 @@ function PublicLearnHIV() {
                 <div className="flex items-center gap-3">
                   <input
                     id="footer-feedback"
-                    placeholder="Share your feedback"
-                    className="w-full min-w-0 rounded-full border border-transparent bg-[#5F2609] px-4 py-3 text-sm text-[#EFD8A5] placeholder:text-[#EFD8A5]/50 focus:border-[#EFAD32] focus:outline-none"
+                    placeholder="feedback modal"
+                    className="w-full rounded-full border border-[#E28D26]/40 bg-[#2a0d04]/70 px-4 py-2.5 text-sm text-white placeholder:text-white/50 focus:border-[#E28D26] focus:outline-none"
                   />
 
                   <button
                     type="button"
                     aria-label="Send feedback"
-                    className="h-10 w-10 shrink-0 rounded-full bg-gradient-to-br from-[#CA571F] to-[#B2200F] shadow-md transition hover:scale-110"
+                    className={`h-9 w-9 shrink-0 rounded-full border-2 border-[#E60002] bg-[#7a0a0a]/50 shadow-md hover:bg-[#E60002] ${POP} hover:scale-110`}
                   />
                 </div>
               </div>
             </div>
 
             <div className="lg:col-span-3">
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-7 sm:grid-cols-3">
+
                 <div>
-                  <h4 className="mb-3 text-sm font-extrabold text-[#F7CA60]">Platform</h4>
-                  <ul className="space-y-2 text-[0.95rem] text-[#EFD8A5]/70">
-                    <li><Link to="/" className="transition-colors hover:text-[#F7CA60] hover:underline">HOME</Link></li>
-                    <li><Link to="/public-community" className="transition-colors hover:text-[#F7CA60] hover:underline">COMMUNITY</Link></li>
-                    <li><Link to="/play" className="transition-colors hover:text-[#F7CA60] hover:underline">PLAY GAME</Link></li>
-                    <li><Link to="/learn" className="transition-colors hover:text-[#F7CA60] hover:underline">LEARN HIV</Link></li>
-                    <li><Link to="/clinics" className="transition-colors hover:text-[#F7CA60] hover:underline">CLINIC DIRECTORY</Link></li>
+                  <h4 className="f-head mb-2 text-lg uppercase tracking-wide text-[#E28D26]">
+                    Platform
+                  </h4>
+
+                  <ul className="space-y-1.5 text-sm font-medium text-white">
+                    {platformLinks.map((l) => (
+                      <li key={`${l.to}-${l.label}`}>
+                        <Link
+                          to={l.to}
+                          className="inline-block transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
+                        >
+                          {l.label}
+                        </Link>
+                      </li>
+                    ))}
                   </ul>
                 </div>
 
                 <div>
-                  <h4 className="mb-3 text-sm font-extrabold text-[#F7CA60]">Resources</h4>
-                  <ul className="space-y-2 text-[0.95rem] text-[#EFD8A5]/60">
-                    <li>FAQ</li>
-                    <li>Data Transparency</li>
-                    <li>Accessibility</li>
+                  <h4 className="f-head mb-2 text-lg uppercase tracking-wide text-[#E28D26]">
+                    Resources
+                  </h4>
+
+                  <ul className="space-y-1.5 text-sm font-medium text-white/80">
+                    {["FAQ", "Data Transparency", "Accessibility"].map((t) => (
+                      <li
+                        key={t}
+                        className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
+                      >
+                        {t}
+                      </li>
+                    ))}
                   </ul>
                 </div>
 
                 <div>
-                  <h4 className="mb-3 text-sm font-extrabold text-[#F7CA60]">Legal</h4>
-                  <ul className="space-y-2 text-[0.95rem] text-[#EFD8A5]/60">
-                    <li>Privacy Policy</li>
-                    <li>Terms of Service</li>
-                    <li>Contact</li>
+                  <h4 className="f-head mb-2 text-lg uppercase tracking-wide text-[#E28D26]">
+                    Legal
+                  </h4>
+
+                  <ul className="space-y-1.5 text-sm font-medium text-white/80">
+                    {["Privacy Policy", "Terms of Service", "Contact"].map((t) => (
+                      <li
+                        key={t}
+                        className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
+                      >
+                        {t}
+                      </li>
+                    ))}
                   </ul>
                 </div>
+
               </div>
             </div>
+
           </div>
         </div>
 
-        <div className="m-0 w-full border-t border-[#5F2609] bg-[#240a02] px-5 py-4 text-sm text-[#EFD8A5]/60 sm:px-8 lg:px-12">
-          <div className="mx-auto w-full max-w-[1600px]">
+        <div className="border-t border-[#E28D26]/30 bg-[#1a0803] py-3">
+          <div className="mx-auto w-full max-w-[1600px] px-6 text-xs text-white/60 sm:px-8 lg:px-12">
             © 2026 HIVe. All rights reserved.
           </div>
         </div>
       </footer>
+
+      {/* FLOATING BACK TO TOP BUTTON */}
+      <button
+        type="button"
+        aria-label="Back to top"
+        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+        className={`f-head fixed bottom-5 right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full border-2 border-[#F7CA60] bg-gradient-to-br from-[#F7CA60] to-[#EFAD32] text-2xl text-[#481706] shadow-[0_4px_0_rgba(72,23,6,0.35)] sm:bottom-7 sm:right-7 ${POP} ${
+          showTop
+            ? "translate-y-0 opacity-100"
+            : "pointer-events-none translate-y-6 opacity-0"
+        }`}
+      >
+        ↑
+      </button>
     </div>
   );
 }

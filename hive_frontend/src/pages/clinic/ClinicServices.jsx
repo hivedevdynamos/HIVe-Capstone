@@ -25,14 +25,64 @@ const serviceCategories = [
 // Process guide shown at the top so users understand how the system works
 const processSteps = [
   { title: "Register Clinic", text: "Click “Add Clinic” and upload your proof document." },
-  { title: "Admin Review", text: "An administrator checks your clinic. Status: Pending → Active." },
-  { title: "Add Services", text: "Once Active, press “Add Services” on your clinic card." },
+  { title: "Admin Review", text: "An administrator checks your clinic. Approved clinics become Active and Registered." },
+  { title: "Add Services & Schedule", text: "Once Active, press “View Services” on your clinic row to add services and their schedules." },
   { title: "Service Approval", text: "Each service is reviewed by an administrator before it is shown." },
 ];
 
 const API_BASE_URL = (API_BASE || "").replace(/\/+$/, "");
 const MAX_SERVICE_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_CLINIC_FILE_SIZE = 10 * 1024 * 1024;
+
+const weekDays = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
+
+const emptyScheduleForm = {
+  days: [],
+  start_time: "",
+  end_time: "",
+  slot_duration: "30",
+  slot_capacity: "",
+  is_available: true,
+  note: "",
+};
+
+// Backend endpoints used for editing services and managing schedules.
+// Change these if your Django URLs are named differently.
+const serviceDetailUrl = (serviceId) =>
+  `${API_BASE_URL}/public_hive/clinic-services/${serviceId}/`;
+const scheduleListUrl = (serviceId) =>
+  `${API_BASE_URL}/public_hive/clinic-services/${serviceId}/schedules/`;
+const scheduleDetailUrl = (scheduleId) =>
+  `${API_BASE_URL}/public_hive/service-schedules/${scheduleId}/`;
+
+function getServiceId(service) {
+  return service?.id ?? service?.service_id;
+}
+
+function getScheduleId(slot) {
+  return slot?.id ?? slot?.schedule_id;
+}
+
+function toTimeInput(value) {
+  return value ? String(value).slice(0, 5) : "";
+}
+
+function formatTime(value) {
+  if (!value) return "—";
+  const [h, m] = String(value).split(":");
+  const hour = Number(h);
+  if (Number.isNaN(hour)) return String(value);
+  const suffix = hour >= 12 ? "PM" : "AM";
+  return `${hour % 12 || 12}:${(m || "00").slice(0, 2)} ${suffix}`;
+}
 
 function formatDate(dateString) {
   if (!dateString) return "—";
@@ -48,10 +98,10 @@ function formatDate(dateString) {
 function getStatusStyle(status) {
   const normalized = String(status || "pending").toLowerCase();
   if (["approved", "active", "verified"].includes(normalized)) {
-    return "border-[#e11d1d] bg-white text-[#e11d1d]";
+    return "border-[#FF3D3D] bg-white text-[#B22222]";
   }
   if (["rejected", "declined", "disapproved", "inactive"].includes(normalized)) {
-    return "border-[#d9a5a5] bg-[#f3dcdc] text-[#8f1d1d]";
+    return "border-[#B22222]/40 bg-[#FFE4E1] text-[#B22222]";
   }
   return "border-amber-300 bg-amber-50 text-amber-700";
 }
@@ -61,6 +111,16 @@ function getServiceStatusStyle(status) {
   if (normalized === "approved") return "border-green-200 bg-green-50 text-green-700";
   if (normalized === "rejected") return "border-red-200 bg-red-50 text-red-700";
   return "border-amber-200 bg-amber-50 text-amber-700";
+}
+
+// "active"   = approved by the administrator -> a Registered Clinic
+// "pending"  = still waiting for the administrator
+// "rejected" = disapproved/rejected -> NOT registered, and nothing left to wait for
+function getClinicState(clinic) {
+  const status = String(clinic?.clinic_status || "pending").toLowerCase();
+  if (["approved", "active", "verified"].includes(status)) return "active";
+  if (["rejected", "declined", "disapproved", "inactive"].includes(status)) return "rejected";
+  return "pending";
 }
 
 function getServiceStatusLabel(status) {
@@ -118,6 +178,13 @@ const PencilIcon = () => (
   </svg>
 );
 
+const CalendarIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="4" width="18" height="17" rx="2" />
+    <path d="M16 2v4M8 2v4M3 10h18" />
+  </svg>
+);
+
 function ClinicServices() {
   // Clinic registration state
   const [form, setForm] = useState(emptyForm);
@@ -134,7 +201,6 @@ function ClinicServices() {
   const [isLoadingClinics, setIsLoadingClinics] = useState(true);
   const [clinicListError, setClinicListError] = useState("");
   const [selectedClinic, setSelectedClinic] = useState(null);
-  const [viewMode, setViewMode] = useState("cards");
 
   // Clinic services state
   const [serviceClinic, setServiceClinic] = useState(null);
@@ -147,6 +213,20 @@ function ClinicServices() {
   const [serviceForm, setServiceForm] = useState(emptyServiceForm);
   const [serviceDocuments, setServiceDocuments] = useState([]);
   const [expandedServiceId, setExpandedServiceId] = useState(null);
+  const [schedulesByService, setSchedulesByService] = useState({});
+  const [loadingScheduleFor, setLoadingScheduleFor] = useState(null);
+
+  // Edit service state
+  const [editingService, setEditingService] = useState(null);
+  const [editServiceForm, setEditServiceForm] = useState(emptyServiceForm);
+  const [isSavingServiceEdit, setIsSavingServiceEdit] = useState(false);
+  const [editServiceError, setEditServiceError] = useState("");
+
+  // Schedule slot state: { service, schedule } (schedule is null when adding)
+  const [scheduleModal, setScheduleModal] = useState(null);
+  const [scheduleForm, setScheduleForm] = useState(emptyScheduleForm);
+  const [isSavingSchedule, setIsSavingSchedule] = useState(false);
+  const [scheduleFormError, setScheduleFormError] = useState("");
 
   // Clinic updates state
   const [showClinicUpdatesModal, setShowClinicUpdatesModal] = useState(false);
@@ -171,7 +251,7 @@ function ClinicServices() {
   const [clinicDetailsSuccess, setClinicDetailsSuccess] = useState("");
 
   const inputClass =
-    "w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#e11d1d] focus:ring-2 focus:ring-[#e11d1d]/20 disabled:cursor-not-allowed disabled:bg-gray-50";
+    "w-full rounded-xl border border-[#E0E0E0] bg-white px-4 py-3 text-[#1A1A1A] outline-none transition placeholder:text-gray-400 focus:border-[#B22222] focus:ring-2 focus:ring-[#FF3D3D]/20 disabled:cursor-not-allowed disabled:bg-gray-50";
 
   // ---------------------------------------------------------
   // Clinic updates
@@ -394,6 +474,18 @@ function ClinicServices() {
     document.title = "Clinic Services | HIVe";
   }, []);
 
+  // Professional typeface (Inter)
+  useEffect(() => {
+    const id = "inter-font";
+    if (document.getElementById(id)) return;
+    const link = document.createElement("link");
+    link.id = id;
+    link.rel = "stylesheet";
+    link.href =
+      "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap";
+    document.head.appendChild(link);
+  }, []);
+
   useEffect(() => {
     return () => {
       if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl);
@@ -441,13 +533,17 @@ function ClinicServices() {
 
   const filteredClinics = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
-    if (!query) return clinics;
 
-    return clinics.filter((clinic) =>
-      [clinic.clinic_id, clinic.clinic_name, clinic.clinic_address, clinic.clinic_status].some(
-        (value) => String(value ?? "").toLowerCase().includes(query)
-      )
-    );
+    const matched = query
+      ? clinics.filter((clinic) =>
+          [clinic.clinic_id, clinic.clinic_name, clinic.clinic_address, clinic.clinic_status].some(
+            (value) => String(value ?? "").toLowerCase().includes(query)
+          )
+        )
+      : clinics;
+
+    // Ascending order: first clinic (#1) at the top, newest clinic last.
+    return [...matched].sort((a, b) => Number(a.clinic_id) - Number(b.clinic_id));
   }, [clinics, searchTerm]);
 
   // ---------------------------------------------------------
@@ -654,6 +750,7 @@ function ClinicServices() {
     setServiceSuccess("");
     setShowAddServiceForm(false);
     setExpandedServiceId(null);
+    setSchedulesByService({});
 
     await fetchClinicServices();
   };
@@ -669,6 +766,7 @@ function ClinicServices() {
     setServiceSuccess("");
     setShowAddServiceForm(false);
     setExpandedServiceId(null);
+    setSchedulesByService({});
   };
 
   const handleServiceChange = (event) => {
@@ -806,16 +904,339 @@ function ClinicServices() {
     }
   };
 
+  // ---------------------------------------------------------
+  // Service schedules
+  // ---------------------------------------------------------
+  const fetchSchedules = useCallback(async (service) => {
+    const serviceId = getServiceId(service);
+    if (serviceId === undefined || serviceId === null) return;
+
+    setLoadingScheduleFor(serviceId);
+
+    try {
+      const response = await fetch(scheduleListUrl(serviceId), {
+        method: "GET",
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok || result.success === false) {
+        throw new Error(getErrorMessage(result, "Unable to load the schedule."));
+      }
+
+      const list = Array.isArray(result.schedules)
+        ? result.schedules
+        : Array.isArray(result)
+        ? result
+        : [];
+
+      setSchedulesByService((previous) => ({ ...previous, [serviceId]: list }));
+    } catch (error) {
+      setServiceError(error.message || "Unable to load the schedule.");
+    } finally {
+      setLoadingScheduleFor(null);
+    }
+  }, []);
+
+  const toggleServiceDetails = (rowId, service) => {
+    if (expandedServiceId === rowId) {
+      setExpandedServiceId(null);
+      return;
+    }
+    setExpandedServiceId(rowId);
+    fetchSchedules(service);
+  };
+
+  const openScheduleModal = (service, schedule = null) => {
+    setScheduleModal({ service, schedule });
+    setScheduleFormError("");
+    setScheduleForm(
+      schedule
+        ? {
+            days: [schedule.day_of_week ?? schedule.day ?? "Monday"],
+            start_time: toTimeInput(schedule.start_time),
+            end_time: toTimeInput(schedule.end_time),
+            slot_duration: String(schedule.slot_duration ?? 30),
+            slot_capacity: String(schedule.slot_capacity ?? schedule.capacity ?? ""),
+            is_available: schedule.is_available ?? true,
+            note: schedule.note ?? "",
+          }
+        : emptyScheduleForm
+    );
+  };
+
+  const closeScheduleModal = () => {
+    if (isSavingSchedule) return;
+    setScheduleModal(null);
+    setScheduleFormError("");
+  };
+
+  const setScheduleDays = (days) => {
+    setScheduleForm((previous) => ({ ...previous, days }));
+    setScheduleFormError("");
+  };
+
+  const toggleScheduleDay = (day) => {
+    // Editing one existing slot: a slot belongs to a single day.
+    if (scheduleModal?.schedule) {
+      setScheduleDays([day]);
+      return;
+    }
+
+    setScheduleForm((previous) => {
+      const selected = previous.days.includes(day);
+      const days = selected
+        ? previous.days.filter((item) => item !== day)
+        : weekDays.filter((item) => item === day || previous.days.includes(item));
+      return { ...previous, days };
+    });
+    setScheduleFormError("");
+  };
+
+  const handleScheduleSubmit = async (event) => {
+    event.preventDefault();
+
+    if (!scheduleModal || isSavingSchedule) return;
+
+    const { service, schedule } = scheduleModal;
+    const isEdit = Boolean(schedule);
+
+    setScheduleFormError("");
+
+    if (scheduleForm.days.length === 0) {
+      setScheduleFormError("Please pick at least one day of the week.");
+      return;
+    }
+
+    if (!scheduleForm.start_time || !scheduleForm.end_time) {
+      setScheduleFormError("Please set both a start time and an end time.");
+      return;
+    }
+
+    if (scheduleForm.end_time <= scheduleForm.start_time) {
+      setScheduleFormError("The end time must be later than the start time.");
+      return;
+    }
+
+    const capacity = Number(scheduleForm.slot_capacity);
+    if (!Number.isInteger(capacity) || capacity < 1) {
+      setScheduleFormError("Slot capacity must be a whole number of at least 1.");
+      return;
+    }
+
+    const duration = Number(scheduleForm.slot_duration);
+
+    if (!Number.isInteger(duration) || duration < 1) {
+      setScheduleFormError("Slot duration must be at least 1 minute.");
+      return;
+    }
+
+    const [startHour, startMinute] = scheduleForm.start_time.split(":").map(Number);
+    const [endHour, endMinute] = scheduleForm.end_time.split(":").map(Number);
+
+    const totalMinutes = endHour * 60 + endMinute - (startHour * 60 + startMinute);
+
+    if (duration > totalMinutes) {
+      setScheduleFormError("Slot duration cannot exceed the schedule time range.");
+      return;
+    }
+
+    const base = {
+      start_time: scheduleForm.start_time,
+      end_time: scheduleForm.end_time,
+      slot_duration: duration,
+      slot_capacity: capacity,
+      is_available: scheduleForm.is_available,
+      note: scheduleForm.note.trim(),
+    };
+
+    const send = async (url, method, day) => {
+      const response = await fetch(url, {
+        method,
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          "X-CSRFToken": getCookie("csrftoken") || "",
+        },
+        body: JSON.stringify({ ...base, day_of_week: day }),
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok || result.success === false) {
+        throw new Error(
+          getErrorMessage(result, "Unable to save the schedule. Please try again.")
+        );
+      }
+
+      return result;
+    };
+
+    setIsSavingSchedule(true);
+
+    try {
+      if (isEdit) {
+        const result = await send(
+          scheduleDetailUrl(getScheduleId(schedule)),
+          "PATCH",
+          scheduleForm.days[0]
+        );
+
+        setServiceError("");
+        setServiceSuccess(result.message || "Schedule updated successfully.");
+        setScheduleModal(null);
+        await fetchSchedules(service);
+        return;
+      }
+
+      // Adding: one slot is created for every selected day.
+      const failedDays = [];
+      let lastMessage = "";
+      let savedCount = 0;
+
+      for (const day of scheduleForm.days) {
+        try {
+          await send(scheduleListUrl(getServiceId(service)), "POST", day);
+          savedCount += 1;
+        } catch (error) {
+          failedDays.push(day);
+          lastMessage = error.message;
+        }
+      }
+
+      if (savedCount > 0) await fetchSchedules(service);
+
+      if (failedDays.length > 0) {
+        // Keep the form open with only the days that still need saving.
+        setScheduleDays(failedDays);
+        setScheduleFormError(
+          savedCount > 0
+            ? `Saved ${savedCount} day(s), but could not save ${failedDays.join(", ")}. ${lastMessage}`
+            : lastMessage || "Unable to save the schedule. Please try again."
+        );
+        return;
+      }
+
+      setServiceError("");
+      setServiceSuccess(
+        savedCount === 1
+          ? "Schedule added successfully."
+          : `Schedule added for ${savedCount} days.`
+      );
+      setScheduleModal(null);
+    } catch (error) {
+      setScheduleFormError(error.message || "Unable to save the schedule.");
+    } finally {
+      setIsSavingSchedule(false);
+    }
+  };
+
+  // ---------------------------------------------------------
+  // Edit service
+  // ---------------------------------------------------------
+  const openEditService = (service) => {
+    setEditingService(service);
+    setEditServiceError("");
+    setEditServiceForm({
+      title: service.title || "",
+      category: service.category || "other",
+      description: service.description || "",
+    });
+  };
+
+  const closeEditService = () => {
+    if (isSavingServiceEdit) return;
+    setEditingService(null);
+    setEditServiceError("");
+  };
+
+  const handleEditServiceSubmit = async (event) => {
+    event.preventDefault();
+
+    if (!editingService || isSavingServiceEdit) return;
+
+    setEditServiceError("");
+
+    if (
+      !editServiceForm.title.trim() ||
+      !editServiceForm.category.trim() ||
+      !editServiceForm.description.trim()
+    ) {
+      setEditServiceError("Please complete all required service fields.");
+      return;
+    }
+
+    const payload = {
+      title: editServiceForm.title.trim(),
+      category: editServiceForm.category.trim(),
+      description: editServiceForm.description.trim(),
+    };
+
+    setIsSavingServiceEdit(true);
+
+    try {
+      const response = await fetch(serviceDetailUrl(getServiceId(editingService)), {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          "X-CSRFToken": getCookie("csrftoken") || "",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok || result.success === false) {
+        throw new Error(
+          getErrorMessage(result, "Unable to update the service. Please try again.")
+        );
+      }
+
+      const merged = { ...payload, ...(result.service || {}) };
+      const editedId = getServiceId(editingService);
+
+      setClinicServices((previous) =>
+        previous.map((item) =>
+          getServiceId(item) === editedId ? { ...item, ...merged } : item
+        )
+      );
+
+      setServiceError("");
+      setServiceSuccess(result.message || "Service updated successfully.");
+      setEditingService(null);
+    } catch (error) {
+      setEditServiceError(error.message || "Unable to update the service.");
+    } finally {
+      setIsSavingServiceEdit(false);
+    }
+  };
+
   // Close pop-ups with the Escape key
   useEffect(() => {
-    if (!showAddClinicModal && !serviceClinic && !showClinicUpdatesModal && !selectedClinic) {
+    if (
+      !showAddClinicModal &&
+      !serviceClinic &&
+      !showClinicUpdatesModal &&
+      !selectedClinic &&
+      !scheduleModal &&
+      !editingService
+    ) {
       return undefined;
     }
 
     const handleEscape = (event) => {
       if (event.key !== "Escape") return;
 
-      if (showClinicUpdatesModal) {
+      if (scheduleModal) {
+        closeScheduleModal();
+      } else if (editingService) {
+        closeEditService();
+      } else if (showClinicUpdatesModal) {
         closeClinicUpdates();
       } else if (serviceClinic) {
         closeServiceModal();
@@ -834,77 +1255,70 @@ function ClinicServices() {
     serviceClinic,
     showClinicUpdatesModal,
     selectedClinic,
+    scheduleModal,
+    editingService,
     isSubmitting,
     isSavingService,
     isSavingUpdate,
+    isSavingSchedule,
+    isSavingServiceEdit,
   ]);
 
-  const isActive = (clinic) => String(clinic?.clinic_status || "").toLowerCase() === "active";
+  const isActive = (clinic) => getClinicState(clinic) === "active";
+
+  const getScheduleSummary = (service) => {
+    const list = schedulesByService[getServiceId(service)] ?? service.schedules;
+    if (!Array.isArray(list)) return "—";
+    if (list.length === 0) return "No schedule yet";
+    return `${list.length} slot${list.length === 1 ? "" : "s"}`;
+  };
 
   // ---------------------------------------------------------
   // Page
   // ---------------------------------------------------------
   return (
-    <div className="min-h-screen bg-[#faf6f5] text-[#1f1f1f]">
+    <div
+      className="min-h-screen bg-[#FFF5F3] text-[#1A1A1A] antialiased"
+      style={{ fontFamily: '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif' }}
+    >
       {/* Page header band */}
-      <header className="border-b border-[#eadcda] bg-[#f3e8e6]">
-        <div className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 lg:px-10">
-          <h1 className="text-3xl font-extrabold leading-tight text-[#8f1d1d] sm:text-4xl">
+      <header className="bg-gradient-to-r from-[#1A1A1A] via-[#3a0d0d] to-[#B22222]">
+        <div className="mx-auto w-full max-w-[1600px] px-4 py-9 sm:px-6 lg:px-8">
+          <h1 className="text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl">
             Clinic Services
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#7a1f1f]/80">
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75">
             Register your clinic, wait for approval, then add the healthcare services you offer.
           </p>
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 lg:px-10">
-        {/* How it works */}
-        <section
-          aria-label="How the clinic process works"
-          className="rounded-2xl border border-[#ecd3d0] bg-white p-5 shadow-sm"
-        >
-          <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#8f1d1d]">
-            How it works
-          </h2>
-          <ol className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {processSteps.map((step, index) => (
-              <li key={step.title} className="flex items-start gap-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#e11d1d] text-sm font-bold text-white">
-                  {index + 1}
-                </span>
-                <div>
-                  <p className="text-sm font-bold text-[#7a1f1f]">{step.title}</p>
-                  <p className="mt-0.5 text-xs leading-relaxed text-gray-500">{step.text}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </section>
-
+      <main className="mx-auto w-full max-w-[1600px] px-4 py-8 sm:px-6 lg:px-8">
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="min-w-0">
         {successMessage && !showAddClinicModal && (
           <div
             role="status"
-            className="mt-6 rounded-xl border border-green-200 bg-green-50 px-4 py-4 text-sm leading-relaxed text-green-800"
+            className="mb-6 rounded-xl border border-green-200 bg-green-50 px-4 py-4 text-sm leading-relaxed text-green-800"
           >
-            <p className="font-bold">Clinic submitted successfully!</p>
+            <p className="font-semibold">Clinic submitted successfully!</p>
             <p className="mt-1">{successMessage}</p>
           </div>
         )}
 
         {/* Clinics panel */}
-        <section className="mt-6 overflow-hidden rounded-2xl border border-[#e11d1d]/60 bg-white shadow-sm">
-          {/* Title + toolbar (single line: Search, Refresh, Cards, Table, Add Clinic) */}
+        <section className="overflow-hidden rounded-2xl border border-[#E0E0E0] bg-white shadow-sm">
+          {/* Title + toolbar (Search, Add Clinic) */}
           <div className="flex flex-col gap-4 p-5 sm:p-7 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <h2 className="text-2xl font-extrabold text-[#8f1d1d]">Clinics</h2>
-              <p className="mt-1 text-sm text-gray-600">
+              <h2 className="text-xl font-bold tracking-tight text-[#1A1A1A]">Clinics</h2>
+              <p className="mt-1 text-sm text-gray-500">
                 View and search clinic registrations in the database.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <label className="relative block w-full min-w-0 sm:w-64">
+              <label className="relative block w-full min-w-0 sm:w-72">
                 <span className="sr-only">Search clinics</span>
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
@@ -927,63 +1341,14 @@ function ClinicServices() {
                   value={searchTerm}
                   onChange={(event) => setSearchTerm(event.target.value)}
                   placeholder="Search clinics..."
-                  className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 pl-10 pr-4 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#e11d1d] focus:bg-white focus:ring-2 focus:ring-[#e11d1d]/15"
+                  className="w-full rounded-full border border-[#E0E0E0] bg-[#FFF5F3] py-2.5 pl-10 pr-4 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#B22222] focus:bg-white focus:ring-2 focus:ring-[#FF3D3D]/20"
                 />
               </label>
 
               <button
                 type="button"
-                onClick={fetchClinics}
-                disabled={isLoadingClinics}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#e11d1d] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#b91515] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                  className={isLoadingClinics ? "animate-spin" : ""}
-                >
-                  <path d="M20 7v5h-5" />
-                  <path d="M4 17v-5h5" />
-                  <path d="M5.6 9a7 7 0 0 1 11.5-2L20 12" />
-                  <path d="M18.4 15a7 7 0 0 1-11.5 2L4 12" />
-                </svg>
-                Refresh
-              </button>
-
-              <div
-                className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1"
-                role="group"
-                aria-label="Clinic list view"
-              >
-                {["cards", "table"].map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => setViewMode(mode)}
-                    aria-pressed={viewMode === mode}
-                    className={`rounded-lg px-4 py-1.5 text-sm font-semibold capitalize transition ${
-                      viewMode === mode
-                        ? "bg-white text-[#8f1d1d] shadow-sm"
-                        : "text-gray-500 hover:text-gray-800"
-                    }`}
-                  >
-                    {mode}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
                 onClick={openAddClinicModal}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#e11d1d] bg-[#ffd0d0] px-4 py-2.5 text-sm font-bold text-[#7a1f1f] transition hover:bg-[#ffbcbc] focus:outline-none focus:ring-2 focus:ring-[#e11d1d]/30"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-110 focus:outline-none focus:ring-4 focus:ring-[#FF3D3D]/30"
               >
                 <span className="text-lg leading-none">+</span>
                 Add Clinic
@@ -992,24 +1357,24 @@ function ClinicServices() {
           </div>
 
           {/* Summary bar */}
-          <div className="border-y border-[#f1dcda] bg-[#fbeeed] px-5 py-5 sm:px-7">
-            <div className="mx-auto flex max-w-3xl items-center justify-center gap-6 rounded-xl bg-white px-4 py-4 sm:gap-12">
+          <div className="border-y border-[#E0E0E0] bg-[#FFF5F3] px-5 py-5 sm:px-7">
+            <div className="mx-auto flex max-w-3xl items-center justify-center gap-6 rounded-xl border border-[#E0E0E0] bg-white px-4 py-4 sm:gap-12">
               <div className="text-center">
-                <p className="text-xs font-extrabold uppercase tracking-wide text-[#7a1f1f]">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#1A1A1A]/60">
                   Total HIV Clinics
                 </p>
-                <p className="mt-1 text-2xl font-extrabold text-[#8f1d1d]">
+                <p className="mt-1 text-2xl font-bold text-[#B22222]">
                   {isLoadingClinics ? "—" : clinics.length}
                 </p>
               </div>
 
-              <div className="h-12 w-px bg-[#e5c9c6]" aria-hidden="true" />
+              <div className="h-12 w-px bg-[#E0E0E0]" aria-hidden="true" />
 
               <div className="text-center">
-                <p className="text-xs font-extrabold uppercase tracking-wide text-[#7a1f1f]">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#1A1A1A]/60">
                   Records Displaying
                 </p>
-                <p className="mt-1 text-2xl font-extrabold text-[#8f1d1d]">
+                <p className="mt-1 text-2xl font-bold text-[#B22222]">
                   {isLoadingClinics ? "…" : `${filteredClinics.length} of ${clinics.length}`}
                 </p>
               </div>
@@ -1030,108 +1395,16 @@ function ClinicServices() {
             </div>
           )}
 
-          {/* ================= CARDS VIEW ================= */}
-          {viewMode === "cards" && (
-            <div className="p-5 sm:p-7">
-              {isLoadingClinics && (
-                <div className="flex flex-col items-center gap-3 py-16">
-                  <div className="h-9 w-9 animate-spin rounded-full border-4 border-gray-200 border-t-[#e11d1d]" />
-                  <p className="text-sm text-gray-500">Loading clinic records...</p>
-                </div>
-              )}
-
-              {!isLoadingClinics && !clinicListError && filteredClinics.length > 0 && (
-                // Cards adjust their length: auto-height, equal height per row, fill the width
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] items-stretch gap-6">
-                  {filteredClinics.map((clinic) => {
-                    const active = isActive(clinic);
-
-                    return (
-                      <article key={clinic.clinic_id} className="flex">
-                        <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-[#e11d1d] bg-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-lg">
-                          <div className="h-2 bg-[#e11d1d]" aria-hidden="true" />
-
-                          <div className="flex flex-1 flex-col px-5 pb-4 pt-4">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="rounded-full border border-[#e11d1d] px-3 py-1 text-xs font-medium text-[#e11d1d]">
-                                Registered Clinic
-                              </span>
-                              <span
-                                className={`rounded-full border px-3 py-1 text-xs font-medium capitalize ${getStatusStyle(
-                                  clinic.clinic_status
-                                )}`}
-                              >
-                                {clinic.clinic_status || "pending"}
-                              </span>
-                            </div>
-
-                            <h3 className="mt-4 break-words text-xl font-bold leading-tight text-[#e11d1d]">
-                              {clinic.clinic_name || "Unnamed Clinic"}
-                            </h3>
-
-                            <p className="mt-2 line-clamp-4 break-words text-sm leading-relaxed text-[#7a1f1f]">
-                              {clinic.clinic_desc ||
-                                clinic.clinic_address ||
-                                "No description provided."}
-                            </p>
-
-                            <p className="mt-auto pt-4 text-xs text-[#7a1f1f]/70">
-                              ID #{clinic.clinic_id} · {formatDate(clinic.clinic_created_at)}
-                            </p>
-                          </div>
-
-                          <div className="flex items-center gap-2 border-t border-[#ecd3d0] px-4 py-3">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedClinic(clinic)}
-                              className="shrink-0 rounded-full border border-[#e11d1d] bg-white px-4 py-2 text-sm font-medium text-[#7a1f1f] transition hover:bg-[#ffe9e9] focus:outline-none focus:ring-4 focus:ring-[#e11d1d]/20"
-                              aria-label={`View details for ${clinic.clinic_name}`}
-                            >
-                              View
-                            </button>
-
-                            {active ? (
-                              <button
-                                type="button"
-                                onClick={() => openServiceModal(clinic)}
-                                className="min-w-0 flex-1 rounded-full bg-[#e11d1d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#b91515] focus:outline-none focus:ring-4 focus:ring-[#e11d1d]/30"
-                                aria-label={`Manage services for ${clinic.clinic_name}`}
-                              >
-                                Add Services
-                              </button>
-                            ) : (
-                              <span
-                                className="min-w-0 flex-1 cursor-not-allowed rounded-full bg-[#f3dcdc] px-4 py-2 text-center text-sm font-medium text-[#7a1f1f]"
-                                title="The clinic must be approved before services can be managed."
-                              >
-                                Awaiting Approval
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-
-              {!isLoadingClinics && !clinicListError && filteredClinics.length === 0 && (
-                <EmptyClinics searchTerm={searchTerm} onClear={() => setSearchTerm("")} />
-              )}
-            </div>
-          )}
-
-          {/* ================= TABLE VIEW ================= */}
-          {viewMode === "table" && (
-            <div className="w-full overflow-x-auto">
-              <table className="w-full min-w-[850px] border-collapse text-left">
+          {/* ================= CLINIC TABLE ================= */}
+          <div className="w-full overflow-x-auto">
+              <table className="w-full min-w-[950px] border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-[#ecd3d0] bg-[#f3e8e6]">
-                    {["ID", "Clinic", "Address", "Created Date", "Status", "Actions"].map(
+                  <tr className="bg-[#1A1A1A]">
+                    {["ID", "Clinic", "Type", "Address", "Created Date", "Status", "Actions"].map(
                       (heading) => (
                         <th
                           key={heading}
-                          className="px-5 py-4 text-xs font-bold uppercase tracking-wider text-[#7a1f1f]"
+                          className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-white"
                         >
                           {heading}
                         </th>
@@ -1140,12 +1413,12 @@ function ClinicServices() {
                   </tr>
                 </thead>
 
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-[#E0E0E0]">
                   {isLoadingClinics && (
                     <tr>
-                      <td colSpan={6} className="px-5 py-16 text-center">
+                      <td colSpan={7} className="px-5 py-16 text-center">
                         <div className="flex flex-col items-center gap-3">
-                          <div className="h-9 w-9 animate-spin rounded-full border-4 border-gray-200 border-t-[#e11d1d]" />
+                          <div className="h-9 w-9 animate-spin rounded-full border-4 border-[#E0E0E0] border-t-[#FF3D3D]" />
                           <p className="text-sm text-gray-500">Loading clinic records...</p>
                         </div>
                       </td>
@@ -1155,14 +1428,32 @@ function ClinicServices() {
                   {!isLoadingClinics &&
                     !clinicListError &&
                     filteredClinics.map((clinic) => (
-                      <tr key={clinic.clinic_id} className="transition-colors hover:bg-[#fdf6f5]">
+                      <tr
+                        key={clinic.clinic_id}
+                        className="transition-colors even:bg-[#FFF5F3] hover:bg-[#FFE4E1]/60"
+                      >
                         <td className="whitespace-nowrap px-5 py-5 text-sm font-semibold text-gray-500">
                           #{clinic.clinic_id}
                         </td>
                         <td className="px-5 py-5">
-                          <p className="min-w-[160px] break-words font-bold text-[#8f1d1d]">
+                          <p className="min-w-[160px] break-words font-semibold text-[#1A1A1A]">
                             {clinic.clinic_name || "Unnamed Clinic"}
                           </p>
+                        </td>
+                        <td className="px-5 py-5">
+                          {getClinicState(clinic) === "active" ? (
+                            <span className="inline-flex whitespace-nowrap rounded-full border border-[#FF3D3D] bg-white px-3 py-1.5 text-xs font-semibold text-[#B22222]">
+                              Registered Clinic
+                            </span>
+                          ) : getClinicState(clinic) === "pending" ? (
+                            <span className="inline-flex whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
+                              Pending Registration
+                            </span>
+                          ) : (
+                            <span className="inline-flex whitespace-nowrap rounded-full border border-[#E0E0E0] bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-500">
+                              Not Registered
+                            </span>
+                          )}
                         </td>
                         <td className="max-w-[260px] px-5 py-5 text-sm leading-relaxed text-gray-600">
                           <p className="break-words">
@@ -1174,7 +1465,7 @@ function ClinicServices() {
                         </td>
                         <td className="px-5 py-5">
                           <span
-                            className={`inline-flex whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-bold capitalize ${getStatusStyle(
+                            className={`inline-flex whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold capitalize ${getStatusStyle(
                               clinic.clinic_status
                             )}`}
                           >
@@ -1182,11 +1473,11 @@ function ClinicServices() {
                           </span>
                         </td>
                         <td className="px-5 py-5">
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-nowrap items-center gap-2 whitespace-nowrap">
                             <button
                               type="button"
                               onClick={() => setSelectedClinic(clinic)}
-                              className="rounded-full border border-[#e11d1d] bg-white px-4 py-1.5 text-sm font-medium text-[#7a1f1f] transition hover:bg-[#ffe9e9]"
+                              className="min-w-[96px] rounded-full border-2 border-[#1A1A1A] bg-white px-4 py-1.5 text-sm font-semibold text-[#1A1A1A] transition hover:bg-[#1A1A1A] hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3D3D]/30"
                               aria-label={`View details for ${clinic.clinic_name}`}
                             >
                               View
@@ -1196,19 +1487,19 @@ function ClinicServices() {
                               <button
                                 type="button"
                                 onClick={() => openServiceModal(clinic)}
-                                className="rounded-full bg-[#e11d1d] px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-[#b91515]"
-                                aria-label={`Manage services for ${clinic.clinic_name}`}
+                                className="min-w-[132px] rounded-full border-2 border-transparent bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3D3D]/30"
+                                aria-label={`View services for ${clinic.clinic_name}`}
                               >
-                                Add Services
+                                View Services
                               </button>
-                            ) : (
+                            ) : getClinicState(clinic) === "pending" ? (
                               <span
-                                className="cursor-not-allowed rounded-full bg-[#f3dcdc] px-4 py-1.5 text-xs font-medium text-[#7a1f1f]"
+                                className="min-w-[132px] cursor-not-allowed rounded-full border-2 border-transparent bg-[#E0E0E0] px-4 py-1.5 text-center text-sm font-medium text-[#1A1A1A]/60"
                                 title="The clinic must be approved before services can be managed."
                               >
                                 Awaiting Approval
                               </span>
-                            )}
+                            ) : null}
                           </div>
                         </td>
                       </tr>
@@ -1216,7 +1507,7 @@ function ClinicServices() {
 
                   {!isLoadingClinics && !clinicListError && filteredClinics.length === 0 && (
                     <tr>
-                      <td colSpan={6}>
+                      <td colSpan={7}>
                         <EmptyClinics searchTerm={searchTerm} onClear={() => setSearchTerm("")} />
                       </td>
                     </tr>
@@ -1224,9 +1515,8 @@ function ClinicServices() {
                 </tbody>
               </table>
             </div>
-          )}
 
-          <div className="flex flex-col gap-2 border-t border-[#f1dcda] bg-[#fbf3f2] px-5 py-4 text-xs text-gray-500 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+          <div className="flex flex-col gap-2 border-t border-[#E0E0E0] bg-[#FFF5F3] px-5 py-4 text-xs text-gray-500 sm:flex-row sm:items-center sm:justify-between sm:px-7">
             <p>
               Showing {isLoadingClinics ? "—" : filteredClinics.length}{" "}
               {filteredClinics.length === 1 ? "clinic" : "clinics"}
@@ -1235,10 +1525,48 @@ function ClinicServices() {
           </div>
         </section>
 
+          </div>
+
+          {/* How it works: a side guide, not part of the table */}
+          <aside
+            aria-label="How the clinic process works"
+            className="rounded-2xl border border-[#E0E0E0] bg-white p-5 shadow-sm xl:sticky xl:top-6"
+          >
+            <h2 className="text-sm font-bold uppercase tracking-wider text-[#B22222]">
+              How it works
+            </h2>
+
+            <ol className="mt-5">
+              {processSteps.map((step, index) => (
+                <li
+                  key={step.title}
+                  className={`relative flex items-start gap-3 ${
+                    index < processSteps.length - 1 ? "pb-6" : ""
+                  }`}
+                >
+                  {index < processSteps.length - 1 && (
+                    <span
+                      className="absolute left-4 top-9 -bottom-1 w-px -translate-x-1/2 bg-[#E0E0E0]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] text-sm font-bold text-white">
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#1A1A1A]">{step.title}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-gray-500">{step.text}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </aside>
+        </div>
+
         {/* ================= CLINIC DETAILS MODAL ================= */}
         {selectedClinic && (
           <div
-            className="fixed inset-0 z-[55] flex items-center justify-center overflow-y-auto bg-black/50 p-3 backdrop-blur-sm sm:p-6"
+            className="fixed inset-0 z-[55] flex items-center justify-center overflow-y-auto bg-[#1A1A1A]/60 p-3 backdrop-blur-sm sm:p-6"
             onMouseDown={(event) => {
               if (event.target === event.currentTarget) setSelectedClinic(null);
             }}
@@ -1247,17 +1575,24 @@ function ClinicServices() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="clinic-details-modal-title"
-              className="my-auto max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border-2 border-[#e11d1d] bg-white shadow-2xl"
+              className="my-auto max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#E0E0E0] bg-white shadow-2xl"
             >
-              <div className="h-2 bg-[#8f1d1d]" aria-hidden="true" />
+              <div className="h-2 bg-gradient-to-r from-[#1A1A1A] to-[#B22222]" aria-hidden="true" />
 
               <div className="p-5 sm:p-8">
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full border border-[#e11d1d] px-3 py-1 text-xs font-medium text-[#e11d1d]">
-                        Registered Clinic
-                      </span>
+                      {getClinicState(selectedClinic) === "active" && (
+                        <span className="rounded-full border border-[#FF3D3D] px-3 py-1 text-xs font-semibold text-[#B22222]">
+                          Registered Clinic
+                        </span>
+                      )}
+                      {getClinicState(selectedClinic) === "rejected" && (
+                        <span className="rounded-full border border-[#E0E0E0] bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-500">
+                          Not Registered
+                        </span>
+                      )}
                       <span className="text-xs font-semibold text-gray-400">
                         ID #{selectedClinic.clinic_id}
                       </span>
@@ -1265,7 +1600,7 @@ function ClinicServices() {
 
                     <h2
                       id="clinic-details-modal-title"
-                      className="mt-3 break-words text-2xl font-extrabold leading-tight text-[#e11d1d] sm:text-3xl"
+                      className="mt-3 break-words text-2xl font-bold leading-tight tracking-tight text-[#1A1A1A] sm:text-3xl"
                     >
                       {selectedClinic.clinic_name}
                     </h2>
@@ -1275,17 +1610,17 @@ function ClinicServices() {
                     type="button"
                     onClick={() => setSelectedClinic(null)}
                     aria-label="Close clinic details"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 text-2xl leading-none text-gray-500 transition hover:bg-gray-100 hover:text-gray-800"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#E0E0E0] text-2xl leading-none text-gray-500 transition hover:bg-[#FFE4E1] hover:text-[#B22222]"
                   >
                     ×
                   </button>
                 </div>
 
-                <div className="mt-6 rounded-xl bg-[#f3e8e6] p-4">
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#7a1f1f]/70">
+                <div className="mt-6 rounded-xl bg-[#FFE4E1] p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#B22222]">
                     Description
                   </p>
-                  <p className="mt-2 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[#7a1f1f]">
+                  <p className="mt-2 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[#1A1A1A]">
                     {selectedClinic.clinic_desc || "No description provided."}
                   </p>
                 </div>
@@ -1312,7 +1647,7 @@ function ClinicServices() {
                   <div>
                     <p className="text-sm font-semibold text-gray-500">Registration Status</p>
                     <span
-                      className={`mt-2 inline-flex rounded-full border px-3 py-1.5 text-xs font-bold capitalize ${getStatusStyle(
+                      className={`mt-2 inline-flex rounded-full border px-3 py-1.5 text-xs font-semibold capitalize ${getStatusStyle(
                         selectedClinic.clinic_status
                       )}`}
                     >
@@ -1321,11 +1656,11 @@ function ClinicServices() {
                   </div>
                 </div>
 
-                <div className="mt-8 flex flex-col-reverse gap-3 border-t border-gray-100 pt-5 sm:flex-row sm:justify-end">
+                <div className="mt-8 flex flex-col-reverse gap-3 border-t border-[#E0E0E0] pt-5 sm:flex-row sm:justify-end">
                   <button
                     type="button"
                     onClick={() => setSelectedClinic(null)}
-                    className="rounded-full border border-gray-300 bg-white px-5 py-2.5 font-semibold text-gray-700 transition hover:bg-gray-50"
+                    className="rounded-full border-2 border-[#1A1A1A] bg-white px-5 py-2.5 font-semibold text-[#1A1A1A] transition hover:bg-[#1A1A1A] hover:text-white"
                   >
                     Close
                   </button>
@@ -1338,9 +1673,9 @@ function ClinicServices() {
                         setSelectedClinic(null);
                         openServiceModal(clinic);
                       }}
-                      className="rounded-full border border-[#e11d1d] bg-[#ffd0d0] px-5 py-2.5 font-semibold text-[#7a1f1f] transition hover:bg-[#ffbcbc]"
+                      className="rounded-full border-2 border-[#B22222] bg-[#FFE4E1] px-5 py-2.5 font-semibold text-[#B22222] transition hover:bg-[#ffd0cc]"
                     >
-                      Add Services
+                      View Services
                     </button>
                   )}
 
@@ -1351,7 +1686,7 @@ function ClinicServices() {
                       setSelectedClinic(null);
                       openClinicUpdates(clinic);
                     }}
-                    className="inline-flex items-center justify-center gap-2 rounded-full bg-[#e11d1d] px-5 py-2.5 font-bold text-white shadow-sm transition hover:bg-[#b91515]"
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-5 py-2.5 font-semibold text-white shadow-sm transition hover:brightness-110"
                   >
                     <span aria-hidden="true">↻</span>
                     Clinic Updates
@@ -1365,7 +1700,7 @@ function ClinicServices() {
         {/* ================= SERVICES MODAL (table layout) ================= */}
         {serviceClinic && (
           <div
-            className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/50 p-3 backdrop-blur-sm sm:p-6"
+            className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-[#1A1A1A]/60 p-3 backdrop-blur-sm sm:p-6"
             onMouseDown={(event) => {
               if (event.target === event.currentTarget && !isSavingService) closeServiceModal();
             }}
@@ -1374,13 +1709,13 @@ function ClinicServices() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="service-modal-title"
-              className="my-auto flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+              className="my-auto flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
             >
-              {/* Dark red header */}
-              <div className="flex items-center justify-between gap-4 bg-[#8f1d1d] px-5 py-4 sm:px-7">
+              {/* Header */}
+              <div className="flex items-center justify-between gap-4 bg-gradient-to-r from-[#1A1A1A] to-[#B22222] px-5 py-4 sm:px-7">
                 <h2
                   id="service-modal-title"
-                  className="break-words text-lg font-extrabold uppercase tracking-wide text-white sm:text-xl"
+                  className="break-words text-lg font-bold uppercase tracking-wide text-white sm:text-xl"
                 >
                   Services for {serviceClinic.clinic_name}
                 </h2>
@@ -1414,15 +1749,15 @@ function ClinicServices() {
                 </p>
 
                 {/* Services table */}
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto rounded-xl border border-[#E0E0E0]">
                   <table className="w-full min-w-[640px] border-collapse text-left">
                     <thead>
-                      <tr className="border-b border-gray-300">
+                      <tr className="bg-[#1A1A1A]">
                         {["Service Name", "Description", "Provider", "Schedule", "Action"].map(
                           (heading) => (
                             <th
                               key={heading}
-                              className="px-3 py-3 text-xs font-extrabold uppercase tracking-wide text-[#7a1f1f]"
+                              className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-white"
                             >
                               {heading}
                             </th>
@@ -1436,7 +1771,7 @@ function ClinicServices() {
                         <tr>
                           <td colSpan={5} className="py-10 text-center">
                             <div className="flex flex-col items-center gap-3">
-                              <div className="h-8 w-8 animate-spin rounded-full border-4 border-gray-200 border-t-[#e11d1d]" />
+                              <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#E0E0E0] border-t-[#FF3D3D]" />
                               <p className="text-sm text-gray-500">Loading services...</p>
                             </div>
                           </td>
@@ -1446,7 +1781,7 @@ function ClinicServices() {
                       {!isLoadingServices && clinicServices.length === 0 && (
                         <tr>
                           <td colSpan={5} className="py-10 text-center">
-                            <p className="font-bold text-gray-800">No services submitted yet</p>
+                            <p className="font-semibold text-gray-800">No services submitted yet</p>
                             <p className="mx-auto mt-1 max-w-md text-sm text-gray-500">
                               Press “Add New Service” below. Your service will be sent to the
                               administrator for approval.
@@ -1457,18 +1792,21 @@ function ClinicServices() {
 
                       {!isLoadingServices &&
                         clinicServices.map((service, index) => {
-                          const rowId =
-                            service.id ?? service.service_id ?? `${service.title}-${index}`;
+                          const serviceId = getServiceId(service);
+                          const rowId = serviceId ?? `${service.title}-${index}`;
                           const expanded = expandedServiceId === rowId;
+                          const slots =
+                            schedulesByService[serviceId] ??
+                            (Array.isArray(service.schedules) ? service.schedules : []);
 
                           return [
-                            <tr key={rowId} className="border-b border-gray-200 align-top">
+                            <tr key={rowId} className="border-b border-[#E0E0E0] align-top">
                               <td className="px-3 py-4">
-                                <p className="break-words text-sm font-bold text-gray-900">
+                                <p className="break-words text-sm font-semibold text-gray-900">
                                   {service.title || "Untitled Service"}
                                 </p>
                                 <span
-                                  className={`mt-1.5 inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-bold ${getServiceStatusStyle(
+                                  className={`mt-1.5 inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${getServiceStatusStyle(
                                     service.status
                                   )}`}
                                 >
@@ -1484,49 +1822,58 @@ function ClinicServices() {
                                 {service.provider || service.provider_name || "—"}
                               </td>
                               <td className="px-3 py-4 text-sm text-gray-700">
-                                {service.schedule || "—"}
+                                {getScheduleSummary(service)}
                               </td>
                               <td className="px-3 py-4">
-                                <div className="flex items-center gap-3 text-[#8f1d1d]">
+                                <div className="flex items-center gap-3 text-[#B22222]">
                                   <button
                                     type="button"
-                                    onClick={() => setExpandedServiceId(expanded ? null : rowId)}
+                                    onClick={() => toggleServiceDetails(rowId, service)}
                                     aria-expanded={expanded}
-                                    aria-label={`View details for ${service.title}`}
-                                    title="View details"
-                                    className="rounded-md p-1 transition hover:bg-[#fbeeed]"
+                                    aria-label={`View details and schedule for ${service.title}`}
+                                    title="View details and schedule"
+                                    className="rounded-md p-1 transition hover:bg-[#FFE4E1]"
                                   >
                                     <EyeIcon />
                                   </button>
                                   <button
                                     type="button"
-                                    disabled
+                                    onClick={() => openEditService(service)}
                                     aria-label={`Edit ${service.title}`}
-                                    title="Editing is not available yet"
-                                    className="cursor-not-allowed rounded-md p-1 opacity-40"
+                                    title="Edit service"
+                                    className="rounded-md p-1 transition hover:bg-[#FFE4E1]"
                                   >
                                     <PencilIcon />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openScheduleModal(service, null)}
+                                    aria-label={`Add schedule for ${service.title}`}
+                                    title="Add schedule"
+                                    className="rounded-md p-1 transition hover:bg-[#FFE4E1]"
+                                  >
+                                    <CalendarIcon />
                                   </button>
                                 </div>
                               </td>
                             </tr>,
 
                             expanded && (
-                              <tr key={`${rowId}-details`} className="border-b border-gray-200 bg-[#fbf3f2]">
+                              <tr key={`${rowId}-details`} className="border-b border-[#E0E0E0] bg-[#FFF5F3]">
                                 <td colSpan={5} className="px-4 py-4 text-sm">
                                   <div className="grid gap-3 sm:grid-cols-3">
                                     <div>
-                                      <p className="text-xs font-bold uppercase text-gray-500">Category</p>
+                                      <p className="text-xs font-semibold uppercase text-gray-500">Category</p>
                                       <p className="mt-1 capitalize text-gray-800">
                                         {String(service.category || "other").replaceAll("_", " ")}
                                       </p>
                                     </div>
                                     <div>
-                                      <p className="text-xs font-bold uppercase text-gray-500">Submitted</p>
+                                      <p className="text-xs font-semibold uppercase text-gray-500">Submitted</p>
                                       <p className="mt-1 text-gray-800">{formatDate(service.created_at)}</p>
                                     </div>
                                     <div>
-                                      <p className="text-xs font-bold uppercase text-gray-500">Documents</p>
+                                      <p className="text-xs font-semibold uppercase text-gray-500">Documents</p>
                                       <p className="mt-1 text-gray-800">
                                         {Array.isArray(service.documents) ? service.documents.length : 0} attached
                                       </p>
@@ -1537,9 +1884,79 @@ function ClinicServices() {
                                     {service.description || "No description provided."}
                                   </p>
 
+                                  <div className="mt-4 rounded-xl border border-[#E0E0E0] bg-white p-3 sm:p-4">
+                                    <div className="flex items-center justify-between gap-3">
+                                      <p className="text-xs font-semibold uppercase tracking-wider text-[#B22222]">
+                                        Schedule
+                                      </p>
+                                      <button
+                                        type="button"
+                                        onClick={() => openScheduleModal(service, null)}
+                                        className="rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-3 py-1.5 text-xs font-semibold text-white transition hover:brightness-110"
+                                      >
+                                        + Add Schedule
+                                      </button>
+                                    </div>
+
+                                    {loadingScheduleFor === serviceId ? (
+                                      <p className="mt-3 text-sm text-gray-500">Loading schedule...</p>
+                                    ) : slots.length > 0 ? (
+                                      <ul className="mt-3 divide-y divide-gray-100">
+                                        {slots.map((slot, slotIndex) => (
+                                          <li
+                                            key={getScheduleId(slot) ?? slotIndex}
+                                            className="flex flex-wrap items-center justify-between gap-3 py-2.5"
+                                          >
+                                            <div className="min-w-0">
+                                              <p className="text-sm font-semibold text-gray-800">
+                                                {slot.day_of_week ?? slot.day} ·{" "}
+                                                {formatTime(slot.start_time)} – {formatTime(slot.end_time)}
+                                              </p>
+                                              <p className="mt-0.5 text-xs text-gray-500">
+                                                Duration: {slot.slot_duration ?? 30} minutes ·{" "}
+                                                Capacity: {slot.slot_capacity ?? slot.capacity ?? "—"} ·{" "}
+                                                <span
+                                                  className={
+                                                    (slot.is_available ?? true)
+                                                      ? "font-semibold text-green-700"
+                                                      : "font-semibold text-red-700"
+                                                  }
+                                                >
+                                                  {(slot.is_available ?? true)
+                                                    ? "Available for booking"
+                                                    : "Not available"}
+                                                </span>
+                                              </p>
+                                              {slot.note && (
+                                                <p className="mt-1 break-words text-xs italic text-[#B22222]">
+                                                  Note: {slot.note}
+                                                </p>
+                                              )}
+                                            </div>
+
+                                            <button
+                                              type="button"
+                                              onClick={() => openScheduleModal(service, slot)}
+                                              className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#1A1A1A] px-3 py-1 text-xs font-semibold text-[#1A1A1A] transition hover:bg-[#1A1A1A] hover:text-white"
+                                              aria-label="Edit this schedule slot"
+                                            >
+                                              <PencilIcon />
+                                              Edit
+                                            </button>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    ) : (
+                                      <p className="mt-3 text-sm text-gray-500">
+                                        No schedule yet. Press “Add Schedule” to set the days and
+                                        times patients can book.
+                                      </p>
+                                    )}
+                                  </div>
+
                                   {service.rejection_reason && (
                                     <div className="mt-3 rounded-lg border border-red-100 bg-red-50 p-3">
-                                      <p className="text-xs font-bold text-red-800">Administrator feedback</p>
+                                      <p className="text-xs font-semibold text-red-800">Administrator feedback</p>
                                       <p className="mt-1 whitespace-pre-wrap text-sm text-red-700">
                                         {service.rejection_reason}
                                       </p>
@@ -1558,10 +1975,10 @@ function ClinicServices() {
                 {showAddServiceForm && (
                   <form
                     onSubmit={handleServiceSubmit}
-                    className="mt-6 rounded-2xl border border-[#ecd3d0] bg-[#fdf6f5] p-4 sm:p-6"
+                    className="mt-6 rounded-2xl border border-[#E0E0E0] bg-[#FFF5F3] p-4 sm:p-6"
                   >
                     <div className="mb-5">
-                      <h3 className="text-lg font-extrabold text-[#8f1d1d]">New Clinic Service</h3>
+                      <h3 className="text-lg font-bold text-[#1A1A1A]">New Clinic Service</h3>
                       <p className="mt-1 text-sm leading-relaxed text-gray-500">
                         Fields marked with an asterisk (*) are required.
                       </p>
@@ -1644,12 +2061,12 @@ function ClinicServices() {
                           required
                           disabled={isSavingService}
                           onChange={handleServiceDocumentsChange}
-                          className="block w-full rounded-xl border border-gray-300 bg-white p-3 text-sm text-gray-700 file:mr-4 file:rounded-lg file:border-0 file:bg-[#ffd0d0] file:px-4 file:py-2 file:font-semibold file:text-[#7a1f1f] hover:file:bg-[#ffbcbc] disabled:cursor-not-allowed disabled:opacity-60"
+                          className="block w-full rounded-xl border border-[#E0E0E0] bg-white p-3 text-sm text-gray-700 file:mr-4 file:rounded-lg file:border-0 file:bg-[#FFE4E1] file:px-4 file:py-2 file:font-semibold file:text-[#B22222] hover:file:bg-[#ffd0cc] disabled:cursor-not-allowed disabled:opacity-60"
                         />
 
                         {serviceDocuments.length > 0 && (
                           <div className="mt-3 rounded-xl border border-green-200 bg-green-50 p-3">
-                            <p className="text-sm font-bold text-green-800">
+                            <p className="text-sm font-semibold text-green-800">
                               {serviceDocuments.length} file(s) selected
                             </p>
                             <ul className="mt-2 space-y-1">
@@ -1673,7 +2090,7 @@ function ClinicServices() {
                     </div>
 
                     <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4">
-                      <p className="text-sm font-bold text-amber-800">Administrator review required</p>
+                      <p className="text-sm font-semibold text-amber-800">Administrator review required</p>
                       <p className="mt-1 text-sm leading-relaxed text-amber-700">
                         Your service will show “Pending Approval” after submission. It is not
                         approved automatically.
@@ -1689,7 +2106,7 @@ function ClinicServices() {
                           setServiceError("");
                         }}
                         disabled={isSavingService}
-                        className="rounded-full border border-gray-300 bg-white px-5 py-2.5 font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+                        className="rounded-full border-2 border-[#1A1A1A] bg-white px-5 py-2.5 font-semibold text-[#1A1A1A] transition hover:bg-[#1A1A1A] hover:text-white disabled:opacity-50"
                       >
                         Cancel
                       </button>
@@ -1697,7 +2114,7 @@ function ClinicServices() {
                       <button
                         type="submit"
                         disabled={isSavingService}
-                        className="inline-flex items-center justify-center gap-2 rounded-full bg-[#e11d1d] px-6 py-2.5 font-bold text-white shadow-sm transition hover:bg-[#b91515] disabled:cursor-not-allowed disabled:opacity-60"
+                        className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-6 py-2.5 font-semibold text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {isSavingService ? (
                           <>
@@ -1714,12 +2131,12 @@ function ClinicServices() {
               </div>
 
               {/* Footer: Close + Add New Service */}
-              <div className="flex items-center justify-between gap-3 border-t border-gray-200 px-5 py-4 sm:px-7">
+              <div className="flex items-center justify-between gap-3 border-t border-[#E0E0E0] px-5 py-4 sm:px-7">
                 <button
                   type="button"
                   onClick={closeServiceModal}
                   disabled={isSavingService}
-                  className="rounded-full border border-[#8f1d1d] bg-white px-6 py-2 text-sm font-semibold text-[#8f1d1d] transition hover:bg-[#fbeeed] disabled:opacity-50"
+                  className="rounded-full border-2 border-[#1A1A1A] bg-white px-6 py-2 text-sm font-semibold text-[#1A1A1A] transition hover:bg-[#1A1A1A] hover:text-white disabled:opacity-50"
                 >
                   Close
                 </button>
@@ -1733,7 +2150,7 @@ function ClinicServices() {
                       setServiceSuccess("");
                       setShowAddServiceForm(true);
                     }}
-                    className="inline-flex items-center gap-2 rounded-full bg-[#8f1d1d] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#751515]"
+                    className="inline-flex items-center gap-2 rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-110"
                   >
                     <span className="text-lg leading-none">+</span>
                     Add New Service
@@ -1744,10 +2161,390 @@ function ClinicServices() {
           </div>
         )}
 
+        {/* ================= EDIT SERVICE MODAL ================= */}
+        {editingService && (
+          <div
+            className="fixed inset-0 z-[75] flex items-center justify-center overflow-y-auto bg-[#1A1A1A]/60 p-3 backdrop-blur-sm sm:p-6"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) closeEditService();
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-service-title"
+              className="my-auto max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-4 bg-gradient-to-r from-[#1A1A1A] to-[#B22222] px-5 py-4 sm:px-7">
+                <h2
+                  id="edit-service-title"
+                  className="text-lg font-bold uppercase tracking-wide text-white"
+                >
+                  Edit Service
+                </h2>
+                <button
+                  type="button"
+                  onClick={closeEditService}
+                  disabled={isSavingServiceEdit}
+                  aria-label="Close edit service"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-2xl leading-none text-white transition hover:bg-white/15 disabled:opacity-50"
+                >
+                  ×
+                </button>
+              </div>
+
+              <form onSubmit={handleEditServiceSubmit} className="space-y-5 p-5 sm:p-7">
+                {editServiceError && (
+                  <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    {editServiceError}
+                  </p>
+                )}
+
+                <div>
+                  <label htmlFor="edit_service_title" className="mb-2 block text-sm font-semibold text-gray-700">
+                    Service Name <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    id="edit_service_title"
+                    type="text"
+                    value={editServiceForm.title}
+                    onChange={(event) => {
+                      setEditServiceForm((previous) => ({ ...previous, title: event.target.value }));
+                      setEditServiceError("");
+                    }}
+                    maxLength={150}
+                    required
+                    disabled={isSavingServiceEdit}
+                    className={inputClass}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="edit_service_category" className="mb-2 block text-sm font-semibold text-gray-700">
+                    Service Category <span className="text-red-600">*</span>
+                  </label>
+                  <select
+                    id="edit_service_category"
+                    value={editServiceForm.category}
+                    onChange={(event) => {
+                      setEditServiceForm((previous) => ({ ...previous, category: event.target.value }));
+                      setEditServiceError("");
+                    }}
+                    required
+                    disabled={isSavingServiceEdit}
+                    className={inputClass}
+                  >
+                    {serviceCategories.map((category) => (
+                      <option key={category.value} value={category.value}>
+                        {category.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="edit_service_description" className="mb-2 block text-sm font-semibold text-gray-700">
+                    Service Description <span className="text-red-600">*</span>
+                  </label>
+                  <textarea
+                    id="edit_service_description"
+                    value={editServiceForm.description}
+                    onChange={(event) => {
+                      setEditServiceForm((previous) => ({ ...previous, description: event.target.value }));
+                      setEditServiceError("");
+                    }}
+                    maxLength={1000}
+                    rows={5}
+                    required
+                    disabled={isSavingServiceEdit}
+                    className={`${inputClass} resize-y`}
+                  />
+                  <p className="mt-1 text-right text-xs text-gray-400">
+                    {editServiceForm.description.length}/1000 characters
+                  </p>
+                </div>
+
+                <div className="flex flex-col-reverse gap-3 border-t border-[#E0E0E0] pt-5 sm:flex-row sm:justify-end">
+                  <button
+                    type="button"
+                    onClick={closeEditService}
+                    disabled={isSavingServiceEdit}
+                    className="rounded-full border-2 border-[#1A1A1A] px-5 py-2.5 font-semibold text-[#1A1A1A] transition hover:bg-[#1A1A1A] hover:text-white disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingServiceEdit}
+                    className="rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-6 py-2.5 font-semibold text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isSavingServiceEdit ? "Saving..." : "Save Changes"}
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
+        )}
+
+        {/* ================= SCHEDULE SLOT MODAL ================= */}
+        {scheduleModal && (
+          <div
+            className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-[#1A1A1A]/60 p-3 backdrop-blur-sm sm:p-6"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) closeScheduleModal();
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="schedule-modal-title"
+              className="my-auto max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#E0E0E0] bg-[#FFF5F3] p-5 shadow-2xl sm:p-7"
+            >
+              <div className="flex items-start gap-3">
+                <h2
+                  id="schedule-modal-title"
+                  className="flex-1 rounded-full border border-[#B22222] bg-[#FFE4E1] px-4 py-2 text-center text-lg font-bold text-[#B22222]"
+                >
+                  {scheduleModal.schedule ? "Edit Schedule Slot" : "Add Schedule Slot"}
+                </h2>
+                <button
+                  type="button"
+                  onClick={closeScheduleModal}
+                  disabled={isSavingSchedule}
+                  aria-label="Close schedule form"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1A1A1A] text-xl leading-none text-white transition hover:bg-[#B22222] disabled:opacity-50"
+                >
+                  ×
+                </button>
+              </div>
+
+              <p className="mt-3 text-center text-xs text-gray-600">
+                Service:{" "}
+                <span className="font-semibold text-[#B22222]">
+                  {scheduleModal.service.title || "Untitled Service"}
+                </span>
+              </p>
+
+              <form onSubmit={handleScheduleSubmit} className="mt-5 space-y-4">
+                {scheduleFormError && (
+                  <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    {scheduleFormError}
+                  </p>
+                )}
+
+                <div>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span id="schedule_days_label" className="text-sm font-semibold text-gray-700">
+                      Days of Week
+                    </span>
+
+                    {!scheduleModal.schedule && (
+                      <div className="flex gap-3 text-xs font-semibold text-[#B22222]">
+                        <button type="button" disabled={isSavingSchedule} onClick={() => setScheduleDays(weekDays.slice(0, 5))} className="underline hover:text-[#FF3D3D]">
+                          Mon–Fri
+                        </button>
+                        <button type="button" disabled={isSavingSchedule} onClick={() => setScheduleDays([...weekDays])} className="underline hover:text-[#FF3D3D]">
+                          All days
+                        </button>
+                        <button type="button" disabled={isSavingSchedule} onClick={() => setScheduleDays([])} className="underline hover:text-[#FF3D3D]">
+                          Clear
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div role="group" aria-labelledby="schedule_days_label" className="flex flex-wrap gap-2">
+                    {weekDays.map((day) => {
+                      const selected = scheduleForm.days.includes(day);
+
+                      return (
+                        <button
+                          key={day}
+                          type="button"
+                          aria-pressed={selected}
+                          aria-label={day}
+                          title={day}
+                          disabled={isSavingSchedule}
+                          onClick={() => toggleScheduleDay(day)}
+                          className={`min-w-[3.4rem] flex-1 rounded-full border px-2 py-2 text-xs font-semibold transition ${
+                            selected
+                              ? "border-[#B22222] bg-[#B22222] text-white shadow-sm"
+                              : "border-[#E0E0E0] bg-white text-gray-700 hover:border-[#FF3D3D] hover:bg-[#FFE4E1]"
+                          }`}
+                        >
+                          {day.slice(0, 3)}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <p className="mt-2 text-xs leading-relaxed text-gray-500">
+                    {scheduleModal.schedule
+                      ? "You are editing the slot for one day."
+                      : scheduleForm.days.length > 0
+                      ? `${scheduleForm.days.length} day(s) selected: ${scheduleForm.days.join(", ")}. The same time applies to each day.`
+                      : "Tap one or more days. The same time will apply to every day you pick."}
+                  </p>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="schedule_duration"
+                    className="mb-2 block text-sm font-semibold text-gray-700"
+                  >
+                    Slot Duration (minutes)
+                  </label>
+
+                  <input
+                    id="schedule_duration"
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={scheduleForm.slot_duration}
+                    onChange={(event) => {
+                      setScheduleForm((previous) => ({
+                        ...previous,
+                        slot_duration: event.target.value,
+                      }));
+                      setScheduleFormError("");
+                    }}
+                    placeholder="e.g., 30"
+                    required
+                    disabled={isSavingSchedule}
+                    className={`${inputClass} !rounded-full`}
+                  />
+                  <p className="mt-1 text-xs text-gray-500">
+                    Length of each appointment slot in minutes.
+                  </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="schedule_start" className="mb-2 block text-sm font-semibold text-gray-700">
+                      Start Time
+                    </label>
+                    <input
+                      id="schedule_start"
+                      type="time"
+                      value={scheduleForm.start_time}
+                      onChange={(event) => {
+                        setScheduleForm((previous) => ({ ...previous, start_time: event.target.value }));
+                        setScheduleFormError("");
+                      }}
+                      required
+                      disabled={isSavingSchedule}
+                      className={`${inputClass} !rounded-full`}
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="schedule_end" className="mb-2 block text-sm font-semibold text-gray-700">
+                      End Time
+                    </label>
+                    <input
+                      id="schedule_end"
+                      type="time"
+                      value={scheduleForm.end_time}
+                      onChange={(event) => {
+                        setScheduleForm((previous) => ({ ...previous, end_time: event.target.value }));
+                        setScheduleFormError("");
+                      }}
+                      required
+                      disabled={isSavingSchedule}
+                      className={`${inputClass} !rounded-full`}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="schedule_capacity" className="mb-2 block text-sm font-semibold text-gray-700">
+                    Slot Capacity
+                  </label>
+                  <input
+                    id="schedule_capacity"
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={scheduleForm.slot_capacity}
+                    onChange={(event) => {
+                      setScheduleForm((previous) => ({ ...previous, slot_capacity: event.target.value }));
+                      setScheduleFormError("");
+                    }}
+                    placeholder="How many patients per slot?"
+                    required
+                    disabled={isSavingSchedule}
+                    className={`${inputClass} !rounded-full`}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="schedule_note" className="mb-2 block text-sm font-semibold text-gray-700">
+                    Note <span className="font-normal text-gray-400">(optional)</span>
+                  </label>
+                  <textarea
+                    id="schedule_note"
+                    rows={2}
+                    maxLength={200}
+                    value={scheduleForm.note}
+                    onChange={(event) => {
+                      setScheduleForm((previous) => ({ ...previous, note: event.target.value }));
+                      setScheduleFormError("");
+                    }}
+                    placeholder="e.g., 12:00 PM – 1:00 PM is lunch break"
+                    disabled={isSavingSchedule}
+                    className={`${inputClass} !rounded-2xl resize-none`}
+                  />
+                  <p className="mt-1 text-right text-xs text-gray-400">{scheduleForm.note.length}/200</p>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={scheduleForm.is_available}
+                    aria-label="Available for booking"
+                    disabled={isSavingSchedule}
+                    onClick={() =>
+                      setScheduleForm((previous) => ({
+                        ...previous,
+                        is_available: !previous.is_available,
+                      }))
+                    }
+                    className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+                      scheduleForm.is_available ? "bg-[#B22222]" : "bg-[#E0E0E0]"
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                        scheduleForm.is_available ? "left-[22px]" : "left-0.5"
+                      }`}
+                    />
+                  </button>
+                  <span className="text-sm text-gray-700">Available for Booking</span>
+                </div>
+
+                <div className="flex justify-center pt-2">
+                  <button
+                    type="submit"
+                    disabled={isSavingSchedule}
+                    className="w-full max-w-[220px] rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-6 py-2.5 font-semibold text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isSavingSchedule
+                      ? "Saving..."
+                      : scheduleModal.schedule
+                      ? "Save Schedule"
+                      : "Add Schedule"}
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
+        )}
+
         {/* ================= CLINIC UPDATES MODAL ================= */}
         {showClinicUpdatesModal && updateClinic && (
           <div
-            className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/50 p-3 backdrop-blur-sm sm:p-6"
+            className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-[#1A1A1A]/60 p-3 backdrop-blur-sm sm:p-6"
             onMouseDown={(event) => {
               if (event.target === event.currentTarget && !isSavingUpdate) closeClinicUpdates();
             }}
@@ -1758,11 +2555,11 @@ function ClinicServices() {
               aria-labelledby="clinic-updates-modal-title"
               className="my-auto flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
             >
-              <div className="flex items-start justify-between gap-4 bg-[#8f1d1d] px-5 py-4 sm:px-7">
+              <div className="flex items-start justify-between gap-4 bg-gradient-to-r from-[#1A1A1A] to-[#B22222] px-5 py-4 sm:px-7">
                 <div className="min-w-0">
                   <h2
                     id="clinic-updates-modal-title"
-                    className="text-lg font-extrabold uppercase tracking-wide text-white sm:text-xl"
+                    className="text-lg font-bold uppercase tracking-wide text-white sm:text-xl"
                   >
                     Clinic Updates
                   </h2>
@@ -1785,7 +2582,7 @@ function ClinicServices() {
               <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-7">
                 {updateSuccess && (
                   <div role="status" className="mb-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm leading-relaxed text-green-800">
-                    <p className="font-bold">Update submitted</p>
+                    <p className="font-semibold">Update submitted</p>
                     <p className="mt-1">{updateSuccess}</p>
                   </div>
                 )}
@@ -1799,9 +2596,9 @@ function ClinicServices() {
                 {/* Step 1: edit clinic information */}
                 <form
                   onSubmit={handleSaveClinicDetails}
-                  className="rounded-2xl border border-[#ecd3d0] bg-white p-4 sm:p-6"
+                  className="rounded-2xl border border-[#E0E0E0] bg-white p-4 sm:p-6"
                 >
-                  <h3 className="text-lg font-extrabold text-[#8f1d1d]">Update Clinic Information</h3>
+                  <h3 className="text-lg font-bold text-[#1A1A1A]">Update Clinic Information</h3>
                   <p className="mt-1 text-sm text-gray-500">
                     Edit the details of your existing clinic. Your clinic ID cannot be changed.
                   </p>
@@ -1880,7 +2677,7 @@ function ClinicServices() {
                   <button
                     type="submit"
                     disabled={isSavingClinicDetails}
-                    className="mt-5 inline-flex w-full items-center justify-center rounded-full bg-[#e11d1d] px-5 py-3 font-bold text-white transition hover:bg-[#b91515] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="mt-5 inline-flex w-full items-center justify-center rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-5 py-3 font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {isSavingClinicDetails ? "Saving Changes..." : "Save Clinic Information"}
                   </button>
@@ -1889,9 +2686,9 @@ function ClinicServices() {
                 {/* Step 2: submit update for admin review */}
                 <form
                   onSubmit={handleClinicUpdateSubmit}
-                  className="mt-6 rounded-2xl border border-[#ecd3d0] bg-[#fdf6f5] p-4 sm:p-6"
+                  className="mt-6 rounded-2xl border border-[#E0E0E0] bg-[#FFF5F3] p-4 sm:p-6"
                 >
-                  <h3 className="text-lg font-extrabold text-[#8f1d1d]">Submit New Update</h3>
+                  <h3 className="text-lg font-bold text-[#1A1A1A]">Submit New Update</h3>
                   <p className="mt-1 text-sm leading-relaxed text-gray-500">
                     Describe what has changed. An administrator must review your submission before
                     it is approved.
@@ -1935,7 +2732,7 @@ function ClinicServices() {
                       accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
                       onChange={handleUpdateProofChange}
                       disabled={isSavingUpdate}
-                      className="block w-full rounded-xl border border-gray-300 bg-white p-3 text-sm text-gray-700 file:mr-4 file:rounded-lg file:border-0 file:bg-[#ffd0d0] file:px-4 file:py-2 file:font-semibold file:text-[#7a1f1f] hover:file:bg-[#ffbcbc] disabled:cursor-not-allowed disabled:opacity-60"
+                      className="block w-full rounded-xl border border-[#E0E0E0] bg-white p-3 text-sm text-gray-700 file:mr-4 file:rounded-lg file:border-0 file:bg-[#FFE4E1] file:px-4 file:py-2 file:font-semibold file:text-[#B22222] hover:file:bg-[#ffd0cc] disabled:cursor-not-allowed disabled:opacity-60"
                     />
 
                     {updateProofFile && (
@@ -1964,7 +2761,7 @@ function ClinicServices() {
                   </div>
 
                   <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
-                    <p className="text-sm font-bold text-amber-800">Administrator review required</p>
+                    <p className="text-sm font-semibold text-amber-800">Administrator review required</p>
                     <p className="mt-1 text-sm leading-relaxed text-amber-700">
                       Submitting an update does not automatically change your clinic's registration
                       status.
@@ -1974,7 +2771,7 @@ function ClinicServices() {
                   <button
                     type="submit"
                     disabled={isSavingUpdate}
-                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#e11d1d] px-5 py-3 font-bold text-white shadow-sm transition hover:bg-[#b91515] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-5 py-3 font-semibold text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {isSavingUpdate ? (
                       <>
@@ -1991,7 +2788,7 @@ function ClinicServices() {
                 <div className="mt-8">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <h3 className="text-lg font-extrabold text-[#8f1d1d]">Update History</h3>
+                      <h3 className="text-lg font-bold text-[#1A1A1A]">Update History</h3>
                       <p className="mt-1 text-sm text-gray-500">
                         Review the status of your previously submitted updates.
                       </p>
@@ -2000,7 +2797,7 @@ function ClinicServices() {
                       type="button"
                       onClick={() => fetchClinicUpdates(updateClinic)}
                       disabled={isLoadingUpdates}
-                      className="rounded-full border border-[#8f1d1d] px-4 py-1.5 text-sm font-semibold text-[#8f1d1d] transition hover:bg-[#fbeeed] disabled:opacity-50"
+                      className="rounded-full border-2 border-[#1A1A1A] px-4 py-1.5 text-sm font-semibold text-[#1A1A1A] transition hover:bg-[#1A1A1A] hover:text-white disabled:opacity-50"
                     >
                       {isLoadingUpdates ? "Refreshing..." : "Refresh History"}
                     </button>
@@ -2008,7 +2805,7 @@ function ClinicServices() {
 
                   {isLoadingUpdates ? (
                     <div className="flex flex-col items-center gap-3 py-10">
-                      <div className="h-8 w-8 animate-spin rounded-full border-4 border-gray-200 border-t-[#e11d1d]" />
+                      <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#E0E0E0] border-t-[#FF3D3D]" />
                       <p className="text-sm text-gray-500">Loading clinic updates...</p>
                     </div>
                   ) : clinicUpdates.length > 0 ? (
@@ -2023,7 +2820,7 @@ function ClinicServices() {
                             : "Pending Review";
 
                         return (
-                          <article key={update.update_id ?? index} className="rounded-xl border border-gray-200 bg-white p-4">
+                          <article key={update.update_id ?? index} className="rounded-xl border border-[#E0E0E0] bg-white p-4">
                             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                               <div className="min-w-0">
                                 <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-800">
@@ -2034,7 +2831,7 @@ function ClinicServices() {
                                 </p>
                               </div>
                               <span
-                                className={`inline-flex self-start whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-bold ${getServiceStatusStyle(
+                                className={`inline-flex self-start whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold ${getServiceStatusStyle(
                                   status
                                 )}`}
                               >
@@ -2047,7 +2844,7 @@ function ClinicServices() {
                                 href={update.proof_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="mt-3 inline-flex text-sm font-semibold text-[#8f1d1d] underline hover:text-[#e11d1d]"
+                                className="mt-3 inline-flex text-sm font-semibold text-[#B22222] underline hover:text-[#FF3D3D]"
                               >
                                 View supporting document
                               </a>
@@ -2061,8 +2858,8 @@ function ClinicServices() {
                       })}
                     </div>
                   ) : (
-                    <div className="mt-4 rounded-xl border border-dashed border-gray-300 bg-gray-50 px-4 py-8 text-center">
-                      <h4 className="font-bold text-gray-800">No clinic updates yet</h4>
+                    <div className="mt-4 rounded-xl border border-dashed border-[#E0E0E0] bg-gray-50 px-4 py-8 text-center">
+                      <h4 className="font-semibold text-gray-800">No clinic updates yet</h4>
                       <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-gray-500">
                         Updates you submit will appear here with their administrator review status.
                       </p>
@@ -2071,12 +2868,12 @@ function ClinicServices() {
                 </div>
               </div>
 
-              <div className="flex justify-start border-t border-gray-200 px-5 py-4 sm:px-7">
+              <div className="flex justify-start border-t border-[#E0E0E0] px-5 py-4 sm:px-7">
                 <button
                   type="button"
                   onClick={closeClinicUpdates}
                   disabled={isSavingUpdate}
-                  className="rounded-full border border-[#8f1d1d] bg-white px-6 py-2 text-sm font-semibold text-[#8f1d1d] transition hover:bg-[#fbeeed] disabled:opacity-50"
+                  className="rounded-full border-2 border-[#1A1A1A] bg-white px-6 py-2 text-sm font-semibold text-[#1A1A1A] transition hover:bg-[#1A1A1A] hover:text-white disabled:opacity-50"
                 >
                   Close
                 </button>
@@ -2088,7 +2885,7 @@ function ClinicServices() {
         {/* ================= ADD CLINIC MODAL ================= */}
         {showAddClinicModal && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-3 backdrop-blur-sm sm:p-6"
+            className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#1A1A1A]/60 p-3 backdrop-blur-sm sm:p-6"
             onMouseDown={(event) => {
               if (event.target === event.currentTarget && !isSubmitting) closeAddClinicModal();
             }}
@@ -2099,11 +2896,11 @@ function ClinicServices() {
               aria-labelledby="add-clinic-modal-title"
               className="my-auto flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
             >
-              <div className="flex items-start justify-between gap-4 bg-[#8f1d1d] px-5 py-4 sm:px-8">
+              <div className="flex items-start justify-between gap-4 bg-gradient-to-r from-[#1A1A1A] to-[#B22222] px-5 py-4 sm:px-8">
                 <div>
                   <h2
                     id="add-clinic-modal-title"
-                    className="text-lg font-extrabold uppercase tracking-wide text-white sm:text-xl"
+                    className="text-lg font-bold uppercase tracking-wide text-white sm:text-xl"
                   >
                     Register New Clinic
                   </h2>
@@ -2201,9 +2998,9 @@ function ClinicServices() {
                   />
                 </div>
 
-                <div className="border-t border-gray-100 pt-5 md:col-span-2">
+                <div className="border-t border-[#E0E0E0] pt-5 md:col-span-2">
                   <div className="mb-3">
-                    <h3 className="text-lg font-bold text-[#8f1d1d]">
+                    <h3 className="text-lg font-bold text-[#1A1A1A]">
                       Clinic Verification Document <span className="text-red-600">*</span>
                     </h3>
                     <p className="mt-1 text-sm leading-relaxed text-gray-500">
@@ -2214,13 +3011,13 @@ function ClinicServices() {
 
                   <label
                     htmlFor="proof_document"
-                    className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#e3a9a9] bg-[#fdf6f5] px-5 py-7 text-center transition ${
+                    className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#FF3D3D]/50 bg-[#FFF5F3] px-5 py-7 text-center transition ${
                       isSubmitting
                         ? "cursor-not-allowed opacity-60"
-                        : "cursor-pointer hover:border-[#e11d1d] hover:bg-[#fbeeed]"
+                        : "cursor-pointer hover:border-[#B22222] hover:bg-[#FFE4E1]"
                     }`}
                   >
-                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-[#e11d1d] shadow-sm">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-[#B22222] shadow-sm">
                       <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M12 16V4" />
                         <path d="m7 9 5-5 5 5" />
@@ -2228,7 +3025,7 @@ function ClinicServices() {
                       </svg>
                     </div>
 
-                    <span className="mt-4 text-base font-bold text-gray-800">
+                    <span className="mt-4 text-base font-semibold text-gray-800">
                       {proofFile ? "Choose a different file" : "Upload proof document"}
                     </span>
                     <span className="mt-2 text-sm text-gray-500">Click to browse files on your device</span>
@@ -2247,7 +3044,7 @@ function ClinicServices() {
                   </label>
 
                   {proofFile && (
-                    <div className="mt-4 overflow-hidden rounded-xl border border-gray-200 bg-white">
+                    <div className="mt-4 overflow-hidden rounded-xl border border-[#E0E0E0] bg-white">
                       {proofPreviewUrl && (
                         <div className="flex max-h-60 justify-center overflow-hidden bg-gray-50 p-3">
                           <img
@@ -2260,7 +3057,7 @@ function ClinicServices() {
 
                       <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex min-w-0 items-center gap-3">
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#fbeeed] text-sm font-bold text-[#8f1d1d]">
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#FFE4E1] text-sm font-bold text-[#B22222]">
                             {proofFile.type === "application/pdf" ? "PDF" : "IMG"}
                           </div>
                           <div className="min-w-0">
@@ -2301,12 +3098,12 @@ function ClinicServices() {
                   </p>
                 )}
 
-                <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-5 sm:flex-row sm:justify-end md:col-span-2">
+                <div className="flex flex-col-reverse gap-3 border-t border-[#E0E0E0] pt-5 sm:flex-row sm:justify-end md:col-span-2">
                   <button
                     type="button"
                     onClick={clearForm}
                     disabled={isSubmitting}
-                    className="rounded-full border border-gray-300 px-5 py-2.5 font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
+                    className="rounded-full border border-[#E0E0E0] px-5 py-2.5 font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
                   >
                     Clear Form
                   </button>
@@ -2315,7 +3112,7 @@ function ClinicServices() {
                     type="button"
                     onClick={closeAddClinicModal}
                     disabled={isSubmitting}
-                    className="rounded-full border border-[#8f1d1d] px-5 py-2.5 font-semibold text-[#8f1d1d] transition hover:bg-[#fbeeed] disabled:opacity-50"
+                    className="rounded-full border-2 border-[#1A1A1A] px-5 py-2.5 font-semibold text-[#1A1A1A] transition hover:bg-[#1A1A1A] hover:text-white disabled:opacity-50"
                   >
                     Cancel
                   </button>
@@ -2323,7 +3120,7 @@ function ClinicServices() {
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="rounded-full bg-[#e11d1d] px-6 py-2.5 font-semibold text-white shadow-sm transition hover:bg-[#b91515] focus:outline-none focus:ring-2 focus:ring-[#e11d1d]/40 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-6 py-2.5 font-semibold text-white shadow-sm transition hover:brightness-110 focus:outline-none focus:ring-4 focus:ring-[#FF3D3D]/30 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {isSubmitting ? "Submitting..." : "Submit Clinic Information"}
                   </button>
@@ -2340,7 +3137,7 @@ function ClinicServices() {
 function EmptyClinics({ searchTerm, onClear }) {
   return (
     <div className="mx-auto flex max-w-md flex-col items-center py-14 text-center">
-      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#f3e8e6] text-[#8f1d1d]">
+      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#FFE4E1] text-[#B22222]">
         <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M3 21h18" />
           <path d="M5 21V7l8-4v18" />
@@ -2348,7 +3145,7 @@ function EmptyClinics({ searchTerm, onClear }) {
         </svg>
       </div>
 
-      <h3 className="mt-4 text-lg font-bold text-gray-800">No clinics found.</h3>
+      <h3 className="mt-4 text-lg font-semibold text-gray-800">No clinics found.</h3>
 
       <p className="mt-2 text-sm leading-relaxed text-gray-500">
         {searchTerm.trim()
@@ -2360,7 +3157,7 @@ function EmptyClinics({ searchTerm, onClear }) {
         <button
           type="button"
           onClick={onClear}
-          className="mt-4 rounded-full bg-[#e11d1d] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#b91515]"
+          className="mt-4 rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-5 py-2 text-sm font-semibold text-white transition hover:brightness-110"
         >
           Clear Search
         </button>

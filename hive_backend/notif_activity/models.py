@@ -15,7 +15,10 @@ class Notification(models.Model):
         CLINIC_USER_DISAPPROVED = 'clinic_user_disapproved', 'Clinic User Disapproved'
         CLINIC_USER_VERIFIED    = 'clinic_user_verified', 'Clinic User Verified'
         CLINIC_REGISTRATION     = 'clinic_registration', 'New Clinic Registration Pending'
-        FLAGGED_CONTENT         = 'flagged_content', 'Flagged Community Content' 
+        FLAGGED_CONTENT         = 'flagged_content', 'Flagged Community Content'
+        
+        # Clinic Appointments
+        APPOINTMENT_BOOKED = 'appointment_booked', 'New Appointment Booked' 
 
         # Clinic Management
         CLINIC_UPDATE_APPROVED = 'clinic_update_approved', 'Clinic Update Approved'
@@ -45,8 +48,15 @@ class Notification(models.Model):
         FEEDBACK_SUBMITTED      = 'feedback_submitted', 'New Feedback Submitted'
         SUBMISSION_UPDATED      = 'submission_updated', 'Submission Updated'
 
-        # Official Posts
-        OFFICIAL_POST_UPDATED   = 'official_post_updated', 'Official Post Updated'
+            # Official Posts
+        OFFICIAL_POST_UPDATED = 'official_post_updated', 'Official Post Updated'
+
+        # Community Notifications
+        COMMUNITY_POST_CREATED = 'community_post_created', 'New Community Post'
+        COMMUNITY_POST_COMMENT = 'community_post_comment', 'New Comment on Your Post'
+        COMMUNITY_POST_LIKE = 'community_post_like', 'Your Post Was Liked'
+        COMMUNITY_COMMENT_REPLY = 'community_comment_reply', 'New Reply to Your Comment'
+        COMMUNITY_COMMENT_LIKE = 'community_comment_like', 'Your Comment Was Liked'
 
     notif_id        = models.AutoField(primary_key=True)
     notif_type      = models.CharField(max_length=50, choices=NotifType.choices)
@@ -113,3 +123,4 @@ class ActivityLog(models.Model):
         verbose_name_plural = "Activity Logs"
         ordering = ['-log_created_at']
         
+

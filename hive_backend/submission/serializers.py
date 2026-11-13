@@ -10,7 +10,7 @@ class DataRequestTypeSerializer(serializers.ModelSerializer):
 
 class DataRequestSerializer(serializers.ModelSerializer):
     req_responded_by = serializers.SerializerMethodField()
-    req_type_desc    = serializers.SerializerMethodField()
+    req_type_desc = serializers.SerializerMethodField()
 
     def get_req_responded_by(self, obj):
         return str(obj.req_responded_by) if obj.req_responded_by else None
@@ -19,10 +19,15 @@ class DataRequestSerializer(serializers.ModelSerializer):
         return obj.req_type.req_desc if obj.req_type else None
 
     class Meta:
-        model  = DataRequest
+        model = DataRequest
         fields = [
             "req_id",
+            "req_title",
+            "req_requested_data",
+            "req_location",
+            "req_date_coverage",
             "req_purpose",
+            "req_description",
             "req_email",
             "req_status",
             "req_created_at",
@@ -30,7 +35,7 @@ class DataRequestSerializer(serializers.ModelSerializer):
             "req_responded_by",
             "req_type_id",
             "req_type_desc",
-        ]
+        ] 
 
 
 class FeedbackSerializer(serializers.ModelSerializer):
