@@ -15,6 +15,8 @@ from .models import Assessment, PilotData, MlModel, Session
 from rule_based_feedback.models import Rule
 from rule_based_feedback.views import evaluate_rule
 
+from gameplay_data.views import HasGameKey
+
 BEHAVIORAL_VARIABLES = [
     'condom_refusals',
     'casual_encounters',
@@ -488,7 +490,7 @@ def predict_session(request):
 
 @api_view(['POST']) 
 @authentication_classes([])
-@permission_classes([AllowAny])
+@permission_classes([HasGameKey])
 def run_pipeline(request):
     """
         API endpoint that runs the full assessment pipeline in a single call.
