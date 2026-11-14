@@ -3,10 +3,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import dohPublicService from "../../services/public/dohPublicService.js";
 import submissionService from "../../services/admin/submissionService.js";
-
 import communityHero from "../../assets/pub-com 1st.png";
 import logoBg from "../../assets/new_logo.png";
 
+import PostDetailModal from "../../components/community/PostDetailModal";
+import PublicFooter from "../../components/public/PublicFooter";
 import RequestDataModal from "../../components/community/RequestDataModal";
 /*
   HIVe PALETTE
@@ -19,8 +20,8 @@ import RequestDataModal from "../../components/community/RequestDataModal";
   Lilita One -> headings (class f-head)   Fredoka -> body (class f-body)
 
   PAGE LAYOUT
-  1st section (hero):  [ Prevention Note | DOH Data ]  then a bar: [ logo | search | Request Data | Join Community (public) / New Post (community) ]
-  2nd section:         Community posts (+ New Post button under the feed)
+  1st section (hero):  [ Prevention Note | DOH Data ]  then a bar: [ logo | big search + Request Data | Join Community (public) / New Post (community) ]
+  2nd section:         Community posts (own scroll box) (+ New Post button under the feed)
   Last:                Footer
 */
 
@@ -64,6 +65,20 @@ const PAGE_CSS = `
 .note-scroll::-webkit-scrollbar{width:8px}
 .note-scroll::-webkit-scrollbar-track{background:#FFF1D0;border-radius:999px}
 .note-scroll::-webkit-scrollbar-thumb{background:#CA571F;border-radius:999px}
+
+/* horizontal scrollbar for post photos / videos */
+.media-scroll{scrollbar-width:thin;scrollbar-color:#CA571F #FFF1D0;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.media-scroll::-webkit-scrollbar{height:8px}
+.media-scroll::-webkit-scrollbar-track{background:#FFF1D0;border-radius:999px}
+.media-scroll::-webkit-scrollbar-thumb{background:#CA571F;border-radius:999px}
+.media-scroll::-webkit-scrollbar-thumb:hover{background:#B2200F}
+
+/* vertical scrollbar for the community feed */
+.feed-scroll{scrollbar-width:thin;scrollbar-color:#CA571F #FFF1D0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.feed-scroll::-webkit-scrollbar{width:10px}
+.feed-scroll::-webkit-scrollbar-track{background:#FFF1D0;border-radius:999px}
+.feed-scroll::-webkit-scrollbar-thumb{background:#CA571F;border-radius:999px;border:2px solid #FFF1D0}
+.feed-scroll::-webkit-scrollbar-thumb:hover{background:#B2200F}
 
 @media (prefers-reduced-motion:reduce){
   .reveal{opacity:1;transform:none;transition:none}
@@ -403,6 +418,84 @@ const Divider = () => (
 );
 
 /* ================================================================ */
+/* POST MEDIA                                                       */
+/*   Web (sm and up): wide banner, full width of the card           */
+/*   Mobile:          square tiles                                  */
+/*   Several files:   horizontal scroll strip                       */
+/*   Clicking a single image/video still opens the post pop-up      */
+/* ================================================================ */
+
+function MediaItem({ media }) {
+  if (media.media_type === "video") {
+    return (
+      <video
+        src={media.media_link}
+        controls
+        preload="metadata"
+        playsInline
+        onClick={(event) => event.stopPropagation()}
+        className="h-full w-full bg-black object-cover"
+      />
+    );
+  }
+
+  return (
+    <img
+      src={media.media_link}
+      alt="Post attachment"
+      loading="lazy"
+      draggable={false}
+      className="h-full w-full object-cover"
+    />
+  );
+}
+
+function PostMedia({ items }) {
+  if (!Array.isArray(items) || items.length === 0) return null;
+
+  const isSingle = items.length === 1;
+
+  /* ONE attachment: square on mobile, wide banner on web */
+  if (isSingle) {
+    const media = items[0];
+
+    return (
+      <div className="mt-4">
+        <div className="relative aspect-square w-full overflow-hidden rounded-xl border-2 border-white bg-[#481706]/10 shadow-md sm:aspect-auto sm:h-72 md:h-80">
+          <MediaItem media={media} />
+        </div>
+      </div>
+    );
+  }
+
+  /* SEVERAL attachments: scroll strip */
+  return (
+    <div className="mt-4">
+      <div
+        className="media-scroll flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3"
+        onClick={(event) => {
+          // Let the visitor scroll the strip without the post opening.
+          event.stopPropagation();
+        }}
+      >
+        {items.map((media, index) => (
+          <div
+            key={media.id ?? index}
+            className="relative aspect-square w-[80%] shrink-0 snap-start overflow-hidden rounded-xl border-2 border-white bg-[#481706]/10 shadow-md sm:aspect-auto sm:h-72 sm:w-[70%] md:h-80"
+          >
+            <MediaItem media={media} />
+          </div>
+        ))}
+      </div>
+
+      <p className="text-[11px] font-semibold text-[#5F2609]/70">
+        {items.length} attachments · scroll sideways to see all
+      </p>
+    </div>
+  );
+}
+
+/* ================================================================ */
 /* PAGE                                                             */
 /* ================================================================ */
 
@@ -454,6 +547,7 @@ function Community({ isPublic = false }) {
   const commentsRequestedRef = useRef(new Set());
 
   const [reportingPost, setReportingPost] = useState(null);
+  const [viewingPostId, setViewingPostId] = useState(null);
   const [reportReason, setReportReason] = useState("inappropriate");
   const [reportDetails, setReportDetails] = useState("");
   const [sendingReport, setSendingReport] = useState(false);
@@ -468,17 +562,9 @@ function Community({ isPublic = false }) {
   const [selectedRating, setSelectedRating] = useState(0);
 
   // Floating back-to-top button + chart bars animate in/out with scroll.
-  const [showTop, setShowTop] = useState(false);
   const [chartRef, chartInView] = useInView(0.25);
 
   const visiblePreventionPosts = preventionPosts.slice(0, 4);
-
-  useEffect(() => {
-    const onScroll = () => setShowTop(window.scrollY > 500);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
 
   const loadFeedback = async () => {
     try {
@@ -845,6 +931,26 @@ function Community({ isPublic = false }) {
     }
   };
 
+  const viewingPost = posts.find((p) => p.id === viewingPostId) || null;
+
+  const openPost = (postId) => {
+    setViewingPostId(postId);
+    setCommentDraft("");
+    setReplyToCommentId(null);
+    setReplyDraft("");
+
+    if (!commentsRequestedRef.current.has(postId)) {
+      commentsRequestedRef.current.add(postId);
+      fetchComments(postId);
+    }
+  };
+
+  const closePost = () => {
+    setViewingPostId(null);
+    setReplyToCommentId(null);
+    setReplyDraft("");
+  };
+
   const toggleComments = (postId) => {
     const willOpen = openCommentId !== postId;
 
@@ -867,8 +973,6 @@ function Community({ isPublic = false }) {
       const response = await axios.get(communityCommentsUrl(postId), {
         withCredentials: true,
       });
-
-      console.log(`Comments response for post ${postId}:`, response.data);
 
       const data = Array.isArray(response.data?.comments)
         ? response.data.comments
@@ -915,12 +1019,6 @@ function Community({ isPublic = false }) {
 
       const url = communityCommentsUrl(postId);
 
-      console.log("Submitting comment to:", url);
-      console.log("Comment data:", {
-        text,
-        is_anonymous: true,
-      });
-
       const response = await axios.post(
         url,
         {
@@ -931,9 +1029,6 @@ function Community({ isPublic = false }) {
           withCredentials: true,
         }
       );
-
-      console.log("Comment save response:", response.status);
-      console.log("Saved comment data:", response.data);
 
       const savedComment = response.data.comment || response.data;
 
@@ -1283,7 +1378,7 @@ function Community({ isPublic = false }) {
   /* ================================================================ */
 
   return (
-    <div className="f-body -mt-5 w-full overflow-x-hidden bg-[#EFD8A5] text-[#481706]">
+    <div className="f-body -mt-5 w-full max-w-full overflow-x-clip bg-[#EFD8A5] text-[#481706]">
       <style>{FONT_IMPORT}</style>
       <style>{PAGE_CSS}</style>
 
@@ -1302,18 +1397,14 @@ function Community({ isPublic = false }) {
         <div className="absolute inset-0 bg-gradient-to-b from-[#481706]/55 via-[#481706]/25 to-[#481706]/70" />
 
         <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-[1760px] flex-col px-4 pb-6 pt-10 sm:px-6 lg:px-8 lg:pb-8">
-          {/* HERO HEADING */}
-          <h1
-            className="f-head hive-rise text-center text-4xl leading-tight text-white sm:text-6xl lg:text-7xl"
-            style={{
-              WebkitTextStroke: "2px #B2200F",
-              paintOrder: "stroke fill",
-              textShadow: "0 6px 0 #481706",
-              animationDelay: "100ms",
-            }}
-          >
-            CONNECT. LEARN. SUPPORT.
-          </h1>
+          {/* HERO HEADING: hidden on screen (kept for accessibility/SEO).
+              The spacer below keeps the prevention note and the graph in the
+              exact same position, so they never slide under the navbar. */}
+          <h1 className="sr-only">Connect. Learn. Support.</h1>
+          <div
+            aria-hidden="true"
+            className="h-12 shrink-0 sm:h-[84px] lg:h-[100px]"
+          />
 
           {/* 2 COLUMNS */}
           <div className="mt-8 grid flex-1 grid-cols-1 items-stretch gap-6 lg:mt-10 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-6">
@@ -1347,7 +1438,7 @@ function Community({ isPublic = false }) {
                 </div>
 
                 {/* scrollable body */}
-                <div className="note-scroll flex-1 space-y-4 overflow-y-auto px-5 py-5">
+                <div className="note-scroll max-h-[560px] flex-1 space-y-4 overflow-y-auto px-5 py-5 lg:max-h-none">
                   {isLoadingPrevention ? (
                     <div className="flex flex-col items-center gap-3 py-10 text-center">
                       <span className="h-9 w-9 animate-spin rounded-full border-4 border-[#EFD8A5] border-t-[#B2200F]" />
@@ -1450,35 +1541,38 @@ function Community({ isPublic = false }) {
             >
               <div className="flex flex-1 flex-col overflow-hidden rounded-[26px] border-[3px] border-[#F7CA60] bg-white shadow-[0_10px_0_rgba(72,23,6,0.45),0_24px_40px_rgba(0,0,0,0.35)]">
                 {/* header ribbon */}
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#B2200F] via-[#CA571F] to-[#E28D26] px-5 py-3">
-                  <p className="f-head text-lg text-white sm:text-xl">
+                <div className="flex flex-col gap-1 bg-gradient-to-r from-[#B2200F] via-[#CA571F] to-[#E28D26] px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:px-5">
+                  <p className="f-head text-base text-white sm:text-xl">
                     DOH HIV/AIDS statistics
                   </p>
 
-                  <p className="text-xs font-medium italic text-white/90">
+                  <p className="text-[11px] font-medium italic leading-snug text-white/90 sm:text-xs">
                     From DOH Regional Epidemiology &amp; Surveillance Unit
                   </p>
                 </div>
 
-                <div ref={chartRef} className="flex flex-1 flex-col px-4 py-4 sm:px-5">
+                <div
+                  ref={chartRef}
+                  className="flex flex-1 flex-col px-3 py-4 sm:px-5"
+                >
                   <div className="text-center">
-                    <h3 className="f-head text-lg leading-snug text-[#B2200F] sm:text-xl">
+                    <h3 className="f-head text-base leading-snug text-[#B2200F] sm:text-xl">
                       {dohTitle}
                     </h3>
 
-                    <p className="mt-1 text-xs font-medium text-[#5F2609] sm:text-sm">
+                    <p className="mt-1 text-[11px] font-medium text-[#5F2609] sm:text-sm">
                       {dohDateRange}
                     </p>
                   </div>
 
                   <div className="mt-4 flex flex-1 flex-col">
                     {isLoadingDohData ? (
-                      <div className="flex h-[300px] flex-1 items-center justify-center text-sm font-medium text-[#5F2609]">
+                      <div className="flex h-[240px] flex-1 items-center justify-center text-sm font-medium text-[#5F2609] sm:h-[300px]">
                         <span className="mr-3 h-6 w-6 animate-spin rounded-full border-4 border-[#EFD8A5] border-t-[#B2200F]" />
                         Loading latest DOH statistics...
                       </div>
                     ) : dohDataError && graphBars.length === 0 ? (
-                      <div className="flex h-[300px] flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
+                      <div className="flex h-[240px] flex-1 flex-col items-center justify-center gap-3 px-4 text-center sm:h-[300px]">
                         <p className="text-sm font-semibold text-[#B2200F]">
                           {dohDataError}
                         </p>
@@ -1491,7 +1585,7 @@ function Community({ isPublic = false }) {
                         </button>
                       </div>
                     ) : graphBars.length === 0 ? (
-                      <div className="flex h-[300px] flex-1 items-center justify-center text-sm text-[#5F2609]">
+                      <div className="flex h-[240px] flex-1 items-center justify-center px-4 text-center text-sm text-[#5F2609] sm:h-[300px]">
                         No published age-group statistics are available.
                       </div>
                     ) : (
@@ -1503,85 +1597,114 @@ function Community({ isPublic = false }) {
                           </div>
                         </div>
 
-                        {/* GRAPH: fixed Admin Y-axis scale */}
-                        <div className="relative h-[300px] w-full flex-1 sm:h-[330px]">
-                          <div className="absolute inset-x-0 bottom-10 top-2 flex flex-col justify-between">
-                            {GRAPH_TICKS.map((tick) => (
-                              <div
-                                key={tick}
-                                className="flex min-h-0 w-full items-center gap-2"
-                              >
-                                <span className="w-10 shrink-0 text-right text-[10px] font-medium tabular-nums text-[#666] sm:w-12 sm:text-xs">
+                        {/* GRAPH: fixed Admin Y-axis scale (responsive) */}
+                        <div className="flex h-[260px] w-full flex-none sm:h-[340px] sm:flex-1">
+                          {/* Y-axis numbers (placed by % so they match the grid lines) */}
+                          <div className="relative w-9 shrink-0 sm:w-12">
+                            <div className="absolute inset-x-0 bottom-9 top-2">
+                              {GRAPH_TICKS.map((tick) => (
+                                <span
+                                  key={tick}
+                                  className="absolute right-1.5 translate-y-1/2 text-[10px] font-medium leading-none tabular-nums text-[#666] sm:right-2 sm:text-xs"
+                                  style={{
+                                    bottom: `${(tick / GRAPH_MAX_VALUE) * 100}%`,
+                                  }}
+                                >
                                   {tick.toLocaleString()}
                                 </span>
-
-                                <div className="h-px min-w-0 flex-1 bg-[#EFD8A5]" />
-                              </div>
-                            ))}
+                              ))}
+                            </div>
                           </div>
 
-                          <div className="absolute bottom-6 left-12 right-1 top-2 flex items-stretch justify-between gap-1 sm:left-14 sm:right-2 sm:gap-3">
-                            {graphBars.map((bar, index) => (
-                              <div
-                                key={`${bar.label}-${index}`}
-                                className="group flex h-full min-w-0 flex-1 flex-col items-center"
-                              >
-                                <div className="flex min-h-0 w-full flex-1 items-end justify-center gap-1 sm:gap-2">
-                                  {/* bars grow in when the chart is on screen and shrink out when it leaves */}
-                                  <div
-                                    className="w-full max-w-[34px] origin-bottom rounded-t-[3px] transition-all duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:brightness-110"
-                                    style={{
-                                      height:
-                                        chartInView && bar.female > 0
-                                          ? `${Math.min(
-                                              100,
-                                              (bar.female / GRAPH_MAX_VALUE) *
-                                                100
-                                            )}%`
-                                          : "0%",
-                                      transitionDelay: chartInView
-                                        ? `${index * 70}ms`
-                                        : "0ms",
-                                      backgroundColor: FEMALE_COLOR,
-                                    }}
-                                    title={`Female ${bar.label}: ${bar.female.toLocaleString()}`}
-                                    aria-label={`Female ${bar.label}: ${bar.female.toLocaleString()}`}
-                                  />
+                          {/* PLOT AREA */}
+                          <div className="relative min-w-0 flex-1">
+                            {/* grid lines: the 0 line is the exact bottom of every bar */}
+                            <div className="absolute inset-x-0 bottom-9 top-2">
+                              {GRAPH_TICKS.map((tick) => (
+                                <div
+                                  key={tick}
+                                  className={`absolute inset-x-0 h-px translate-y-1/2 ${
+                                    tick === 0 ? "bg-[#CBB27A]" : "bg-[#EFD8A5]"
+                                  }`}
+                                  style={{
+                                    bottom: `${(tick / GRAPH_MAX_VALUE) * 100}%`,
+                                  }}
+                                />
+                              ))}
+                            </div>
 
-                                  <div
-                                    className="w-full max-w-[34px] origin-bottom rounded-t-[3px] transition-all duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:brightness-110"
-                                    style={{
-                                      height:
-                                        chartInView && bar.male > 0
-                                          ? `${Math.min(
-                                              100,
-                                              (bar.male / GRAPH_MAX_VALUE) *
-                                                100
-                                            )}%`
-                                          : "0%",
-                                      transitionDelay: chartInView
-                                        ? `${index * 70 + 60}ms`
-                                        : "0ms",
-                                      backgroundColor: MALE_COLOR,
-                                    }}
-                                    title={`Male ${bar.label}: ${bar.male.toLocaleString()}`}
-                                    aria-label={`Male ${bar.label}: ${bar.male.toLocaleString()}`}
-                                  />
-                                </div>
-
-                                <span
-                                  className="mt-2 w-full shrink-0 overflow-hidden text-ellipsis whitespace-nowrap text-center text-[9px] font-medium text-[#555] sm:text-[11px]"
-                                  title={bar.label}
+                            {/* bars + age labels (labels are 36px tall = grid's bottom-9) */}
+                            <div className="absolute inset-x-0 bottom-0 top-2 flex items-stretch justify-between gap-1 px-1 sm:gap-3 sm:px-2">
+                              {graphBars.map((bar, index) => (
+                                <div
+                                  key={`${bar.label}-${index}`}
+                                  className="group flex h-full min-w-0 flex-1 flex-col items-center"
                                 >
-                                  {bar.label}
-                                </span>
-                              </div>
-                            ))}
+                                  <div className="flex min-h-0 w-full flex-1 items-end justify-center gap-0.5 sm:gap-1.5">
+                                    {/* bars grow in when the chart is on screen and shrink out when it leaves */}
+                                    <div
+                                      className="w-full max-w-[14px] origin-bottom rounded-t-[4px] transition-all duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:brightness-110 min-[400px]:max-w-[18px] sm:max-w-[34px] lg:max-w-[46px]"
+                                      style={{
+                                        height:
+                                          chartInView && bar.female > 0
+                                            ? `${Math.min(
+                                                100,
+                                                (bar.female / GRAPH_MAX_VALUE) *
+                                                  100
+                                              )}%`
+                                            : "0%",
+                                        minHeight:
+                                          chartInView && bar.female > 0
+                                            ? "3px"
+                                            : "0px",
+                                        transitionDelay: chartInView
+                                          ? `${index * 70}ms`
+                                          : "0ms",
+                                        backgroundColor: FEMALE_COLOR,
+                                      }}
+                                      title={`Female ${bar.label}: ${bar.female.toLocaleString()}`}
+                                      aria-label={`Female ${bar.label}: ${bar.female.toLocaleString()}`}
+                                    />
+
+                                    <div
+                                      className="w-full max-w-[14px] origin-bottom rounded-t-[4px] transition-all duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:brightness-110 min-[400px]:max-w-[18px] sm:max-w-[34px] lg:max-w-[46px]"
+                                      style={{
+                                        height:
+                                          chartInView && bar.male > 0
+                                            ? `${Math.min(
+                                                100,
+                                                (bar.male / GRAPH_MAX_VALUE) *
+                                                  100
+                                              )}%`
+                                            : "0%",
+                                        minHeight:
+                                          chartInView && bar.male > 0
+                                            ? "3px"
+                                            : "0px",
+                                        transitionDelay: chartInView
+                                          ? `${index * 70 + 60}ms`
+                                          : "0ms",
+                                        backgroundColor: MALE_COLOR,
+                                      }}
+                                      title={`Male ${bar.label}: ${bar.male.toLocaleString()}`}
+                                      aria-label={`Male ${bar.label}: ${bar.male.toLocaleString()}`}
+                                    />
+                                  </div>
+
+                                  <span
+                                    className="flex h-9 w-full shrink-0 items-center justify-center break-words text-center text-[9px] font-semibold leading-tight text-[#555] sm:text-[11px] lg:text-xs"
+                                    title={bar.label}
+                                  >
+                                    {bar.label}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
                           </div>
                         </div>
 
                         {/* LEGEND */}
-                        <div className="mt-4 flex w-full items-center justify-center gap-8 border-t border-[#EFD8A5] pt-3 text-xs font-semibold text-[#481706] sm:gap-10 sm:text-sm">
+                        <div className="mt-3 flex w-full items-center justify-center gap-6 border-t border-[#EFD8A5] pt-3 text-xs font-semibold text-[#481706] sm:mt-4 sm:gap-10 sm:text-sm">
                           <span className="inline-flex items-center gap-2">
                             <span
                               className="h-3 w-3 shrink-0 rounded-sm"
@@ -1597,6 +1720,38 @@ function Community({ isPublic = false }) {
                             />
                             Male
                           </span>
+                        </div>
+
+                        {/* MOBILE-ONLY NUMBERS (hover tooltips do not work on touch screens) */}
+                        <div className="mt-3 overflow-hidden rounded-xl border border-[#EFD8A5] sm:hidden">
+                          <div className="grid grid-cols-[1.2fr_1fr_1fr] bg-[#FFF8E6] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-[#5F2609]">
+                            <span>Age group</span>
+                            <span className="text-right">Female</span>
+                            <span className="text-right">Male</span>
+                          </div>
+
+                          {graphBars.map((bar, index) => (
+                            <div
+                              key={`row-${bar.label}-${index}`}
+                              className="grid grid-cols-[1.2fr_1fr_1fr] border-t border-[#EFD8A5] px-3 py-1.5 text-xs text-[#481706]"
+                            >
+                              <span className="min-w-0 break-words font-semibold">
+                                {bar.label}
+                              </span>
+                              <span
+                                className="text-right font-medium tabular-nums"
+                                style={{ color: FEMALE_COLOR }}
+                              >
+                                {bar.female.toLocaleString()}
+                              </span>
+                              <span
+                                className="text-right font-medium tabular-nums"
+                                style={{ color: MALE_COLOR }}
+                              >
+                                {bar.male.toLocaleString()}
+                              </span>
+                            </div>
+                          ))}
                         </div>
                       </div>
                     )}
@@ -1620,15 +1775,15 @@ function Community({ isPublic = false }) {
             </div>
           </div>
 
-          {/* BOTTOM BANNER (search + logo) */}
+          {/* BOTTOM BANNER (logo + big search + actions) */}
           <div
             className="hive-rise mt-8"
             style={{ animationDelay: "560ms" }}
           >
-            <div className="rounded-[28px] border-2 border-[#F7CA60] bg-gradient-to-r from-[#481706] via-[#5F2609] to-[#B2200F] px-4 py-3 shadow-[0_12px_30px_rgba(0,0,0,0.45)] sm:px-6 sm:py-4">
-              <div className="flex flex-col items-center gap-3 lg:flex-row lg:gap-5">
-                {/* LOGO: no white box / no padding, scaled up to fill the space */}
-                <div className="flex h-16 w-28 shrink-0 items-center justify-center sm:h-[76px] sm:w-32">
+            <div className="rounded-[28px] border-2 border-[#F7CA60] bg-gradient-to-r from-[#481706] via-[#5F2609] to-[#B2200F] px-4 py-4 shadow-[0_12px_30px_rgba(0,0,0,0.45)] sm:px-6 sm:py-5 lg:px-8">
+              <div className="flex flex-col items-center gap-4 lg:flex-row lg:gap-8">
+                {/* LOGO */}
+                <div className="flex h-16 w-28 shrink-0 items-center justify-center sm:h-[84px] sm:w-36 lg:h-[96px] lg:w-40">
                   <img
                     src={logoBg}
                     alt="HIVe logo"
@@ -1636,47 +1791,73 @@ function Community({ isPublic = false }) {
                   />
                 </div>
 
-                <input
-                  type="search"
-                  value={searchTerm}
-                  onChange={(event) => setSearchTerm(event.target.value)}
-                  placeholder="What's on your mind? Search community posts. Share your experiences........"
-                  aria-label="Search community posts"
-                  className="h-12 w-full min-w-0 flex-1 rounded-full border-2 border-[#EFAD32] bg-[#FFF8E6] px-5 text-sm text-[#481706] outline-none transition placeholder:text-[#5F2609]/60 focus:border-[#F7CA60] focus:ring-2 focus:ring-[#F7CA60]/70"
-                />
+                {/* SEARCH (big) + ACTION BUTTONS underneath */}
+                <div className="flex w-full min-w-0 flex-1 flex-col gap-3 xl:flex-row xl:items-center xl:gap-4">
+                  <div className="relative w-full xl:min-w-0 xl:flex-1">
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#CA571F] sm:left-5"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="h-5 w-5 sm:h-6 sm:w-6"
+                      >
+                        <circle cx="11" cy="11" r="7" />
+                        <path d="m20 20-3.5-3.5" />
+                      </svg>
+                    </span>
 
-                <div className="flex w-full shrink-0 flex-col gap-3 sm:flex-row lg:w-auto">
-                  {/* Request data: same line as the search bar */}
-                  <button
-                    type="button"
-                    onClick={() => setIsDataRequestOpen(true)}
-                    className={`f-head relative inline-flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-6 text-base text-white shadow-[0_5px_0_#2a0d04] hive-shine sm:w-auto ${POP}`}
-                  >
-                    <span aria-hidden="true">📩</span>
-                    <span className="whitespace-nowrap">Request Data from DOH</span>
-                  </button>
+                    <input
+                      type="search"
+                      value={searchTerm}
+                      onChange={(event) => setSearchTerm(event.target.value)}
+                      placeholder="What's on your mind? Search community posts..."
+                      aria-label="Search community posts"
+                      className="h-12 w-full min-w-0 rounded-full border-2 border-[#EFAD32] bg-[#FFF8E6] pl-12 pr-5 text-sm font-medium text-[#481706] shadow-inner outline-none transition placeholder:text-[#5F2609]/60 focus:border-[#F7CA60] focus:ring-4 focus:ring-[#F7CA60]/60 sm:h-14 sm:pl-14 sm:text-base lg:h-16 lg:text-lg"
+                    />
+                  </div>
 
-                  {isPublic ? (
+                  <div className="flex w-full flex-col gap-3 sm:flex-row sm:justify-end xl:w-auto xl:shrink-0">
+                    {/* Request data */}
                     <button
                       type="button"
-                      onClick={() =>
-                        window.dispatchEvent(
-                          new Event("hive:open-public-login")
-                        )
-                      }
-                      className={`f-head relative h-12 w-full shrink-0 overflow-hidden rounded-full border-2 border-white bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-8 text-base uppercase tracking-wide text-white shadow-[0_5px_0_#481706] hive-shine sm:w-auto ${POP}`}
+                      onClick={() => setIsDataRequestOpen(true)}
+                      className={`f-head relative inline-flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-6 text-base xl:h-16 xl:px-8 xl:text-lg text-white shadow-[0_5px_0_#2a0d04] hive-shine sm:w-auto ${POP}`}
                     >
-                      Join Community
+                      <span aria-hidden="true">📩</span>
+                      <span className="whitespace-nowrap">
+                        Request Data from DOH
+                      </span>
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={openNewPost}
-                      className={`f-head relative h-12 w-full shrink-0 overflow-hidden rounded-full border-2 border-white bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-8 text-base uppercase tracking-wide text-white shadow-[0_5px_0_#481706] hive-shine sm:w-auto ${POP}`}
-                    >
-                      + New Post
-                    </button>
-                  )}
+
+                    {isPublic ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          window.dispatchEvent(
+                            new Event("hive:open-public-login")
+                          )
+                        }
+                        className={`f-head relative h-12 w-full shrink-0 overflow-hidden rounded-full border-2 border-white bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-8 text-base xl:h-16 xl:text-lg uppercase tracking-wide text-white shadow-[0_5px_0_#481706] hive-shine sm:w-auto ${POP}`}
+                      >
+                        Join Community
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={openNewPost}
+                        className={`f-head relative h-12 w-full shrink-0 overflow-hidden rounded-full border-2 border-white bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-8 text-base xl:h-16 xl:text-lg uppercase tracking-wide text-white shadow-[0_5px_0_#481706] hive-shine sm:w-auto ${POP}`}
+                      >
+                        + New Post
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1692,7 +1873,7 @@ function Community({ isPublic = false }) {
       <section className="bg-gradient-to-b from-[#EFD8A5] to-[#F7CA60]/50 px-4 py-10 sm:px-6 lg:px-10 lg:py-14">
         <div className="mx-auto grid w-full max-w-[1600px] gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
           {/* LEFT: POSTS FEED */}
-          <Reveal variant="left">
+          <Reveal variant="left" className="min-w-0">
             <div className="rounded-[26px] border-4 border-white bg-gradient-to-b from-[#FFF8E8] to-[#FFF1D0] p-4 shadow-[0_10px_0_rgba(72,23,6,0.3)] sm:p-5">
               {/* Feed header (centered) */}
               <div className="mb-4 border-b-2 border-dashed border-[#EFAD32]/60 pb-4 text-center">
@@ -1740,8 +1921,8 @@ function Community({ isPublic = false }) {
                 </p>
               )}
 
-              {/* Posts */}
-              <div className="mt-5 space-y-5">
+              {/* Posts: the feed scrolls on its own */}
+              <div className="feed-scroll mt-5 max-h-[75vh] space-y-5 overflow-y-auto overflow-x-hidden px-1 pb-3 pr-2 sm:max-h-[78vh] lg:max-h-[calc(100vh-9rem)]">
                 {isLoadingPosts ? (
                   <div className="py-10 text-center">
                     <div className="mx-auto mb-3 h-9 w-9 animate-spin rounded-full border-4 border-[#EFD8A5] border-t-[#B2200F]" />
@@ -1800,9 +1981,13 @@ function Community({ isPublic = false }) {
                         <article
                           className={`group overflow-hidden rounded-[22px] border-2 border-[#CA571F]/30 shadow-[0_6px_0_rgba(72,23,6,0.15)] hover:border-[#CA571F]/70 hover:shadow-[0_10px_0_rgba(72,23,6,0.2)] ${LIFT} ${style.card}`}
                         >
-                          <div className="px-5 pb-3 pt-4">
+                          {/* Clicking the card opens the post pop-up */}
+                          <div
+                            className="cursor-pointer px-5 pb-3 pt-4"
+                            onClick={() => openPost(post.id)}
+                          >
                             <div className="flex items-start justify-between gap-3">
-                              <div className="flex items-center gap-3">
+                              <div className="flex min-w-0 items-center gap-3">
                                 <span
                                   className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-base font-bold text-white shadow-md transition-transform duration-300 group-hover:rotate-6 group-hover:scale-110 ${style.avatar}`}
                                   aria-hidden="true"
@@ -1810,8 +1995,8 @@ function Community({ isPublic = false }) {
                                   {authorName.charAt(0).toUpperCase()}
                                 </span>
 
-                                <div className="flex flex-col leading-tight">
-                                  <span className="text-sm font-bold text-[#481706]">
+                                <div className="flex min-w-0 flex-col leading-tight">
+                                  <span className="truncate text-sm font-bold text-[#481706]">
                                     {authorName}
                                   </span>
 
@@ -1836,40 +2021,8 @@ function Community({ isPublic = false }) {
                               {post.content}
                             </p>
 
-                            {Array.isArray(post.media_items) &&
-                              post.media_items.length > 0 && (
-                                <div
-                                  className={`mt-4 grid gap-2 ${
-                                    post.media_items.length === 1
-                                      ? "grid-cols-1"
-                                      : "grid-cols-2"
-                                  }`}
-                                >
-                                  {post.media_items.map((media) =>
-                                    media.media_type === "video" ? (
-                                      <video
-                                        key={media.id}
-                                        src={media.media_link}
-                                        controls
-                                        preload="metadata"
-                                        className="h-52 w-full rounded-xl border-2 border-white bg-black object-cover shadow-md"
-                                      />
-                                    ) : (
-                                      <div
-                                        key={media.id}
-                                        className="overflow-hidden rounded-xl border-2 border-white shadow-md"
-                                      >
-                                        <img
-                                          src={media.media_link}
-                                          alt="Post attachment"
-                                          loading="lazy"
-                                          className="h-52 w-full object-cover transition-transform duration-700 hover:scale-110"
-                                        />
-                                      </div>
-                                    )
-                                  )}
-                                </div>
-                              )}
+                            {/* PHOTOS / VIDEOS: wide on web, square on mobile */}
+                            <PostMedia items={post.media_items} />
                           </div>
 
                           {/* ACTION BAR */}
@@ -1902,7 +2055,7 @@ function Community({ isPublic = false }) {
 
                             <button
                               type="button"
-                              onClick={() => toggleComments(post.id)}
+                              onClick={() => openPost(post.id)}
                               aria-expanded={isCommentOpen}
                               className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-110 active:scale-90 ${
                                 isCommentOpen
@@ -2188,7 +2341,7 @@ function Community({ isPublic = false }) {
           </Reveal>
 
           {/* RIGHT: FEEDBACK + NEWS */}
-          <aside className="space-y-5">
+          <aside className="min-w-0 space-y-5">
             {/* Game feedback */}
             <Reveal variant="right" delay={80}>
               <div
@@ -2722,111 +2875,40 @@ function Community({ isPublic = false }) {
         onClose={() => setIsDataRequestOpen(false)}
       />
 
-      {/* ================================================================ */}
-      {/* LAST: FOOTER (same as PublicHome)                                */}
-      {/* ================================================================ */}
-      <footer className="f-body relative w-full bg-gradient-to-r from-[#2a0d04] via-[#3a1205] to-[#481706] text-white">
-        {/* gold accent stripe, same colors as the navbar */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#EFAD32] via-[#E28D26] to-[#E60002]" />
+      {/* ================= POST DETAIL MODAL ================= */}
+      {viewingPost && (
+        <PostDetailModal
+          post={viewingPost}
+          style={categoryStyles[viewingPost.category] || categoryStyles.Others}
+          authorName={viewingPost.author_display || "Community Member"}
+          timeAgo={timeAgo}
+          isPublic={isPublic}
+          isLiked={Boolean(viewingPost.user_reacted)}
+          likeCount={viewingPost.likes_count || 0}
+          onLike={toggleLike}
+          onReport={() => {
+            setReportingPost(viewingPost);
+            setReportReason("inappropriate");
+            setReportDetails("");
+            setReportMessage("");
+          }}
+          onClose={closePost}
+          comments={commentsByPost[viewingPost.id] || []}
+          loadingComments={Boolean(loadingComments[viewingPost.id])}
+          commentDraft={commentDraft}
+          setCommentDraft={setCommentDraft}
+          sendingComment={sendingComment}
+          onSubmitComment={submitComment}
+          replyToCommentId={replyToCommentId}
+          setReplyToCommentId={setReplyToCommentId}
+          replyDraft={replyDraft}
+          setReplyDraft={setReplyDraft}
+          sendingReply={sendingReply}
+          onSubmitReply={submitReply}
+        />
+      )}
 
-        <div className="mx-auto w-full max-w-[1600px] px-6 py-12 sm:px-8 lg:px-12">
-          <div className="grid grid-cols-1 gap-12 lg:grid-cols-4">
-            <div className="space-y-6">
-              <div
-                className="flex h-16 w-[190px] items-center bg-gradient-to-r from-[#EFAD32] to-[#E28D26] pl-4"
-                style={{ clipPath: "polygon(0 0, 100% 0, 84% 100%, 0 100%)" }}
-              >
-                <img
-                  src={logoBg}
-                  alt="HIVe"
-                  className="h-14 w-auto object-contain"
-                />
-              </div>
-
-              <p className="max-w-[340px] text-base leading-relaxed text-white/80">
-                An HIV awareness and behavioral analytics platform powered by
-                a mobile game and AI promoting education without stigma.
-              </p>
-            </div>
-
-            <div className="lg:col-span-3">
-              <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
-                <div>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">
-                    Platform
-                  </h4>
-                  <ul className="space-y-2 text-base font-medium text-white">
-                    {platformLinks.map((l) => (
-                      <li key={l.to}>
-                        <Link
-                          to={l.to}
-                          className="inline-block transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                        >
-                          {l.label}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">
-                    Resources
-                  </h4>
-                  <ul className="space-y-2 text-base font-medium text-white/80">
-                    {["FAQ", "Data Transparency", "Accessibility"].map((t) => (
-                      <li
-                        key={t}
-                        className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                      >
-                        {t}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">
-                    Legal
-                  </h4>
-                  <ul className="space-y-2 text-base font-medium text-white/80">
-                    {["Privacy Policy", "Terms of Service", "Contact"].map(
-                      (t) => (
-                        <li
-                          key={t}
-                          className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                        >
-                          {t}
-                        </li>
-                      )
-                    )}
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="border-t border-[#E28D26]/30 bg-[#1a0803] py-4">
-          <div className="mx-auto w-full max-w-[1600px] px-6 text-sm text-white/60 sm:px-8 lg:px-12">
-            © 2026 HIVe. All rights reserved.
-          </div>
-        </div>
-      </footer>
-
-      {/* FLOATING BACK TO TOP BUTTON */}
-      <button
-        type="button"
-        aria-label="Back to top"
-        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        className={`f-head fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full border-4 border-[#F7CA60] bg-gradient-to-br from-[#F7CA60] to-[#EFAD32] text-3xl text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.4)] sm:bottom-8 sm:right-8 sm:h-16 sm:w-16 sm:text-4xl ${POP} ${
-          showTop
-            ? "translate-y-0 opacity-100"
-            : "pointer-events-none translate-y-6 opacity-0"
-        }`}
-      >
-        ↑
-      </button>
+      <PublicFooter />
     </div>
   );
 }

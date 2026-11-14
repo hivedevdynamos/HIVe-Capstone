@@ -1,9 +1,6 @@
 from django.db import models
 from auth_system.models import UserProfile
 from django.utils.text import slugify
-
-
-
         
 class OfficialPostSection(models.Model):
     STATUS_CHOICES = [

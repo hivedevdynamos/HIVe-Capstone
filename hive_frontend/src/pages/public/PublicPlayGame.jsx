@@ -8,6 +8,7 @@ import logoBg from "../../assets/new_logo.png";
 import park1 from "../../assets/park1.png"; // Gameplay & Features background
 import virusImg from "../../assets/learn-virus.png"; // floating virus decoration
 import hivLogo from "../../assets/real_HIV_logo.png"; // floating HIV logo
+import PublicFooter from "../../components/public/PublicFooter";
 
 // ---- PLACEHOLDER IMAGES: replace with your 6 real location screenshots later ----
 import screen1 from "../../assets/game1.png";
@@ -209,13 +210,6 @@ const virusSpots = [
   { pos: "right-[18%] top-[4%] hidden md:block", size: "w-8 sm:w-10", delay: "1.5s", dur: "10s", o: 0.65 },
 ];
 
-const stats = [
-  { value: "12.5k+", label: "Active users" },
-  { value: "4.8", label: "Rating" },
-  { value: "6", label: "Locations" },
-  { value: "100%", label: "Free to play" },
-];
-
 const platformLinks = [
   { to: "/", label: "Home" },
   { to: "/public-community", label: "Community" },
@@ -375,7 +369,7 @@ const PhoneShowcase = () => {
     { t: "Myths vs. facts", s: "Clear, simple answers" },
   ];
   return (
-    <div className="relative mx-auto w-[250px] sm:w-[280px]">
+    <div className="relative mx-auto w-[250px] sm:w-[260px] lg:w-[230px] xl:w-[250px]">
       <div className="hive-float relative">
         {/* phone frame */}
         <div className="rounded-[2.6rem] border-[8px] border-[#E28D26] bg-[#481706] p-1 shadow-[0_24px_40px_rgba(72,23,6,0.45)]">
@@ -429,7 +423,7 @@ const PhoneShowcase = () => {
       <PhoneChip label="No stigma" dot="#EFAD32" className="-left-1 bottom-[16%] sm:-left-8" delay="1.8s" />
 
       {/* folder */}
-      <svg viewBox="0 0 120 90" className="hive-drift absolute -bottom-4 -right-2 z-30 w-24 drop-shadow-[0_8px_10px_rgba(72,23,6,0.35)] sm:-right-8 sm:w-32" aria-hidden="true">
+      <svg viewBox="0 0 120 90" className="hive-drift absolute -bottom-4 -right-2 z-30 w-24 drop-shadow-[0_8px_10px_rgba(72,23,6,0.35)] sm:-right-8 sm:w-32 lg:w-28" aria-hidden="true">
         <rect x="14" y="8" width="70" height="40" rx="4" fill="#FFF8E6" stroke="#EFD8A5" />
         <path d="M24 20h40M24 28h40" stroke="#E28D26" strokeWidth="3" strokeLinecap="round" />
         <path d="M4 30a6 6 0 0 1 6-6h28l8 8h60a6 6 0 0 1 6 6v40a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill="#F7CA60" />
@@ -502,11 +496,8 @@ const LocationModal = ({ loc, onClose }) => {
 
 /* ---------- PAGE ---------- */
 const PublicPlayGame = () => {
-  const [feedback, setFeedback] = useState("");
-  const [sent, setSent] = useState(false);
   const [start, setStart] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [showTop, setShowTop] = useState(false);
   const [selected, setSelected] = useState(null);
 
   const visible = useVisibleCount();
@@ -519,13 +510,6 @@ const PublicPlayGame = () => {
 
   useEffect(() => {
     document.title = "Play Game | HIVe";
-  }, []);
-
-  useEffect(() => {
-    const onScroll = () => setShowTop(window.scrollY > 500);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   // Auto-play, paused on hover/focus or while the modal is open
@@ -545,17 +529,8 @@ const PublicPlayGame = () => {
     if (e.key === "ArrowRight") next();
   };
 
-  const handleFeedback = (e) => {
-    e.preventDefault();
-    if (!feedback.trim()) return;
-    // TODO: connect to feedback modal / API
-    setSent(true);
-    setFeedback("");
-    setTimeout(() => setSent(false), 3000);
-  };
-
   return (
-    <main className="f-body w-full overflow-x-hidden bg-[#EFD8A5] text-[#481706]">
+    <main className="f-body w-full max-w-full overflow-x-clip bg-[#EFD8A5] text-[#481706]">
       <style>{FONT_IMPORT}</style>
       <style>{PAGE_CSS}</style>
 
@@ -869,25 +844,27 @@ const PublicPlayGame = () => {
 
       <Divider />
 
-      {/* ============ PLAY HIVE NOW (final call to action) ============ */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#2a0d04] via-[#5a0e08] to-[#8a1408] px-4 py-20 sm:px-6 lg:px-12 lg:py-28">
+      {/* ============ PLAY HIVE NOW (final call to action) ============
+          Mobile keeps its original roomy layout.
+          From lg up (web) everything is tighter so the section is less bulky. */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#2a0d04] via-[#5a0e08] to-[#8a1408] px-4 py-14 sm:px-6 sm:py-16 lg:px-12 lg:py-12 xl:py-14">
         {/* glow + honeycomb texture */}
         <div className="hex-lines pointer-events-none absolute inset-0 opacity-[0.07]" />
-        <div className="pointer-events-none absolute left-1/2 top-1/2 h-[520px] w-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#EFAD32]/15 blur-3xl lg:left-[72%]" />
+        <div className="pointer-events-none absolute left-1/2 top-1/2 h-[520px] w-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#EFAD32]/15 blur-3xl lg:left-[72%] lg:h-[420px] lg:w-[420px]" />
         <FloatingDecor logo="right-[4%] top-[6%] hidden md:block" />
 
-        <div className="relative z-10 mx-auto grid max-w-[1200px] items-center gap-14 lg:grid-cols-[1.1fr_0.9fr] lg:gap-10">
+        <div className="relative z-10 mx-auto grid max-w-[1100px] items-center gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-8">
           {/* LEFT: the pitch */}
           <div className="text-center lg:text-left">
             <Reveal>
-              <span className="inline-flex items-center gap-2 rounded-full border border-[#EFAD32]/60 bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-5 py-2 text-[12px] font-bold uppercase tracking-[0.14em] text-[#481706] shadow-[0_4px_0_rgba(0,0,0,0.3)]">
+              <span className="inline-flex items-center gap-2 rounded-full border border-[#EFAD32]/60 bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-5 py-2 text-[12px] font-bold uppercase tracking-[0.14em] text-[#481706] shadow-[0_4px_0_rgba(0,0,0,0.3)] lg:py-1.5">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-[#B2200F]" />
                 Play HIVe now
               </span>
             </Reveal>
 
             <Reveal delay={80}>
-              <h2 className="f-head mt-5 text-[clamp(36px,5.8vw,74px)] uppercase leading-[1.02] tracking-tight text-[#FFF1D6] drop-shadow-[0_4px_0_rgba(0,0,0,0.35)]">
+              <h2 className="f-head mt-4 text-[clamp(34px,4.4vw,56px)] uppercase leading-[1.02] tracking-tight text-[#FFF1D6] drop-shadow-[0_4px_0_rgba(0,0,0,0.35)] lg:mt-3">
                 Your choices <br />
                 <span className="bg-gradient-to-r from-[#F7CA60] via-[#EFAD32] to-[#E28D26] bg-clip-text text-transparent">
                   write the ending.
@@ -896,23 +873,23 @@ const PublicPlayGame = () => {
             </Reveal>
 
             <Reveal delay={160}>
-              <p className="mx-auto mt-4 max-w-[540px] text-[16px] font-medium leading-relaxed text-[#EFD8A5] sm:text-[18px] lg:mx-0">
+              <p className="mx-auto mt-4 max-w-[520px] text-[16px] font-medium leading-relaxed text-[#EFD8A5] sm:text-[17px] lg:mx-0 lg:mt-3 lg:text-[16px]">
                 Learn about HIV prevention through real conversations and real
                 decisions. It is free, private, and takes just a few minutes
                 to start.
               </p>
             </Reveal>
 
-            <ul className="mx-auto mt-7 grid max-w-[560px] gap-3 text-left lg:mx-0">
+            <ul className="mx-auto mt-6 grid max-w-[520px] gap-3 text-left lg:mx-0 lg:mt-5 lg:gap-2">
               {reasons.map((r, i) => (
                 <Reveal key={r.title} delay={i * 100}>
-                  <li className={`group flex items-center gap-4 rounded-2xl border border-[#EFAD32]/30 bg-white/5 px-4 py-3 backdrop-blur-sm hover:border-[#EFAD32]/70 hover:bg-white/10 ${POP_SOFT}`}>
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F7CA60] to-[#E28D26] text-xl shadow-md transition-transform duration-300 group-hover:rotate-12">
+                  <li className={`group flex items-center gap-4 rounded-2xl border border-[#EFAD32]/30 bg-white/5 px-4 py-3 backdrop-blur-sm hover:border-[#EFAD32]/70 hover:bg-white/10 lg:gap-3 lg:py-2 ${POP_SOFT}`}>
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F7CA60] to-[#E28D26] text-xl shadow-md transition-transform duration-300 group-hover:rotate-12 lg:h-9 lg:w-9 lg:text-lg">
                       {r.icon}
                     </span>
                     <span className="leading-tight">
-                      <span className="f-head block text-[19px] tracking-wide text-[#F7CA60]">{r.title}</span>
-                      <span className="block text-[14px] font-medium text-[#EFD8A5]/90">{r.text}</span>
+                      <span className="f-head block text-[19px] tracking-wide text-[#F7CA60] lg:text-[17px]">{r.title}</span>
+                      <span className="block text-[14px] font-medium text-[#EFD8A5]/90 lg:text-[13px]">{r.text}</span>
                     </span>
                   </li>
                 </Reveal>
@@ -920,7 +897,7 @@ const PublicPlayGame = () => {
             </ul>
 
             <Reveal delay={200}>
-              <div className="mt-8 flex justify-center lg:justify-start">
+              <div className="mt-7 flex justify-center lg:mt-6 lg:justify-start">
                 <div className="relative">
                   <div className="hive-pulse absolute inset-0 -z-0 rounded-2xl bg-[#EFAD32]/40 blur-xl" />
                   <div className="relative">
@@ -929,114 +906,24 @@ const PublicPlayGame = () => {
                 </div>
               </div>
             </Reveal>
-
-            {/* stats strip */}
-            <Reveal delay={260}>
-              <div className="mx-auto mt-9 grid max-w-[560px] grid-cols-4 divide-x divide-[#EFAD32]/25 lg:mx-0">
-                {stats.map((s) => (
-                  <div key={s.label} className="px-1 text-center first:pl-0 last:pr-0">
-                    <div className="f-head text-[24px] leading-none text-[#F7CA60] sm:text-[30px]">{s.value}</div>
-                    <div className="mt-1 text-[10px] font-bold uppercase tracking-wide text-[#EFD8A5]/80 sm:text-[11px]">{s.label}</div>
-                  </div>
-                ))}
-              </div>
-            </Reveal>
           </div>
 
           {/* RIGHT: phone with halo */}
           <Reveal variant="right">
-            <div className="relative flex justify-center px-6 sm:px-10">
-              <div className="hive-pulse absolute left-1/2 top-1/2 h-[330px] w-[330px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed border-[#EFAD32]/40 sm:h-[400px] sm:w-[400px]" />
-              <div className="absolute left-1/2 top-1/2 h-[260px] w-[260px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#EFAD32]/25 blur-2xl sm:h-[320px] sm:w-[320px]" />
+            <div className="relative flex justify-center px-6 sm:px-10 lg:px-4">
+              <div className="hive-pulse absolute left-1/2 top-1/2 h-[330px] w-[330px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed border-[#EFAD32]/40 sm:h-[400px] sm:w-[400px] lg:h-[340px] lg:w-[340px]" />
+              <div className="absolute left-1/2 top-1/2 h-[260px] w-[260px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#EFAD32]/25 blur-2xl sm:h-[320px] sm:w-[320px] lg:h-[270px] lg:w-[270px]" />
               <PhoneShowcase />
             </div>
           </Reveal>
         </div>
       </section>
 
-      {/* ============ FOOTER ============ */}
-      <footer className="f-body relative w-full bg-gradient-to-r from-[#2a0d04] via-[#3a1205] to-[#481706] text-white">
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#EFAD32] via-[#E28D26] to-[#E60002]" />
-
-        <div className="mx-auto w-full max-w-[1600px] px-6 py-12 sm:px-8 lg:px-12">
-          <div className="grid grid-cols-1 gap-12 lg:grid-cols-4">
-            <div className="space-y-6">
-              <div className="flex h-16 w-[190px] items-center bg-gradient-to-r from-[#EFAD32] to-[#E28D26] pl-4" style={{ clipPath: "polygon(0 0, 100% 0, 84% 100%, 0 100%)" }}>
-                <img src={logoBg} alt="HIVe" className="h-14 w-auto object-contain" />
-              </div>
-
-              <p className="max-w-[340px] text-base leading-relaxed text-white/80">
-                An HIV awareness and behavioral analytics platform powered by a
-                mobile game and AI promoting education without stigma.
-              </p>
-
-              <form onSubmit={handleFeedback}>
-                
-                <div className="flex items-center gap-3">
-                  
-                </div>
-                {sent && <p className="mt-2 text-sm font-semibold text-[#F7CA60]">Thank you for your feedback!</p>}
-              </form>
-            </div>
-
-            <div className="lg:col-span-3">
-              <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
-                <div>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">Platform</h4>
-                  <ul className="space-y-2 text-base font-medium text-white">
-                    {platformLinks.map((l) => (
-                      <li key={l.to}>
-                        <Link to={l.to} className="inline-block transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]">
-                          {l.label}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">Resources</h4>
-                  <ul className="space-y-2 text-base font-medium text-white/80">
-                    {["FAQ", "Data Transparency", "Accessibility"].map((t) => (
-                      <li key={t} className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]">{t}</li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">Legal</h4>
-                  <ul className="space-y-2 text-base font-medium text-white/80">
-                    {["Privacy Policy", "Terms of Service", "Contact"].map((t) => (
-                      <li key={t} className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]">{t}</li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="border-t border-[#E28D26]/30 bg-[#1a0803] py-4">
-          <div className="mx-auto w-full max-w-[1600px] px-6 text-sm text-white/60 sm:px-8 lg:px-12">
-            © 2026 HIVe. All rights reserved.
-          </div>
-        </div>
-      </footer>
-
       {/* LOCATION MODAL */}
       {selected && <LocationModal loc={selected} onClose={closeModal} />}
 
-      {/* BACK TO TOP */}
-      <button
-        type="button"
-        aria-label="Back to top"
-        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        className={`f-head fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full border-4 border-[#F7CA60] bg-gradient-to-br from-[#F7CA60] to-[#EFAD32] text-3xl text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.4)] sm:bottom-8 sm:right-8 sm:h-16 sm:w-16 sm:text-4xl ${POP} ${
-          showTop ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-6 opacity-0"
-        }`}
-      >
-        <span className="hive-bob">↑</span>
-      </button>
+      {/* ================= FOOTER ================= */}
+      <PublicFooter />
     </main>
   );
 };
