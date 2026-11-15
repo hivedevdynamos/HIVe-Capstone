@@ -6,11 +6,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link } from "react-router-dom";
 import { API_BASE, getCookie } from "../../UserContext";
 
 import clinicTop from "../../assets/clinicTop.png";
-import logoBg from "../../assets/new_logo.png";
+import PublicFooter from "../../components/public/PublicFooter";
 
 /*
   HIVe PALETTE
@@ -26,6 +25,7 @@ import logoBg from "../../assets/new_logo.png";
     <PublicClinicDirectory />              -> public visitors (no login)
     <PublicClinicDirectory isCommunity />  -> signed-in Community members
   Everything is identical except the booking endpoint and a few labels.
+  Community members also get a "My Appointments" button (opens the history).
 */
 
 const FONT_IMPORT =
@@ -35,13 +35,29 @@ const PAGE_CSS = `
 .f-head{font-family:'Lilita One','Fredoka',cursive;letter-spacing:.02em}
 .f-body{font-family:'Fredoka',system-ui,sans-serif}
 
+/* Page can never be dragged sideways (no white gaps on phones) */
+.hive-root{
+  max-width:100vw;
+  overflow-x:clip;
+  overscroll-behavior-x:none;
+  touch-action:pan-y pinch-zoom;
+}
+/* Scrolling inside a modal never drags the page behind it */
+.hive-modal{overscroll-behavior:contain}
+
 /* scroll reveal: animates IN when visible and OUT when it leaves */
 .reveal{opacity:0;transition:opacity .7s ease,transform .7s cubic-bezier(.22,1,.36,1)}
 .reveal-up{transform:translateY(48px)}
-.reveal-left{transform:translateX(-64px)}
-.reveal-right{transform:translateX(64px)}
+.reveal-left{transform:translateX(40px) translateX(-80px)}
+.reveal-right{transform:translateX(-40px) translateX(80px)}
 .reveal-zoom{transform:scale(.88)}
 .reveal.is-in{opacity:1;transform:none}
+
+/* on phones the slide-in distance is small so nothing pokes outside the screen */
+@media (max-width:640px){
+  .reveal-left{transform:translateX(-16px)}
+  .reveal-right{transform:translateX(16px)}
+}
 
 @keyframes hive-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
 .hive-float{animation:hive-float 4.5s ease-in-out infinite}
@@ -55,21 +71,26 @@ const PAGE_CSS = `
 .hive-fade{animation:hive-fade .25s both ease}
 @keyframes hive-shine{0%{background-position:0% 50%}100%{background-position:200% 50%}}
 .hive-shine{background-size:200% 100%;animation:hive-shine 6s linear infinite}
+@keyframes hive-glow{
+  0%,100%{box-shadow:0 5px 0 rgba(0,0,0,.4),0 0 0 0 rgba(247,202,96,.55)}
+  50%{box-shadow:0 5px 0 rgba(0,0,0,.4),0 0 0 12px rgba(247,202,96,0)}
+}
+.hive-glow{animation:hive-glow 2.6s ease-out infinite}
 
 @media (prefers-reduced-motion:reduce){
   .reveal{opacity:1;transform:none;transition:none}
-  .hive-float,.hive-rise,.hive-pulse,.hive-pop,.hive-fade,.hive-shine{animation:none}
+  .hive-float,.hive-rise,.hive-pulse,.hive-pop,.hive-fade,.hive-shine,.hive-glow{animation:none}
 }
 `;
 
 /* springy pop in / pop out on hover + press */
 const POP =
-  "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-105 active:scale-95";
+  "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] [@media(hover:hover)]:hover:scale-105 active:scale-95";
 const POP_SOFT =
-  "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-[1.02] active:scale-[0.99]";
+  "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] [@media(hover:hover)]:hover:scale-[1.02] active:scale-[0.99]";
 
 const FIELD =
-  "w-full rounded-2xl border-2 border-[#E28D26]/40 bg-white px-4 py-3 text-base font-medium text-[#481706] outline-none transition placeholder:text-[#5F2609]/45 focus:border-[#B2200F] focus:ring-4 focus:ring-[#E28D26]/20 disabled:opacity-60";
+  "w-full min-w-0 rounded-2xl border-2 border-[#E28D26]/40 bg-white px-4 py-3 text-base font-medium text-[#481706] outline-none transition placeholder:text-[#5F2609]/45 focus:border-[#B2200F] focus:ring-4 focus:ring-[#E28D26]/20 disabled:opacity-60";
 
 const API_BASE_URL = (API_BASE || "").replace(/\/+$/, "");
 
@@ -84,6 +105,11 @@ const COMMUNITY_BOOKING_URL = `${API_BASE_URL}/public_hive/community-book-appoin
 // Retrieve appointment history for the signed-in Community member.
 const COMMUNITY_APPOINTMENTS_URL = `${API_BASE_URL}/public_hive/my-appointments/`;
 
+// Where doctors / clinic owners go to apply for a HIVe clinic account.
+// IMPORTANT: change this to your live domain when you deploy
+// (for example "https://your-domain.com/Clinic").
+const CLINIC_APPLY_URL = "http://localhost:5173/Clinic";
+
 const CEBU_CENTER = [10.3157, 123.8854];
 
 const CEBU_BOUNDS = [
@@ -92,10 +118,6 @@ const CEBU_BOUNDS = [
 ];
 
 const GEO_CACHE_KEY = "hive_clinic_geo_v1";
-const PUBLIC_SAVED_KEY = "hive_saved_clinics_public";
-const COMMUNITY_SAVED_KEY = "hive_saved_clinics";
-const PUBLIC_BOOKINGS_KEY = "hive_public_bookings_v1";
-const COMMUNITY_BOOKINGS_KEY = "hive_community_bookings_v1";
 
 const MAX_DAYS_AHEAD = 90;
 
@@ -134,14 +156,6 @@ const CATEGORY_STYLES = {
   treatment: { label: "Treatment", cls: "bg-[#d9f5e3] text-[#1b7f46]" },
   other: { label: "Other", cls: "bg-[#e5e7eb] text-[#4b5563]" },
 };
-
-const platformLinks = [
-  { to: "/", label: "Home" },
-  { to: "/public-community", label: "Community" },
-  { to: "/play", label: "Play Game" },
-  { to: "/learn", label: "Learn HIV" },
-  { to: "/clinics", label: "Clinic Directory" },
-];
 
 /* ================================================================
    HELPERS
@@ -290,34 +304,13 @@ function normalizeDay(value) {
   );
 }
 
-const DAY_LABELS = {
-  mon: "Monday",
-  tue: "Tuesday",
-  wed: "Wednesday",
-  thu: "Thursday",
-  fri: "Friday",
-  sat: "Saturday",
-  sun: "Sunday",
-};
-
 function normalizeSchedule(slot = {}) {
-  const rawDay =
-    slot.day_of_week ??
-    slot.sched_day_of_week ??
-    slot.day ??
-    "";
+  const rawDay = slot.day_of_week ?? slot.sched_day_of_week ?? slot.day ?? "";
 
-  const dayCode = String(rawDay).slice(0, 3).toLowerCase();
-
-  const deactivatedAt =
-    slot.sched_deactivated_at ??
-    slot.deactivated_at ??
-    null;
+  const deactivatedAt = slot.sched_deactivated_at ?? slot.deactivated_at ?? null;
 
   const explicitAvailability =
-    slot.available ??
-    slot.is_available ??
-    slot.is_active;
+    slot.available ?? slot.is_available ?? slot.is_active;
 
   return {
     id: slot.schedule_id ?? slot.sched_id ?? slot.id,
@@ -328,16 +321,14 @@ function normalizeSchedule(slot = {}) {
       slot.start_time ?? slot.sched_start_time ?? slot.start ?? ""
     ).slice(0, 5),
 
-    end: String(
-      slot.end_time ?? slot.sched_end_time ?? slot.end ?? ""
-    ).slice(0, 5),
+    end: String(slot.end_time ?? slot.sched_end_time ?? slot.end ?? "").slice(
+      0,
+      5
+    ),
 
     duration:
-      Number(
-        slot.slot_duration ??
-        slot.sched_slot_duration ??
-        slot.duration
-      ) || 30,
+      Number(slot.slot_duration ?? slot.sched_slot_duration ?? slot.duration) ||
+      30,
 
     available:
       explicitAvailability !== undefined
@@ -358,6 +349,26 @@ function normalizeSchedule(slot = {}) {
       slot.sched_break_end ??
       null,
   };
+}
+
+/*
+  Read exact map coordinates saved on the clinic, if the backend sends them.
+  Accepts several common field names so it works with whatever the Clinic
+  model/serializer uses. Returns null when none are given.
+*/
+function readClinicCoordinates(raw) {
+  const lat = parseFloat(
+    raw?.clinic_latitude ?? raw?.latitude ?? raw?.lat ?? raw?.clinic_lat
+  );
+  const lng = parseFloat(
+    raw?.clinic_longitude ??
+      raw?.longitude ??
+      raw?.lng ??
+      raw?.lon ??
+      raw?.clinic_lng
+  );
+
+  return inCebu(lat, lng) ? { lat, lng } : null;
 }
 
 function normalizeClinics(rawClinics) {
@@ -392,6 +403,8 @@ function normalizeClinics(rawClinics) {
         address: raw.clinic_address || "",
         phone: contact.includes("@") ? "" : contact,
         email: explicitEmail || (contact.includes("@") ? contact : ""),
+        // Exact pin from the backend (if available).
+        coordinate: readClinicCoordinates(raw),
         services,
       };
     })
@@ -603,7 +616,7 @@ async function geocodeOnce(address) {
   }
 }
 
-// The Clinic model has no coordinates, so addresses are looked up here.
+// The Clinic model may have no coordinates, so addresses are looked up here.
 // If the full address is not found, it retries with the barangay/city part
 // ("123 Main St, Labangon, Cebu City" -> "Labangon, Cebu City").
 async function geocodeAddress(address) {
@@ -652,6 +665,12 @@ function saveCachedCoordinate(address, coord) {
   writeJson(GEO_CACHE_KEY, cache);
 }
 
+/*
+  Where is each clinic on the map? In order of accuracy:
+    1. exact coordinates saved on the clinic by the backend
+    2. a previously found spot (cached in this browser)
+    3. looked up from the clinic address (OpenStreetMap)
+*/
 function useClinicCoordinates(clinics) {
   const [coords, setCoords] = useState({});
 
@@ -662,9 +681,12 @@ function useClinicCoordinates(clinics) {
     const pending = [];
 
     clinics.forEach((clinic) => {
+      const exact = clinic.coordinate;
       const cached = cachedCoordinate(clinic.address);
 
-      if (cached) {
+      if (exact) {
+        initial[clinic.id] = exact;
+      } else if (cached) {
         initial[clinic.id] = cached;
       } else {
         pending.push(clinic);
@@ -699,6 +721,49 @@ function useClinicCoordinates(clinics) {
   }, [clinics]);
 
   return coords;
+}
+
+/* ================================================================
+   NO SIDEWAYS SCROLL
+   Stops the page from being dragged left/right (which showed white
+   gaps on phones) and paints the page background behind everything
+   so any bounce at the top/bottom shows the HIVe cream instead of
+   white. Everything is restored when the page is left.
+================================================================ */
+
+function useNoSidewaysScroll() {
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+
+    const saved = {
+      htmlOverflowX: html.style.overflowX,
+      bodyOverflowX: body.style.overflowX,
+      htmlOverscrollX: html.style.overscrollBehaviorX,
+      bodyOverscrollX: body.style.overscrollBehaviorX,
+      htmlBg: html.style.backgroundColor,
+      bodyBg: body.style.backgroundColor,
+      bodyMaxWidth: body.style.maxWidth,
+    };
+
+    html.style.overflowX = "hidden";
+    body.style.overflowX = "hidden";
+    html.style.overscrollBehaviorX = "none";
+    body.style.overscrollBehaviorX = "none";
+    html.style.backgroundColor = "#EFD8A5";
+    body.style.backgroundColor = "#EFD8A5";
+    body.style.maxWidth = "100vw";
+
+    return () => {
+      html.style.overflowX = saved.htmlOverflowX;
+      body.style.overflowX = saved.bodyOverflowX;
+      html.style.overscrollBehaviorX = saved.htmlOverscrollX;
+      body.style.overscrollBehaviorX = saved.bodyOverscrollX;
+      html.style.backgroundColor = saved.htmlBg;
+      body.style.backgroundColor = saved.bodyBg;
+      body.style.maxWidth = saved.bodyMaxWidth;
+    };
+  }, []);
 }
 
 /* ================================================================
@@ -762,25 +827,6 @@ const NavIcon = ({ className = "h-5 w-5" }) => (
   </svg>
 );
 
-const BookmarkIcon = ({ filled }) => (
-  <svg
-    {...iconProps}
-    className="h-5 w-5"
-    fill={filled ? "currentColor" : "none"}
-  >
-    <path d="M6 3h12v18l-6-4-6 4Z" />
-  </svg>
-);
-
-const ShareIcon = () => (
-  <svg {...iconProps} className="h-5 w-5">
-    <circle cx="18" cy="5" r="3" />
-    <circle cx="6" cy="12" r="3" />
-    <circle cx="18" cy="19" r="3" />
-    <path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" />
-  </svg>
-);
-
 const CloseIcon = () => (
   <svg {...iconProps} className="h-5 w-5" strokeWidth={2}>
     <path d="m18 6-12 12M6 6l12 12" />
@@ -793,16 +839,40 @@ const ChevronIcon = ({ direction = "right" }) => (
   </svg>
 );
 
-const ListIcon = () => (
-  <svg {...iconProps} className="h-4 w-4" strokeWidth={2}>
-    <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
-  </svg>
-);
-
 const CheckIcon = ({ className = "h-12 w-12" }) => (
   <svg {...iconProps} className={className} strokeWidth={2.2}>
     <circle cx="12" cy="12" r="10" />
     <path d="m8 12.5 2.8 2.8L16 9.5" />
+  </svg>
+);
+
+const StethoscopeIcon = ({ className = "h-6 w-6" }) => (
+  <svg {...iconProps} className={className}>
+    <path d="M6 3v6a4 4 0 0 0 8 0V3" />
+    <path d="M4 3h4M12 3h4" />
+    <path d="M10 13v2a5 5 0 0 0 10 0v-2" />
+    <circle cx="20" cy="11" r="2" />
+  </svg>
+);
+
+const ShieldIcon = ({ className = "h-5 w-5" }) => (
+  <svg {...iconProps} className={className}>
+    <path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z" />
+    <path d="m9 12 2 2 4-4" />
+  </svg>
+);
+
+const ArrowIcon = ({ className = "h-5 w-5" }) => (
+  <svg {...iconProps} className={className} strokeWidth={2.4}>
+    <path d="M5 12h14M13 6l6 6-6 6" />
+  </svg>
+);
+
+const HistoryIcon = ({ className = "h-5 w-5" }) => (
+  <svg {...iconProps} className={className}>
+    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+    <path d="M3 3v5h5" />
+    <path d="M12 7v5l3 2" />
   </svg>
 );
 
@@ -846,6 +916,99 @@ const Divider = () => (
 );
 
 /* ================================================================
+   DOCTOR / CLINIC OWNER CALL-TO-ACTION
+   Short and punchy on purpose: one headline, one line, three tiny
+   chips and a big button. Shown on the hero image (wide screens) and
+   as a compact strip under the hero (smaller screens).
+================================================================ */
+
+const DOCTOR_CHIPS = [
+  { icon: <PinIcon className="h-4 w-4" />, label: "Get found" },
+  { icon: <CalendarIcon className="h-4 w-4" />, label: "Online booking" },
+  { icon: <ShieldIcon className="h-4 w-4" />, label: "Verified listing" },
+];
+
+function DoctorCtaCard() {
+  return (
+    <aside
+      className="hive-rise relative w-[340px] max-w-full overflow-hidden rounded-[28px] border-4 border-white/90 bg-gradient-to-br from-[#481706]/95 via-[#5F2609]/95 to-[#B2200F]/90 p-6 text-white shadow-[0_10px_0_rgba(0,0,0,0.35)] backdrop-blur-md"
+      style={{ animationDelay: "380ms" }}
+      aria-label="Invitation for doctors and clinics"
+    >
+      {/* soft glow in the corner */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-[#F7CA60]/25 blur-2xl"
+      />
+
+      <span className="f-head relative inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-4 py-1 text-sm uppercase tracking-wide text-[#481706]">
+        <StethoscopeIcon className="h-4 w-4" />
+        For doctors &amp; clinics
+      </span>
+
+      <h2 className="f-head relative mt-3 text-[30px] leading-[1.1] text-[#FFF3E2]">
+        Own a clinic? Get more patients.
+      </h2>
+
+      <p className="relative mt-2 text-[15px] font-medium leading-6 text-[#EFD8A5]">
+        List your HIV services on HIVe, free.
+      </p>
+
+      <ul className="relative mt-4 flex flex-wrap gap-2">
+        {DOCTOR_CHIPS.map((chip) => (
+          <li
+            key={chip.label}
+            className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-[#FFF3E2]"
+          >
+            <span className="text-[#F7CA60]">{chip.icon}</span>
+            {chip.label}
+          </li>
+        ))}
+      </ul>
+
+      <a
+        href={CLINIC_APPLY_URL}
+        className={`hive-glow f-head relative mt-5 flex w-full items-center justify-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#F7CA60] to-[#E28D26] px-7 py-3 text-xl uppercase tracking-wide text-[#481706] ${POP}`}
+      >
+        Apply your clinic
+        <ArrowIcon />
+      </a>
+    </aside>
+  );
+}
+
+function DoctorCtaStrip() {
+  return (
+    <div className="bg-gradient-to-r from-[#481706] via-[#5F2609] to-[#B2200F] px-4 py-5 sm:px-8 xl:hidden">
+      <div className="mx-auto flex max-w-5xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3 text-white">
+          <span className="shrink-0 rounded-full bg-gradient-to-b from-[#F7CA60] to-[#EFAD32] p-2 text-[#481706]">
+            <StethoscopeIcon className="h-5 w-5" />
+          </span>
+
+          <div className="min-w-0">
+            <p className="f-head text-xl leading-tight text-[#FFF3E2] min-[400px]:text-2xl sm:text-3xl">
+              Own a clinic? Get more patients.
+            </p>
+            <p className="mt-0.5 text-sm font-medium text-[#EFD8A5]">
+              List your HIV services on HIVe, free.
+            </p>
+          </div>
+        </div>
+
+        <a
+          href={CLINIC_APPLY_URL}
+          className={`hive-glow f-head inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#F7CA60] to-[#E28D26] px-7 py-3 text-lg uppercase tracking-wide text-[#481706] sm:w-auto sm:text-xl ${POP}`}
+        >
+          Apply your clinic
+          <ArrowIcon className="h-5 w-5" />
+        </a>
+      </div>
+    </div>
+  );
+}
+
+/* ================================================================
    MODAL BEHAVIOR
    Only the top-most modal closes on Escape.
 ================================================================ */
@@ -857,13 +1020,14 @@ function useModalBehavior(onClose) {
 
   if (idRef.current === null) idRef.current = Symbol("modal");
 
+  // Lock vertical page scroll only (the sideways lock stays untouched).
   useEffect(() => {
-    const previous = document.body.style.overflow;
+    const previous = document.body.style.overflowY;
 
-    document.body.style.overflow = "hidden";
+    document.body.style.overflowY = "hidden";
 
     return () => {
-      document.body.style.overflow = previous;
+      document.body.style.overflowY = previous;
     };
   }, []);
 
@@ -1239,7 +1403,7 @@ function GuideMap({ target, start, path, onPick, height = 460 }) {
       )}
 
       {status === "ready" && (
-        <div className="pointer-events-none absolute left-3 top-3 z-[500] rounded-full bg-white/95 px-3 py-1.5 text-xs font-bold text-[#5F2609] shadow">
+        <div className="pointer-events-none absolute left-3 top-3 z-[500] max-w-[calc(100%-1.5rem)] rounded-full bg-white/95 px-3 py-1.5 text-xs font-bold text-[#5F2609] shadow">
           Tap the map to set where you are
         </div>
       )}
@@ -1252,10 +1416,9 @@ function GuideMap({ target, start, path, onPick, height = 460 }) {
 
    Example: you are in Logarta, Cebu City and the clinic is in
    Labangon, Cebu City.
-     1. Press "Use my current location", OR type "Logarta", OR tap
-        the map where you are.
-     2. Pick Ride/Drive or Walk.
-     3. The map draws the route to the clinic with turn-by-turn steps.
+     - Tap the map where you are.
+     - Pick Ride/Drive or Walk.
+     - The map draws the route to the clinic with turn-by-turn steps.
 ================================================================ */
 
 function GuideMapModal({ clinic, coord, onClose }) {
@@ -1269,7 +1432,6 @@ function GuideMapModal({ clinic, coord, onClose }) {
   const [route, setRoute] = useState(null);
   const [state, setState] = useState("idle"); // idle | locating | routing | ready | error
   const [message, setMessage] = useState("");
-  const [startText, setStartText] = useState("");
 
   const coordLat = coord?.lat;
   const coordLng = coord?.lng;
@@ -1308,61 +1470,7 @@ function GuideMapModal({ clinic, coord, onClose }) {
     [clinicCoord, clinic.name]
   );
 
-  const locateMe = () => {
-    if (!navigator.geolocation) {
-      setState("error");
-      setMessage(
-        "Your browser can't share your location. Type where you are, or tap it on the map."
-      );
-      return;
-    }
-
-    setState("locating");
-    setMessage("");
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setStart({
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-          label: "Your location",
-        });
-      },
-      () => {
-        setState("error");
-        setMessage(
-          "We couldn't get your location. Allow location access, type where you are, or tap it on the map."
-        );
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
-    );
-  };
-
-  const useTypedStart = async (event) => {
-    event.preventDefault();
-
-    const text = startText.trim();
-
-    if (!text) return;
-
-    setState("locating");
-    setMessage("");
-
-    const found = await geocodeAddress(text);
-
-    if (!found) {
-      setState("error");
-      setMessage(
-        "We couldn't find that place in Cebu. Try a barangay or street name like \"Logarta\" or \"Colon Street\", or tap where you are on the map."
-      );
-      return;
-    }
-
-    setStart({ ...found, label: text });
-  };
-
   const pickOnMap = useCallback((point) => {
-    setStartText("");
     setStart({ ...point, label: "Spot you tapped" });
   }, []);
 
@@ -1374,7 +1482,7 @@ function GuideMapModal({ clinic, coord, onClose }) {
       setRoute(null);
       setState("error");
       setMessage(
-        "That starting point is outside Cebu. Type or tap where you'll start from in Cebu, or open Google Maps below."
+        "That starting point is outside Cebu. Tap where you'll start from in Cebu, or open Google Maps below."
       );
       return undefined;
     }
@@ -1433,11 +1541,9 @@ function GuideMapModal({ clinic, coord, onClose }) {
     mode,
   });
 
-  const busy = state === "locating" || state === "routing";
-
   return (
     <div
-      className="f-body hive-fade fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-[#2D1005]/80 p-3 backdrop-blur-sm sm:p-6"
+      className="f-body hive-fade hive-modal fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-[#2D1005]/80 p-2 backdrop-blur-sm sm:p-6"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -1446,18 +1552,18 @@ function GuideMapModal({ clinic, coord, onClose }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="guide-modal-title"
-        className="hive-pop my-auto flex max-h-[94vh] w-full max-w-7xl flex-col overflow-hidden rounded-[28px] border-4 border-white bg-[#FFF9EE] shadow-[0_14px_0_rgba(72,23,6,0.4)]"
+        className="hive-pop my-auto flex max-h-[96dvh] w-full max-w-7xl flex-col overflow-hidden rounded-[22px] border-4 border-white bg-[#FFF9EE] shadow-[0_14px_0_rgba(72,23,6,0.4)] sm:max-h-[94dvh] sm:rounded-[28px]"
       >
-        <div className="flex items-start justify-between gap-4 bg-gradient-to-r from-[#481706] via-[#5F2609] to-[#B2200F] px-5 py-5 text-white sm:px-8">
+        <div className="flex items-start justify-between gap-3 bg-gradient-to-r from-[#481706] via-[#5F2609] to-[#B2200F] px-4 py-4 text-white sm:gap-4 sm:px-8 sm:py-5">
           <div className="min-w-0">
-            <span className="f-head inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-4 py-1 text-sm uppercase tracking-wide text-[#481706]">
+            <span className="f-head inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-3 py-1 text-xs uppercase tracking-wide text-[#481706] sm:px-4 sm:text-sm">
               <NavIcon className="h-4 w-4" />
               Guide Map
             </span>
 
             <h2
               id="guide-modal-title"
-              className="f-head mt-3 break-words text-3xl sm:text-4xl"
+              className="f-head mt-2 break-words text-2xl leading-tight sm:mt-3 sm:text-4xl"
             >
               Way to {clinic.name}
             </h2>
@@ -1480,11 +1586,11 @@ function GuideMapModal({ clinic, coord, onClose }) {
           </button>
         </div>
 
-        <div className="grid flex-1 gap-6 overflow-y-auto p-5 sm:p-8 lg:grid-cols-[0.8fr_1.2fr]">
+        <div className="hive-modal grid flex-1 gap-5 overflow-y-auto p-4 sm:gap-6 sm:p-8 lg:grid-cols-[0.8fr_1.2fr]">
           {/* MAP */}
           <div className="min-w-0 lg:order-2">
             {findingClinic ? (
-              <div className="flex h-[320px] flex-col items-center justify-center gap-3 rounded-[22px] bg-[#EFD8A5]/60 p-6 text-center">
+              <div className="flex h-[260px] flex-col items-center justify-center gap-3 rounded-[22px] bg-[#EFD8A5]/60 p-6 text-center sm:h-[320px]">
                 <span className="h-9 w-9 animate-spin rounded-full border-4 border-[#EFD8A5] border-t-[#B2200F]" />
                 <p className="max-w-sm text-base font-semibold text-[#5F2609]">
                   Finding the clinic on the map...
@@ -1496,64 +1602,33 @@ function GuideMapModal({ clinic, coord, onClose }) {
                 start={start}
                 path={route?.path}
                 onPick={pickOnMap}
-                height={500}
+                height="clamp(280px, 55dvh, 500px)"
               />
             ) : (
-              <div className="flex h-[320px] flex-col items-center justify-center gap-3 rounded-[22px] bg-[#EFD8A5]/60 p-6 text-center">
+              <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-[22px] bg-[#EFD8A5]/60 p-6 text-center sm:min-h-[320px]">
                 <PinIcon className="h-10 w-10 text-[#B2200F]" />
                 <p className="max-w-sm text-base font-semibold text-[#5F2609]">
                   We couldn't verify this clinic's exact spot on the map. Open
                   its address in Google Maps instead.
                 </p>
+
+                <a
+                  href={googleUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`f-head inline-flex items-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-6 py-2.5 text-lg text-white shadow-[0_4px_0_rgba(72,23,6,0.4)] ${POP}`}
+                >
+                  <NavIcon className="h-4 w-4" />
+                  Open in Google Maps
+                </a>
               </div>
             )}
           </div>
 
           {/* CONTROLS + STEPS */}
-          <div className="min-w-0 space-y-5 lg:order-1">
+          <div className="min-w-0 space-y-4 sm:space-y-5 lg:order-1">
             <div className="rounded-[22px] border-2 border-[#E28D26]/30 bg-white p-4 shadow-[0_4px_0_rgba(72,23,6,0.12)]">
-              <p className="f-head text-xl text-[#481706]">1. Where are you?</p>
-
-              <button
-                type="button"
-                onClick={locateMe}
-                disabled={busy || !target}
-                className={`f-head mt-3 flex w-full items-center justify-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-5 py-3 text-lg text-white shadow-[0_5px_0_rgba(72,23,6,0.4)] disabled:opacity-50 ${POP}`}
-              >
-                <NavIcon className="h-5 w-5" />
-                Use my current location
-              </button>
-
-              <p className="my-3 text-center text-sm font-semibold text-[#5F2609]/60">
-                or type the place you're in
-              </p>
-
-              <form onSubmit={useTypedStart} className="flex gap-2">
-                <input
-                  type="text"
-                  value={startText}
-                  onChange={(event) => setStartText(event.target.value)}
-                  placeholder="e.g. Logarta, Cebu City"
-                  aria-label="Your starting place in Cebu"
-                  className={FIELD}
-                />
-
-                <button
-                  type="submit"
-                  disabled={busy || !target || !startText.trim()}
-                  className={`f-head shrink-0 rounded-full border-2 border-white bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-5 text-lg text-white shadow-[0_4px_0_rgba(72,23,6,0.35)] disabled:opacity-50 ${POP}`}
-                >
-                  Go
-                </button>
-              </form>
-
-              <p className="mt-3 text-center text-xs font-semibold text-[#5F2609]/60">
-                Not sure of the name? Tap your spot on the map.
-              </p>
-            </div>
-
-            <div className="rounded-[22px] border-2 border-[#E28D26]/30 bg-white p-4 shadow-[0_4px_0_rgba(72,23,6,0.12)]">
-              <p className="f-head text-xl text-[#481706]">2. How will you go?</p>
+              <p className="f-head text-xl text-[#481706]">How will you go?</p>
 
               <div className="mt-3 flex gap-2">
                 {[
@@ -1565,7 +1640,7 @@ function GuideMapModal({ clinic, coord, onClose }) {
                     type="button"
                     onClick={() => setMode(item.key)}
                     aria-pressed={mode === item.key}
-                    className={`f-head flex-1 rounded-full border-2 px-4 py-2 text-lg transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-105 active:scale-95 ${
+                    className={`f-head flex-1 rounded-full border-2 px-3 py-2 text-base transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-105 active:scale-95 sm:px-4 sm:text-lg ${
                       mode === item.key
                         ? "border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] text-white shadow-[0_4px_0_rgba(72,23,6,0.35)]"
                         : "border-[#EFAD32] bg-white text-[#5F2609]"
@@ -1581,7 +1656,7 @@ function GuideMapModal({ clinic, coord, onClose }) {
             <div role="status" aria-live="polite">
               {state === "idle" && (
                 <p className="rounded-2xl bg-[#F7CA60]/50 px-4 py-3 text-sm font-semibold text-[#5F2609]">
-                  Choose where you are and the map will draw the way to the
+                  Tap the map where you are and it will draw the way to the
                   clinic.
                 </p>
               )}
@@ -1607,20 +1682,20 @@ function GuideMapModal({ clinic, coord, onClose }) {
 
             {route && state === "ready" && (
               <div className="hive-pop rounded-[22px] border-2 border-[#E28D26]/30 bg-gradient-to-b from-white to-[#FFF4D6] p-4 shadow-[0_4px_0_rgba(72,23,6,0.12)]">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="f-head rounded-full bg-gradient-to-r from-[#B2200F] to-[#CA571F] px-4 py-1.5 text-xl text-white">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                  <span className="f-head rounded-full bg-gradient-to-r from-[#B2200F] to-[#CA571F] px-4 py-1.5 text-lg text-white sm:text-xl">
                     {formatDistance(route.distance)}
                   </span>
-                  <span className="f-head rounded-full bg-gradient-to-r from-[#EFAD32] to-[#E28D26] px-4 py-1.5 text-xl text-[#481706]">
+                  <span className="f-head rounded-full bg-gradient-to-r from-[#EFAD32] to-[#E28D26] px-4 py-1.5 text-lg text-[#481706] sm:text-xl">
                     {formatDuration(route.duration)}
                   </span>
-                  <span className="text-sm font-semibold text-[#5F2609]/80">
+                  <span className="min-w-0 break-words text-sm font-semibold text-[#5F2609]/80">
                     from {start?.label || "your location"}
                   </span>
                 </div>
 
                 {route.steps.length > 0 && (
-                  <ol className="mt-4 max-h-64 space-y-2 overflow-y-auto pr-1">
+                  <ol className="hive-modal mt-4 max-h-64 space-y-2 overflow-y-auto pr-1">
                     {route.steps.map((step, index) => (
                       <li
                         key={index}
@@ -1949,7 +2024,7 @@ function BookingModal({
 
   return (
     <div
-      className="f-body hive-fade fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-[#2D1005]/80 p-3 backdrop-blur-sm sm:p-6"
+      className="f-body hive-fade hive-modal fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-[#2D1005]/80 p-2 backdrop-blur-sm sm:p-6"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !submitting) onClose();
       }}
@@ -1958,18 +2033,18 @@ function BookingModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="booking-modal-title"
-        className="hive-pop my-auto flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-[28px] border-4 border-white bg-[#FFF9EE] shadow-[0_14px_0_rgba(72,23,6,0.4)]"
+        className="hive-pop my-auto flex max-h-[96dvh] w-full max-w-6xl flex-col overflow-hidden rounded-[22px] border-4 border-white bg-[#FFF9EE] shadow-[0_14px_0_rgba(72,23,6,0.4)] sm:max-h-[94dvh] sm:rounded-[28px]"
       >
-        <div className="flex items-start justify-between gap-4 bg-gradient-to-r from-[#481706] via-[#5F2609] to-[#B2200F] px-5 py-5 text-white sm:px-8">
+        <div className="flex items-start justify-between gap-3 bg-gradient-to-r from-[#481706] via-[#5F2609] to-[#B2200F] px-4 py-4 text-white sm:gap-4 sm:px-8 sm:py-5">
           <div className="min-w-0">
-            <span className="f-head inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-4 py-1 text-sm uppercase tracking-wide text-[#481706]">
+            <span className="f-head inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-3 py-1 text-xs uppercase tracking-wide text-[#481706] sm:px-4 sm:text-sm">
               <CalendarIcon className="h-4 w-4" />
               Book an appointment
             </span>
 
             <h2
               id="booking-modal-title"
-              className="f-head mt-3 break-words text-3xl sm:text-4xl"
+              className="f-head mt-2 break-words text-2xl leading-tight sm:mt-3 sm:text-4xl"
             >
               {clinic.name}
             </h2>
@@ -1993,9 +2068,9 @@ function BookingModal({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto">
+        <div className="hive-modal flex-1 overflow-y-auto">
           {done ? (
-            <div className="p-5 text-center sm:p-10">
+            <div className="p-4 text-center sm:p-10">
               <CheckIcon className="hive-pop mx-auto h-16 w-16 text-[#1b7f46]" />
 
               <h3 className="f-head mt-3 text-3xl text-[#481706]">
@@ -2019,7 +2094,9 @@ function BookingModal({
                 <ul className="mt-4 space-y-2 text-base font-medium text-[#5F2609]">
                   <li className="flex items-start gap-2">
                     <PinIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#CA571F]" />
-                    {done.serviceName} · {done.clinicName}
+                    <span className="min-w-0 break-words">
+                      {done.serviceName} · {done.clinicName}
+                    </span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CalendarIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#CA571F]" />
@@ -2044,11 +2121,11 @@ function BookingModal({
                 </ul>
               </div>
 
-              <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row sm:flex-wrap">
                 <button
                   type="button"
                   onClick={() => onGuide(clinic)}
-                  className={`f-head flex items-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-7 py-3 text-lg text-white shadow-[0_5px_0_rgba(72,23,6,0.4)] ${POP}`}
+                  className={`f-head flex items-center justify-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-7 py-3 text-lg text-white shadow-[0_5px_0_rgba(72,23,6,0.4)] ${POP}`}
                 >
                   <NavIcon className="h-5 w-5" />
                   Guide me to the clinic
@@ -2067,12 +2144,12 @@ function BookingModal({
             <form
               onSubmit={handleSubmit}
               noValidate
-              className="grid gap-6 p-5 sm:p-8 lg:grid-cols-[1.05fr_1fr]"
+              className="grid gap-5 p-4 sm:gap-6 sm:p-8 lg:grid-cols-[1.05fr_1fr]"
             >
               {/* ============ LEFT: CALENDAR / SERVICES / TIMES ============ */}
               <div className="min-w-0 space-y-5">
                 {/* CALENDAR */}
-                <div className="rounded-[22px] border-2 border-[#E28D26]/30 bg-white p-4 shadow-[0_4px_0_rgba(72,23,6,0.12)]">
+                <div className="rounded-[22px] border-2 border-[#E28D26]/30 bg-white p-3 shadow-[0_4px_0_rgba(72,23,6,0.12)] sm:p-4">
                   <div className="flex items-center justify-between">
                     <button
                       type="button"
@@ -2084,7 +2161,7 @@ function BookingModal({
                       <ChevronIcon direction="left" />
                     </button>
 
-                    <p className="f-head text-2xl text-[#B2200F]">
+                    <p className="f-head text-xl text-[#B2200F] sm:text-2xl">
                       {MONTH_NAMES[view.m]} {view.y}
                     </p>
 
@@ -2099,7 +2176,7 @@ function BookingModal({
                     </button>
                   </div>
 
-                  <div className="mt-3 grid grid-cols-7 text-center text-xs font-bold text-[#CA571F]">
+                  <div className="mt-3 grid grid-cols-7 text-center text-[10px] font-bold text-[#CA571F] sm:text-xs">
                     {WEEKDAY_HEADERS.map((label) => (
                       <span key={label} className="py-1">
                         {label}
@@ -2129,7 +2206,7 @@ function BookingModal({
                             setTime("");
                             setError("");
                           }}
-                          className={`mx-auto flex h-10 w-10 items-center justify-center rounded-full text-base font-semibold transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+                          className={`mx-auto flex aspect-square w-full max-w-[2.5rem] items-center justify-center rounded-full text-sm font-semibold transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] sm:text-base ${
                             selected
                               ? "scale-110 bg-gradient-to-b from-[#CA571F] to-[#B2200F] text-white shadow-[0_3px_0_rgba(72,23,6,0.35)]"
                               : enabled
@@ -2166,7 +2243,7 @@ function BookingModal({
                           disabled={!bookable}
                           aria-pressed={active}
                           onClick={() => chooseService(item)}
-                          className={`rounded-full border-2 px-4 py-2 text-sm font-bold transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
+                          className={`max-w-full break-words rounded-full border-2 px-4 py-2 text-sm font-bold transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
                             active
                               ? "border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] text-white shadow-[0_4px_0_rgba(72,23,6,0.35)]"
                               : "border-[#EFAD32] bg-white text-[#5F2609]"
@@ -2209,7 +2286,7 @@ function BookingModal({
                     </p>
                   ) : (
                     <div
-                      className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+                      className="grid grid-cols-2 gap-2 min-[420px]:grid-cols-3 sm:grid-cols-4 sm:gap-2.5"
                       role="group"
                       aria-label="Available times"
                     >
@@ -2245,7 +2322,7 @@ function BookingModal({
 
               {/* ============ RIGHT: CONFIRM YOUR BOOKING ============ */}
               <div className="min-w-0">
-                <h3 className="f-head text-3xl text-[#B2200F]">
+                <h3 className="f-head text-2xl text-[#B2200F] sm:text-3xl">
                   Confirm Your Booking
                 </h3>
 
@@ -2282,7 +2359,7 @@ function BookingModal({
                   </label>
 
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <label className="block">
+                    <label className="block min-w-0">
                       <span className={labelCls}>
                         {isCommunity ? "Name" : "Name or nickname"}
                       </span>
@@ -2300,7 +2377,7 @@ function BookingModal({
                       />
                     </label>
 
-                    <label className="block">
+                    <label className="block min-w-0">
                       <span className={labelCls}>
                         {isCommunity ? "Contact number" : "Phone number"}
                       </span>
@@ -2336,7 +2413,9 @@ function BookingModal({
                       <p className="flex items-center gap-3">
                         <CalendarIcon className="h-4 w-4 shrink-0 text-[#B2200F]" />
                         {date ? (
-                          <span>{formatLongDate(date)}</span>
+                          <span className="min-w-0 break-words">
+                            {formatLongDate(date)}
+                          </span>
                         ) : (
                           <span className="text-[#5F2609]/50">
                             Select a date
@@ -2398,7 +2477,7 @@ function BookingModal({
                     <button
                       type="button"
                       onClick={() => onGuide(clinic)}
-                      className={`f-head mt-3 flex w-full items-center justify-center gap-2 rounded-full border-2 border-[#481706] bg-white px-5 py-2.5 text-lg text-[#481706] shadow-[0_4px_0_rgba(72,23,6,0.2)] hover:bg-[#481706] hover:text-white ${POP}`}
+                      className={`f-head mt-3 flex w-full items-center justify-center gap-2 rounded-full border-2 border-[#481706] bg-white px-5 py-2.5 text-base text-[#481706] shadow-[0_4px_0_rgba(72,23,6,0.2)] hover:bg-[#481706] hover:text-white sm:text-lg ${POP}`}
                     >
                       <NavIcon className="h-4 w-4" />
                       Guide map — show me the way
@@ -2418,7 +2497,7 @@ function BookingModal({
                 <button
                   type="submit"
                   disabled={submitting || !hasSchedule}
-                  className={`f-head mt-5 w-full rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-8 py-3.5 text-xl uppercase tracking-wide text-white shadow-[0_5px_0_rgba(72,23,6,0.4)] disabled:opacity-50 ${POP}`}
+                  className={`f-head mt-5 w-full rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-8 py-3.5 text-lg uppercase tracking-wide text-white shadow-[0_5px_0_rgba(72,23,6,0.4)] disabled:opacity-50 sm:text-xl ${POP}`}
                 >
                   {submitting ? "Confirming..." : "Confirm appointment"}
                 </button>
@@ -2432,7 +2511,7 @@ function BookingModal({
 }
 
 /* ================================================================
-   MY APPOINTMENTS (saved on this device only)
+   MY APPOINTMENTS (loaded from your Community account)
 ================================================================ */
 
 function AppointmentCard({ booking, onGuide }) {
@@ -2446,7 +2525,7 @@ function AppointmentCard({ booking, onGuide }) {
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-bold uppercase tracking-wider text-[#CA571F]">
+          <p className="break-all text-xs font-bold uppercase tracking-wider text-[#CA571F]">
             Ref {booking.ref}
           </p>
           <h3 className="f-head mt-1 break-words text-2xl text-[#B2200F]">
@@ -2502,16 +2581,122 @@ function AppointmentCard({ booking, onGuide }) {
           <NavIcon className="h-4 w-4" />
           Guide map
         </button>
-
-        <button
-          type="button"
-          onClick={() => onRemove(booking.ref)}
-          className={`f-head rounded-full border-2 border-[#481706]/60 bg-white px-5 py-2.5 text-lg text-[#481706] hover:bg-[#481706] hover:text-white ${POP}`}
-        >
-          Remove
-        </button>
       </div>
     </article>
+  );
+}
+
+/* ================================================================
+   MY APPOINTMENTS MODAL (opened by the "My Appointments" button)
+================================================================ */
+
+function AppointmentsModal({
+  bookings,
+  loading,
+  error,
+  onRetry,
+  onGuide,
+  onClose,
+}) {
+  useModalBehavior(onClose);
+
+  return (
+    <div
+      className="f-body hive-fade hive-modal fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-[#2D1005]/80 p-2 backdrop-blur-sm sm:p-6"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="appointments-modal-title"
+        className="hive-pop my-auto flex max-h-[96dvh] w-full max-w-6xl flex-col overflow-hidden rounded-[22px] border-4 border-white bg-[#FFF9EE] shadow-[0_14px_0_rgba(72,23,6,0.4)] sm:max-h-[94dvh] sm:rounded-[28px]"
+      >
+        <div className="flex items-start justify-between gap-3 bg-gradient-to-r from-[#481706] via-[#5F2609] to-[#B2200F] px-4 py-4 text-white sm:gap-4 sm:px-8 sm:py-5">
+          <div className="min-w-0">
+            <span className="f-head inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-3 py-1 text-xs uppercase tracking-wide text-[#481706] sm:px-4 sm:text-sm">
+              <HistoryIcon className="h-4 w-4" />
+              Appointment history
+            </span>
+
+            <h2
+              id="appointments-modal-title"
+              className="f-head mt-2 text-2xl sm:mt-3 sm:text-4xl"
+            >
+              My Appointments
+            </h2>
+
+            <p className="mt-2 text-sm font-medium text-[#EFD8A5]/90">
+              Linked to your Community account.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close my appointments"
+            className={`shrink-0 rounded-full bg-white/10 p-2 hover:bg-white/25 ${POP}`}
+          >
+            <CloseIcon />
+          </button>
+        </div>
+
+        <div className="hive-modal flex-1 overflow-y-auto p-4 sm:p-8">
+          {loading && (
+            <div className="flex flex-col items-center gap-3 py-10 text-center">
+              <span className="h-9 w-9 animate-spin rounded-full border-4 border-[#EFD8A5] border-t-[#B2200F]" />
+              <p className="font-semibold text-[#5F2609]">
+                Loading your appointment history...
+              </p>
+            </div>
+          )}
+
+          {!loading && error && (
+            <div
+              role="alert"
+              className="rounded-2xl bg-white p-6 text-center shadow"
+            >
+              <p className="font-semibold text-[#B2200F]">{error}</p>
+
+              <button
+                type="button"
+                onClick={onRetry}
+                className={`f-head mt-4 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-7 py-2.5 text-lg text-white shadow-[0_4px_0_rgba(72,23,6,0.4)] ${POP}`}
+              >
+                Try Again
+              </button>
+            </div>
+          )}
+
+          {!loading && !error && bookings.length === 0 && (
+            <div className="rounded-[26px] border-4 border-white bg-gradient-to-b from-white to-[#FFF4D6] px-6 py-10 text-center shadow-[0_10px_0_rgba(72,23,6,0.25)]">
+              <CalendarIcon className="mx-auto h-10 w-10 text-[#CA571F]" />
+
+              <h3 className="f-head mt-3 text-2xl text-[#481706]">
+                No appointments yet
+              </h3>
+
+              <p className="mx-auto mt-2 max-w-md text-base font-medium text-[#5F2609]/80">
+                Book a service and your appointment will show up here.
+              </p>
+            </div>
+          )}
+
+          {!loading && bookings.length > 0 && (
+            <div className="grid grid-cols-1 gap-5 sm:gap-6 md:grid-cols-2 xl:grid-cols-3">
+              {bookings.map((booking) => (
+                <AppointmentCard
+                  key={booking.ref}
+                  booking={booking}
+                  onGuide={onGuide}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
   );
 }
 
@@ -2519,63 +2704,26 @@ function AppointmentCard({ booking, onGuide }) {
    SERVICE CARD (one card per service)
 ================================================================ */
 
-function ServiceCard({
-  clinic,
-  service,
-  saved,
-  onToggleSave,
-  onShare,
-  onBook,
-  onGuide,
-}) {
+function ServiceCard({ clinic, service, onBook, onGuide }) {
   const style = getCategoryStyle(service.category);
   const hours = summarizeSchedules(service.schedules);
   const bookable = service.schedules.some((slot) => slot.available);
 
   return (
     <article
-      className={`group relative flex h-full flex-col overflow-hidden rounded-[26px] border-4 border-white bg-gradient-to-b from-white to-[#FFF4D6] shadow-[0_10px_0_rgba(72,23,6,0.3)] hover:-rotate-[0.6deg] ${POP_SOFT}`}
+      className={`group relative flex h-full flex-col overflow-hidden rounded-[26px] border-4 border-white bg-gradient-to-b from-white to-[#FFF4D6] shadow-[0_10px_0_rgba(72,23,6,0.3)] [@media(hover:hover)]:hover:-rotate-[0.6deg] ${POP_SOFT}`}
     >
       <span className="hive-shine absolute inset-x-0 top-0 h-2 bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
 
       <div className="flex flex-1 flex-col p-5 pt-7 sm:p-6 sm:pt-8">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#CA571F]">
-              Clinic
-            </p>
+        <div className="min-w-0">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#CA571F]">
+            Clinic
+          </p>
 
-            <h3 className="f-head mt-1 break-words text-2xl leading-snug text-[#481706]">
-              {clinic.name}
-            </h3>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1 text-[#5F2609]/70">
-            <button
-              type="button"
-              onClick={() => onToggleSave(clinic.id)}
-              aria-pressed={saved}
-              aria-label={
-                saved
-                  ? `Remove ${clinic.name} from saved`
-                  : `Save ${clinic.name}`
-              }
-              className={`rounded-full p-2 transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-125 hover:bg-[#F7CA60]/40 active:scale-90 ${
-                saved ? "text-[#B2200F]" : ""
-              }`}
-            >
-              <BookmarkIcon filled={saved} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onShare(clinic)}
-              aria-label={`Share ${clinic.name}`}
-              className="rounded-full p-2 transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-125 hover:bg-[#F7CA60]/40 active:scale-90"
-            >
-              <ShareIcon />
-            </button>
-          </div>
+          <h3 className="f-head mt-1 break-words text-2xl leading-snug text-[#481706]">
+            {clinic.name}
+          </h3>
         </div>
 
         <div className="my-4 border-t-2 border-dashed border-[#E28D26]/40" />
@@ -2585,7 +2733,7 @@ function ServiceCard({
             Service
           </p>
 
-          <h4 className="f-head mt-1 break-words text-3xl text-[#B2200F]">
+          <h4 className="f-head mt-1 break-words text-2xl text-[#B2200F] sm:text-3xl">
             {service.name}
           </h4>
 
@@ -2597,15 +2745,15 @@ function ServiceCard({
         </div>
 
         {service.desc && (
-          <p className="mt-4 whitespace-pre-wrap break-words text-base font-medium leading-7 text-[#5F2609]/85">
+          <p className="mt-4 whitespace-pre-wrap break-words text-sm font-medium leading-6 text-[#5F2609]/85 sm:text-base sm:leading-7">
             {service.desc}
           </p>
         )}
 
-        <ul className="mt-5 space-y-3 text-base font-medium text-[#5F2609]">
+        <ul className="mt-5 space-y-3 text-sm font-medium text-[#5F2609] sm:text-base">
           <li className="flex items-start gap-2.5">
             <PinIcon className="mt-1 h-4 w-4 shrink-0 text-[#CA571F]" />
-            <span className="break-words">
+            <span className="min-w-0 break-words">
               {clinic.address || "Address not provided"}
             </span>
           </li>
@@ -2613,14 +2761,14 @@ function ServiceCard({
           {clinic.phone && (
             <li className="flex items-center gap-2.5 text-[#B2200F]">
               <PhoneIcon />
-              <span className="break-all">{clinic.phone}</span>
+              <span className="min-w-0 break-all">{clinic.phone}</span>
             </li>
           )}
 
           {clinic.email && (
             <li className="flex items-center gap-2.5 text-[#B2200F]">
               <MailIcon />
-              <span className="break-all">{clinic.email}</span>
+              <span className="min-w-0 break-all">{clinic.email}</span>
             </li>
           )}
 
@@ -2628,26 +2776,28 @@ function ServiceCard({
             <span className="mt-1">
               <ClockIcon />
             </span>
-            <span>{hours || "No operating schedule available"}</span>
+            <span className="min-w-0 break-words">
+              {hours || "No operating schedule available"}
+            </span>
           </li>
         </ul>
       </div>
 
-      <div className="flex flex-wrap gap-2 border-t-2 border-[#E28D26]/20 bg-[#EFD8A5]/40 px-5 py-4 sm:px-6">
+      <div className="flex flex-col gap-2.5 border-t-2 border-[#E28D26]/20 bg-[#EFD8A5]/40 px-4 py-4 min-[460px]:flex-row min-[460px]:flex-wrap sm:px-6">
         <button
           type="button"
           onClick={() => onBook(clinic, service)}
           disabled={!bookable}
-          className={`f-head flex min-w-[160px] flex-1 items-center justify-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-4 py-3 text-lg uppercase tracking-wide text-white shadow-[0_5px_0_rgba(72,23,6,0.4)] disabled:cursor-not-allowed disabled:opacity-50 ${POP}`}
+          className={`f-head flex w-full items-center justify-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-4 py-3 text-base uppercase tracking-wide text-white shadow-[0_5px_0_rgba(72,23,6,0.4)] disabled:cursor-not-allowed disabled:opacity-50 min-[460px]:min-w-[190px] min-[460px]:flex-1 sm:text-lg ${POP}`}
         >
-          <CalendarIcon className="h-5 w-5" />
+          <CalendarIcon className="h-5 w-5 shrink-0" />
           {bookable ? "Book appointment" : "Schedule not available"}
         </button>
 
         <button
           type="button"
           onClick={() => onGuide(clinic)}
-          className={`f-head flex items-center justify-center gap-2 rounded-full border-2 border-[#481706] bg-white px-5 py-3 text-lg text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.2)] hover:bg-[#481706] hover:text-white ${POP}`}
+          className={`f-head flex w-full items-center justify-center gap-2 rounded-full border-2 border-[#481706] bg-white px-5 py-3 text-base text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.2)] hover:bg-[#481706] hover:text-white min-[460px]:w-auto sm:text-lg ${POP}`}
         >
           <NavIcon className="h-4 w-4" />
           Guide map
@@ -2658,207 +2808,25 @@ function ServiceCard({
 }
 
 /* ================================================================
-   CLINIC DETAILS MODAL (opens from a map pin)
-================================================================ */
-
-function ClinicModal({ clinic, coord, onClose, onBook, onGuide }) {
-  useModalBehavior(onClose);
-
-  const points = useMemo(
-    () =>
-      coord
-        ? [{ id: clinic.id, name: clinic.name, lat: coord.lat, lng: coord.lng }]
-        : [],
-    [clinic, coord]
-  );
-
-  return (
-    <div
-      className="f-body hive-fade fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#2D1005]/75 p-3 backdrop-blur-sm sm:p-6"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="clinic-modal-title"
-        className="hive-pop my-auto flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-[28px] border-4 border-white bg-[#FFF9EE] shadow-[0_14px_0_rgba(72,23,6,0.4)]"
-      >
-        <div className="flex items-start justify-between gap-4 bg-gradient-to-r from-[#481706] via-[#5F2609] to-[#B2200F] px-5 py-5 text-white sm:px-8">
-          <div className="min-w-0">
-            <span className="f-head rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-4 py-1 text-sm uppercase tracking-wide text-[#481706]">
-              Registered Clinic
-            </span>
-
-            <h2
-              id="clinic-modal-title"
-              className="f-head mt-3 break-words text-3xl sm:text-4xl"
-            >
-              {clinic.name}
-            </h2>
-
-            <p className="mt-2 flex items-start gap-2 text-sm font-medium text-[#EFD8A5]/90">
-              <PinIcon className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="break-words">
-                {clinic.address || "Address not provided"}
-              </span>
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close clinic details"
-            className={`shrink-0 rounded-full bg-white/10 p-2 hover:bg-white/25 ${POP}`}
-          >
-            <CloseIcon />
-          </button>
-        </div>
-
-        <div className="grid flex-1 gap-6 overflow-y-auto p-5 sm:p-8 lg:grid-cols-[1.15fr_1fr]">
-          <div className="min-w-0">
-            {clinic.desc && (
-              <p className="mb-5 whitespace-pre-wrap break-words text-base font-medium leading-7 text-[#5F2609]/90">
-                {clinic.desc}
-              </p>
-            )}
-
-            <h3 className="f-head text-2xl text-[#481706]">
-              Available Services
-            </h3>
-
-            <div className="mt-4 space-y-3">
-              {clinic.services.map((service) => {
-                const style = getCategoryStyle(service.category);
-                const summary = summarizeSchedules(service.schedules);
-                const bookable = service.schedules.some(
-                  (slot) => slot.available
-                );
-
-                return (
-                  <article
-                    key={service.id}
-                    className={`rounded-2xl border-2 border-[#E28D26]/30 bg-white p-4 shadow-[0_4px_0_rgba(72,23,6,0.12)] ${POP_SOFT}`}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <h4 className="f-head break-words text-xl text-[#B2200F]">
-                        {service.name}
-                      </h4>
-
-                      <span
-                        className={`rounded-full px-3 py-1 text-xs font-bold ${style.cls}`}
-                      >
-                        {style.label}
-                      </span>
-                    </div>
-
-                    {service.desc && (
-                      <p className="mt-2 whitespace-pre-wrap break-words text-sm font-medium leading-6 text-[#5b5b5b]">
-                        {service.desc}
-                      </p>
-                    )}
-
-                    <p className="mt-3 flex items-start gap-2 text-sm font-medium text-[#4b5563]">
-                      <ClockIcon />
-                      {summary || "No schedule has been set yet"}
-                    </p>
-
-                    <button
-                      type="button"
-                      onClick={() => onBook(clinic, service)}
-                      disabled={!bookable}
-                      className={`f-head mt-3 inline-flex items-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-5 py-2 text-base uppercase tracking-wide text-white shadow-[0_4px_0_rgba(72,23,6,0.4)] disabled:cursor-not-allowed disabled:opacity-50 ${POP}`}
-                    >
-                      <CalendarIcon className="h-4 w-4" />
-                      {bookable ? "Book this service" : "Not yet bookable"}
-                    </button>
-                  </article>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="min-w-0">
-            <h3 className="f-head text-2xl text-[#481706]">Location in Cebu</h3>
-
-            <div className="mt-4">
-              {coord ? (
-                <CebuMap
-                  points={points}
-                  selectedId={clinic.id}
-                  height={290}
-                  single
-                />
-              ) : (
-                <div className="flex h-[290px] items-center justify-center rounded-[22px] bg-[#EFD8A5]/60 p-5 text-center text-sm font-semibold text-[#5F2609]">
-                  A verified map location is not available for this clinic.
-                  Please use the address above.
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onGuide(clinic)}
-              className={`f-head mt-4 flex w-full items-center justify-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-6 py-3 text-lg text-white shadow-[0_5px_0_rgba(72,23,6,0.4)] ${POP}`}
-            >
-              <NavIcon className="h-5 w-5" />
-              Guide map — show me the way
-            </button>
-
-            <ul className="mt-5 space-y-3 text-base font-medium text-[#4b5563]">
-              {clinic.phone && (
-                <li className="flex items-center gap-2">
-                  <PhoneIcon />
-                  <span className="break-all">{clinic.phone}</span>
-                </li>
-              )}
-
-              {clinic.email && (
-                <li className="flex items-center gap-2">
-                  <MailIcon />
-                  <span className="break-all">{clinic.email}</span>
-                </li>
-              )}
-            </ul>
-          </div>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-/* ================================================================
    CLINIC DIRECTORY (Public + Community)
 ================================================================ */
 
 function PublicClinicDirectory({ isCommunity = false }) {
-  const savedKey = isCommunity ? COMMUNITY_SAVED_KEY : PUBLIC_SAVED_KEY;
-
-  const footerLinks = platformLinks.map((link) =>
-    link.to === "/public-community" && isCommunity
-      ? { ...link, to: "/community" }
-      : link
-  );
+  // The page can never be dragged sideways.
+  useNoSidewaysScroll();
 
   const [rawClinics, setRawClinics] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
 
   const [search, setSearch] = useState("");
-  const [viewMode, setViewMode] = useState("list");
-  const [activeClinicId, setActiveClinicId] = useState(null);
 
-  const [savedIds, setSavedIds] = useState(() => readJson(savedKey, []));
   const [bookings, setBookings] = useState([]);
   const [appointmentsLoading, setAppointmentsLoading] = useState(false);
   const [appointmentsError, setAppointmentsError] = useState("");
-    const [bookingTarget, setBookingTarget] = useState(null); // { clinic, service }
+  const [isAppointmentsOpen, setIsAppointmentsOpen] = useState(false);
+  const [bookingTarget, setBookingTarget] = useState(null); // { clinic, service }
   const [guideTarget, setGuideTarget] = useState(null); // { id, name, address }
-
-  const [notice, setNotice] = useState("");
-  const [showTop, setShowTop] = useState(false);
 
   /*
     The Public page lets the hero slide under the fixed navbar. The Community
@@ -2888,14 +2856,6 @@ function PublicClinicDirectory({ isCommunity = false }) {
 
   useEffect(() => {
     document.title = "Clinic Directory | HIVe";
-  }, []);
-
-  // Show the floating back-to-top button after scrolling a bit.
-  useEffect(() => {
-    const onScroll = () => setShowTop(window.scrollY > 500);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   /* ---- load approved clinics and services ---- */
@@ -3048,28 +3008,9 @@ function PublicClinicDirectory({ isCommunity = false }) {
     [filteredClinics]
   );
 
-  const mapPoints = useMemo(
-    () =>
-      filteredClinics
-        .filter((clinic) => coords[clinic.id])
-        .map((clinic) => ({
-          id: clinic.id,
-          name: clinic.name,
-          lat: coords[clinic.id].lat,
-          lng: coords[clinic.id].lng,
-        })),
-    [filteredClinics, coords]
-  );
-
-  const activeClinic =
-    clinics.find((clinic) => clinic.id === activeClinicId) || null;
-
-  const closeClinic = useCallback(() => setActiveClinicId(null), []);
-
   /* ---- booking ---- */
 
   const openBooking = useCallback((clinic, service) => {
-    setActiveClinicId(null);
     setBookingTarget({ clinic, service });
   }, []);
 
@@ -3080,6 +3021,7 @@ function PublicClinicDirectory({ isCommunity = false }) {
 
     loadCommunityAppointments();
   }, [isCommunity, loadCommunityAppointments]);
+
   const sortedBookings = useMemo(
     () =>
       [...bookings].sort((a, b) =>
@@ -3088,10 +3030,23 @@ function PublicClinicDirectory({ isCommunity = false }) {
     [bookings]
   );
 
+  const upcomingCount = useMemo(() => {
+    const today = toDateInput(new Date());
+    return bookings.filter((item) => item.date >= today).length;
+  }, [bookings]);
+
+  /* ---- my appointments modal ---- */
+
+  const openAppointments = useCallback(() => {
+    setIsAppointmentsOpen(true);
+    loadCommunityAppointments();
+  }, [loadCommunityAppointments]);
+
+  const closeAppointments = useCallback(() => setIsAppointmentsOpen(false), []);
+
   /* ---- guide map ---- */
 
   const openGuide = useCallback((clinic) => {
-    setActiveClinicId(null);
     setGuideTarget({
       id: clinic.id,
       name: clinic.name,
@@ -3105,49 +3060,6 @@ function PublicClinicDirectory({ isCommunity = false }) {
     ? coords[guideTarget.id] || cachedCoordinate(guideTarget.address)
     : null;
 
-  /* ---- saved + share ---- */
-
-  const toggleSave = (id) => {
-    setSavedIds((previous) => {
-      const next = previous.includes(id)
-        ? previous.filter((item) => item !== id)
-        : [...previous, id];
-
-      writeJson(savedKey, next);
-
-      return next;
-    });
-  };
-
-  const shareClinic = async (clinic) => {
-    const text = `${clinic.name} - ${clinic.address}`;
-
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: clinic.name, text });
-      } else if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        setNotice("Clinic details copied to your clipboard.");
-      } else {
-        setNotice("Sharing is not supported by this browser.");
-      }
-    } catch {
-      // The user cancelled sharing.
-    }
-  };
-
-  useEffect(() => {
-    if (!notice) return undefined;
-
-    const timer = setTimeout(() => setNotice(""), 2500);
-
-    return () => clearTimeout(timer);
-  }, [notice]);
-
-  const missingLocations = filteredClinics.filter(
-    (clinic) => !coords[clinic.id]
-  ).length;
-
   const resetSearch = () => setSearch("");
 
   /* ==============================================================
@@ -3157,212 +3069,154 @@ function PublicClinicDirectory({ isCommunity = false }) {
   return (
     <div
       ref={rootRef}
-      className="f-body min-h-screen w-full overflow-x-hidden bg-[#EFD8A5] text-[#481706]"
+      className="hive-root f-body min-h-[100dvh] w-full overflow-x-hidden bg-[#EFD8A5] text-[#481706]"
     >
       <style>{FONT_IMPORT}</style>
       <style>{PAGE_CSS}</style>
 
-      {/* ================= HERO ================= */}
+      {/* ================= HERO =================
+          The photo is a background; the text sits in normal flow, so the
+          hero always grows to fit the text (nothing is ever cut off) and
+          always starts below the navbar on every screen size. */}
       <div className="w-full overflow-hidden">
-      <section
-        className="relative w-full overflow-hidden"
-        style={{ marginTop: -navOffset }}
-      >
-        <img
-          src={clinicTop}
-          alt="Community members at an HIV outreach event"
-          className="block h-[300px] w-full object-cover sm:h-[360px] lg:h-[440px]"
-        />
+        <section
+          className="relative flex min-h-[460px] w-full overflow-hidden sm:min-h-[420px] lg:min-h-[460px] xl:min-h-[620px]"
+          style={{ marginTop: -navOffset }}
+        >
+          <img
+            src={clinicTop}
+            alt="Community members at an HIV outreach event"
+            className="absolute inset-0 block h-full w-full object-cover"
+          />
 
-        <div className="absolute inset-0 bg-gradient-to-r from-[#1a0803]/90 via-[#481706]/65 to-[#481706]/20" />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/45" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#1a0803]/90 via-[#481706]/75 to-[#481706]/45 lg:via-[#481706]/65 lg:to-[#481706]/20" />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/45" />
 
-        <div className="absolute inset-0 flex items-center pt-24 sm:pt-28 lg:pt-32">
-          <div className="mx-auto w-full max-w-none px-6 sm:px-10 lg:px-16 xl:px-24">
-            <span
-              className="f-head hive-rise inline-flex rounded-full border-2 border-white/80 bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-5 py-1.5 text-base uppercase tracking-wide text-[#481706] shadow-lg"
-              style={{ animationDelay: "60ms" }}
-            >
-              {isCommunity ? "HIVe Community Services" : "HIVe Clinic Directory"}
-            </span>
+          <div className="relative z-10 mx-auto flex w-full max-w-none items-center justify-between gap-10 px-4 pb-8 pt-[6.5rem] sm:px-10 sm:pb-10 sm:pt-32 lg:px-16 lg:pb-12 lg:pt-36 xl:px-20 xl:pb-10 xl:pt-32 2xl:px-24">
+            {/* LEFT: title */}
+            <div className="min-w-0 flex-1">
+              <span
+                className="f-head hive-rise inline-flex max-w-full rounded-full border-2 border-white/80 bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-4 py-1.5 text-sm uppercase tracking-wide text-[#481706] shadow-lg sm:px-5 sm:text-base"
+                style={{ animationDelay: "60ms" }}
+              >
+                {isCommunity
+                  ? "HIVe Community Services"
+                  : "HIVe Clinic Directory"}
+              </span>
 
-            <h1
-              className="f-head hive-rise mt-4 bg-gradient-to-b from-[#FFF3E2] via-[#E8C49F] to-[#C18B58] bg-clip-text text-4xl uppercase leading-[1.08] text-transparent drop-shadow-[0_5px_8px_rgba(0,0,0,0.9)] sm:text-5xl lg:text-7xl"
-              style={{ animationDelay: "160ms" }}
-            >
-              Find HIV Services Near You in Cebu
-            </h1>
+              <h1
+                className="f-head hive-rise mt-4 break-words bg-gradient-to-b from-[#FFF3E2] via-[#E8C49F] to-[#C18B58] bg-clip-text text-[2rem] uppercase leading-[1.08] text-transparent drop-shadow-[0_5px_8px_rgba(0,0,0,0.9)] min-[400px]:text-4xl sm:text-5xl lg:text-7xl xl:text-6xl 2xl:text-7xl"
+                style={{ animationDelay: "160ms" }}
+              >
+                Find HIV Services Near You in Cebu
+              </h1>
 
-            <p
-              className="hive-rise mt-4 max-w-xl text-sm font-semibold leading-[1.8] text-[#FFF8EF] [text-shadow:0_2px_5px_rgba(0,0,0,0.95)] sm:text-lg"
-              style={{ animationDelay: "280ms" }}
-            >
-              {isCommunity
-                ? "Browse approved clinics, book an appointment with your Community account, and let the guide map show you the way to the clinic."
-                : "Browse clinics, book an appointment without an account, and let the guide map show you the way to the clinic."}
-            </p>
+              <p
+                className="hive-rise mt-4 max-w-xl text-sm font-semibold leading-[1.7] text-[#FFF8EF] [text-shadow:0_2px_5px_rgba(0,0,0,0.95)] sm:text-lg sm:leading-[1.8]"
+                style={{ animationDelay: "280ms" }}
+              >
+                {isCommunity
+                  ? "Browse approved clinics, book an appointment with your Community account, and let the guide map show you the way to the clinic."
+                  : "Browse clinics, book an appointment without an account, and let the guide map show you the way to the clinic."}
+              </p>
+            </div>
+
+            {/* RIGHT: doctor invitation (wide screens) */}
+            <div className="hidden shrink-0 xl:block">
+              <DoctorCtaCard />
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
       </div>
+
+      {/* Doctor invitation for smaller screens */}
+      <DoctorCtaStrip />
 
       <Divider />
 
       {/* ================= MAIN (full width) ================= */}
       <div className="w-full bg-gradient-to-b from-[#EFD8A5] via-[#F7CA60]/40 to-[#EFD8A5]">
         <main className="mx-auto w-full max-w-none px-4 pb-10 pt-4 sm:px-8 sm:pt-5 lg:px-14 lg:pb-14 lg:pt-5 xl:px-20">
-          {/* SEARCH */}
+          {/* SEARCH (+ My Appointments button for Community members) */}
           <Reveal variant="zoom">
             <section
               role="search"
-              className="rounded-[28px] border-4 border-white bg-gradient-to-br from-[#F7CA60] via-[#EFAD32] to-[#E28D26] p-4 shadow-[0_10px_0_rgba(72,23,6,0.35)] sm:p-6"
+              className="rounded-[28px] border-4 border-white bg-gradient-to-br from-[#F7CA60] via-[#EFAD32] to-[#E28D26] p-3 shadow-[0_10px_0_rgba(72,23,6,0.35)] sm:p-6"
             >
-              <form
-                onSubmit={(event) => event.preventDefault()}
-                className="flex items-center gap-3 rounded-full border-2 border-white bg-white px-5 py-3.5 text-[#B2200F] shadow-inner transition focus-within:ring-4 focus-within:ring-[#481706]/20"
-              >
-                <SearchIcon />
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
+                <form
+                  onSubmit={(event) => event.preventDefault()}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-full border-2 border-white bg-white px-4 py-3 text-[#B2200F] shadow-inner transition focus-within:ring-4 focus-within:ring-[#481706]/20 sm:px-5 sm:py-3.5"
+                >
+                  <SearchIcon />
 
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search by clinic, service, place or day..."
-                  aria-label="Search clinics and services"
-                  autoComplete="off"
-                  spellCheck="false"
-                  className="w-full bg-transparent text-base font-medium text-[#481706] outline-none placeholder:text-[#5F2609]/50 sm:text-lg"
-                />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search by clinic, service, place or day..."
+                    aria-label="Search clinics and services"
+                    autoComplete="off"
+                    spellCheck="false"
+                    className="w-full min-w-0 bg-transparent text-base font-medium text-[#481706] outline-none placeholder:text-[#5F2609]/50 sm:text-lg"
+                  />
 
-                {search && (
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={resetSearch}
+                      aria-label="Clear search"
+                      className="shrink-0 rounded-full p-1 text-[#B2200F] transition hover:scale-125 hover:bg-[#F7CA60]/40"
+                    >
+                      <CloseIcon />
+                    </button>
+                  )}
+                </form>
+
+                {isCommunity && (
                   <button
                     type="button"
-                    onClick={resetSearch}
-                    aria-label="Clear search"
-                    className="rounded-full p-1 text-[#B2200F] transition hover:scale-125 hover:bg-[#F7CA60]/40"
+                    onClick={openAppointments}
+                    className={`f-head relative flex w-full shrink-0 items-center justify-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-6 py-3 text-base uppercase tracking-wide text-white shadow-[0_5px_0_rgba(72,23,6,0.45)] sm:py-3.5 sm:text-xl lg:w-auto lg:px-7 ${POP}`}
                   >
-                    <CloseIcon />
+                    <HistoryIcon className="h-5 w-5" />
+                    My Appointments
+                    {upcomingCount > 0 && (
+                      <span className="f-head flex h-7 min-w-[28px] items-center justify-center rounded-full bg-white px-2 text-sm text-[#B2200F]">
+                        {upcomingCount}
+                      </span>
+                    )}
                   </button>
                 )}
-              </form>
+              </div>
             </section>
           </Reveal>
 
-          {/* MY APPOINTMENTS */}
-          {isCommunity && (
-          <div className="mt-10" id="my-appointments">
-              <Reveal>
-                <div className="mb-6 flex items-center gap-3 sm:gap-4">
-                  <span className="h-9 w-2 rounded-full bg-gradient-to-b from-[#EFAD32] to-[#B2200F]" />
-                  <div>
-                    <h2 className="f-head text-3xl text-[#481706] sm:text-4xl">
-                      My Appointments
-                    </h2>
-                    <p className="mt-0.5 text-base font-medium text-[#5F2609]/80">
-                      "Your appointment history is linked to your Community account."
-                    </p>
-                  </div>
-                </div>
-              
-                </Reveal>
-
-                {appointmentsLoading && (
-                  <p className="py-6 text-center font-semibold text-[#5F2609]">
-                    Loading your appointment history...
-                  </p>
-                )}
-
-                {appointmentsError && (
-                  <p
-                    role="alert"
-                    className="rounded-2xl bg-white p-5 text-center font-semibold text-[#B2200F]"
-                  >
-                    {appointmentsError}
-                  </p>
-                )}
-
-                {!appointmentsLoading &&
-                  !appointmentsError &&
-                  sortedBookings.length === 0 && (
-                <div className="rounded-[26px] border-4 border-white bg-gradient-to-b from-white to-[#FFF4D6] px-6 py-10 text-center shadow-[0_10px_0_rgba(72,23,6,0.25)]">
-                  <CalendarIcon className="mx-auto h-10 w-10 text-[#CA571F]" />
-
-                  <h3 className="f-head mt-3 text-2xl text-[#481706]">
-                    No appointments yet
-                  </h3>
-
-                  <p className="mx-auto mt-2 max-w-md text-base font-medium text-[#5F2609]/80">
-                    Book a service below and your appointment will show up
-                    here{isCommunity ? "" : " on this device"}.
-                  </p>
-                </div>
-              )}
-
-              {sortedBookings.length > 0 && (
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 2xl:grid-cols-3">
-                {sortedBookings.map((booking, index) => (
-                  <Reveal
-                    key={booking.ref}
-                    variant="zoom"
-                    delay={(index % 3) * 90}
-                    className="h-full"
-                  >
-                    <AppointmentCard
-                      booking={booking}
-                      onGuide={openGuide}
-            
-                    />
-                  </Reveal>
-                ))}
-              </div>
-              )}
-          </div>
-          )}
-
-          {/* RESULTS HEADER + LIST / MAP SWITCH (same level) */}
+          {/* RESULTS HEADER (the List / Map switch was removed: every card
+              already has its own Guide map button) */}
           <Reveal>
-            <div className="mb-6 mt-10 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3 sm:gap-4">
-                <span className="h-9 w-2 rounded-full bg-gradient-to-b from-[#EFAD32] to-[#B2200F]" />
-                <div>
-                  <h2 className="f-head text-3xl text-[#481706] sm:text-4xl">
+            <div className="mb-6 mt-8 flex items-center gap-3 sm:mt-10 sm:gap-4">
+              <span className="h-9 w-2 shrink-0 rounded-full bg-gradient-to-b from-[#EFAD32] to-[#B2200F]" />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <h2 className="f-head text-2xl text-[#481706] min-[400px]:text-3xl sm:text-4xl">
                     Available Services
                   </h2>
 
-                  <p className="mt-0.5 text-base font-medium text-[#5F2609]/80">
-                    {isLoading
-                      ? "Loading services..."
-                      : `${serviceListings.length} service${
-                          serviceListings.length === 1 ? "" : "s"
-                        } found`}
-                  </p>
+                  {!isLoading && (
+                    <span className="f-head rounded-full border-2 border-white bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-4 py-0.5 text-lg text-white shadow-[0_3px_0_rgba(72,23,6,0.3)]">
+                      {serviceListings.length}
+                    </span>
+                  )}
                 </div>
-              </div>
 
-              <div className="flex rounded-full border-2 border-white bg-[#481706] p-1 shadow-[0_5px_0_rgba(72,23,6,0.35)]">
-                {[
-                  { key: "list", label: "List", icon: <ListIcon /> },
-                  {
-                    key: "map",
-                    label: "Map",
-                    icon: <PinIcon className="h-4 w-4" />,
-                  },
-                ].map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => setViewMode(item.key)}
-                    aria-pressed={viewMode === item.key}
-                    className={`f-head flex items-center gap-2 rounded-full px-5 py-2 text-base transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-105 active:scale-95 ${
-                      viewMode === item.key
-                        ? "bg-gradient-to-b from-[#EFAD32] to-[#CA571F] text-white shadow-md"
-                        : "text-[#F7CA60] hover:bg-white/10"
-                    }`}
-                  >
-                    {item.icon}
-                    {item.label}
-                  </button>
-                ))}
+                <p className="mt-0.5 text-base font-medium text-[#5F2609]/80">
+                  {isLoading
+                    ? "Loading services..."
+                    : `${serviceListings.length} service${
+                        serviceListings.length === 1 ? "" : "s"
+                      } found`}
+                </p>
               </div>
             </div>
           </Reveal>
@@ -3408,8 +3262,8 @@ function PublicClinicDirectory({ isCommunity = false }) {
             </div>
           )}
 
-          {/* LIST VIEW */}
-          {!isLoading && !loadError && viewMode === "list" && (
+          {/* SERVICE LIST */}
+          {!isLoading && !loadError && (
             <>
               {serviceListings.length > 0 ? (
                 <div className="grid grid-cols-1 gap-6 md:grid-cols-2 2xl:grid-cols-3">
@@ -3418,14 +3272,11 @@ function PublicClinicDirectory({ isCommunity = false }) {
                       key={`${clinic.id}-${service.id}`}
                       variant={index % 2 === 0 ? "left" : "right"}
                       delay={(index % 3) * 90}
-                      className="h-full"
+                      className="h-full min-w-0"
                     >
                       <ServiceCard
                         clinic={clinic}
                         service={service}
-                        saved={savedIds.includes(clinic.id)}
-                        onToggleSave={toggleSave}
-                        onShare={shareClinic}
                         onBook={openBooking}
                         onGuide={openGuide}
                       />
@@ -3459,171 +3310,23 @@ function PublicClinicDirectory({ isCommunity = false }) {
               )}
             </>
           )}
-
-          {/* MAP VIEW */}
-          {!isLoading && !loadError && viewMode === "map" && (
-            <Reveal variant="zoom">
-              <div className="rounded-[28px] border-4 border-white bg-gradient-to-b from-white to-[#FFF4D6] p-4 shadow-[0_10px_0_rgba(72,23,6,0.35)] sm:p-5">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-1">
-                  <div className="flex items-center gap-2 text-[#481706]">
-                    <PinIcon className="hive-pulse h-6 w-6 text-[#B2200F]" />
-                    <span className="f-head text-2xl">Clinics in Cebu</span>
-                  </div>
-
-                  <span className="rounded-full border-2 border-white bg-gradient-to-b from-[#FFF8E6] to-[#F7CA60] px-4 py-1.5 text-sm font-semibold text-[#5F2609] shadow-sm">
-                    Tap a pin to book or get a guide map
-                  </span>
-                </div>
-
-                <CebuMap
-                  points={mapPoints}
-                  selectedId={activeClinicId}
-                  onSelect={setActiveClinicId}
-                  height={560}
-                />
-
-                {missingLocations > 0 && (
-                  <p className="mt-3 px-1 text-sm font-medium text-[#5F2609]/80">
-                    {missingLocations} clinic location
-                    {missingLocations === 1 ? "" : "s"} could not be verified
-                    on the map yet. Their address is still available in the
-                    service cards.
-                  </p>
-                )}
-
-                {filteredClinics.length === 0 && (
-                  <p className="mt-3 px-1 text-base text-[#5F2609]/80">
-                    No clinics match your search.
-                  </p>
-                )}
-              </div>
-            </Reveal>
-          )}
         </main>
       </div>
 
-      {/* ================= FOOTER (same as PublicHome) ================= */}
-      <footer className="f-body relative w-full bg-gradient-to-r from-[#2a0d04] via-[#3a1205] to-[#481706] text-white">
-        {/* gold accent stripe, same colors as the navbar */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#EFAD32] via-[#E28D26] to-[#E60002]" />
-
-        <div className="mx-auto w-full max-w-[1600px] px-6 py-12 sm:px-8 lg:px-12">
-          <div className="grid grid-cols-1 gap-12 lg:grid-cols-4">
-            <div className="space-y-6">
-              <div
-                className="flex h-16 w-[190px] items-center bg-gradient-to-r from-[#EFAD32] to-[#E28D26] pl-4"
-                style={{ clipPath: "polygon(0 0, 100% 0, 84% 100%, 0 100%)" }}
-              >
-                <img src={logoBg} alt="HIVe" className="h-14 w-auto object-contain" />
-              </div>
-
-              <p className="max-w-[340px] text-base leading-relaxed text-white/80">
-                An HIV awareness and behavioral analytics platform powered by a mobile game and AI
-                promoting education without stigma.
-              </p>
-
-              <div>
-                
-                
-              </div>
-            </div>
-
-            <div className="lg:col-span-3">
-              <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
-                <div>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">Platform</h4>
-                  <ul className="space-y-2 text-base font-medium text-white">
-                    {footerLinks.map((l) => (
-                      <li key={l.to}>
-                        <Link
-                          to={l.to}
-                          className="inline-block transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                        >
-                          {l.label}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">Resources</h4>
-                  <ul className="space-y-2 text-base font-medium text-white/80">
-                    {["FAQ", "Data Transparency", "Accessibility"].map((t) => (
-                      <li
-                        key={t}
-                        className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                      >
-                        {t}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">Legal</h4>
-                  <ul className="space-y-2 text-base font-medium text-white/80">
-                    {["Privacy Policy", "Terms of Service", "Contact"].map((t) => (
-                      <li
-                        key={t}
-                        className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                      >
-                        {t}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="border-t border-[#E28D26]/30 bg-[#1a0803] py-4">
-          <div className="mx-auto w-full max-w-[1600px] px-6 text-sm text-white/60 sm:px-8 lg:px-12">
-            © 2026 HIVe. All rights reserved.
-          </div>
-        </div>
-      </footer>
-
-      {/* FLOATING BACK TO TOP BUTTON */}
-      <button
-        type="button"
-        aria-label="Back to top"
-        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        className={`f-head fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full border-4 border-[#F7CA60] bg-gradient-to-br from-[#F7CA60] to-[#EFAD32] text-3xl text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.4)] sm:bottom-8 sm:right-8 sm:h-16 sm:w-16 sm:text-4xl ${POP} ${
-          showTop
-            ? "translate-y-0 opacity-100"
-            : "pointer-events-none translate-y-6 opacity-0"
-        }`}
-      >
-        ↑
-      </button>
-
-      {/* TOAST */}
-      {notice && (
-        <div
-          role="status"
-          className="f-head hive-pop fixed bottom-6 left-1/2 z-[200] -translate-x-1/2 rounded-full border-2 border-[#F7CA60] bg-[#481706] px-6 py-3 text-lg text-white shadow-xl"
-        >
-          {notice}
-        </div>
-      )}
-
-      {/* MAP CLINIC DETAILS MODAL */}
-      {activeClinic && (
-        <ClinicModal
-          clinic={activeClinic}
-          coord={coords[activeClinic.id]}
-          onClose={closeClinic}
-          onBook={openBooking}
+      {/* ================= MODALS ================= */}
+      {isCommunity && isAppointmentsOpen && (
+        <AppointmentsModal
+          bookings={sortedBookings}
+          loading={appointmentsLoading}
+          error={appointmentsError}
+          onRetry={loadCommunityAppointments}
           onGuide={openGuide}
+          onClose={closeAppointments}
         />
       )}
 
-      {/* BOOKING MODAL */}
       {bookingTarget && (
         <BookingModal
-          key={`${bookingTarget.clinic.id}-${bookingTarget.service.id}`}
           clinic={bookingTarget.clinic}
           service={bookingTarget.service}
           coord={coords[bookingTarget.clinic.id]}
@@ -3631,22 +3334,20 @@ function PublicClinicDirectory({ isCommunity = false }) {
           isCommunity={isCommunity}
           onClose={closeBooking}
           onBooked={addBooking}
-          onGuide={(clinic) => {
-            closeBooking();
-            openGuide(clinic);
-          }}
+          onGuide={openGuide}
         />
       )}
 
-      {/* GUIDE MAP MODAL */}
       {guideTarget && (
         <GuideMapModal
-          key={guideTarget.id}
           clinic={guideTarget}
           coord={guideCoord}
           onClose={closeGuide}
         />
       )}
+
+      {/* ================= FOOTER ================= */}
+      <PublicFooter />
     </div>
   );
 }

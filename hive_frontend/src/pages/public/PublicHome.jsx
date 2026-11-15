@@ -1,11 +1,12 @@
 import { Link } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import axios from "axios";
+import submissionService from "../../services/admin/submissionService.js";
 import logoBg from "../../assets/new_logo.png";
 import newChar from "../../assets/new_char.png";
-import upperImage from "../../assets/game1.png";
-import clinicImage from "../../assets/clinic1.jpg"; // 3rd section collage
-import schoolImage from "../../assets/school3.jpg"; // 3rd section collage
+import upperImage from "../../assets/game.png";
+import clinicImage from "../../assets/house_overview1.png"; // 3rd section collage
+import schoolImage from "../../assets/house.png"; // 3rd section collage
 import fourthSectionBg from "../../assets/park2.png"; // 4th section background
 import sixthSectionBg from "../../assets/6th_new.jpg";
 import gameplayIcon from "../../assets/3d game.png";
@@ -20,7 +21,7 @@ import virusImg from "../../assets/learn-virus.png"; // floating virus
 import house2 from "../../assets/house2.png"; // 3rd section background
 import hiNew from "../../assets/group_phone.png"; // 4th section character
 import groupPhone from "../../assets/hi_new.png"; // 4th section character
-
+import PublicFooter from "../../components/public/PublicFooter";
 /*
   HIVe PALETTE
   #481706 dark maroon brown   #5F2609 deep reddish brown
@@ -106,6 +107,13 @@ const PAGE_CSS = `
   border:1.5px solid rgba(255,255,255,.75);
   box-shadow:0 12px 40px rgba(72,23,6,.18),inset 0 1px 0 rgba(255,255,255,.95);
 }
+
+/* thin scrollbar for the feedback list */
+.feed-scroll{scrollbar-width:thin;scrollbar-color:#CA571F #FFF1D0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.feed-scroll::-webkit-scrollbar{width:8px}
+.feed-scroll::-webkit-scrollbar-track{background:#FFF1D0;border-radius:999px}
+.feed-scroll::-webkit-scrollbar-thumb{background:#CA571F;border-radius:999px}
+.feed-scroll::-webkit-scrollbar-thumb:hover{background:#B2200F}
 
 @media (prefers-reduced-motion:reduce){
   .reveal{opacity:1;transform:none;transition:none}
@@ -251,9 +259,11 @@ function FloatField({ items }) {
 }
 
 const SHADOW = "drop-shadow-[0_10px_14px_rgba(72,23,6,0.35)]";
+const SHADOW_SM = "drop-shadow-[0_5px_7px_rgba(72,23,6,0.3)]";
 
 /* ---- floating decorations per section ---- */
 const heroFloat = [
+  /* big ones */
   { src: hivLogo, pos: "right-[5%] top-[12%]", size: "w-16 sm:w-24 lg:w-32 xl:w-40", anim: "hive-bob", dur: "6s", cls: SHADOW },
   { src: virusImg, pos: "left-[3%] top-[11%]", size: "w-10 sm:w-14 lg:w-20", anim: "hive-drift", dur: "10s", delay: "0.5s", rot: "-12deg", cls: SHADOW },
   { src: virusImg, pos: "left-[46%] top-[7%]", size: "w-8 sm:w-12 lg:w-16", anim: "hive-spin", dur: "26s", cls: "opacity-80" },
@@ -261,6 +271,20 @@ const heroFloat = [
   { src: virusImg, pos: "right-[3%] bottom-[34%]", size: "w-10 sm:w-14 lg:w-24", anim: "hive-drift", dur: "12s", delay: "2s", rot: "15deg", cls: SHADOW },
   { src: virusImg, pos: "right-[34%] bottom-[12%]", size: "w-14 lg:w-20", anim: "hive-drift", dur: "11s", delay: "1s", cls: "hidden lg:block blur-[1.5px]" },
   { src: virusImg, pos: "left-[30%] bottom-[6%]", size: "w-10 lg:w-14", anim: "hive-bob", dur: "8s", delay: "0.8s", cls: "hidden md:block blur-[2px] opacity-70" },
+
+  /* lots of little HIV logos + viruses scattered around */
+  { src: virusImg, pos: "left-[17%] top-[6%]", size: "w-5 sm:w-7 lg:w-9", anim: "hive-drift", dur: "8s", delay: "0.3s", rot: "10deg", cls: `opacity-90 ${SHADOW_SM}` },
+  { src: hivLogo, pos: "left-[26%] top-[4%]", size: "w-6 sm:w-8 lg:w-11", anim: "hive-bob", dur: "5.5s", delay: "0.9s", cls: SHADOW_SM },
+  { src: virusImg, pos: "right-[24%] top-[5%]", size: "w-5 sm:w-7 lg:w-9", anim: "hive-spin", dur: "22s", cls: "opacity-80" },
+  { src: hivLogo, pos: "right-[17%] top-[30%]", size: "w-6 sm:w-8 lg:w-10", anim: "hive-drift", dur: "9s", delay: "1.4s", rot: "-8deg", cls: `hidden sm:block ${SHADOW_SM}` },
+  { src: virusImg, pos: "left-[2%] top-[42%]", size: "w-5 sm:w-7 lg:w-10", anim: "hive-bob", dur: "7s", delay: "0.6s", cls: `opacity-90 ${SHADOW_SM}` },
+  { src: hivLogo, pos: "left-[14%] top-[56%]", size: "w-6 lg:w-9", anim: "hive-drift", dur: "10s", delay: "2.2s", rot: "12deg", cls: "hidden md:block opacity-80" },
+  { src: virusImg, pos: "left-[40%] bottom-[24%]", size: "w-5 lg:w-8", anim: "hive-bob", dur: "6.5s", delay: "1.8s", cls: "hidden md:block blur-[1px] opacity-70" },
+  { src: hivLogo, pos: "right-[9%] bottom-[8%]", size: "w-6 sm:w-8 lg:w-12", anim: "hive-bob", dur: "7s", delay: "0.4s", cls: SHADOW_SM },
+  { src: virusImg, pos: "right-[46%] top-[28%]", size: "w-5 lg:w-8", anim: "hive-drift", dur: "11s", delay: "1.1s", rot: "6deg", cls: "hidden lg:block opacity-70 blur-[1px]" },
+  { src: virusImg, pos: "right-[1%] top-[52%]", size: "w-5 sm:w-7 lg:w-9", anim: "hive-spin", dur: "24s", cls: "opacity-80" },
+  { src: hivLogo, pos: "left-[22%] bottom-[30%]", size: "w-5 lg:w-8", anim: "hive-drift", dur: "9.5s", delay: "0.7s", rot: "-10deg", cls: "hidden sm:block opacity-80" },
+  { src: virusImg, pos: "left-[10%] bottom-[2%]", size: "w-5 sm:w-6 lg:w-8", anim: "hive-bob", dur: "6s", delay: "1.5s", cls: "opacity-80" },
 ];
 
 const playFloat = [
@@ -289,9 +313,11 @@ const resourceFloat = [
 ];
 
 const supportFloat = [
-  { src: virusImg, pos: "left-[2%] top-[6%]", size: "w-10 sm:w-16 lg:w-24", anim: "hive-drift", dur: "10s", rot: "-12deg", cls: "opacity-90" },
-  { src: hivLogo, pos: "right-[2%] top-[8%]", size: "w-12 sm:w-20 lg:w-28", anim: "hive-bob", dur: "7s", delay: "1s", cls: "opacity-95" },
-  { src: virusImg, pos: "right-[6%] bottom-[5%]", size: "w-10 sm:w-14 lg:w-20", anim: "hive-drift", dur: "12s", delay: "1.5s", rot: "14deg", cls: "opacity-80" },
+  { src: virusImg, pos: "left-[1%] top-[3%]", size: "w-10 sm:w-16 lg:w-24", anim: "hive-drift", dur: "10s", rot: "-12deg", cls: "opacity-90" },
+  { src: hivLogo, pos: "right-[1%] top-[4%]", size: "w-12 sm:w-20 lg:w-28", anim: "hive-bob", dur: "7s", delay: "1s", cls: "opacity-95" },
+  { src: virusImg, pos: "right-[3%] bottom-[3%]", size: "w-10 sm:w-14 lg:w-20", anim: "hive-drift", dur: "12s", delay: "1.5s", rot: "14deg", cls: "opacity-80" },
+  { src: hivLogo, pos: "left-[2%] bottom-[3%]", size: "w-10 sm:w-14 lg:w-20", anim: "hive-bob", dur: "8s", delay: "0.8s", cls: "opacity-80" },
+  { src: virusImg, pos: "left-[48%] bottom-[1%]", size: "w-8 lg:w-14", anim: "hive-spin", dur: "30s", cls: "hidden md:block opacity-60 blur-[1px]" },
 ];
 
 const features = [
@@ -628,24 +654,59 @@ const ItchButton = () => (
 
 const openLogin = () => window.dispatchEvent(new Event("hive:open-public-login"));
 
+/* small send icon for the feedback form */
+const SendIcon = () => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    width="14"
+    height="14"
+    fill="currentColor"
+  >
+    <path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z" />
+  </svg>
+);
+
+/* row of 5 stars (read only) */
+function StarRow({ value = 0, size = "text-base" }) {
+  return (
+    <span
+      className="inline-flex items-center gap-0.5 whitespace-nowrap"
+      aria-label={`${value} out of 5 stars`}
+    >
+      {[1, 2, 3, 4, 5].map((star) => (
+        <span
+          key={star}
+          className={`${size} leading-none ${
+            star <= Math.round(value) ? "text-[#E28D26]" : "text-[#EFD8A5]"
+          }`}
+        >
+          ★
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function PublicHome() {
-  const [showTop, setShowTop] = useState(false);
 
   // 4th section: real community posts from the database.
   const [communityPosts, setCommunityPosts] = useState([]);
   const [isLoadingPosts, setIsLoadingPosts] = useState(true);
   const [postsError, setPostsError] = useState("");
 
+  // 6th section: game feedback (same service as the Community page).
+  const [feedbackText, setFeedbackText] = useState("");
+  const [feedbackItems, setFeedbackItems] = useState([]);
+  const [feedbackLoading, setFeedbackLoading] = useState(true);
+  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [feedbackError, setFeedbackError] = useState("");
+  const [feedbackSuccess, setFeedbackSuccess] = useState("");
+  const [selectedRating, setSelectedRating] = useState(0);
+  const [hoverRating, setHoverRating] = useState(0);
+
   useEffect(() => {
     document.title = "Home | HIVe";
-  }, []);
-
-  // Show the floating back-to-top button after scrolling a bit.
-  useEffect(() => {
-    const onScroll = () => setShowTop(window.scrollY > 500);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   // Load the latest community posts (same endpoint as the Community page).
@@ -696,8 +757,73 @@ function PublicHome() {
     };
   }, []);
 
+  // Load the public game feedback.
+  const loadFeedback = async () => {
+    try {
+      setFeedbackLoading(true);
+      setFeedbackError("");
+
+      const response = await submissionService.getPublicFeedback();
+
+      const items = (response.results || []).map((item) => ({
+        id: item.id,
+        author: "Anonymous",
+        text: item.message || "",
+        stars: item.rating,
+        created_at: item.created_at,
+      }));
+
+      setFeedbackItems(items);
+    } catch (error) {
+      console.error("Unable to load game feedback:", error);
+      setFeedbackError("Unable to load feedback. Please try again.");
+    } finally {
+      setFeedbackLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadFeedback();
+  }, []);
+
+  const submitFeedback = async () => {
+    const message = feedbackText.trim();
+
+    if (!message || selectedRating < 1 || feedbackSubmitting) {
+      setFeedbackSuccess("");
+      setFeedbackError("Please enter feedback and select a star rating.");
+      return;
+    }
+
+    try {
+      setFeedbackSubmitting(true);
+      setFeedbackError("");
+      setFeedbackSuccess("");
+
+      await submissionService.submitFeedback({
+        message,
+        rating: selectedRating,
+      });
+
+      setFeedbackText("");
+      setSelectedRating(0);
+      setHoverRating(0);
+      await loadFeedback();
+      setFeedbackSuccess("Thank you! Your feedback was sent.");
+    } catch (error) {
+      console.error("Unable to submit game feedback:", error);
+
+      setFeedbackError(
+        error.response?.data?.error ||
+          "Unable to submit feedback. Please try again."
+      );
+    } finally {
+      setFeedbackSubmitting(false);
+    }
+  };
+
   return (
-    <div className="f-body w-full overflow-x-hidden bg-[#EFD8A5] text-[#481706]">
+    <div className="f-body w-full max-w-full overflow-x-clip bg-[#EFD8A5] text-[#481706]">
       <style>{FONT_IMPORT}</style>
       <style>{PAGE_CSS}</style>
 
@@ -712,7 +838,7 @@ function PublicHome() {
         <div className="hive-glow pointer-events-none absolute -left-24 top-10 h-80 w-80 rounded-full bg-[#F7CA60]/50 blur-3xl" />
         <div className="hive-glow pointer-events-none absolute -right-20 bottom-24 h-80 w-80 rounded-full bg-white/50 blur-3xl" />
 
-        {/* floating HIV logo + viruses */}
+        {/* floating HIV logo + viruses (big + lots of little ones) */}
         <FloatField items={heroFloat} />
 
         {/* BIG characters (desktop): glued to the bottom edge */}
@@ -1256,7 +1382,7 @@ function PublicHome() {
 
       <Divider />
 
-      {/* ================= 6th SECTION (interactive phone + staggered in/out reveals) ================= */}
+      {/* ================= 6th SECTION (golden card + PLAYER FEEDBACK side by side, right before the footer) ================= */}
       <section
         className="relative overflow-hidden py-14 sm:py-20 lg:pb-24 lg:pt-28"
         style={{
@@ -1270,17 +1396,19 @@ function PublicHome() {
 
         <FloatField items={supportFloat} />
 
-        <div className="relative z-10 mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-10">
-          <Reveal variant="zoom">
-            {/* golden honeycomb card */}
-            <div className="group/card relative rounded-[32px] border-4 border-white/80 bg-gradient-to-br from-[#F7CA60] via-[#EFAD32] to-[#E28D26] shadow-[0_12px_0_rgba(72,23,6,0.35),0_30px_60px_rgba(0,0,0,0.4)]">
+        {/* xl and up: golden card (left) + feedback (right) side by side.
+            Below xl: they stack, golden card first, feedback under it. */}
+        <div className="relative z-10 mx-auto grid max-w-[1560px] gap-8 px-4 sm:px-6 lg:px-10 xl:grid-cols-[1.5fr_0.8fr] xl:items-stretch xl:gap-10">
+          {/* ---------- LEFT: golden honeycomb card ---------- */}
+          <Reveal variant="zoom" className="h-full">
+            <div className="group/card relative h-full rounded-[32px] border-4 border-white/80 bg-gradient-to-br from-[#F7CA60] via-[#EFAD32] to-[#E28D26] shadow-[0_12px_0_rgba(72,23,6,0.35),0_30px_60px_rgba(0,0,0,0.4)]">
               <div
                 className="pointer-events-none absolute inset-0 rounded-[28px] opacity-60"
                 style={{ backgroundImage: HEX_BG, backgroundSize: "56px 98px" }}
               />
               <div className="pointer-events-none absolute -left-16 -top-16 h-56 w-56 rounded-full bg-white/30 blur-3xl" />
 
-              <div className="relative grid items-center gap-12 px-6 py-10 sm:px-10 sm:py-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-6 lg:px-14">
+              <div className="relative grid h-full items-center gap-12 px-6 py-10 sm:px-10 sm:py-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-6 lg:px-14">
                 {/* ---------- text column ---------- */}
                 <div className="flex flex-col items-start">
                   <Reveal variant="left" delay={80}>
@@ -1351,100 +1479,152 @@ function PublicHome() {
               </div>
             </div>
           </Reveal>
+
+          {/* ---------- RIGHT: PLAYER FEEDBACK (history + form) ----------
+              xl: h-0 + min-h-full makes this card match the golden card's height
+              (it never makes the row taller); the list scrolls inside it. */}
+          <Reveal variant="right" delay={120} className="h-full xl:h-0 xl:min-h-full">
+            <div className="flex h-full flex-col rounded-[32px] border-4 border-white/80 bg-gradient-to-b from-[#FFF8E6] to-[#EFD8A5] p-5 shadow-[0_12px_0_rgba(72,23,6,0.35),0_30px_60px_rgba(0,0,0,0.4)] sm:p-7">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="f-head text-3xl text-[#B2200F] sm:text-4xl">
+                  Player Feedback
+                </h3>
+                <span className="shrink-0 rounded-full bg-[#481706] px-3 py-1 text-xs font-semibold text-[#F7CA60] shadow">
+                  {feedbackItems.length} total
+                </span>
+              </div>
+
+              {/* FEEDBACK HISTORY */}
+              <div className="feed-scroll mt-5 max-h-[320px] min-h-[140px] flex-1 space-y-3 overflow-y-auto pr-2 sm:max-h-[380px] xl:max-h-none">
+                {feedbackLoading && (
+                  <p className="py-4 text-center text-sm font-medium text-[#5F2609]">
+                    Loading feedback...
+                  </p>
+                )}
+
+                {!feedbackLoading && feedbackItems.length === 0 && (
+                  <div className="rounded-2xl border-2 border-dashed border-[#EFAD32] bg-white/70 px-4 py-8 text-center">
+                    <p className="f-head text-xl text-[#B2200F]">No feedback yet</p>
+                    <p className="mt-1 text-sm font-medium text-[#5F2609]">
+                      Be the first to share your thoughts!
+                    </p>
+                  </div>
+                )}
+
+                {feedbackItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="hive-screen flex items-start gap-3 rounded-2xl border border-[#EFAD32]/50 bg-white/80 px-3 py-3 shadow-[0_3px_0_rgba(72,23,6,0.1)] transition-all duration-300 hover:translate-x-1 hover:bg-white sm:px-4"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#F7CA60] to-[#EFAD32] text-sm font-bold text-[#5F2609]">
+                      A
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-[#481706]">
+                          {item.author}
+                          {item.created_at && (
+                            <span className="ml-2 text-xs font-medium text-[#5F2609]/60">
+                              · {timeAgo(item.created_at)}
+                            </span>
+                          )}
+                        </span>
+                        <StarRow value={item.stars || 0} size="text-sm" />
+                      </div>
+
+                      <p className="mt-1 break-words text-sm leading-relaxed text-[#5F2609]">
+                        {item.text}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* GIVE FEEDBACK */}
+              <div className="mt-5 rounded-2xl bg-white px-4 py-4 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="f-head text-lg text-[#B2200F]">
+                    Give Feedback
+                  </span>
+
+                  <div
+                    className="flex items-center gap-0.5"
+                    onMouseLeave={() => setHoverRating(0)}
+                  >
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setSelectedRating(star)}
+                        onMouseEnter={() => setHoverRating(star)}
+                        aria-label={`Rate ${star} out of 5 stars`}
+                        aria-pressed={selectedRating === star}
+                        className="p-0.5 text-2xl leading-none transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-125 active:scale-90"
+                      >
+                        <span
+                          className={
+                            star <= (hoverRating || selectedRating)
+                              ? "text-[#E28D26]"
+                              : "text-[#EFD8A5]"
+                          }
+                        >
+                          ★
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-3 flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={feedbackText}
+                    onChange={(event) => setFeedbackText(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") submitFeedback();
+                    }}
+                    placeholder="Send feedback about the game..."
+                    aria-label="Send game feedback"
+                    className="h-11 min-w-0 flex-1 rounded-full border border-[#EFAD32] bg-[#FFF8E6] px-4 text-sm text-[#481706] outline-none transition placeholder:text-[#5F2609]/50 focus:border-[#B2200F] focus:ring-2 focus:ring-[#F7CA60]"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={submitFeedback}
+                    disabled={
+                      feedbackSubmitting ||
+                      !feedbackText.trim() ||
+                      selectedRating === 0
+                    }
+                    aria-label="Send feedback"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#CA571F] to-[#B2200F] text-white shadow-md transition hover:scale-110 active:scale-90 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:scale-100"
+                  >
+                    <SendIcon />
+                  </button>
+                </div>
+
+                {feedbackError && (
+                  <p role="alert" className="mt-2 text-xs font-semibold text-[#B2200F]">
+                    {feedbackError}
+                  </p>
+                )}
+
+                {feedbackSuccess && !feedbackError && (
+                  <p role="status" className="mt-2 text-xs font-semibold text-green-700">
+                    {feedbackSuccess}
+                  </p>
+                )}
+              </div>
+            </div>
+          </Reveal>
         </div>
       </section>
 
-      {/* ================= FOOTER (same as PublicLearnHIV) ================= */}
-      <footer className="f-body relative w-full bg-gradient-to-r from-[#2a0d04] via-[#3a1205] to-[#481706] text-white">
-        {/* gold accent stripe, same colors as the navbar */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#EFAD32] via-[#E28D26] to-[#E60002]" />
+      <Divider />
 
-        <div className="mx-auto w-full max-w-[1600px] px-6 py-12 sm:px-8 lg:px-12">
-          <div className="grid grid-cols-1 gap-12 lg:grid-cols-4">
-            <div className="space-y-6">
-              <div
-                className="flex h-16 w-[190px] items-center bg-gradient-to-r from-[#EFAD32] to-[#E28D26] pl-4"
-                style={{ clipPath: "polygon(0 0, 100% 0, 84% 100%, 0 100%)" }}
-              >
-                <img src={logoBg} alt="HIVe" className="h-14 w-auto object-contain" />
-              </div>
-
-              <p className="max-w-[340px] text-base leading-relaxed text-white/80">
-                An HIV awareness and behavioral analytics platform powered by a mobile game and AI
-                promoting education without stigma.
-              </p>
-            </div>
-
-            <div className="lg:col-span-3">
-              <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
-                <div>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">Platform</h4>
-                  <ul className="space-y-2 text-base font-medium text-white">
-                    {platformLinks.map((l) => (
-                      <li key={l.to}>
-                        <Link
-                          to={l.to}
-                          className="inline-block transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                        >
-                          {l.label}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">Resources</h4>
-                  <ul className="space-y-2 text-base font-medium text-white/80">
-                    {["FAQ", "Data Transparency", "Accessibility"].map((t) => (
-                      <li
-                        key={t}
-                        className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                      >
-                        {t}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">Legal</h4>
-                  <ul className="space-y-2 text-base font-medium text-white/80">
-                    {["Privacy Policy", "Terms of Service", "Contact"].map((t) => (
-                      <li
-                        key={t}
-                        className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                      >
-                        {t}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="border-t border-[#E28D26]/30 bg-[#1a0803] py-4">
-          <div className="mx-auto w-full max-w-[1600px] px-6 text-sm text-white/60 sm:px-8 lg:px-12">
-            © 2026 HIVe. All rights reserved.
-          </div>
-        </div>
-      </footer>
-
-      {/* FLOATING BACK TO TOP BUTTON */}
-      <button
-        type="button"
-        aria-label="Back to top"
-        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        className={`f-head fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full border-4 border-[#F7CA60] bg-gradient-to-br from-[#F7CA60] to-[#EFAD32] text-3xl text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.4)] sm:bottom-8 sm:right-8 sm:h-16 sm:w-16 sm:text-4xl ${POP} ${
-          showTop
-            ? "translate-y-0 opacity-100"
-            : "pointer-events-none translate-y-6 opacity-0"
-        }`}
-      >
-        ↑
-      </button>
+      {/* ================= FOOTER ================= */}
+      <PublicFooter />
     </div>
   );
 }

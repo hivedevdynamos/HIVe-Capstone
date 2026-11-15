@@ -1,6 +1,5 @@
-
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import learnBg from "../../assets/learn-bg.png";
 import learnVirus from "../../assets/learn-virus.png";
@@ -15,7 +14,7 @@ import factTesting from "../../assets/testing.jpg";
 import factTreatment from "../../assets/Treatment.jpg";
 import clinicImage from "../../assets/game3.png";
 import playImage from "../../assets/game3.png";
-
+import PublicFooter from "../../components/public/PublicFooter";
 /*
   HIVe PALETTE
   #481706 dark maroon brown   #5F2609 deep reddish brown
@@ -26,14 +25,35 @@ import playImage from "../../assets/game3.png";
   GAME FONTS
   Lilita One -> headings (class f-head)
   Fredoka -> body (class f-body)
+
+  EMBED MODE (used by the Unity WebView)
+  Open /learn?embed=1 to show ONLY the topic navigation and the
+  official post sections. The hero, Quick Facts sidebar, Find a Clinic,
+  Play & Learn, Sources block and footer are hidden.
 */
 
 const FONT_IMPORT =
   "@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&display=swap');";
 
 const PAGE_CSS = `
+/* NO SIDEWAYS MOVEMENT: the page can never be dragged left/right,
+   so the white space behind the sections is never visible. */
+html,body{max-width:100%;overflow-x:clip;overscroll-behavior-x:none}
+
 .f-head{font-family:'Lilita One','Fredoka',cursive;letter-spacing:.02em}
 .f-body{font-family:'Fredoka',system-ui,sans-serif}
+
+/* topic navigation: ONE single line, scrolls sideways inside itself if it does not fit */
+.topic-nav{
+  flex-wrap:nowrap;
+  overflow-x:auto;
+  overflow-y:hidden;
+  overscroll-behavior-x:contain;
+  scrollbar-width:none;
+  -ms-overflow-style:none;
+  -webkit-overflow-scrolling:touch;
+}
+.topic-nav::-webkit-scrollbar{display:none}
 
 /* scroll reveal */
 .reveal{opacity:0;transition:opacity .6s ease,transform .6s cubic-bezier(.22,1,.36,1)}
@@ -42,6 +62,12 @@ const PAGE_CSS = `
 .reveal-right{transform:translateX(40px)}
 .reveal-zoom{transform:scale(.92)}
 .reveal.is-in{opacity:1;transform:none}
+
+/* on phones the slide-in distance is small so nothing pokes outside the screen */
+@media (max-width:640px){
+  .reveal-left{transform:translateX(-14px)}
+  .reveal-right{transform:translateX(14px)}
+}
 
 @keyframes hive-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
 .hive-float{animation:hive-float 4.5s ease-in-out infinite}
@@ -58,6 +84,31 @@ const PAGE_CSS = `
   .reveal{opacity:1;transform:none;transition:none}
   .hive-float,.hive-rise,.hive-pulse,.hive-drift,.hive-shine{animation:none}
 }
+
+/* ---- EMBED MODE (Unity WebView) ---- */
+html.embed .grecaptcha-badge{visibility:hidden!important}
+
+/* tabs: smaller, stuck to the very top */
+html.embed .topic-nav{top:0!important;padding:6px!important;gap:6px!important;border-radius:14px}
+html.embed .topic-nav button{padding:4px 12px!important;font-size:13px!important}
+
+/* section header: compact (the card already repeats the title) */
+html.embed .section-head{margin-bottom:6px!important;gap:8px!important}
+html.embed .section-head h2{font-size:20px!important}
+html.embed .section-head > span:first-child{width:26px!important;height:26px!important;font-size:14px!important}
+html.embed .posts-list{margin-top:10px!important;gap:16px!important}
+
+/* card: image + text side by side, tighter */
+html.embed .post-grid{
+  grid-template-columns:0.7fr 1.3fr!important;
+  gap:12px!important;
+  padding:14px 12px 12px!important;
+}
+html.embed .post-grid.post-grid-right{grid-template-columns:1.3fr 0.7fr!important}
+html.embed .post-grid.post-grid-right > *:first-child{order:2}
+html.embed .post-grid img{aspect-ratio:16/11;max-height:160px}
+html.embed .post-title{font-size:22px!important;margin-bottom:6px!important}
+html.embed .post-grid p{font-size:13px!important;line-height:1.45!important}
 `;
 
 const POP =
@@ -74,7 +125,14 @@ const API_BASE = (
 
 const OFFICIAL_POSTS_URL = `${API_BASE}/official_posts/public/`;
 
-const heroPills = ["FAQ", "HIV Information", "Based on WHO guidelines"];
+const WHO_HIV_URL = "https://www.who.int/news-room/fact-sheets/detail/hiv-aids";
+
+/* a pill with an `href` is clickable and opens in a new tab */
+const heroPills = [
+  { label: "FAQ" },
+  { label: "HIV Information" },
+  { label: "Based on WHO guidelines", href: WHO_HIV_URL },
+];
 
 const fallbackImages = [postImg1, postImg2, postImg3];
 
@@ -154,6 +212,29 @@ function normalizedPostText(post) {
     .replace(/[^a-z0-9 ]+/g, " ");
 }
 
+/* "How HIV Spreads?" and "how hiv spreads" count as the same title */
+function normalizedTitle(post) {
+  return String(post.title || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/* Keep only the first post of every title (the list is already newest first),
+   so a duplicated post never shows twice in the navigation or the page. */
+function removeDuplicatePosts(list) {
+  const seen = new Set();
+
+  return list.filter((post) => {
+    const key = normalizedTitle(post) || `id-${post.id}`;
+
+    if (seen.has(key)) return false;
+
+    seen.add(key);
+    return true;
+  });
+}
+
 function isWhatIsHiv(post) {
   return /what\s*is\s*hiv/.test(normalizedPostText(post));
 }
@@ -219,7 +300,7 @@ function FormattedText({ content }) {
       {paragraphs.map((paragraph, paragraphIndex) => (
         <p
           key={paragraphIndex}
-          className="whitespace-pre-line text-sm font-medium leading-relaxed text-[#5F2609] sm:text-[0.95rem]"
+          className="whitespace-pre-line break-words text-sm font-medium leading-relaxed text-[#5F2609] sm:text-[0.95rem]"
         >
           {paragraph.split(/(\*\*.*?\*\*)/g).map((part, partIndex) => {
             if (part.startsWith("**") && part.endsWith("**")) {
@@ -258,7 +339,10 @@ function LinkIcon() {
 function SectionHeader({ children, id, number }) {
   return (
     <Reveal>
-      <div id={id} className="mb-4 flex scroll-mt-24 items-center gap-3">
+      <div
+        id={id}
+        className="section-head mb-4 flex scroll-mt-24 items-center gap-3"
+      >
         {number !== undefined ? (
           <span className="f-head flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-[#CA571F] to-[#B2200F] text-lg text-white shadow-[0_3px_0_rgba(72,23,6,0.3)]">
             {number}
@@ -267,7 +351,7 @@ function SectionHeader({ children, id, number }) {
           <span className="h-7 w-1.5 shrink-0 rounded-full bg-gradient-to-b from-[#EFAD32] to-[#B2200F]" />
         )}
 
-        <h2 className="f-head text-2xl text-[#481706] sm:text-3xl">
+        <h2 className="f-head min-w-0 break-words text-2xl text-[#481706] sm:text-3xl">
           {children}
         </h2>
 
@@ -298,14 +382,16 @@ function OfficialPostCard({ post, index }) {
         <span className="hive-shine absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
 
         <div
-          className={`grid gap-5 p-4 pt-6 sm:p-6 sm:pt-7 lg:grid-cols-[0.75fr_1.25fr] lg:gap-8 lg:p-7 lg:pt-8 ${
+          className={`post-grid ${
+            imageOnRight ? "post-grid-right" : ""
+          } grid gap-5 p-4 pt-6 sm:p-6 sm:pt-7 lg:grid-cols-[0.75fr_1.25fr] lg:gap-8 lg:p-7 lg:pt-8 ${
             imageOnRight
               ? "lg:grid-cols-[1.25fr_0.75fr] lg:[&>*:first-child]:order-2"
               : ""
           }`}
         >
           {/* IMAGE */}
-          <div className="relative flex items-center justify-center">
+          <div className="relative flex min-w-0 items-center justify-center">
             <div className="absolute inset-3 rounded-3xl bg-gradient-to-br from-[#F7CA60] to-[#E28D26] opacity-50 blur-xl" />
 
             <div
@@ -324,8 +410,8 @@ function OfficialPostCard({ post, index }) {
           </div>
 
           {/* CONTENT */}
-          <div className="flex flex-col justify-center">
-            <h3 className="f-head mb-3 text-2xl text-[#B2200F] sm:text-3xl">
+          <div className="flex min-w-0 flex-col justify-center">
+            <h3 className="post-title f-head mb-3 break-words text-2xl text-[#B2200F] sm:text-3xl">
               {post.title}
             </h3>
 
@@ -353,7 +439,7 @@ function OfficialPostCard({ post, index }) {
               <div className="mt-4 flex items-start gap-3 rounded-xl border border-[#EFAD32] bg-gradient-to-r from-[#F7CA60]/60 to-[#EFD8A5] px-4 py-3 shadow-[0_2px_0_rgba(72,23,6,0.12)]">
                 <span className="mt-0.5 h-5 w-1 shrink-0 rounded-full bg-[#B2200F]" />
 
-                <div className="text-sm font-semibold leading-relaxed text-[#481706]">
+                <div className="min-w-0 text-sm font-semibold leading-relaxed text-[#481706]">
                   <FormattedText content={post.subtext} />
                 </div>
               </div>
@@ -477,7 +563,7 @@ function PlayAndLearnSection() {
             <img
               src={playImage}
               alt="HIVe game"
-              className="hive-float max-h-44 w-auto rounded-2xl border-2 border-[#F7CA60] object-cover shadow-[0_10px_20px_rgba(0,0,0,0.4)]"
+              className="hive-float max-h-44 w-auto max-w-full rounded-2xl border-2 border-[#F7CA60] object-cover shadow-[0_10px_20px_rgba(0,0,0,0.4)]"
             />
           </div>
         </div>
@@ -490,7 +576,7 @@ function SourcesSection() {
   const sources = [
     {
       label: "World Health Organization (WHO) HIV Fact Sheet",
-      href: "https://www.who.int/news-room/fact-sheets/detail/hiv-aids",
+      href: WHO_HIV_URL,
     },
     {
       label: "Department of Health Philippines",
@@ -528,11 +614,16 @@ function SourcesSection() {
   Shared Learn HIV page.
   - Public side:    <PublicLearnHIV />
   - Community side: <PublicLearnHIV platformLinks={[...]} />
+  - Unity WebView:  /learn?embed=1  (topic navigation + posts only)
 */
 function PublicLearnHIV({
   platformLinks = publicPlatformLinks,
   navOffset = "7rem",
 }) {
+  // ?embed=1 -> show only the topic navigation and the official posts
+  const [searchParams] = useSearchParams();
+  const isEmbed = searchParams.get("embed") === "1";
+
   const [activeTopic, setActiveTopic] = useState("");
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -540,6 +631,16 @@ function PublicLearnHIV({
   const [showTop, setShowTop] = useState(false);
   const [selectedId, setSelectedId] = useState(""); // "" = default view (What is HIV? + Updates from DOH)
   const pendingScrollRef = useRef("");
+  const navRef = useRef(null);
+
+  // Mark <html> so the embed CSS (see PAGE_CSS) can apply
+  useEffect(() => {
+    if (!isEmbed) return undefined;
+
+    document.documentElement.classList.add("embed");
+
+    return () => document.documentElement.classList.remove("embed");
+  }, [isEmbed]);
 
   useEffect(() => {
     document.title = "Learn HIV | HIVe";
@@ -585,6 +686,7 @@ function PublicLearnHIV({
             : [],
         }));
 
+        // newest first, then the pinned ones ("What is HIV?", "Updates from DOH")
         const sortedPosts = formattedPosts
           .sort((a, b) => {
             const dateA = new Date(a.created_at || 0).getTime();
@@ -593,12 +695,15 @@ function PublicLearnHIV({
           })
           .sort((a, b) => getPostRank(a) - getPostRank(b));
 
-        if (isMounted) {
-          setPosts(sortedPosts);
+        // a post that exists twice (same title) is only shown once
+        const uniquePosts = removeDuplicatePosts(sortedPosts);
 
-          if (sortedPosts.length > 0) {
+        if (isMounted) {
+          setPosts(uniquePosts);
+
+          if (uniquePosts.length > 0) {
             setActiveTopic(
-              getSectionId(sortedPosts[0].section_key, sortedPosts[0].id)
+              getSectionId(uniquePosts[0].section_key, uniquePosts[0].id)
             );
           }
         }
@@ -672,6 +777,21 @@ function PublicLearnHIV({
     });
   }, [selectedId]);
 
+  // Keep the active pill visible inside the one-line navigation
+  // (only moves the nav sideways, never the page)
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+
+    const active = nav.querySelector('[aria-pressed="true"]');
+    if (!active) return;
+
+    const target =
+      active.offsetLeft - nav.clientWidth / 2 + active.offsetWidth / 2;
+
+    nav.scrollTo({ left: Math.max(0, target), behavior: "smooth" });
+  }, [activeTopic, selectedId, posts]);
+
   // Default: "What is HIV?" + "Updates from DOH". After a click: only that topic.
   const isOpen = (post) =>
     selectedId
@@ -706,104 +826,143 @@ function PublicLearnHIV({
   };
 
   return (
-    <div className="f-body m-0 flex min-h-screen w-full flex-col overflow-x-hidden bg-[#EFD8A5] p-0 text-[#481706]">
+    <div className="f-body m-0 flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-[#EFD8A5] p-0 text-[#481706]">
       <style>{FONT_IMPORT}</style>
       <style>{PAGE_CSS}</style>
 
-      <main className="m-0 w-full flex-1 p-0">
+      <main className="m-0 w-full max-w-full flex-1 overflow-x-clip p-0">
 
-        {/* ================= HERO ================= */}
-        <section
-          className="relative w-full overflow-hidden px-4 pb-10 pt-[calc(2rem+var(--nav-offset))] sm:px-8 sm:pb-12 sm:pt-[calc(2.5rem+var(--nav-offset))] lg:px-16 lg:pb-14 lg:pt-[calc(3rem+var(--nav-offset))]"
-          style={{
-            "--nav-offset": navOffset,
-            backgroundImage: `linear-gradient(135deg, #481706 0%, #5F2609 25%, #B2200F 60%, #CA571F 100%), url(${learnBg})`,
-            backgroundBlendMode: "multiply",
-            backgroundSize: "cover",
-            backgroundPosition: "center",
-          }}
-        >
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/40" />
-
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0"
-            style={{ top: navOffset }}
-          >
-            {virusDecorations
-              .filter((_, i) => i % 2 === 0)
-              .map((v, i) => (
-                <img
-                  key={i}
-                  src={learnVirus}
-                  alt=""
-                  aria-hidden="true"
-                  className="hive-drift pointer-events-none absolute hidden select-none drop-shadow-lg sm:block"
-                  style={{
-                    top: v.top,
-                    left: v.left,
-                    right: v.right,
-                    width: v.size,
-                    height: v.size,
-                    opacity: v.opacity,
-                    "--r": v.rotate,
-                    animationDelay: `${i * 300}ms`,
-                    animationDuration: `${6 + (i % 4)}s`,
-                  }}
-                />
-              ))}
-          </div>
-
-          <div className="relative z-10 mx-auto flex w-full max-w-[1700px] flex-col items-center gap-4 text-center">
-            <span
-              className="f-head hive-rise rounded-full border-2 border-white/80 bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-5 py-1.5 text-base uppercase tracking-wide text-[#481706] shadow-lg"
-              style={{ animationDelay: "60ms" }}
+        {/* ================= HERO (hidden in embed mode) ================= */}
+        {!isEmbed && (
+          <>
+            <section
+              className="relative w-full max-w-full overflow-hidden px-4 pb-10 pt-[calc(2rem+var(--nav-offset))] sm:px-8 sm:pb-12 sm:pt-[calc(2.5rem+var(--nav-offset))] lg:px-16 lg:pb-14 lg:pt-[calc(3rem+var(--nav-offset))]"
+              style={{
+                "--nav-offset": navOffset,
+                backgroundImage: `linear-gradient(135deg, #481706 0%, #5F2609 25%, #B2200F 60%, #CA571F 100%), url(${learnBg})`,
+                backgroundBlendMode: "multiply",
+                backgroundSize: "cover",
+                backgroundPosition: "center",
+              }}
             >
-              HIV Information
-            </span>
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/40" />
 
-            <h1
-              className="f-head hive-rise bg-gradient-to-b from-[#FFF3E2] via-[#E8C49F] to-[#C18B58] bg-clip-text text-4xl uppercase leading-[1.1] text-transparent drop-shadow-[0_4px_6px_rgba(0,0,0,0.85)] sm:text-5xl lg:text-6xl xl:text-7xl"
-              style={{ animationDelay: "160ms" }}
-            >
-              Know the facts.
-              <br />
-              Make informed choices
-            </h1>
+              <div
+                className="pointer-events-none absolute inset-x-0 bottom-0 overflow-hidden"
+                style={{ top: navOffset }}
+              >
+                {virusDecorations
+                  .filter((_, i) => i % 2 === 0)
+                  .map((v, i) => (
+                    <img
+                      key={i}
+                      src={learnVirus}
+                      alt=""
+                      aria-hidden="true"
+                      className="hive-drift pointer-events-none absolute hidden select-none drop-shadow-lg sm:block"
+                      style={{
+                        top: v.top,
+                        left: v.left,
+                        right: v.right,
+                        width: v.size,
+                        height: v.size,
+                        opacity: v.opacity,
+                        "--r": v.rotate,
+                        animationDelay: `${i * 300}ms`,
+                        animationDuration: `${6 + (i % 4)}s`,
+                      }}
+                    />
+                  ))}
+              </div>
 
-            <div
-              className="hive-rise flex flex-wrap justify-center gap-2.5 pt-1"
-              style={{ animationDelay: "280ms" }}
-            >
-              {heroPills.map((pill) => (
+              <div className="relative z-10 mx-auto flex w-full max-w-[1700px] flex-col items-center gap-4 text-center">
                 <span
-                  key={pill}
-                  className={`f-head -skew-x-12 border border-[#EFAD32] bg-[#5F2609]/70 px-4 py-1.5 text-sm tracking-wide text-[#EFAD32] shadow-[0_4px_10px_rgba(0,0,0,0.35)] hover:bg-[#EFAD32] hover:text-[#481706] sm:text-base ${POP}`}
+                  className="f-head hive-rise rounded-full border-2 border-white/80 bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-5 py-1.5 text-base uppercase tracking-wide text-[#481706] shadow-lg"
+                  style={{ animationDelay: "60ms" }}
                 >
-                  <span className="inline-block skew-x-12">{pill}</span>
+                  HIV Information
                 </span>
-              ))}
-            </div>
-          </div>
-        </section>
 
-        <Divider />
+                <h1
+                  className="f-head hive-rise bg-gradient-to-b from-[#FFF3E2] via-[#E8C49F] to-[#C18B58] bg-clip-text text-4xl uppercase leading-[1.1] text-transparent drop-shadow-[0_4px_6px_rgba(0,0,0,0.85)] sm:text-5xl lg:text-6xl xl:text-7xl"
+                  style={{ animationDelay: "160ms" }}
+                >
+                  Know the facts.
+                  <br />
+                  Make informed choices
+                </h1>
+
+                <div
+                  className="hive-rise flex flex-wrap justify-center gap-2.5 pt-1"
+                  style={{ animationDelay: "280ms" }}
+                >
+                  {heroPills.map((pill) => {
+                    const pillClass = `f-head -skew-x-12 border border-[#EFAD32] bg-[#5F2609]/70 px-4 py-1.5 text-sm tracking-wide text-[#EFAD32] shadow-[0_4px_10px_rgba(0,0,0,0.35)] hover:bg-[#EFAD32] hover:text-[#481706] sm:text-base ${POP}`;
+
+                    // pill with a link (WHO guidelines) -> real clickable link
+                    if (pill.href) {
+                      return (
+                        <a
+                          key={pill.label}
+                          href={pill.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`${pill.label} (opens the WHO HIV fact sheet in a new tab)`}
+                          className={`${pillClass} cursor-pointer`}
+                        >
+                          <span className="inline-block skew-x-12">
+                            {pill.label}
+                          </span>
+                        </a>
+                      );
+                    }
+
+                    return (
+                      <span key={pill.label} className={pillClass}>
+                        <span className="inline-block skew-x-12">
+                          {pill.label}
+                        </span>
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            <Divider />
+          </>
+        )}
 
         {/* ================= CONTENT ================= */}
-        <div className="w-full bg-gradient-to-b from-[#EFD8A5] via-[#F7CA60]/40 to-[#EFD8A5]">
-          <div className="mx-auto w-full max-w-[1600px] px-4 pb-4 pt-8 sm:px-8 sm:pt-10 lg:px-12">
+        <div className="w-full max-w-full overflow-x-clip bg-gradient-to-b from-[#EFD8A5] via-[#F7CA60]/40 to-[#EFD8A5]">
+          <div
+            className={`mx-auto w-full max-w-[1600px] ${
+              isEmbed
+                ? "px-3 pb-3 pt-3"
+                : "px-4 pb-4 pt-8 sm:px-8 sm:pt-10 lg:px-12"
+            }`}
+          >
 
-            {/* TWO-COLUMN LAYOUT */}
-            <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)]">
+            {/* TWO-COLUMN LAYOUT (single column in embed mode) */}
+            <div
+              className={`grid grid-cols-1 items-start ${
+                isEmbed
+                  ? "gap-4"
+                  : "gap-8 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)]"
+              }`}
+            >
 
-              {/* ================= LEFT SIDEBAR ================= */}
-              <aside className="w-full lg:sticky lg:top-24">
-                <div className="mb-5">
-                  <SectionHeader>Quick Facts</SectionHeader>
-                </div>
+              {/* ================= LEFT SIDEBAR (hidden in embed mode) ================= */}
+              {!isEmbed && (
+                <aside className="w-full min-w-0 lg:sticky lg:top-24">
+                  <div className="mb-5">
+                    <SectionHeader>Quick Facts</SectionHeader>
+                  </div>
 
-                {/* Prevention, Testing, Treatment */}
-                <QuickFacts />
-              </aside>
+                  {/* Prevention, Testing, Treatment */}
+                  <QuickFacts />
+                </aside>
+              )}
 
               {/* ================= RIGHT CONTENT ================= */}
               <div className="min-w-0">
@@ -842,10 +1001,11 @@ function PublicLearnHIV({
 
                 {!loading && !error && posts.length > 0 && (
                   <>
-                    {/* OFFICIAL POST NAVIGATION */}
+                    {/* OFFICIAL POST NAVIGATION: always ONE line (scrolls sideways if too long) */}
                     <nav
+                      ref={navRef}
                       aria-label="Official post sections"
-                      className="sticky top-2 z-30 flex flex-wrap justify-center gap-2 rounded-2xl border border-[#EFAD32]/60 bg-[#EFD8A5]/90 p-2 shadow-[0_4px_0_rgba(72,23,6,0.12)] backdrop-blur-md sm:justify-start"
+                      className="topic-nav sticky top-2 z-30 flex items-center gap-2 rounded-2xl border border-[#EFAD32]/60 bg-[#EFD8A5]/90 p-2 shadow-[0_4px_0_rgba(72,23,6,0.12)] backdrop-blur-md"
                     >
                       {topics.map((topic) => {
                         const isActive = selectedId
@@ -858,7 +1018,7 @@ function PublicLearnHIV({
                             type="button"
                             onClick={() => handleTopicClick(topic)}
                             aria-pressed={isActive}
-                            className={`rounded-full px-4 py-1.5 text-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 ${
+                            className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 hover:scale-105 active:scale-95 ${
                               isActive
                                 ? "f-head border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] text-base text-white shadow-[0_3px_0_rgba(72,23,6,0.3)]"
                                 : "border border-[#EFAD32] bg-white font-semibold text-[#5F2609]"
@@ -871,7 +1031,7 @@ function PublicLearnHIV({
                     </nav>
 
                     {/* OFFICIAL POSTS */}
-                    <div className="mt-8 flex flex-col gap-9">
+                    <div className="posts-list mt-8 flex flex-col gap-9">
                       {posts.map((post, index) => {
                         if (!isOpen(post)) return null;
 
@@ -916,147 +1076,35 @@ function PublicLearnHIV({
               </div>
             </div>
 
-            {/* ================= FIND A CLINIC ================= */}
-            <div className="mt-9">
-              <SectionHeader id="find-a-clinic">
-                Find a Clinic
-              </SectionHeader>
+            {/* ============ EVERYTHING BELOW THE POSTS (hidden in embed mode) ============ */}
+            {!isEmbed && (
+              <>
+                {/* ================= FIND A CLINIC ================= */}
+                <div className="mt-9">
+                  <SectionHeader id="find-a-clinic">
+                    Find a Clinic
+                  </SectionHeader>
 
-              <FindClinicSection />
-            </div>
+                  <FindClinicSection />
+                </div>
 
-            {/* ================= OTHER SECTIONS ================= */}
-            <div className="mt-9 flex flex-col gap-9">
-              <PlayAndLearnSection />
-              <SourcesSection />
+                {/* ================= OTHER SECTIONS ================= */}
+                <div className="mt-9 flex flex-col gap-9">
+                  <PlayAndLearnSection />
+                  <SourcesSection />
 
-              <p className="f-head pb-3 text-center text-sm tracking-wide text-[#B2200F]">
-                2026 HIVe: Crossroads — Gamified HIV Education Platform
-              </p>
-            </div>
+                  <p className="f-head pb-3 text-center text-sm tracking-wide text-[#B2200F]">
+                    2026 HIVe: Crossroads — Gamified HIV Education Platform
+                  </p>
+                </div>
+              </>
+            )}
 
           </div>
         </div>
       </main>
 
-      {/* ================= FOOTER ================= */}
-      <footer className="f-body relative w-full bg-gradient-to-r from-[#2a0d04] via-[#3a1205] to-[#481706] text-white">
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#EFAD32] via-[#E28D26] to-[#E60002]" />
-
-        <div className="mx-auto w-full max-w-[1600px] px-6 py-9 sm:px-8 lg:px-12">
-          <div className="grid grid-cols-1 gap-9 lg:grid-cols-4">
-
-            <div className="space-y-5">
-              <div
-                className="flex h-14 w-[170px] items-center bg-gradient-to-r from-[#EFAD32] to-[#E28D26] pl-4"
-                style={{
-                  clipPath: "polygon(0 0, 100% 0, 84% 100%, 0 100%)",
-                }}
-              >
-                <img
-                  src={logoBg}
-                  alt="HIVe"
-                  className="h-12 w-auto object-contain"
-                />
-              </div>
-
-              <p className="max-w-[340px] text-sm leading-relaxed text-white/80">
-                An HIV awareness and behavioral analytics platform powered by
-                a mobile game and AI promoting education without stigma.
-              </p>
-
-              <div>
-          
-
-                <div className="flex items-center gap-3">
-                  
-                  
-                </div>
-              </div>
-            </div>
-
-            <div className="lg:col-span-3">
-              <div className="grid grid-cols-1 gap-7 sm:grid-cols-3">
-
-                <div>
-                  <h4 className="f-head mb-2 text-lg uppercase tracking-wide text-[#E28D26]">
-                    Platform
-                  </h4>
-
-                  <ul className="space-y-1.5 text-sm font-medium text-white">
-                    {platformLinks.map((l) => (
-                      <li key={`${l.to}-${l.label}`}>
-                        <Link
-                          to={l.to}
-                          className="inline-block transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                        >
-                          {l.label}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div>
-                  <h4 className="f-head mb-2 text-lg uppercase tracking-wide text-[#E28D26]">
-                    Resources
-                  </h4>
-
-                  <ul className="space-y-1.5 text-sm font-medium text-white/80">
-                    {["FAQ", "Data Transparency", "Accessibility"].map((t) => (
-                      <li
-                        key={t}
-                        className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                      >
-                        {t}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div>
-                  <h4 className="f-head mb-2 text-lg uppercase tracking-wide text-[#E28D26]">
-                    Legal
-                  </h4>
-
-                  <ul className="space-y-1.5 text-sm font-medium text-white/80">
-                    {["Privacy Policy", "Terms of Service", "Contact"].map((t) => (
-                      <li
-                        key={t}
-                        className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                      >
-                        {t}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-              </div>
-            </div>
-
-          </div>
-        </div>
-
-        <div className="border-t border-[#E28D26]/30 bg-[#1a0803] py-3">
-          <div className="mx-auto w-full max-w-[1600px] px-6 text-xs text-white/60 sm:px-8 lg:px-12">
-            © 2026 HIVe. All rights reserved.
-          </div>
-        </div>
-      </footer>
-
-      {/* FLOATING BACK TO TOP BUTTON */}
-      <button
-        type="button"
-        aria-label="Back to top"
-        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        className={`f-head fixed bottom-5 right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full border-2 border-[#F7CA60] bg-gradient-to-br from-[#F7CA60] to-[#EFAD32] text-2xl text-[#481706] shadow-[0_4px_0_rgba(72,23,6,0.35)] sm:bottom-7 sm:right-7 ${POP} ${
-          showTop
-            ? "translate-y-0 opacity-100"
-            : "pointer-events-none translate-y-6 opacity-0"
-        }`}
-      >
-        ↑
-      </button>
+      {!isEmbed && <PublicFooter platformLinks={platformLinks} />}
     </div>
   );
 }

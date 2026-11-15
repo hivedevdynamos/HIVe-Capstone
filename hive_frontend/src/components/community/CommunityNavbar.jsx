@@ -10,7 +10,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 
 import UserContext, { API_BASE, getCookie } from "../../UserContext.jsx";
 import userIcon from "../../assets/user.png";
-import new_logo from "../../assets/new_logo.png";
+import logo from "../../assets/hive_nav_web.png";
 
 /* ================================================================ */
 /* GAME FONTS                                                        */
@@ -538,15 +538,12 @@ function CommunityNavbar() {
         {/* MAIN DARK BROWN NAVBAR                                      */}
         {/* ========================================================== */}
 
-        <div className="relative flex h-25 w-full items-center bg-gradient-to-r from-[#2A0D04] via-[#3A1205] to-[#481706] shadow-[0_6px_20px_rgba(0,0,0,0.45)] sm:h-30">
+        <div className="relative flex h-16 w-full items-center gap-2 bg-gradient-to-r from-[#2A0D04] via-[#3A1205] to-[#481706] shadow-[0_6px_20px_rgba(0,0,0,0.45)] sm:h-20 sm:gap-4 lg:h-24">
 
           {/* GOLD SLANTED LOGO BLOCK */}
-
           <div
-            className="relative z-10 flex h-full w-[190px] shrink-0 items-center justify-start bg-gradient-to-r from-[#EFAD32] to-[#E28D26] pl-7 sm:w-[340px] sm:pl-30"
-            style={{
-              clipPath: "polygon(0 0, 100% 0, 86% 100%, 0 100%)",
-            }}
+            className="relative z-10 flex h-full w-[110px] shrink-0 items-center justify-start bg-gradient-to-r from-[#EFAD32] to-[#E28D26] pl-3 sm:w-[170px] sm:pl-6 lg:w-[210px] lg:pl-8 xl:w-[250px] xl:pl-10"
+            style={{ clipPath: "polygon(0 0, 100% 0, 86% 100%, 0 100%)" }}
           >
             <NavLink
               to="/community/home"
@@ -554,9 +551,9 @@ function CommunityNavbar() {
               className={`${POP} hover:scale-105`}
             >
               <img
-                src={new_logo}
+                src={logo}
                 alt="HIVe logo"
-                className="h-16 w-auto object-contain sm:h-24"
+                className="h-9 max-h-[70%] w-auto max-w-full object-contain sm:h-12 lg:h-14 xl:h-16"
               />
             </NavLink>
           </div>

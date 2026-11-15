@@ -13,10 +13,29 @@ from geopy.exc import GeocoderTimedOut, GeocoderServiceError
 
 from risk_pipeline.models import Session, Assessment
 from .models import GameThread
+from rest_framework.permissions import BasePermission
+from django.conf import settings
+import hmac
+
+# ----------------------------------------------------------------------
+# Shared game key.
+# Unity sends it in the header: X-Game-Key
+# If GAME_API_KEY is not set in the environment, the check is skipped
+# (handy for local development).
+# ----------------------------------------------------------------------
+class HasGameKey(BasePermission):
+    message = 'Invalid.'
+
+    def has_permission(self, request, view):
+        expected = getattr(settings, 'GAME_API_KEY', None)
+        if not expected:
+            return True
+        provided = request.headers.get('X-Game-Key', '')
+        return hmac.compare_digest(provided.encode(), expected.encode())
 
 @api_view(['GET'])
 @authentication_classes([])
-@permission_classes([AllowAny])
+@permission_classes([HasGameKey])
 def resolve_session(request):
     sess_token = request.query_params.get('sess_token')
 
@@ -110,7 +129,7 @@ def resolve_location_name(location_data_str):
 
 @api_view(['POST'])
 @authentication_classes([])
-@permission_classes([AllowAny])
+@permission_classes([HasGameKey])
 def save_player_demographics(request):
     sess_token = request.data.get('sess_token')
     nickname = request.data.get('nickname', 'Anonymous player')
@@ -150,7 +169,7 @@ def save_player_demographics(request):
 
 @api_view(['POST'])
 @authentication_classes([])
-@permission_classes([AllowAny])
+@permission_classes([HasGameKey])
 def get_assessment_feedback(request):
     sess_token = request.data.get('sess_token')
     thread_id = request.data.get('thread_id')

@@ -30,6 +30,8 @@ if not SECRET_KEY:
 
 DEBUG = env_bool('DJANGO_DEBUG', False)
 
+GAME_API_KEY = os.environ.get('GAME_API_KEY')
+
 # Frontend (Vercel) URL: scheme included, no trailing slash,
 # e.g. https://hivechainofchoices.app
 FRONTEND_URL = os.environ.get(
