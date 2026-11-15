@@ -18,6 +18,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
     const [showProofModal, setShowProofModal] = useState(false);
     const [isApproving, setIsApproving]       = useState(false);
     const [isDisapproving, setIsDisapproving] = useState(false);
+    const [showDisapproveModal, setShowDisapproveModal] = useState(false);
     const queryClient = useQueryClient();
 
     useEffect(() => {
@@ -258,6 +259,21 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                             {isUpdating ? "Enabling..." : "Enable"}
                         </button>
                     )}
+                    {userData.status === "pending" && !userData.signup_proof?.length && (
+                        <>
+                            <p className="w-full text-right text-xs text-[#9d5d1a]">
+                                No sign-up proof was uploaded for this account, so it can't be verified.
+                                You can disapprove it.
+                            </p>
+                            <button
+                                onClick={() => setShowDisapproveModal(true)}
+                                disabled={isDisapproving}
+                                className={DS.btnPrimary}
+                            >
+                                {isDisapproving ? "Disapproving..." : "Disapprove"}
+                            </button>
+                        </>
+                    )}
                     <button
                         onClick={() => setShowProofModal(true)}
                         disabled={!userData.signup_proof?.length}
@@ -384,6 +400,21 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                 onDisapprove={handleDisapproveProof}
                 isApproving={isApproving}
                 isDisapproving={isDisapproving}
+            />
+            <ConfirmModal
+                isOpen={showDisapproveModal}
+                onClose={() => setShowDisapproveModal(false)}
+                onConfirm={async () => {
+                    await handleDisapproveProof();
+                    setShowDisapproveModal(false);
+                }}
+                isLoading={isDisapproving}
+                title="Disapprove this account?"
+                description={["The clinic user will be notified by email that the application was not approved."]}
+                itemLabel="User"
+                itemName={userData?.full_name || userData?.username}
+                confirmLabel="Disapprove"
+                loadingLabel="Disapproving..."
             />
         </>
     );

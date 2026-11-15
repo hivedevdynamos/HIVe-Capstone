@@ -19,6 +19,12 @@ import learnVirus from "../../assets/learn-virus.png";
   FONT: Poppins (professional)
 */
 
+const ALLOWED_PROOF_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".pdf", ".doc", ".docx"];
+const MAX_PROOF_SIZE = 20 * 1024 * 1024; // same 20MB limit as the backend
+
+const isAllowedProof = (file) =>
+  ALLOWED_PROOF_EXTENSIONS.some((ext) => file.name.toLowerCase().endsWith(ext));
+
 const FONT_IMPORT =
   "@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');";
 
@@ -266,12 +272,21 @@ function ClinicSignup() {
 
   const addFiles = (files) => {
     if (files.length === 0) return;
-    const mapped = files.map((file, idx) => ({
+
+    const accepted = files.filter((f) => isAllowedProof(f) && f.size <= MAX_PROOF_SIZE);
+    const rejected = files.filter((f) => !isAllowedProof(f) || f.size > MAX_PROOF_SIZE);
+
+    if (rejected.length > 0) {
+      setValidationErrors([
+        `Not added (unsupported type or over 20MB): ${rejected.map((f) => f.name).join(", ")}. Allowed: JPG, PNG, WEBP, PDF, DOC, DOCX.`,
+      ]);
+    }
+    if (accepted.length === 0) return;
+
+    const mapped = accepted.map((file, idx) => ({
       id: Date.now() + idx,
       file,
-      preview: file.type.startsWith("image/")
-        ? URL.createObjectURL(file)
-        : null,
+      preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
     }));
     setProofFiles((prev) => [...prev, ...mapped]);
   };
@@ -284,10 +299,7 @@ function ClinicSignup() {
   const handleDrop = (e) => {
     e.preventDefault();
     setIsDragging(false);
-    const dropped = Array.from(e.dataTransfer?.files || []).filter(
-      (f) => f.type.startsWith("image/") || f.type === "application/pdf",
-    );
-    addFiles(dropped);
+    addFiles(Array.from(e.dataTransfer?.files || []));
   };
 
   const removeFile = (id) => {
@@ -524,7 +536,7 @@ function ClinicSignup() {
                 id="clinic-profile-picture-input"
                 ref={profileInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png"
                 onChange={handleProfilePictureChange}
                 className="sr-only"
               />
@@ -712,7 +724,7 @@ function ClinicSignup() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*,.pdf"
+                accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx"
                 multiple
                 onChange={handleFileChange}
                 className="hidden"

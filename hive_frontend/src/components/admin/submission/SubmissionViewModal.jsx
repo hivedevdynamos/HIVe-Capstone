@@ -319,6 +319,10 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
                                 <p className="text-sm">
                                     <span className="font-bold">From:</span> {item.appeal_email || "—"}
                                 </p>
+                                <p className="text-sm">
+                                    <span className="font-bold">Account Status:</span>{" "}
+                                    <span className="capitalize">{item.appeal_account_status || "—"}</span>
+                                </p>
                                 <div className="text-sm">
                                     <span className="font-bold">Appeal Message:</span>
                                     <p className="mt-1 text-[#555] whitespace-pre-wrap break-words">
@@ -384,7 +388,7 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
                                     onClick={() => setShowReactivateModal(true)}
                                     className="text-sm border border-[#ead8d8] text-[#333] hover:bg-[#f3d3d3] hover:border-[#8A1B1B] hover:text-[#8A1B1B] px-4 py-1.5 rounded-lg transition font-semibold"
                                 >
-                                    Reactivate Account
+                                    Re-enable Account
                                 </button>
                             )}
 

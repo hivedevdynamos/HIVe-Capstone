@@ -294,7 +294,7 @@ function AdminClinicUsers() {
                             <table className={DS.table}>
                                 <thead>
                                     <tr className={DS.tableHeadRow}>
-                                        {["#", "NAME", "# CLINICS", "CONTACT", "DATE JOINED", "STATUS", "ACTIONS"].map((h) => (
+                                        {["#", "NAME", "NO. OF CLINICS", "CONTACT", "DATE JOINED", "STATUS", "ACTIONS"].map((h) => (
                                             <th key={h} className={DS.tableHeadCell}>{h}</th>
                                         ))}
                                     </tr>
