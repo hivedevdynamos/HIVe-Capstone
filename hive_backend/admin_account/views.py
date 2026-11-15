@@ -18,6 +18,7 @@ from notif_activity.models import Notification, ActivityLog
 from django.conf import settings
 from django.core.paginator import Paginator
 from django.core.mail import send_mail
+from submission.appeal_utils import complete_pending_appeals, send_account_reenabled_email
 
 # Group IDs (consistent with auth_group table)
 ADMIN_GROUP_ID = 1
@@ -457,12 +458,37 @@ def enable_user(request, user_id):
             obj=user_profile,
         )
 
+        # ── Close any pending appeal for this account and email the user ──────
+        appeals_completed = 0
+        try:
+            appeals = complete_pending_appeals(user_profile, actor)
+            appeals_completed = len(appeals)
+
+            for appeal in appeals:
+                log_activity_and_notify(
+                    action      = ActivityLog.Action.UPDATE,
+                    object_repr = f"Account Appeal #{appeal.appeal_id}",
+                    notif_type  = Notification.NotifType.SUBMISSION_UPDATED,
+                    recipients  = get_all_admins(),
+                    message     = f"Account Appeal #{appeal.appeal_id} was completed because the account was re-enabled.",
+                    actor       = actor,
+                    obj         = appeal,
+                    details     = {"via": "account_enabled"},
+                )
+
+            if appeals:
+                send_account_reenabled_email(user.email)
+        except Exception as error:
+            # The account is already enabled; this must not turn into a 500
+            print(f"Appeal sync after enabling user failed: {error}")
+
         serializer = UserProfileSerializer(user)
         
         return Response(
             {
                 'data': serializer.data,
                 'message': f'{user_type.capitalize()} user {user.username} has been enabled.',
+                'appeals_completed': appeals_completed,
                 'success': True
             },
             status=status.HTTP_200_OK

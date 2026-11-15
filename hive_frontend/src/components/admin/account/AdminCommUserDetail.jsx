@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Mail, Phone, MapPin, Calendar, User } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import ConfirmModal from "../shared/ConfirmModal.jsx";
 import userManagementService from "../../../services/admin/userManagementService.js";
 import {
@@ -13,6 +14,7 @@ function AdminCommUserDetail({ userId, onBack }) {
     const [error, setError]               = useState(null);
     const [showDisableModal, setShowDisableModal] = useState(false);
     const [isUpdating, setIsUpdating]     = useState(false);
+    const navigate = useNavigate();
     const queryClient = useQueryClient();
 
     useEffect(() => {
@@ -52,6 +54,7 @@ function AdminCommUserDetail({ userId, onBack }) {
             await userManagementService.enableUser(userId, "community");
             await fetchUserDetail();
             queryClient.invalidateQueries({ queryKey: ["communityUsers"] });
+            queryClient.invalidateQueries({ queryKey: ["submissionsList"] });
         } catch {
             setError("Failed to enable user.");
         } finally {
@@ -170,6 +173,22 @@ function AdminCommUserDetail({ userId, onBack }) {
                         ))}
                     </div>
                 </div>
+                
+                {userData.status === "disabled" && userData.pending_appeal_id && (
+                    <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-[#fde68a] bg-[#fef9c3] px-4 py-3">
+                        <p className="text-xs text-[#854d0e]">
+                            This user has a pending account appeal. Enabling the account will mark the
+                            appeal as completed and notify the user by email.
+                        </p>
+                        <button
+                            type="button"
+                            onClick={() => navigate(`/admin/submission?tab=appeal&id=${userData.pending_appeal_id}`)}
+                            className="whitespace-nowrap text-xs font-semibold text-[#854d0e] underline"
+                        >
+                            View appeal
+                        </button>
+                    </div>
+                )}
 
                 {/* Action Buttons */}
                 <div className="pt-4 flex justify-end gap-3">

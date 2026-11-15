@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Search, RotateCcw, Filter, User, Eye, Mail, Phone, MapPin, Calendar } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import ConfirmModal from "../shared/ConfirmModal.jsx";
 import ProofViewModal from "./ProofViewModal.jsx";
 import userManagementService from "../../../services/admin/userManagementService.js";
@@ -19,6 +20,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
     const [isApproving, setIsApproving]       = useState(false);
     const [isDisapproving, setIsDisapproving] = useState(false);
     const [showDisapproveModal, setShowDisapproveModal] = useState(false);
+    const navigate = useNavigate();
     const queryClient = useQueryClient();
 
     useEffect(() => {
@@ -58,6 +60,7 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
             await userManagementService.enableUser(userId, "clinic");
             await fetchUserDetail();
             queryClient.invalidateQueries({ queryKey: ["clinicUsers"] });
+            queryClient.invalidateQueries({ queryKey: ["submissionsList"] });
         } catch {
             setError("Failed to enable user.");
         } finally {
@@ -238,6 +241,22 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                         )}
                     </div>
                 </div>
+
+                {userData.status === "disabled" && userData.pending_appeal_id && (
+                    <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-[#fde68a] bg-[#fef9c3] px-4 py-3">
+                        <p className="text-xs text-[#854d0e]">
+                            This user has a pending account appeal. Enabling the account will mark the
+                            appeal as completed and notify the user by email.
+                        </p>
+                        <button
+                            type="button"
+                            onClick={() => navigate(`/admin/submission?tab=appeal&id=${userData.pending_appeal_id}`)}
+                            className="whitespace-nowrap text-xs font-semibold text-[#854d0e] underline"
+                        >
+                            View appeal
+                        </button>
+                    </div>
+                )}
 
                 {/* Action buttons */}
                 <div className="pt-4 flex flex-wrap gap-2 justify-end">

@@ -5,7 +5,7 @@ from django.contrib.contenttypes.models import ContentType
 from auth_system.models import Proof, UserProfile, Clinic, ClinicUpdates
 from notif_activity.models import ActivityLog
 from public_hive.models import ClinicService
-        
+from submission.models import AccountAppeal        
 
 class ProofSerializer(serializers.ModelSerializer):
     class Meta:
@@ -39,6 +39,8 @@ class UserProfileSerializer(serializers.Serializer):
     approved_by = serializers.SerializerMethodField(read_only=True)
     # Include full clinic objects with their pending updates info
     clinics = serializers.SerializerMethodField(read_only=True)
+
+    pending_appeal_id = serializers.SerializerMethodField(read_only=True)
     
     def get_full_name(self, obj):
         """Get the full name from UserProfile attributes"""
@@ -118,6 +120,19 @@ class UserProfileSerializer(serializers.Serializer):
             )
             return ClinicSerializer(clinics, many=True).data
         return []
+
+    def get_pending_appeal_id(self, obj):
+        """Id of this account's pending appeal, if any. Only disabled accounts can have one."""
+        profile = getattr(obj, 'userprofile', None)
+        if not profile or profile.user_status != 'disabled':
+            return None
+        appeal = (
+            AccountAppeal.objects
+            .filter(user=profile, appeal_status='pending')
+            .order_by('-appeal_created_at')
+            .first()
+        )
+        return appeal.appeal_id if appeal else None
 
 class ClinicUpdatesSerializer(serializers.ModelSerializer):
     """Serializer for Clinic Updates with reviewer information"""

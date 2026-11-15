@@ -34,6 +34,7 @@ from notif_activity.services import log_activity_and_notify, log_activity, creat
 from notif_activity.models import Notification, ActivityLog
 from admin_account.views import get_all_admins
 from auth_system.models import UserProfile
+from .appeal_utils import send_account_reenabled_email
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -904,16 +905,7 @@ def update_appeal_status(request, appeal_id):
             print(f"Appeal activity/notification failed: {error}")
 
         if reactivate:
-            try:
-                send_mail(
-                    subject="Your HIVe account has been re-enabled",
-                    message="Your appeal was approved and your account is active again. You can now sign in.",
-                    from_email=settings.DEFAULT_FROM_EMAIL,
-                    recipient_list=[appeal.appeal_email],
-                    fail_silently=True,
-                )
-            except Exception:
-                pass
+            send_account_reenabled_email(appeal.appeal_email)
 
         return Response(
             {"data": AccountAppealSerializer(appeal).data,
