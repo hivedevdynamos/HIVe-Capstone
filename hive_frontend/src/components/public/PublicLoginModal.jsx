@@ -102,6 +102,12 @@ function PublicLoginModal({
         googlePopupRef.current = null;
         sessionStorage.removeItem("googleOAuthPopup");
 
+        if (event.data.code === "account_disabled") {
+          setError("");
+          setDisabledEmail(event.data.email || "");
+          return;
+        }
+
         setError(
           event.data.message ||
             "Google login was not completed successfully."
@@ -295,6 +301,11 @@ function PublicLoginModal({
 
   // OAUTH ERROR
   useEffect(() => {
+    if (location.state?.code === "account_disabled") {
+      setDisabledEmail(location.state.email || "");
+      return;
+    }
+
     if (initialError) {
       setError(initialError);
       return;

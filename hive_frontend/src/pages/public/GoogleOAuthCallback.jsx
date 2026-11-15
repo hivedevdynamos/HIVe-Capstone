@@ -38,10 +38,16 @@ function GoogleOAuthCallback() {
     const success = searchParams.get("success");
 
     if (error) {
+      const code  = searchParams.get("code");
+      const email = searchParams.get("email");
+      const message = decodeURIComponent(error);
+
       if (
         notifyOpener({
           type: "google-oauth-error",
-          message: decodeURIComponent(error),
+          message,
+          code,
+          email,
         })
       ) {
         return;
@@ -50,7 +56,9 @@ function GoogleOAuthCallback() {
       navigate("/", {
         replace: true,
         state: {
-          error: decodeURIComponent(error),
+          error: message,
+          code,
+          email,
           openLoginModal: true,
         },
       });

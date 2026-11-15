@@ -12,7 +12,7 @@ from django.core.exceptions import ValidationError
 from rest_framework.decorators import (
     api_view, authentication_classes, permission_classes, throttle_classes,
 )
-from auth_system.auth_throttles import PasswordResetRateThrottle
+from auth_system.auth_throttles import AccountAppealThrottle
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
@@ -28,7 +28,7 @@ from .serializers import (
     AccountAppealSerializer,
 )
 from .services import notify_admins
-from notif_activity.services import log_activity_and_notify
+from notif_activity.services import log_activity_and_notify, log_activity, create_notification
 from notif_activity.models import Notification, ActivityLog
 from admin_account.views import get_all_admins
 from auth_system.models import UserProfile
@@ -722,7 +722,7 @@ def update_data_request_status(request, req_id):
 @api_view(["POST"])
 @authentication_classes([])
 @permission_classes([])
-@throttle_classes([PasswordResetRateThrottle])
+@throttle_classes([AccountAppealThrottle])
 def submit_account_appeal(request):
     """
     Submit an appeal for a disabled account. Public (no auth).
@@ -837,21 +837,44 @@ def update_appeal_status(request, appeal_id):
             appeal.appeal_completed_at = timezone.now() if new_status == "completed" else None
             appeal.save()
 
-        log_activity_and_notify(
-            action      = ActivityLog.Action.UPDATE,
-            object_repr = f"Account Appeal #{appeal.appeal_id}",
-            notif_type  = Notification.NotifType.SUBMISSION_UPDATED,
-            recipients  = get_all_admins(),
-            message     = (
-                f"Account Appeal #{appeal.appeal_id} was approved and the account reactivated."
-                if reactivate else
-                f"Account Appeal #{appeal.appeal_id} marked as {new_status}."
-            ),
-            actor = actor,
-            obj   = appeal,
-        )
+        # Everything below runs after the data is committed. A logging, notification
+        # or email failure must not turn a successful update into a 500.
+        try:
+            log_activity_and_notify(
+                action      = ActivityLog.Action.UPDATE,
+                object_repr = f"Account Appeal #{appeal.appeal_id}",
+                notif_type  = Notification.NotifType.SUBMISSION_UPDATED,
+                recipients  = get_all_admins(),
+                message     = (
+                    f"Account Appeal #{appeal.appeal_id} was approved and the account reactivated."
+                    if reactivate else
+                    f"Account Appeal #{appeal.appeal_id} marked as {new_status}."
+                ),
+                actor = actor,
+                obj   = appeal,
+            )
 
-        # Best-effort email: the user can't see the result any other way
+            if reactivate:
+                log_activity(
+                    action      = ActivityLog.Action.ACTIVATE,
+                    object_repr = str(account),
+                    actor       = actor,
+                    obj         = account,
+                    details     = {
+                        "entity_type": "clinic" if account.is_clinic() else "community",
+                        "via": "account_appeal",
+                    },
+                )
+                create_notification(
+                    notif_type = Notification.NotifType.USER_ENABLED,
+                    recipient  = account,
+                    message    = "Your account has been re-enabled. You can now log in.",
+                    actor      = actor,
+                    obj        = account,
+                )
+        except Exception as error:
+            print(f"Appeal activity/notification failed: {error}")
+
         if reactivate:
             try:
                 send_mail(
