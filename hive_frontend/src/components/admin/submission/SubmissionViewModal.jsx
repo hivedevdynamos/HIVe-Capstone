@@ -107,6 +107,8 @@ function FlaggedContentPreview({ item }) {
 function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
     const [selectedStatus, setSelectedStatus]   = useState("pending");
     const [isSaving, setIsSaving]               = useState(false);
+    const [isReactivating, setIsReactivating]           = useState(false);
+    const [showReactivateModal, setShowReactivateModal] = useState(false);
     const [isRemoving, setIsRemoving]           = useState(false);
     const [showRemoveModal, setShowRemoveModal] = useState(false);
     const [error, setError]                     = useState("");
@@ -116,6 +118,7 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
             setSelectedStatus(item.status || "pending");
             setError("");
             setShowRemoveModal(false);
+            setShowReactivateModal(false);
         }
     }, [item]);
 
@@ -124,12 +127,13 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
     const isFeedback = item.type === "feedback";
     const isRequest  = item.type === "request";
     const isFlagged  = item.type === "flagged";
+    const isAppeal = item.type === "appeal";
 
-    const title = isFeedback ? "Feedback" : isRequest ? "Request" : "Flagged Content";
+    const title = isFeedback ? "Feedback" : isRequest ? "Request" : isAppeal ? "Account Appeal" : "Flagged Content";
 
     const dateSubmitted = item.createdAt;
     const dateCompleted = item.completedAt;
-    const respondedBy   = item.flag_responded_by || item.fd_responded_by || item.req_responded_by;
+    const respondedBy = item.flag_responded_by || item.fd_responded_by || item.req_responded_by || item.appeal_responded_by;
     const currentStatus = item.status || "pending";
     // Once a submission is completed it is final and can no longer be changed.
     const isLocked = currentStatus === "completed";
@@ -147,6 +151,8 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
                 await submissionService.updateFeedbackStatus(item.fd_id, selectedStatus);
             } else if (isRequest) {
                 await submissionService.updateDataRequestStatus(item.req_id, selectedStatus);
+            } else if (isAppeal) {
+                await submissionService.updateAppealStatus(item.appeal_id, selectedStatus);
             } else {
                 await submissionService.updateFlaggedContentStatus(item.flag_id, selectedStatus);
             }
@@ -176,6 +182,22 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
             setError(errorMessage(err));
         } finally {
             setIsRemoving(false);
+        }
+    };
+
+    const handleReactivate = async () => {
+        setIsReactivating(true);
+        setError("");
+        try {
+            await submissionService.updateAppealStatus(item.appeal_id, "completed", { reactivate: true });
+            await onSaved?.();
+            setShowReactivateModal(false);
+            onClose();
+        } catch (err) {
+            setShowReactivateModal(false);
+            setError(errorMessage(err));
+        } finally {
+            setIsReactivating(false);
         }
     };
 
@@ -291,6 +313,21 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
                             </div>
                         )}
 
+                        {/* Account Appeal */}
+                        {isAppeal && (
+                            <>
+                                <p className="text-sm">
+                                    <span className="font-bold">From:</span> {item.appeal_email || "—"}
+                                </p>
+                                <div className="text-sm">
+                                    <span className="font-bold">Appeal Message:</span>
+                                    <p className="mt-1 text-[#555] whitespace-pre-wrap break-words">
+                                        {item.appeal_message || "—"}
+                                    </p>
+                                </div>
+                            </>
+                        )}
+
                         {/* Review Controls */}
                         <div className="border-t border-[#ead8d8] pt-4 space-y-3">
                                                         <div className="flex items-center gap-3">
@@ -341,6 +378,16 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
                                 </button>
                             )}
 
+                            {isAppeal && !isLocked && item.appeal_account_status === "disabled" && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowReactivateModal(true)}
+                                    className="text-sm border border-[#ead8d8] text-[#333] hover:bg-[#f3d3d3] hover:border-[#8A1B1B] hover:text-[#8A1B1B] px-4 py-1.5 rounded-lg transition font-semibold"
+                                >
+                                    Reactivate Account
+                                </button>
+                            )}
+
                             {error && <p className="text-sm text-red-600">{error}</p>}
                         </div>
                     </div>
@@ -384,6 +431,23 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
                 itemName={item.flag_display_name || item.flag_content_by}
                 confirmLabel="Remove"
                 loadingLabel="Removing..."
+            />
+
+            <ConfirmModal
+                isOpen={showReactivateModal}
+                onClose={() => setShowReactivateModal(false)}
+                onConfirm={handleReactivate}
+                isLoading={isReactivating}
+                title="Reactivate this account?"
+                description={[
+                    "The user will be able to sign in again.",
+                    "Any clinics disabled by an administrator will also be re-enabled.",
+                    "This appeal will be marked as completed.",
+                ]}
+                itemLabel="Account"
+                itemName={item.appeal_email}
+                confirmLabel="Reactivate"
+                loadingLabel="Reactivating..."
             />
         </>
     );

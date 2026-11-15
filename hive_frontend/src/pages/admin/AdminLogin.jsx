@@ -5,6 +5,7 @@ import axios from "axios";
 import { useMutation } from "@tanstack/react-query";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import logo from "../../assets/hive_logo_circle_plain.png";
+import DisabledAccountNotice from "../../components/admin/auth/DisabledAccountNotice.jsx";
 
 function Login() {
   useEffect(() => {
@@ -20,6 +21,7 @@ function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [disabledEmail, setDisabledEmail] = useState("");
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -91,6 +93,10 @@ function Login() {
       }
     },
     onError: (err) => {
+      if (err.response?.data?.code === "account_disabled") {
+        setDisabledEmail(err.response.data.email || email);
+        return;
+      }
       if (err.response) {
         const data = err.response.data;
         setError(
@@ -110,6 +116,7 @@ function Login() {
   const handleLogin = async (e) => {
     e.preventDefault();
     setError("");
+    setDisabledEmail("");
     setLoading(true);
 
     if (!email) {
@@ -162,6 +169,7 @@ function Login() {
               onChange={(e) => {
                 setEmail(e.target.value);
                 setError("");
+                setDisabledEmail("");
               }}
             />
           </div>
@@ -228,6 +236,13 @@ function Login() {
           >
             Forgot Password?
           </button>
+
+          {disabledEmail && (
+            <DisabledAccountNotice
+              email={disabledEmail}
+              className="text-red-600 text-sm text-center p-3 rounded-lg"
+            />
+          )}
 
           {/* Error Message */}
           {error && (

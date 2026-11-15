@@ -4,6 +4,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
 import { useMutation } from "@tanstack/react-query";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
+import DisabledAccountNotice from "../admin/auth/DisabledAccountNotice.jsx";
 
 import emailIcon from "../../assets/email.png";
 import passwordIcon from "../../assets/password.png";
@@ -80,6 +81,8 @@ function PublicLoginModal({
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [disabledEmail, setDisabledEmail] = useState("");
+  const [appealOpen, setAppealOpen]       = useState(false);
 
   const googlePopupRef = useRef(null);
   const googleChannelRef = useRef(null);
@@ -241,6 +244,10 @@ function PublicLoginModal({
     },
 
     onError: (err) => {
+      if (err.response?.data?.code === "account_disabled") {
+        setDisabledEmail(err.response.data.email || email);
+        return;
+      }
       if (err.response) {
         const data = err.response.data;
 
@@ -265,6 +272,7 @@ function PublicLoginModal({
   const handleLogin = (e) => {
     e.preventDefault();
     setError("");
+    setDisabledEmail("");
 
     if (!email.trim()) {
       setError("Email is required.");
@@ -360,6 +368,8 @@ function PublicLoginModal({
       setRememberMe(false);
       setShowPassword(false);
       setError("");
+      setDisabledEmail("");
+      setAppealOpen(false);
     }
   }, [open]);
 
@@ -371,7 +381,7 @@ function PublicLoginModal({
     document.body.style.overflow = "hidden";
 
     const onKeyDown = (event) => {
-      if (event.key === "Escape") onClose?.();
+      if (event.key === "Escape" && !appealOpen) onClose?.();
     };
 
     document.addEventListener("keydown", onKeyDown);
@@ -489,6 +499,7 @@ function PublicLoginModal({
                     onChange={(e) => {
                       setEmail(e.target.value);
                       setError("");
+                      setDisabledEmail("");
                     }}
                   />
                 </div>
@@ -518,6 +529,7 @@ function PublicLoginModal({
                     onChange={(e) => {
                       setPassword(e.target.value);
                       setError("");
+                      setDisabledEmail("");
                     }}
                   />
 
@@ -585,6 +597,14 @@ function PublicLoginModal({
                 Forgot Password?
               </button>
             </div>
+
+              {disabledEmail && (
+                <DisabledAccountNotice
+                  email={disabledEmail}
+                  onOpenChange={setAppealOpen}
+                  className="hive-shake mt-4 rounded-2xl border-2 border-[#B2200F]/40 bg-white px-4 py-3 text-sm font-semibold text-[#B2200F] shadow-[0_4px_0_rgba(178,32,15,0.15)]"
+                />
+              )}
 
             {/* ERROR MESSAGE (shakes whenever the message changes) */}
             {error && (
@@ -670,7 +690,7 @@ function PublicLoginModal({
 
             {/* SIGN UP LINK */}
             <p className="pt-6 text-center text-base font-semibold text-[#5F2609]">
-              Don’t have an account?{" "}
+              Don't have an account?{" "}
               <button
                 type="button"
                 onClick={onOpenSignup}

@@ -474,7 +474,19 @@ def signin(request):
         user = authenticate(username=email, password=password)
 
         if user is None:
-            return Response({"success": False, "message": "Invalid email or password"}, status=status.HTTP_401_UNAUTHORIZED)
+            # authenticate() also returns None for inactive users, so check for a disabled account
+            candidate = User.objects.filter(email__iexact=email).first()
+            if candidate and not candidate.is_active and candidate.check_password(password):
+                profile = UserProfile.objects.filter(user_id=candidate).first()
+                if profile and profile.user_status == "disabled":
+                    return Response({
+                        "success": False,
+                        "code": "account_disabled",
+                        "email": candidate.email,
+                        "message": "Your account has been disabled by an administrator.",
+                    }, status=status.HTTP_403_FORBIDDEN)
+            return Response({"success": False, "message": "Invalid email or password"},
+                            status=status.HTTP_401_UNAUTHORIZED)
 
         # Check if account is disabled by admin (hard block - applies to everyone)
         if not user.is_active:

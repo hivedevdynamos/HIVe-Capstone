@@ -17,6 +17,7 @@ const TYPE_DISPLAY = {
     feedback: "Feedback",
     request:  "Request",
     flagged:  "Flagged",
+    appeal: "Appeal",
 };
 
 // Active tab styles — colorful per type, matching DS palette
@@ -24,23 +25,26 @@ const TAB_ACTIVE = {
     feedback: "border-b-2 border-[#8A1B1B] text-[#8A1B1B] font-bold",
     request:  "border-b-2 border-[#0891B2] text-[#0891B2] font-bold",
     flagged:  "border-b-2 border-[#9d5d1a] text-[#9d5d1a] font-bold",
+    appeal: "border-b-2 border-[#6B21A8] text-[#6B21A8] font-bold",
 };
 
 const TAB_COUNT_COLOR = {
     feedback: "text-[#8A1B1B]",
     request:  "text-[#0891B2]",
     flagged:  "text-[#9d5d1a]",
+    appeal: "text-[#6B21A8]",
 };
 
 // ── Normalizer ────────────────────────────────────────────────────────────────
 
+
 function normalizeSubmission(item) {
     return {
         ...item,
-        email:       item.fd_email      || item.req_email   || item.flag_content_by || "—",
-        status:      item.fd_status     || item.req_status  || item.flag_status,
-        createdAt:   item.fd_created_at || item.req_created_at  || item.flag_created_at,
-        completedAt: item.fd_completed_at || item.req_completed_at || item.flag_completed_at,
+        email:       item.fd_email || item.req_email || item.appeal_email || item.flag_content_by || "—",
+        status:      item.fd_status || item.req_status || item.appeal_status || item.flag_status,
+        createdAt:   item.fd_created_at || item.req_created_at || item.appeal_created_at || item.flag_created_at,
+        completedAt: item.fd_completed_at || item.req_completed_at || item.appeal_completed_at || item.flag_completed_at,
     };
 }
 
@@ -147,6 +151,7 @@ function SubmissionList() {
         { key: "feedback", label: "Feedback" },
         { key: "request",  label: "Request"  },
         { key: "flagged",  label: "Flagged Content" },
+        { key: "appeal",   label: "Account Appeal" },
     ];
 
     // ── Render ────────────────────────────────────────────────────────────────
@@ -238,6 +243,7 @@ function SubmissionList() {
                                 <option value="feedback">Feedback</option>
                                 <option value="request">Request</option>
                                 <option value="flagged">Flagged</option>
+                                <option value="appeal">Appeal</option>
                             </select>
                             <button
                                 onClick={handleApply}
@@ -296,7 +302,7 @@ function SubmissionList() {
                                 <tbody>
                                     {items.map((item, index) => (
                                         <tr
-                                            key={`${item.type}-${item.fd_id || item.req_id || item.flag_id}`}
+                                            key={`${item.type}-${item.fd_id || item.req_id || item.appeal_id || item.flag_id}`}
                                             className={index % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd}
                                         >
                                             <td className={DS.tableCell}>{startIndex + index + 1}</td>

@@ -8,6 +8,7 @@ import logo from "../../assets/new_logo.png";
 import emailIcon from "../../assets/email.png";
 import passwordIcon from "../../assets/password.png";
 import learnVirus from "../../assets/learn-virus.png";
+import DisabledAccountNotice from "../../components/admin/auth/DisabledAccountNotice.jsx";
 
 /*
   CLINIC PALETTE
@@ -110,6 +111,7 @@ function ClinicLogin() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [disabledEmail, setDisabledEmail] = useState("");
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -181,6 +183,10 @@ function ClinicLogin() {
       }
     },
     onError: (err) => {
+      if (err.response?.data?.code === "account_disabled") {
+        setDisabledEmail(err.response.data.email || email);
+        return;
+      }
       if (err.response) {
         const data = err.response.data;
         setError(
@@ -200,6 +206,7 @@ function ClinicLogin() {
   const handleLogin = async (e) => {
     e.preventDefault();
     setError("");
+    setDisabledEmail("");
     setLoading(true);
 
     if (!email) {
@@ -291,7 +298,10 @@ function ClinicLogin() {
                   autoComplete="email"
                   placeholder="hive@example.com"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setDisabledEmail("")
+                  }}
                   className={INPUT_TEXT}
                 />
               </div>
@@ -313,7 +323,10 @@ function ClinicLogin() {
                   autoComplete="current-password"
                   placeholder="Enter password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setDisabledEmail("");
+                  }}
                   className={INPUT_TEXT}
                 />
                 <button
@@ -336,6 +349,13 @@ function ClinicLogin() {
                 Forgot password?
               </button>
             </div>
+
+            {disabledEmail && (
+              <DisabledAccountNotice
+                email={disabledEmail}
+                className="hive-rise rounded-2xl border-2 border-[#B22222]/40 bg-[#FFE4E1] px-4 py-3 text-center text-sm font-semibold text-[#B22222]"
+              />
+            )}
 
             {error && (
               <div
