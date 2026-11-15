@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { X, Mail } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import submissionService from "../../../services/admin/submissionService.js";
 import ConfirmModal from "../shared/ConfirmModal.jsx";
@@ -104,6 +104,39 @@ function FlaggedContentPreview({ item }) {
     );
 }
 
+function ReportReasons({ reports }) {
+    if (!Array.isArray(reports) || reports.length === 0) return null;
+
+    const label = (reason) =>
+        String(reason || "—").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+    return (
+        <div className="text-sm">
+            <span className="font-bold">Reasons Reported ({reports.length}):</span>
+            <ul className="mt-2 space-y-2 max-h-60 overflow-y-auto">
+                {reports.map((r) => (
+                    <li key={r.id} className="rounded-lg border border-[#ead8d8] bg-white p-3">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="rounded-full bg-[#f3d3d3] px-3 py-0.5 text-xs font-semibold text-[#8A1B1B]">
+                                {r.reason_label || label(r.reason)}
+                            </span>
+                            <span className="text-xs text-[#999]">
+                                {r.created_at ? formatDate(r.created_at, true) : ""}
+                            </span>
+                        </div>
+                        {r.details && (
+                            <p className="mt-2 whitespace-pre-wrap break-words text-[#555]">
+                                {r.details}
+                            </p>
+                        )}
+                        <p className="mt-1 text-xs text-[#999]">Reported by {r.reported_by}</p>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
 function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
     const [selectedStatus, setSelectedStatus]   = useState("pending");
     const [isSaving, setIsSaving]               = useState(false);
@@ -204,7 +237,7 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
     return (
         <>
             <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center p-4">
-                <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto border border-[#ead8d8]">
+                <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto border border-[#ead8d8]">
 
                     {/* Header */}
                     <div className="sticky top-0 bg-white flex items-center justify-between px-6 py-4 border-b border-[#ead8d8]">
@@ -258,33 +291,59 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
 
                         {/* Data Request */}
                         {isRequest && (
-                            <>
-                                <p className="text-sm">
-                                    <span className="font-bold">From:</span> {item.req_email || "—"}
-                                </p>
-                                <p className="text-sm">
-                                    <span className="font-bold">Requested Data:</span>{" "}
-                                    {item.req_type_desc || "—"}
-                                </p>
-                                <div className="text-sm">
-                                    <span className="font-bold">Purpose:</span>
+                        <>
+                            <p className="text-sm">
+                                <span className="font-bold">From:</span> {item.req_email || "—"}
+                            </p>
+                            <p className="text-sm">
+                                <span className="font-bold">Title:</span> {item.req_title || "—"}
+                            </p>
+                            <p className="text-sm">
+                                <span className="font-bold">Request Type:</span> {item.req_type_desc || "—"}
+                            </p>
+                            <p className="text-sm">
+                                <span className="font-bold">Location:</span> {item.req_location || "—"}
+                            </p>
+                            <p className="text-sm">
+                                <span className="font-bold">Date Coverage:</span> {item.req_date_coverage || "—"}
+                            </p>
+                            {[
+                                ["Requested Data", item.req_requested_data],
+                                ["Purpose",        item.req_purpose],
+                                ["Description",    item.req_description],
+                            ].map(([label, value]) => (
+                                <div key={label} className="text-sm">
+                                    <span className="font-bold">{label}:</span>
                                     <p className="mt-1 text-[#555] whitespace-pre-wrap break-words">
-                                        {item.req_purpose || "—"}
+                                        {value || "—"}
                                     </p>
                                 </div>
-                            </>
-                        )}
+                            ))}
+
+                            {!isLocked && (
+                                <div
+                                    role="note"
+                                    className="flex items-start gap-3 rounded-lg border border-[#8A1B1B]/30 border-l-4 border-l-[#8A1B1B] bg-[#f3d3d3]/50 px-4 py-3"
+                                >
+                                    <Mail className="mt-0.5 h-5 w-5 shrink-0 text-[#8A1B1B]" aria-hidden="true" />
+                                    <p className="text-sm text-[#333]">
+                                        <span className="font-bold text-[#8A1B1B]">Respond via Gmail.</span>{" "}
+                                        Send your reply to the requester, then return here to mark this
+                                        request as completed.
+                                    </p>
+                                </div>
+                            )}
+                        </>
+                    )}
 
                         {/* Flagged Content */}
                         {isFlagged && (
                             <div className="space-y-3">
                                 <p className="text-sm">
-                                    <span className="font-bold">Content By:</span>{" "}
-                                    {item.flag_content_by || "—"}
+                                    <span className="font-bold">Content By:</span> {item.flag_content_by || "—"}
                                 </p>
                                 <p className="text-sm">
-                                    <span className="font-bold">Name:</span>{" "}
-                                    {item.flag_display_name || "—"}
+                                    <span className="font-bold">Name:</span> {item.flag_display_name || "—"}
                                 </p>
                                 <p className="text-sm">
                                     <span className="font-bold">Flag Count:</span> {item.flag_count}
@@ -292,26 +351,18 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
                                 <p className="text-sm">
                                     <span className="font-bold">Content Type:</span>{" "}
                                     <span className="capitalize">{item.flag_content_type}</span>
+                                    {" "}#{item.flag_object_id}
                                 </p>
                                 <div className="text-sm">
-                                    <div className="mb-3 flex items-center gap-2">
-                                        <span className="font-bold">Flagged Content:</span>
-                                        {item.content_removed && (
-                                            <span className="bg-[#555555] text-white px-2 py-0.5 rounded-full text-xs font-semibold">
-                                                Removed
-                                            </span>
-                                        )}
-                                    </div>
-
-                                    <div className="rounded-lg border border-[#ead8d8] bg-[#FFF9F9] p-3 text-[#555] whitespace-pre-wrap break-words">
-                                        {item.content_title && (
-                                            <p className="font-semibold text-[#333] mb-1">{item.content_title}</p>
-                                        )}
-                                        {item.content_text || "Content preview unavailable."}
+                                    <span className="font-bold">Flagged Content:</span>
+                                    <div className="mt-2">
+                                        <FlaggedContentPreview item={item} />
                                     </div>
                                 </div>
                             </div>
                         )}
+
+                        <ReportReasons reports={item.content_reports} />
 
                         {/* Account Appeal */}
                         {isAppeal && (

@@ -17,8 +17,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from auth_system.recaptcha import verify_recaptcha
-from public_hive.models import CommunityPost, CommunityComment
-
+from public_hive.models import (
+    CommunityPost, CommunityComment,
+    CommunityPostReport, CommunityCommentReport,
+)
 from .models import DataRequestType, DataRequest, Feedback, FlaggedContent, AccountAppeal
 from .serializers import (
     DataRequestTypeSerializer,
@@ -105,12 +107,36 @@ def _media_type(link):
     clean = (link or "").lower().split("?")[0]
     return "video" if clean.endswith(VIDEO_EXTENSIONS) else "image"
 
+def _report_dict(rep):
+    return {
+        "id":           rep.id,
+        "reason":       rep.reason,
+        "reason_label": rep.get_reason_display(),
+        "details":      rep.details or "",
+        "reported_by":  getattr(rep.reported_by, "username", "") or "—",
+        "created_at":   rep.created_at,
+    }
+
 def _content_previews(flag_rows):
     """Batch-load the flagged posts/comments so the modal can show them."""
     post_ids    = [r.flag_object_id for r in flag_rows if r.flag_content_type == "post"]
     comment_ids = [r.flag_object_id for r in flag_rows if r.flag_content_type == "comment"]
 
     previews = {}
+
+    reports_by_post = {}
+    for rep in (CommunityPostReport.objects
+                .filter(post_id__in=post_ids)
+                .select_related("reported_by")
+                .order_by("-created_at")):
+        reports_by_post.setdefault(rep.post_id, []).append(_report_dict(rep))
+
+    reports_by_comment = {}
+    for rep in (CommunityCommentReport.objects
+                .filter(comment_id__in=comment_ids)
+                .select_related("reported_by")
+                .order_by("-created_at")):
+        reports_by_comment.setdefault(rep.comment_id, []).append(_report_dict(rep))
 
     posts = CommunityPost.objects.filter(pk__in=post_ids).prefetch_related("media_items")
     for post in posts:
@@ -128,6 +154,7 @@ def _content_previews(flag_rows):
                 }
                 for media in post.media_items.all()
             ],
+            "content_reports": reports_by_post.get(post.pk, []),
             "content_removed": post.archived_at is not None or post.deleted_at is not None,
         }
 
@@ -139,6 +166,7 @@ def _content_previews(flag_rows):
             "content_is_anonymous": comment.is_anonymous,
             "content_created_at":   comment.created_at,
             "content_media":        [],
+            "content_reports": reports_by_comment.get(comment.pk, []),
             "content_removed": comment.archived_at is not None or comment.deleted_at is not None,
         }
 
