@@ -438,16 +438,15 @@ function SubmissionViewModal({ isOpen, item, onClose, onSaved }) {
                 onClose={() => setShowReactivateModal(false)}
                 onConfirm={handleReactivate}
                 isLoading={isReactivating}
-                title="Reactivate this account?"
+                title="Re-enable this account?"
                 description={[
                     "The user will be able to sign in again.",
-                    "Any clinics disabled by an administrator will also be re-enabled.",
                     "This appeal will be marked as completed.",
                 ]}
                 itemLabel="Account"
                 itemName={item.appeal_email}
-                confirmLabel="Reactivate"
-                loadingLabel="Reactivating..."
+                confirmLabel="Re-enable"
+                loadingLabel="Re-enabling..."
             />
         </>
     );
