@@ -1,6 +1,6 @@
 import { useContext, useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
-import { Search, RotateCcw, ChevronLeft, ChevronRight, CheckCheck, SearchX } from "lucide-react";
+import { Search, RotateCcw, ChevronLeft, ChevronRight, CheckCheck, SearchX, X } from "lucide-react";
 import NotificationTypeTag, { TYPE_GROUP_MAP } from "./NotificationTypeTag.jsx";
 import FilterSelect from "../shared/FilterSelect.jsx";
 import ResponsiveTable from "../shared/ResponsiveTable.jsx";
@@ -77,6 +77,7 @@ function AllNotifications() {
     const [applied, setApplied]     = useState({
         typeGroup: "", dateStart: "", dateEnd: "",
     });
+    const [unreadOnly, setUnreadOnly]   = useState(false);   // toggled by the Unread badge
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 10;
     const navigate    = useNavigate();
@@ -86,12 +87,13 @@ function AllNotifications() {
     const invalidRange = Boolean(dateStart && dateEnd && dateStart > dateEnd);
 
     const { data, isLoading, isError } = useQuery({
-        queryKey: ["allNotifications", debouncedSearch, applied, currentPage],
+        queryKey: ["allNotifications", debouncedSearch, applied, unreadOnly, currentPage],
         queryFn: () => notifActivityService.getAllNotifications({
             search:     debouncedSearch   || undefined,
             type:       applied.typeGroup
                             ? TYPE_GROUPS[applied.typeGroup]?.join(",")
                             : undefined,
+            is_read:    unreadOnly ? false : undefined,
             date_start: applied.dateStart || undefined,
             date_end:   applied.dateEnd   || undefined,
             page:       currentPage,
@@ -105,10 +107,17 @@ function AllNotifications() {
         onMutate: (notifId) => {
             queryClient.setQueriesData({ queryKey: ["allNotifications"] }, (old) => {
                 if (!old?.data) return old;
+                const wasUnread = old.data.notifications?.some(
+                    (n) => n.notif_id === notifId && !n.notif_is_read
+                );
                 return {
                     ...old,
                     data: {
                         ...old.data,
+                        unread_count:
+                            wasUnread && typeof old.data.unread_count === "number"
+                                ? Math.max(old.data.unread_count - 1, 0)
+                                : old.data.unread_count,
                         notifications: old.data.notifications.map((n) =>
                             n.notif_id === notifId ? { ...n, notif_is_read: true } : n
                         ),
@@ -137,7 +146,8 @@ function AllNotifications() {
 
     const notifications = data?.data?.notifications || [];
 
-    const total      = data?.data?.total  || 0;
+    const total       = data?.data?.total  || 0;
+    const unreadCount = data?.data?.unread_count;   // overall, ignores filters
     const totalPages = data?.data?.pages  || 1;
     const startIndex = (currentPage - 1) * itemsPerPage;
 
@@ -147,8 +157,14 @@ function AllNotifications() {
         setCurrentPage(1);
     };
 
+    const handleToggleUnread = () => {
+        setUnreadOnly((v) => !v);
+        setCurrentPage(1);
+    };
+
     const handleReset = () => {
         setSearch("");
+        setUnreadOnly(false);
         setTypeGroup("");
         setDateStart("");
         setDateEnd("");
@@ -193,13 +209,31 @@ function AllNotifications() {
     ];
 
     return (
-        <div className={DS.pageWrapper}>
-            <div className={DS.innerWrapper}>
+        <div className={`${DS.pageWrapper} !pt-0 md:!pt-0`}>
+            <div className={`${DS.innerWrapper} !pt-0 md:!pt-0`}>
 
                 {/* Header row */}
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className={DS.countBadge}>
-                        Total Notifications: <span className="font-bold">{total}</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className={DS.countBadge}>
+                            Total Notifications: <span className="font-bold">{total}</span>
+                        </div>
+                        {!isSuperuser && typeof unreadCount === "number" && (
+                            <button
+                                type="button"
+                                onClick={handleToggleUnread}
+                                aria-pressed={unreadOnly}
+                                title={unreadOnly ? "Show all notifications" : "Show only unread notifications"}
+                                className={`${DS.countBadge} inline-flex items-center gap-1.5 cursor-pointer transition
+                                    ${unreadOnly
+                                        ? "!bg-brand !text-white ring-2 ring-brand/30"
+                                        : "hover:brightness-95"}`}
+                            >
+                                Total Unread Notifications:{" "}
+                                <span className="font-bold">{unreadCount}</span>
+                                {unreadOnly && <X className="w-3.5 h-3.5" />}
+                            </button>
+                        )}
                     </div>
                     {!isSuperuser && (
                         <button onClick={() => markAllRead()} className={DS.btnOutline}>
@@ -314,10 +348,13 @@ function AllNotifications() {
                             flex items-center justify-center">
                             <SearchX className="w-7 h-7" />
                         </div>
-                        <p className="text-sm font-semibold text-brand mb-1">No notifications found</p>
+                        <p className="text-sm font-semibold text-brand mb-1">
+                            {unreadOnly ? "No unread notifications" : "No notifications found"}
+                        </p>
                         <p className="text-xs text-ink-faint max-w-sm mx-auto">
-                            No notifications match the selected search, type, or date range.
-                            Try a different range or reset the filters.
+                            {unreadOnly
+                                ? "You're all caught up. Click the Unread badge again to see every notification."
+                                : "No notifications match the selected search, type, or date range. Try a different range or reset the filters."}
                         </p>
                     </div>
                 ) : (

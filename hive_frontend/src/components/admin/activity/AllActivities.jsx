@@ -134,8 +134,8 @@ function AllActivities() {
     };
 
     return (
-        <div className={DS.pageWrapper}>
-            <div className={DS.innerWrapper}>
+        <div className={`${DS.pageWrapper} !pt-0 md:!pt-0`}>
+            <div className={`${DS.innerWrapper} !pt-0 md:!pt-0`}>
 
                 {/* Header row */}
                 <div className="flex flex-wrap items-center justify-between gap-3">
