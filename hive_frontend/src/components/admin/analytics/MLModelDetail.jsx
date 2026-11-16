@@ -44,16 +44,19 @@ function SectionTitle({ children }) {
     );
 }
 
+
 function StatCard({ icon: Icon, label, value }) {
     return (
-        <div className="bg-tint/40 border border-line rounded-xl p-4">
-            <div className="flex items-center gap-2 text-ink-muted mb-1.5">
-                <Icon className="w-4 h-4 text-brand" />
-                <span className="text-[11px] font-semibold uppercase tracking-wide">
+        <div className="bg-tint/40 border border-line rounded-xl p-3 sm:p-4 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-ink-muted mb-1.5">
+                <Icon className="w-4 h-4 text-brand shrink-0" />
+                <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide">
                     {label}
                 </span>
             </div>
-            <p className="text-lg font-bold text-ink leading-tight">{value}</p>
+            <p className="text-base sm:text-lg font-bold text-ink leading-tight break-words">
+                {value}
+            </p>
         </div>
     );
 }
@@ -174,7 +177,17 @@ function ConfusionMatrix({ matrix }) {
 
 // ── Modal ──────────────────────────────────────────────────────────────────
 
+
+
 function MLModelDetail({ model, onClose }) {
+    // Lock page scroll while open
+    useEffect(() => {
+        if (model) document.body.style.overflow = "hidden";
+        else document.body.style.overflow = "";
+        return () => { document.body.style.overflow = ""; };
+    }, [model]);
+
+    // Close on Esc
     useEffect(() => {
         if (!model) return;
         const onKey = (e) => e.key === "Escape" && onClose();
@@ -185,61 +198,69 @@ function MLModelDetail({ model, onClose }) {
     if (!model) return null;
 
     const features = model.ml_model_features_used_json || [];
-    const metrics  = model.ml_model_confidence_metrics || {};
+    const metrics = model.ml_model_confidence_metrics || {};
     const sortedFeatures = FEATURE_ORDER.filter((f) => features.includes(f));
     const isActive = model.status === "active";
 
     return (
         <div
             className="fixed inset-0 z-50 flex items-end sm:items-center justify-center
-                bg-black/50 backdrop-blur-sm sm:px-4"
+                bg-black/50 backdrop-blur-sm px-3 pt-3 pb-6 sm:p-4"
             onClick={onClose}
         >
             <div
                 onClick={(e) => e.stopPropagation()}
-                className="bg-white w-full sm:max-w-2xl max-h-[92vh] sm:max-h-[90vh]
-                    overflow-y-auto rounded-t-3xl sm:rounded-2xl shadow-2xl"
+                className="bg-white w-full sm:max-w-2xl h-[92dvh] sm:h-auto
+                    max-h-[92dvh] sm:max-h-[90vh] flex flex-col
+                    rounded-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
             >
-                {/* Header */}
+                {/* Header (fixed) */}
                 <div className="relative overflow-hidden bg-linear-to-br from-[#A82222] via-brand to-[#5c1010]
-                    text-white px-6 pt-6 pb-7">
-                    <div className="absolute -top-12 -right-12 w-48 h-48 rounded-full bg-white/10 blur-2xl" />
+                    text-white px-4 py-4 sm:px-6 sm:py-5 shrink-0">
 
-                    <button
-                        onClick={onClose}
-                        aria-label="Close"
-                        className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/15
-                            hover:bg-white/25 flex items-center justify-center transition"
-                    >
-                        <X className="w-5 h-5" />
-                    </button>
+                    <div className="relative flex items-center gap-3">
+                        <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/15
+                            flex items-center justify-center shrink-0">
+                            <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
+                        </span>
 
-                    <div className="relative">
-                        <div className="flex flex-wrap items-center gap-2 mb-3">
-                            <span className="bg-white/15 text-[11px] font-semibold uppercase tracking-widest px-3 py-1 rounded-full">
-                                Version {model.ml_model_ver_no}
-                            </span>
-                            <span className="flex items-center gap-1.5 bg-white text-ink text-[11px] font-semibold px-3 py-1 rounded-full">
-                                <span
-                                    className={`w-2 h-2 rounded-full ${isActive ? "bg-[#317C40]" : "bg-[#888]"}`}
-                                />
-                                {isActive ? "Active" : "Inactive"}
-                            </span>
+                        <div className="min-w-0 flex-1">
+                            <h2 className="text-base sm:text-lg font-bold leading-tight">
+                                Ordinal Logistic Regression
+                            </h2>
+
+                            <p className="text-[11px] sm:text-xs text-white/75 mt-0.5">
+                                Trained on {model.ml_model_data_used} data
+                            </p>
                         </div>
-                        <h2 className="text-xl sm:text-2xl font-extrabold leading-tight pr-10">
-                            Ordinal Logistic Regression
-                        </h2>
-                        <p className="text-sm text-white/75 mt-1 capitalize">
-                            Trained on {model.ml_model_data_used} data
-                        </p>
+                    </div>
+
+                    {/* Version and status */}
+                    <div className="flex flex-wrap items-center gap-2 mt-3">
+                        <span className="bg-white/15 text-[10px] sm:text-[11px]
+                            font-semibold uppercase tracking-widest px-3 py-1 rounded-full">
+                            Version {model.ml_model_ver_no}
+                        </span>
+
+                        <span className="flex items-center gap-1.5 bg-white
+                            text-ink text-[10px] sm:text-[11px] font-semibold
+                            px-3 py-1 rounded-full">
+                            <span
+                                className={`w-2 h-2 rounded-full ${
+                                    isActive ? "bg-[#317C40]" : "bg-[#888]"
+                                }`}
+                            />
+                            {isActive ? "Active" : "Inactive"}
+                        </span>
                     </div>
                 </div>
 
-                {/* Body */}
-                <div className="p-6 space-y-7">
+                {/* Content (scrolls) */}
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain
+                    p-4 sm:p-6 space-y-5 sm:space-y-7">
 
                     {/* Key stats */}
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                         {metrics.accuracy != null && (
                             <StatCard
                                 icon={Target}
@@ -247,6 +268,7 @@ function MLModelDetail({ model, onClose }) {
                                 value={`${(metrics.accuracy * 100).toFixed(2)}%`}
                             />
                         )}
+
                         {metrics.total_records != null && (
                             <StatCard
                                 icon={Database}
@@ -254,11 +276,13 @@ function MLModelDetail({ model, onClose }) {
                                 value={metrics.total_records.toLocaleString()}
                             />
                         )}
+
                         <StatCard
                             icon={CalendarDays}
                             label="Trained"
                             value={formatDate(model.ml_model_trained_date)}
                         />
+
                         <StatCard
                             icon={Rocket}
                             label="Deployed"
@@ -270,15 +294,19 @@ function MLModelDetail({ model, onClose }) {
                     {sortedFeatures.length > 0 && (
                         <div>
                             <SectionTitle>Input Features</SectionTitle>
+
                             <div className="flex flex-wrap gap-2">
                                 {sortedFeatures.map((f) => (
                                     <span
                                         key={f}
                                         className="inline-flex items-center gap-1.5 bg-tint text-brand
-                                            text-xs font-semibold px-3 py-1.5 rounded-full"
+                                            text-[11px] sm:text-xs font-semibold px-2.5 sm:px-3
+                                            py-1.5 rounded-full max-w-full"
                                     >
-                                        <Layers className="w-3.5 h-3.5" />
-                                        {FEATURE_LABELS[f] || f}
+                                        <Layers className="w-3.5 h-3.5 shrink-0" />
+                                        <span className="break-words">
+                                            {FEATURE_LABELS[f] || f}
+                                        </span>
                                     </span>
                                 ))}
                             </div>
@@ -295,11 +323,28 @@ function MLModelDetail({ model, onClose }) {
 
                     {/* Confusion matrix */}
                     {metrics.confusion_matrix && (
-                        <div>
+                        <div className="min-w-0">
                             <SectionTitle>Confusion Matrix</SectionTitle>
                             <ConfusionMatrix matrix={metrics.confusion_matrix} />
                         </div>
                     )}
+                </div>
+
+                {/* Footer (fixed) */}
+                <div className="shrink-0 border-t border-line bg-surface
+                    px-4 sm:px-6 py-3 sm:py-4
+                    pb-[calc(0.75rem+env(safe-area-inset-bottom))]
+                    sm:pb-4 flex flex-col sm:flex-row sm:justify-end gap-2 sm:gap-3">
+
+                    <button
+                        onClick={onClose}
+                        className="w-full sm:w-auto h-10 px-5 rounded-lg
+                            border border-line bg-white text-ink-muted text-sm
+                            font-semibold hover:bg-tint hover:text-brand
+                            hover:border-brand transition"
+                    >
+                        Close
+                    </button>
                 </div>
             </div>
         </div>

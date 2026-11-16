@@ -103,13 +103,19 @@ function DOHProofModal({ isOpen, onClose, proofPath, title }) {
     return (
         <div
             className="fixed inset-0 z-50 flex items-end sm:items-center justify-center
-                bg-black/50 backdrop-blur-sm sm:p-4"
+                bg-black/50 backdrop-blur-sm px-3 pt-3 pb-6 sm:p-4"
             onClick={onClose}
         >
-            <div
+            {/* <div
                 onClick={(e) => e.stopPropagation()}
                 className="bg-white w-full sm:max-w-2xl max-h-[92vh] sm:max-h-[90vh]
                     flex flex-col rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden"
+            > */}
+            <div
+                onClick={(e) => e.stopPropagation()}
+                className="bg-white w-full sm:max-w-2xl h-[92dvh] sm:h-auto
+                    max-h-[92dvh] sm:max-h-[90vh] flex flex-col
+                    rounded-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
             >
                 {/* Header (fixed) */}
                 <div className="relative overflow-hidden bg-linear-to-br from-[#A82222] via-brand to-[#5c1010]
