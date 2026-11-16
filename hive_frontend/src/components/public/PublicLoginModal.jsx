@@ -96,6 +96,7 @@ function PublicLoginModal({
   const googlePopupRef = useRef(null);
   const googleChannelRef = useRef(null);
   const googlePollRef = useRef(null); // holds the safety timeout id
+  const googleRedirectRef = useRef(false); // true while a mobile full-page redirect is in progress
 
   // Stops the safety timeout and turns the loading state off
   const stopGoogleLoading = () => {
@@ -104,6 +105,7 @@ function PublicLoginModal({
       googlePollRef.current = null;
     }
     googlePopupRef.current = null;
+    googleRedirectRef.current = false;
     sessionStorage.removeItem("googleOAuthPopup");
     setGoogleLoading(false);
   };
@@ -232,23 +234,6 @@ function PublicLoginModal({
       }, 400);
     };
 
-    // STOP LOADING WHEN THE USER SWIPES/GOES BACK FROM GOOGLE (MOBILE REDIRECT)
-    // On mobile we leave the page entirely. Going back restores it from the
-    // browser's back/forward cache with googleLoading still true, so reset it.
-    useEffect(() => {
-      const handlePageShow = (event) => {
-        if (event.persisted) {
-          stopGoogleLoading();
-        }
-      };
-
-      window.addEventListener("pageshow", handlePageShow);
-
-      return () => {
-        window.removeEventListener("pageshow", handlePageShow);
-      };
-    }, []);
-
     const onBlur = () => clearTimeout(focusTimer);
 
     window.addEventListener("focus", onFocus);
@@ -264,6 +249,37 @@ function PublicLoginModal({
       window.removeEventListener("keydown", onInput, true);
     };
   }, [googleLoading]);
+
+  // RESET GOOGLE LOADING WHEN USER SWIPES/GOES BACK (mobile redirect flow)
+  // On mobile we leave the page via window.location.assign(). Going back
+  // restores the page from the browser's back/forward cache, with
+  // googleLoading still true, so we have to reset it ourselves.
+  useEffect(() => {
+    const handlePageShow = (event) => {
+      // event.persisted === true means the page came back from bfcache
+      if (event.persisted) {
+        googleRedirectRef.current = false;
+        setGoogleLoading(false);
+      }
+    };
+
+    const handleVisibility = () => {
+      // Fallback for browsers that don't fire pageshow reliably:
+      // if we return to the page while a redirect was in progress, reset.
+      if (document.visibilityState === "visible" && googleRedirectRef.current) {
+        googleRedirectRef.current = false;
+        setGoogleLoading(false);
+      }
+    };
+
+    window.addEventListener("pageshow", handlePageShow);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      window.removeEventListener("pageshow", handlePageShow);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, []);
 
   // LOGIN MUTATION
   const mutation = useMutation({
@@ -428,8 +444,11 @@ function PublicLoginModal({
     if (isMobileDevice) {
       sessionStorage.removeItem("googleOAuthPopup");
 
-      // Full-page redirect: keep the button loading until the page leaves
+      // Full-page redirect: keep the button loading until the page leaves.
+      // If the user swipes back, the pageshow / visibilitychange listeners
+      // reset the loading state.
       setGoogleLoading(true);
+      googleRedirectRef.current = true;
 
       window.location.assign(`${API_BASE}/auth_system/google/login/`);
       return;
