@@ -61,6 +61,23 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+@theme {
+  --color-brand: #8A1B1B;
+  --color-brand-dark: #6d1515;
+  --color-surface: #FFF9F9;
+  --color-sidebar: #F0E1E1;
+  --color-tint: #F7DCDC;
+  --color-tint-hover: #f3d3d3;
+  --color-line: #ead8d8;
+  --color-ink: #333333;
+  --color-ink-muted: #666666;
+  --color-ink-faint: #999999;
+
+  /* Scoped to the admin shell via the `font-admin` class so public/clinic
+     pages are not affected. */
+  --font-admin: "Poppins", sans-serif;
+}
+
 
 :root {
   --background: oklch(1 0 0);
