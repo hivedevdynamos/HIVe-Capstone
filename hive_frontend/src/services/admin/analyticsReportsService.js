@@ -173,6 +173,11 @@ const analyticsReportsService = {
             document.body.removeChild(link);
             window.URL.revokeObjectURL(url);
         } catch (error) {
+            if (error.response?.data instanceof Blob) {
+                try {
+                    error.response.data = JSON.parse(await error.response.data.text());
+                } catch { /* not JSON, keep the blob */ }
+            }
             const errorMsg = error.response?.data?.error || error.message;
             console.error(`Error exporting report PDF ${reportId}:`, errorMsg);
             throw error;

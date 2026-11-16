@@ -4,7 +4,7 @@ from django.db.models import Case, When, IntegerField
 from django.contrib.contenttypes.models import ContentType
 from auth_system.models import Proof, UserProfile, Clinic, ClinicUpdates
 from notif_activity.models import ActivityLog
-from public_hive.models import ClinicService
+from public_hive.models import ClinicService, ClinicServiceDocument
 from submission.models import AccountAppeal        
 
 class ProofSerializer(serializers.ModelSerializer):
@@ -143,10 +143,49 @@ class ClinicUpdatesSerializer(serializers.ModelSerializer):
     reviewed_by_full_name = serializers.SerializerMethodField()
     reviewed_by_role      = serializers.SerializerMethodField()
 
-    # Flattened proof fields
-    proof_name       = serializers.CharField(source='proof_id.proof_name',        read_only=True, allow_null=True)
-    proof_document   = serializers.CharField(source='proof_id.proof_document',    read_only=True, allow_null=True)
-    proof_created_at = serializers.DateTimeField(source='proof_id.proof_created_at', read_only=True, allow_null=True)
+    service_details  = serializers.SerializerMethodField()
+    proof_name       = serializers.SerializerMethodField()
+    proof_document   = serializers.SerializerMethodField()
+    proof_created_at = serializers.SerializerMethodField()
+
+    def _get_proof(self, obj):
+        """The update's own proof. Service requests have none, so fall back
+        to the first document uploaded for that service."""
+        if hasattr(obj, "_resolved_proof"):
+            return obj._resolved_proof
+
+        proof = obj.proof_id
+        if proof is None and obj.request_type == "service" and obj.service_id:
+            doc = (
+                ClinicServiceDocument.objects
+                .filter(service_id=obj.service_id, proof__isnull=False)
+                .select_related("proof")
+                .order_by("id")
+                .first()
+            )
+            proof = doc.proof if doc else None
+
+        obj._resolved_proof = proof
+        return proof
+
+    def get_proof_name(self, obj):
+        proof = self._get_proof(obj)
+        return proof.proof_name if proof else None
+
+    def get_proof_document(self, obj):
+        proof = self._get_proof(obj)
+        return proof.proof_document.name if proof and proof.proof_document else None
+
+    def get_proof_created_at(self, obj):
+        proof = self._get_proof(obj)
+        return proof.proof_created_at if proof else None
+
+    def get_service_details(self, obj):
+        if obj.request_type != "service" or not obj.service_id:
+            return None
+        service = ClinicService.objects.filter(pk=obj.service_id).first()
+        return AdminClinicServiceSerializer(service).data if service else None
+
 
     def get_reviewed_by_full_name(self, obj):
         if not obj.reviewed_by:
@@ -185,6 +224,10 @@ class ClinicUpdatesSerializer(serializers.ModelSerializer):
             'proof_name', 
             'proof_document', 
             'proof_created_at',
+            'request_type',
+            'proposed_data',
+            'service_id',
+            'service_details',
         ]
         read_only_fields = fields
 

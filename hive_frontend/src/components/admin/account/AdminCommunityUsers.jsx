@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Search, ChevronLeft, ChevronRight, RotateCcw, Filter } from "lucide-react";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { Search, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import AdminCommUserDetail from "./AdminCommUserDetail.jsx";
 import Breadcrumb from "../shared/Breadcrumb.jsx";
 import userManagementService from "../../../services/admin/userManagementService.js";
@@ -51,7 +51,7 @@ function AdminCommunityUsers() {
             page:       currentPage,
             page_size:  itemsPerPage,
         }),
-        keepPreviousData: true,
+        placeholderData: keepPreviousData,
         retry: 1,
     });
 
@@ -130,7 +130,6 @@ function AdminCommunityUsers() {
 
                 {/* Filters */}
                 <div className={DS.filterRow}>
-                    <Filter className={DS.filterIcon} />
                     <input
                         type="date"
                         value={dateStart}

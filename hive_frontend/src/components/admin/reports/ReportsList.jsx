@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Search, ChevronLeft, ChevronRight, Filter, RotateCcw } from "lucide-react";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { Search, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem";
 import analyticsService from "../../../services/admin/analyticsReportsService";
 
@@ -41,7 +41,7 @@ function ReportsList({ onViewReport }) {
             page:      currentPage,
             pageSize:  itemsPerPage,
         }),
-        keepPreviousData: true,
+        placeholderData: keepPreviousData,
         retry: 1,
     });
 
@@ -85,7 +85,6 @@ function ReportsList({ onViewReport }) {
 
             {/* Filters */}
             <div className={DS.filterRow}>
-                <Filter className={DS.filterIcon} />
                 <input
                     type="date"
                     value={dateStart}

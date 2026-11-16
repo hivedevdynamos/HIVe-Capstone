@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Filter, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem";
 import analyticsService from "../../../services/admin/analyticsReportsService";
 import ConfirmModal from "../shared/ConfirmModal";
@@ -179,7 +179,6 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
             {/* Filters + View Full Report */}
             <div className="flex items-center justify-between gap-4">
                 <div className={DS.filterRow}>
-                    <Filter className={DS.filterIcon} />
                     <select
                         value={period}
                         onChange={(e) => setPeriod(e.target.value)}

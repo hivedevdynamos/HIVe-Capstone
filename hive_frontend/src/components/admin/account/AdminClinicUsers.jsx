@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Search, ChevronLeft, ChevronRight, RotateCcw, Filter } from "lucide-react";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { Search, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import AdminClinicUserDetail from "./AdminClinicUserDetail.jsx";
 import AdminClinicDetail from "./AdminClinicDetail.jsx";
 import Breadcrumb from "../shared/Breadcrumb.jsx";
@@ -57,7 +57,7 @@ function AdminClinicUsers() {
             page:       currentPage,
             page_size:  itemsPerPage,
         }),
-        keepPreviousData: true,
+        placeholderData: keepPreviousData,
         retry: 1,
     });
 
@@ -207,7 +207,6 @@ function AdminClinicUsers() {
 
                 {/* Filters */}
                 <div className={DS.filterRow}>
-                    <Filter className={DS.filterIcon} />
                     <input
                         type="date"
                         value={dateStart}

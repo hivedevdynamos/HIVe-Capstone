@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Search, Filter, RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { Search, RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import submissionService from "../../../services/admin/submissionService.js";
 import SubmissionViewModal from "./SubmissionViewModal.jsx";
@@ -85,7 +85,7 @@ function SubmissionList() {
             page:       currentPage,
             page_size:  itemsPerPage,
         }),
-        keepPreviousData: true,
+        placeholderData: keepPreviousData,
         retry: 1,
     });
 
@@ -217,7 +217,6 @@ function SubmissionList() {
 
                         {/* Filters */}
                         <div className={`${DS.filterRow} flex-wrap`}>
-                            <Filter className={DS.filterIcon} />
                             <input
                                 type="date"
                                 value={dateStart}

@@ -1,6 +1,6 @@
 import { useContext, useState, useEffect } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Search, RotateCcw, Filter, ChevronLeft, ChevronRight } from "lucide-react";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import { Search, RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
 import NotificationItem from "./NotificationItem.jsx";
 import notifActivityService from "../../../services/admin/notifActivityService.js";
 import { DS } from "../../../styles/adminDesignSystem.js";
@@ -57,7 +57,7 @@ function AllNotifications() {
             page:       currentPage,
             page_size:  itemsPerPage,
         }),
-        keepPreviousData: true,
+        placeholderData: keepPreviousData,
     });
 
     const { mutate: markRead } = useMutation({
@@ -138,7 +138,6 @@ function AllNotifications() {
 
                 {/* Filters */}
                 <div className={DS.filterRow}>
-                    <Filter className={DS.filterIcon} />
                     <input
                         type="date"
                         value={dateStart}

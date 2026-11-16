@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import { DS } from "../../../styles/adminDesignSystem.js";
 import submissionService from "../../../services/admin/submissionService.js";
+import getErrorMessage from "../../../services/admin/getErrorMessage.js";
 
 function AccountAppealModal({ isOpen, onClose, initialEmail = "" }) {
     const { executeRecaptcha } = useGoogleReCaptcha();
@@ -62,7 +63,7 @@ function AccountAppealModal({ isOpen, onClose, initialEmail = "" }) {
             });
             setDone(true);
         } catch (err) {
-            setError(err.response?.data?.error || "Failed to submit appeal. Please try again.");
+            setError(getErrorMessage(err, "Failed to submit appeal. Please try again."));
         } finally {
             setSending(false);
         }

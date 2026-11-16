@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Search, ChevronLeft, ChevronRight, RotateCcw, Filter, Plus } from "lucide-react";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { Search, ChevronLeft, ChevronRight, RotateCcw, Plus } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import dohDataService from "../../../services/admin/dohDataService.js";
 import useNotifDeepLink from "../../../utils/useNotifDeepLink.js";
@@ -76,7 +76,7 @@ function DOHDataList() {
             page:       currentPage,
             page_size:  itemsPerPage,
         }),
-        keepPreviousData: true,
+        placeholderData: keepPreviousData,
         retry: 1,
     });
 
@@ -252,7 +252,6 @@ function DOHDataList() {
 
                 {/* Filters */}
                 <div className={DS.filterRow}>
-                    <Filter className={DS.filterIcon} />
                     <input
                         type="date"
                         value={dateStart}

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Search, ChevronLeft, ChevronRight, Filter, RotateCcw } from "lucide-react";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { Search, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem";
 import analyticsService from "../../../services/admin/analyticsReportsService";
 import MLModelDetail from "./MLModelDetail";
@@ -42,7 +42,7 @@ function MLModelList({ onBack }) {
             page:      currentPage,
             pageSize:  itemsPerPage,
         }),
-        keepPreviousData: true,
+        placeholderData: keepPreviousData,
         retry: 1,
     });
 
@@ -92,7 +92,6 @@ function MLModelList({ onBack }) {
 
                 {/* Filters */}
                 <div className={DS.filterRow}>
-                    <Filter className={DS.filterIcon} />
                     <input
                         type="date"
                         value={dateStart}

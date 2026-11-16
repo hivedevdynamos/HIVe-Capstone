@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Filter, RotateCcw, ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from "lucide-react";
+import { RotateCcw, ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem";
 import analyticsService from "../../../services/admin/analyticsReportsService";
 
@@ -192,7 +192,6 @@ function RawDataTable({ thread, onBack }) {
 
             {/* Filters */}
             <div className={DS.filterRow}>
-                <Filter className={DS.filterIcon} />
                 <select value={period} onChange={e => setPeriod(e.target.value)} className={DS.selectInput}>
                     <option value="">All Periods</option>
                     <option value="monthly">Monthly</option>

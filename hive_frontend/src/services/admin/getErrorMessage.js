@@ -11,7 +11,8 @@ export default function getErrorMessage(
     if (data) {
         if (typeof data.error === "string") return data.error;
         if (typeof data.message === "string") return data.message;
-
+        if (typeof data.detail === "string") return data.detail;
+        
         const details = data.errors || data.error;
         if (details && typeof details === "object") {
             return Object.entries(details)

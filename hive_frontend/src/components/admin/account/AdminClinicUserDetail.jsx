@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Search, RotateCcw, Filter, User, Eye, Mail, Phone, MapPin, Calendar } from "lucide-react";
+import { Search, RotateCcw, User, Eye, Mail, Phone, MapPin, Calendar } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import ConfirmModal from "../shared/ConfirmModal.jsx";
@@ -323,7 +323,6 @@ function AdminClinicUserDetail({ userId, onBack, onViewClinic }) {
                         />
                     </div>
                     <div className={DS.filterRow}>
-                        <Filter className={DS.filterIcon} />
                         <div className={DS.countBadge}>
                             Total Clinics: <span className="font-bold">{userData.clinics_count || 0}</span>
                         </div>

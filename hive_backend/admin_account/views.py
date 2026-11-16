@@ -11,7 +11,7 @@ from rest_framework import status
 from django.contrib.auth.models import User, Group
 from auth_system.models import UserProfile, Clinic, ClinicUpdates, Proof
 from allauth.account.models import EmailAddress
-from public_hive.models import ClinicService
+from public_hive.models import ClinicService, ClinicServiceDocument
 from .serializers import UserProfileSerializer, ClinicSerializer, ClinicUpdatesSerializer, ProofSerializer, AdminClinicServiceSerializer
 from notif_activity.services import log_activity_and_notify, log_activity, create_notification
 from notif_activity.models import Notification, ActivityLog
@@ -1001,12 +1001,27 @@ def get_clinic_proofs(request, clinic_id):
     except Clinic.DoesNotExist:
         return Response({'error': 'Clinic not found.'}, status=404)
 
-    proof_ids = (
+    # Proofs attached directly to this clinic's update requests
+    proof_ids = set(
         clinic.updates
         .filter(proof_id__isnull=False)
         .values_list('proof_id', flat=True)
-        .distinct()
     )
+
+    # Proofs uploaded for this clinic's services. Service requests have no
+    # proof_id of their own, so look them up through the service's documents.
+    service_ids = (
+        clinic.updates
+        .filter(request_type='service', service_id__isnull=False)
+        .values_list('service_id', flat=True)
+    )
+    service_proof_ids = (
+        ClinicServiceDocument.objects
+        .filter(service_id__in=service_ids, proof__isnull=False)
+        .values_list('proof_id', flat=True)
+    )
+    proof_ids.update(service_proof_ids)
+
     proofs = Proof.objects.filter(pk__in=proof_ids).order_by('-proof_created_at')
 
     page_size = int(request.query_params.get('page_size', 10))
@@ -1064,6 +1079,43 @@ def get_clinic_services(request, clinic_id):
         'results':      AdminClinicServiceSerializer(page.object_list, many=True).data,
     })
 
+# @api_view(['GET'])
+# @permission_classes([IsAdminUser])
+# def get_clinic_services(request, clinic_id):
+#     try:
+#         clinic = Clinic.objects.get(pk=clinic_id)
+#     except Clinic.DoesNotExist:
+#         return Response({'error': 'Clinic not found.'}, status=404)
+
+#     # Only services requested through THIS clinic
+#     service_ids = (
+#         clinic.updates
+#         .filter(request_type='service', service_id__isnull=False)
+#         .values_list('service_id', flat=True)
+#     )
+
+#     status_filter = request.query_params.get('status')
+#     if status_filter not in ('pending', 'approved', 'rejected'):
+#         status_filter = ClinicService.STATUS_APPROVED   # same default as before
+
+#     services = (
+#         ClinicService.objects
+#         .filter(pk__in=service_ids, status=status_filter)
+#         .order_by('-created_at')
+#     )
+
+#     page_size = int(request.query_params.get('page_size', 10))
+#     page_num  = int(request.query_params.get('page', 1))
+#     paginator = Paginator(services, page_size)
+#     page      = paginator.get_page(page_num)
+
+#     return Response({
+#         'count':        paginator.count,
+#         'total_pages':  paginator.num_pages,
+#         'current_page': page_num,
+#         'page_size':    page_size,
+#         'results':      AdminClinicServiceSerializer(page.object_list, many=True).data,
+#     })
 
 
 # @api_view(['POST'])

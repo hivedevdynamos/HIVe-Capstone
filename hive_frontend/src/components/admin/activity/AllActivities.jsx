@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Search, RotateCcw, Filter, ChevronLeft, ChevronRight } from "lucide-react";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { Search, RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
 import ActivityItem from "./ActivityItem.jsx";
 import notifActivityService from "../../../services/admin/notifActivityService.js";
 import { DS } from "../../../styles/adminDesignSystem.js";
@@ -38,7 +38,7 @@ function AllActivities() {
             page:       currentPage,
             page_size:  itemsPerPage,
         }),
-        keepPreviousData: true,
+        placeholderData: keepPreviousData,
     });
 
     const logs       = data?.data?.logs  || [];
@@ -79,7 +79,6 @@ function AllActivities() {
 
                 {/* Filters */}
                 <div className={DS.filterRow}>
-                    <Filter className={DS.filterIcon} />
                     <input
                         type="date"
                         value={dateStart}
