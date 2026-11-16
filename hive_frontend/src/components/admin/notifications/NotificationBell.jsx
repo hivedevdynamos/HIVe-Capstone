@@ -91,7 +91,7 @@ function NotificationBell() {
                 aria-haspopup="true"
                 aria-expanded={open}
                 onClick={() => setOpen((prev) => !prev)}
-                className={`relative flex items-center justify-center rounded-lg bg-tint p-2 transition hover:bg-tint-hover ${FOCUS}`}
+                className={`relative flex h-9 w-9 items-center justify-center rounded-full bg-white/80 shadow-sm ring-1 ring-brand/10 transition hover:bg-white active:scale-95 ${FOCUS}`}
             >
                 <Bell className="h-5 w-5 text-brand" aria-hidden="true" />
                 {unreadCount > 0 && (

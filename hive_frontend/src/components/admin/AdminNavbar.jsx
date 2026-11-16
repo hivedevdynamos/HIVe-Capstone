@@ -66,7 +66,10 @@ function AdminNavbar({ onOpenSidebar, isSidebarOpen = false }) {
 							aria-expanded={menuOpen}
 							className={`group flex items-center gap-2 rounded-full ${FOCUS}`}
 						>
-							<span className="hidden max-w-[180px] truncate text-sm sm:inline">
+							<span
+								title={user?.email}
+								className="hidden max-w-[140px] truncate text-sm sm:inline md:max-w-[200px] lg:max-w-[300px]"
+							>
 								{user?.email}
 							</span>
 							<span className="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center overflow-hidden rounded-full bg-brand shadow-sm ring-2 ring-brand/20 transition group-hover:ring-brand/40">

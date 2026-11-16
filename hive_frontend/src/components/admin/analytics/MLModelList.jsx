@@ -1,14 +1,27 @@
 import { useState, useEffect } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import { Search, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
+import { Search, ChevronLeft, ChevronRight, RotateCcw, SearchX } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem";
 import analyticsService from "../../../services/admin/analyticsReportsService";
 import MLModelDetail from "./MLModelDetail";
+import FilterSelect from "../shared/FilterSelect";
 
 const STATUS_BADGE = {
     active: "bg-[#317C40] text-white px-3 py-1 rounded-full text-xs font-semibold",
     inactive: "bg-[#555] text-white px-3 py-1 rounded-full text-xs font-semibold",
 };
+
+const STATUS_OPTIONS = [
+    { value: "",         label: "All Status" },
+    { value: "active",   label: "Active" },
+    { value: "inactive", label: "Inactive" },
+];
+
+const fieldLabel =
+    "block text-[10px] font-semibold uppercase tracking-wide text-ink-muted mb-1";
+const fieldInput =
+    "w-full h-10 px-3 rounded-lg border border-line bg-white text-sm text-ink " +
+    "focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition";
 
 function useDebounce(value, delay = 400) {
     const [debounced, setDebounced] = useState(value);
@@ -68,73 +81,94 @@ function MLModelList({ onBack }) {
 
     return (
         <>
-            <div className="space-y-4">
+            <div className="space-y-5">
 
                 {/* Header */}
-                <div className="flex items-center justify-between">
-                    <h1 className="text-2xl font-bold text-[#8A1B1B]">AI Model Versions</h1>
-                    {/* <button onClick={onBack} className={DS.btnOutline}>← Back</button> */}
-                </div>
-
-                {/* Search */}
-                <div className="flex gap-3 items-center">
-                    <div className={`${DS.searchWrapper} flex-1`}>
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A1B1B] w-5 h-5" />
-                        <input
-                            type="text"
-                            placeholder="Search by version or data used..."
-                            value={search}
-                            onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
-                            className={DS.searchInput}
-                        />
-                    </div>
-                </div>
-
-                {/* Filters */}
-                <div className={DS.filterRow}>
-                    <input
-                        type="date"
-                        value={dateStart}
-                        max={dateEnd || undefined}
-                        onChange={(e) => setDateStart(e.target.value)}
-                        className={DS.selectInput}
-                        aria-label="Start date"
-                    />
-                    <input
-                        type="date"
-                        value={dateEnd}
-                        min={dateStart || undefined}
-                        onChange={(e) => setDateEnd(e.target.value)}
-                        className={DS.selectInput}
-                        aria-label="End date"
-                    />
-                    <select
-                        value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value)}
-                        className={DS.selectInput}
-                    >
-                        <option value="">All Status</option>
-                        <option value="active">Active</option>
-                        <option value="inactive">Inactive</option>
-                    </select>
-                    <button
-                        onClick={handleApply}
-                        disabled={invalidRange}
-                        className={`${DS.btnPrimary} disabled:opacity-50 disabled:cursor-not-allowed`}
-                    >
-                        Apply
-                    </button>
-                    <button onClick={handleReset} className={DS.btnReset}>
-                        <RotateCcw className="w-4 h-4" /> Reset
-                    </button>
-                    <div className={`${DS.countBadge} ml-auto`}>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h1 className="text-2xl font-bold text-brand">AI Model Versions</h1>
+                    <div className={DS.countBadge}>
                         Total Models: <span className="font-bold">{totalCount}</span>
                     </div>
                 </div>
 
-                {invalidRange && (
-                    <p className="text-xs text-[#8A1B1B]">Start date can't be later than end date.</p>
-                )}
+                {/* Filter card */}
+                <div className="bg-white border border-line rounded-xl p-3 sm:p-4 shadow-sm">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-[minmax(220px,1fr)_150px_150px_150px_auto]
+                        gap-x-2.5 gap-y-2.5 items-end">
+
+                        {/* Search */}
+                        <div className="col-span-2 sm:col-span-3 xl:col-span-1 relative">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-brand w-4 h-4" />
+                            <input
+                                type="text"
+                                placeholder="Search by version or data used..."
+                                value={search}
+                                onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
+                                className={`${fieldInput} pl-9`}
+                                aria-label="Search models"
+                            />
+                        </div>
+
+                        <div>
+                            <label className={fieldLabel}>From</label>
+                            <input
+                                type="date"
+                                value={dateStart}
+                                max={dateEnd || undefined}
+                                onChange={(e) => setDateStart(e.target.value)}
+                                className={fieldInput}
+                            />
+                        </div>
+
+                        <div>
+                            <label className={fieldLabel}>To</label>
+                            <input
+                                type="date"
+                                value={dateEnd}
+                                min={dateStart || undefined}
+                                onChange={(e) => setDateEnd(e.target.value)}
+                                className={fieldInput}
+                            />
+                        </div>
+
+                        <div className="col-span-2 sm:col-span-1">
+                            <label className={fieldLabel}>Status</label>
+                            <FilterSelect
+                                value={statusFilter}
+                                onChange={setStatusFilter}
+                                options={STATUS_OPTIONS}
+                                ariaLabel="Status"
+                            />
+                        </div>
+
+                        <div className="col-span-2 sm:col-span-3 xl:col-span-1 flex gap-2 sm:justify-end">
+                            <button
+                                onClick={handleApply}
+                                disabled={invalidRange}
+                                className="flex-1 sm:flex-none h-10 px-5 rounded-lg bg-brand text-white
+                                    text-sm font-semibold hover:bg-brand-dark transition
+                                    disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                Apply
+                            </button>
+                            <button
+                                onClick={handleReset}
+                                className="flex-1 sm:flex-none h-10 px-4 rounded-lg border border-brand
+                                    text-brand text-sm font-semibold hover:bg-tint transition
+                                    inline-flex items-center justify-center gap-1.5"
+                            >
+                                <RotateCcw className="w-4 h-4" /> Reset
+                            </button>
+                        </div>
+                    </div>
+
+                    {invalidRange && (
+                        <p className="text-xs text-brand font-medium mt-2">
+                            Start date can't be later than end date.
+                        </p>
+                    )}
+                </div>
+
 
                 {/* Table / states */}
                 {isLoading ? (
@@ -142,16 +176,66 @@ function MLModelList({ onBack }) {
                 ) : isError ? (
                     <p className={DS.tableError}>Error loading models.</p>
                 ) : models.length === 0 ? (
-                    <div className="border border-[#ead8d8] rounded-xl p-10 bg-white text-center">
-                        <p className="text-sm font-semibold text-[#8A1B1B] mb-1">No models found</p>
-                        <p className="text-xs text-[#999]">
+                    <div className="border border-line rounded-2xl p-10 bg-white text-center">
+                        <div className="w-14 h-14 mx-auto mb-4 rounded-full bg-tint text-brand
+                            flex items-center justify-center">
+                            <SearchX className="w-7 h-7" />
+                        </div>
+                        <p className="text-sm font-semibold text-brand mb-1">No models found</p>
+                        <p className="text-xs text-ink-faint max-w-sm mx-auto">
                             No models match the selected search, status, or date range.
                             Try a different range or reset the filters.
                         </p>
                     </div>
                 ) : (
                     <div className={DS.tableWrapper}>
-                        <div className={DS.tableScroll}>
+
+                        {/* Mobile: card list */}
+                        <div className="md:hidden divide-y divide-line">
+                            {models.map((model, index) => (
+                                <div key={model.ml_model_id} className="p-4 space-y-3">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div>
+                                            <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
+                                                #{startIndex + index + 1}
+                                            </p>
+                                            <p className="text-sm font-bold text-ink leading-snug">
+                                                Ordinal Logistic Regression
+                                            </p>
+                                        </div>
+                                        <span className={STATUS_BADGE[model.status] || STATUS_BADGE.inactive}>
+                                            {model.status === "active" ? "Active" : "Inactive"}
+                                        </span>
+                                    </div>
+
+                                    <div className="grid grid-cols-3 gap-2 text-xs">
+                                        <div>
+                                            <p className="text-ink-faint uppercase tracking-wide text-[10px] font-semibold">Version</p>
+                                            <p className="text-ink font-semibold mt-0.5">{model.ml_model_ver_no}</p>
+                                        </div>
+                                        <div>
+                                            <p className="text-ink-faint uppercase tracking-wide text-[10px] font-semibold">Data</p>
+                                            <p className="text-ink-muted mt-0.5 capitalize">{model.ml_model_data_used}</p>
+                                        </div>
+                                        <div>
+                                            <p className="text-ink-faint uppercase tracking-wide text-[10px] font-semibold">Deployed</p>
+                                            <p className="text-ink-muted mt-0.5">{formatDate(model.ml_model_deployed_at)}</p>
+                                        </div>
+                                    </div>
+
+                                    <button
+                                        onClick={() => setSelectedModel(model)}
+                                        className="w-full h-10 rounded-xl bg-tint text-brand text-sm font-semibold
+                                            hover:bg-tint-hover transition"
+                                    >
+                                        View Details
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* Desktop / tablet: table */}
+                        <div className={`${DS.tableScroll} hidden md:block`}>
                             <table className={DS.table}>
                                 <thead>
                                     <tr className={DS.tableHeadRow}>
@@ -205,14 +289,14 @@ function MLModelList({ onBack }) {
                                     disabled={currentPage === 1}
                                     className={DS.paginationBtn}
                                 >
-                                    <ChevronLeft className="w-5 h-5 text-[#8A1B1B]" />
+                                    <ChevronLeft className="w-5 h-5 text-brand" />
                                 </button>
                                 <button
                                     onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
                                     disabled={currentPage === totalPages}
                                     className={DS.paginationBtn}
                                 >
-                                    <ChevronRight className="w-5 h-5 text-[#8A1B1B]" />
+                                    <ChevronRight className="w-5 h-5 text-brand" />
                                 </button>
                             </div>
                         </div>
