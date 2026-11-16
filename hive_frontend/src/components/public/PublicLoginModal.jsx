@@ -232,6 +232,23 @@ function PublicLoginModal({
       }, 400);
     };
 
+    // STOP LOADING WHEN THE USER SWIPES/GOES BACK FROM GOOGLE (MOBILE REDIRECT)
+    // On mobile we leave the page entirely. Going back restores it from the
+    // browser's back/forward cache with googleLoading still true, so reset it.
+    useEffect(() => {
+      const handlePageShow = (event) => {
+        if (event.persisted) {
+          stopGoogleLoading();
+        }
+      };
+
+      window.addEventListener("pageshow", handlePageShow);
+
+      return () => {
+        window.removeEventListener("pageshow", handlePageShow);
+      };
+    }, []);
+
     const onBlur = () => clearTimeout(focusTimer);
 
     window.addEventListener("focus", onFocus);
