@@ -21,6 +21,12 @@ import { DS } from "../../../styles/adminDesignSystem.js";
  *                 meta?     [{ label, render: (row) => node }]
  *                 metaCols? 2 | 3              columns for the meta grid (default 3)
  *  footer     - node rendered under the table/cards (e.g. pagination)
+ *
+ * Optional row behavior (all backward compatible):
+ *  onRowClick   - (row) => void   desktop row and phone card are clickable
+ *  getRowClass  - (row, i) => string   desktop <tr> classes; REPLACES the even/odd
+ *                 striping when provided (use for read/unread shading, cursor, etc.)
+ *  getCardClass - (row) => string   extra classes on the phone card
  */
 
 const META_COLS = { 2: "grid-cols-2", 3: "grid-cols-3" };
@@ -33,6 +39,9 @@ function ResponsiveTable({
     action,
     card,
     footer,
+    onRowClick,
+    getRowClass,
+    getCardClass,
 }) {
     const metaCols = META_COLS[card?.metaCols] || META_COLS[3];
 
@@ -44,7 +53,11 @@ function ResponsiveTable({
                 {rows.map((row, i) => {
                     const n = startIndex + i + 1;
                     return (
-                        <div key={getRowKey(row)} className="p-4 space-y-3">
+                        <div
+                            key={getRowKey(row)}
+                            onClick={onRowClick ? () => onRowClick(row) : undefined}
+                            className={`p-4 space-y-3 ${getCardClass ? getCardClass(row) : ""}`}
+                        >
                             <div className="flex items-start justify-between gap-3">
                                 <div className="min-w-0 space-y-1">
                                     {card.eyebrow && (
@@ -75,7 +88,7 @@ function ResponsiveTable({
 
                             {action && (
                                 <button
-                                    onClick={() => action.onClick(row)}
+                                    onClick={(e) => { e.stopPropagation(); action.onClick(row); }}
                                     className="w-full h-10 rounded-xl bg-tint text-brand text-sm
                                         font-semibold hover:bg-tint-hover transition"
                                 >
@@ -106,7 +119,12 @@ function ResponsiveTable({
                             return (
                                 <tr
                                     key={getRowKey(row)}
-                                    className={i % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd}
+                                    onClick={onRowClick ? () => onRowClick(row) : undefined}
+                                    className={
+                                        getRowClass
+                                            ? getRowClass(row, i)
+                                            : i % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd
+                                    }
                                 >
                                     {columns.map((c) => (
                                         <td
@@ -119,7 +137,7 @@ function ResponsiveTable({
                                     {action && (
                                         <td className={DS.tableCell}>
                                             <button
-                                                onClick={() => action.onClick(row)}
+                                                onClick={(e) => { e.stopPropagation(); action.onClick(row); }}
                                                 className={DS.btnView}
                                             >
                                                 {action.label}

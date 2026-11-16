@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
-import { Upload, X } from "lucide-react";
+import { Upload, X, Pencil, AlertCircle, ArrowLeft } from "lucide-react";
 import { DS } from "../../../styles/adminDesignSystem.js";
 import dohDataService from "../../../services/admin/dohDataService.js";
 import ConfirmModal from "../shared/ConfirmModal.jsx";
+import FilterSelect from "../shared/FilterSelect.jsx";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -15,6 +16,24 @@ const DEFAULT_AGE_GROUPS = [
 const SOURCE_OPTIONS = [
     { value: "DOH-REASU", label: "DOH - REASU" },
 ];
+
+const TYPE_BADGE = {
+    province:  "inline-flex items-center bg-[#dbeafe] text-[#1e40af] px-2.5 py-1 rounded-full text-xs font-semibold",
+    age_group: "inline-flex items-center bg-[#f3e8ff] text-[#6b21a8] px-2.5 py-1 rounded-full text-xs font-semibold",
+};
+
+const formLabel =
+    "block text-xs font-semibold text-ink-muted mb-1.5";
+const formInput =
+    "w-full h-10 px-3 rounded-lg border border-line bg-white text-sm text-ink " +
+    "placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-brand/30 " +
+    "focus:border-brand transition";
+const cellInput =
+    "w-24 h-9 bg-white border border-brand px-2 rounded-md text-sm " +
+    "focus:outline-none focus:ring-2 focus:ring-brand/30";
+const cellDisplay =
+    "inline-block min-w-[4rem] px-2.5 py-1 rounded-md border border-transparent bg-white/70 " +
+    "tabular-nums cursor-text hover:border-brand/40 hover:bg-white transition";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -35,6 +54,20 @@ function initAgeGroupRows(ageGroups) {
         female:    0,
         male:      0,
     }));
+}
+
+function SectionTitle({ children, hint }) {
+    return (
+        <div className="mb-3">
+            <div className="flex items-center gap-2">
+                <span className="w-1 h-4 rounded-full bg-brand" />
+                <h3 className="text-xs font-bold text-brand uppercase tracking-widest">
+                    {children}
+                </h3>
+            </div>
+            {hint && <p className="text-xs text-ink-faint mt-1 pl-3">{hint}</p>}
+        </div>
+    );
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -264,303 +297,359 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
         ? dataset?.case_prov_title
         : dataset?.case_ag_title;
 
+    const typeLabel   = type === "province" ? "Province" : "Age Group";
+    const totalFemale = ageRows.reduce((s, r) => s + r.female, 0);
+    const totalMale   = ageRows.reduce((s, r) => s + r.male, 0);
+
     return (
         <>
-            <div className={DS.cardPadded}>
+            <div className={`${DS.card} p-4 sm:p-6`}>
 
                 {/* Header row */}
-                <div className="flex items-center justify-between mb-6">
-                    <h2 className="text-lg font-bold text-[#8A1B1B]">
-                        {isEdit ? "Update Data" : "Add Data"}
-                    </h2>
-                    <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <h2 className="text-lg font-bold text-brand">
+                            {isEdit ? "Update Data" : "Add Data"}
+                        </h2>
+                        <span className={TYPE_BADGE[type]}>{typeLabel}</span>
                         {isEdit && datasetStatus === "active" && (
                             <span className="bg-[#317C40] text-white px-3 py-1 rounded-full text-xs font-semibold">
                                 Active
                             </span>
                         )}
-                        <button onClick={onBack} className={DS.btnOutline}>
-                            ← Back
-                        </button>
                     </div>
+                    <button onClick={onBack} className={DS.btnOutline}>
+                        <ArrowLeft className="w-4 h-4" /> Back
+                    </button>
                 </div>
 
                 {/* Error */}
                 {error && (
-                    <div className="mb-4 bg-red-50 border border-red-200 text-red-600 text-sm px-4 py-3 rounded-lg">
-                        {error}
+                    <div
+                        role="alert"
+                        className="mb-5 flex items-start gap-2.5 bg-red-50 border border-red-200
+                            text-red-600 text-sm px-4 py-3 rounded-lg"
+                    >
+                        <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                        <span>{error}</span>
                     </div>
                 )}
 
-                {/* Fields */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                {/* ── Dataset details ───────────────────────────────────────── */}
+                <section className="mb-7">
+                    <SectionTitle>Dataset Details</SectionTitle>
 
-                    {/* Title */}
-                    <div className="space-y-1">
-                        <label className="text-sm font-semibold text-[#8A1B1B]">
-                            Enter title:
-                        </label>
-                        <input
-                            type="text"
-                            value={title}
-                            onChange={(e) => setTitle(e.target.value)}
-                            placeholder={
-                                type === "province"
-                                    ? "Distribution of HIV/AIDS cases by Province"
-                                    : "Age Group and Sex Distribution of HIV/AIDS cases"
-                            }
-                            className={DS.searchInput}
-                        />
-                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-4">
 
-                    {/* Source */}
-                    <div className="space-y-1">
-                        <label className="text-sm font-semibold text-[#8A1B1B]">
-                            Source:
-                        </label>
-                        <select
-                            value={source}
-                            onChange={(e) => setSource(e.target.value)}
-                            className={`${DS.selectInput} w-full`}
-                        >
-                            {SOURCE_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                    {opt.label}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
+                        {/* Title */}
+                        <div>
+                            <label className={formLabel}>Title</label>
+                            <input
+                                type="text"
+                                value={title}
+                                onChange={(e) => setTitle(e.target.value)}
+                                placeholder={
+                                    type === "province"
+                                        ? "Distribution of HIV/AIDS cases by Province"
+                                        : "Age Group and Sex Distribution of HIV/AIDS cases"
+                                }
+                                className={formInput}
+                            />
+                        </div>
 
-                    {/* Timeline */}
-                    <div className="space-y-1">
-                        <label className="text-sm font-semibold text-[#8A1B1B]">
-                            Enter timeline:
-                        </label>
-                        <div className="flex gap-3 items-center">
-                            <div className="flex items-center gap-2">
-                                <span className="text-sm text-[#666]">Start:</span>
-                                <input
-                                    type="date"
-                                    value={startDate}
-                                    onChange={(e) => setStartDate(e.target.value)}
-                                    className={DS.selectInput}
-                                />
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <span className="text-sm text-[#666]">End:</span>
-                                <input
-                                    type="date"
-                                    value={endDate}
-                                    onChange={(e) => setEndDate(e.target.value)}
-                                    className={DS.selectInput}
-                                />
+                        {/* Source */}
+                        <div>
+                            <label className={formLabel}>Source</label>
+                            <FilterSelect
+                                value={source}
+                                onChange={setSource}
+                                options={SOURCE_OPTIONS}
+                                ariaLabel="Source"
+                            />
+                        </div>
+
+                        {/* Timeline */}
+                        <div>
+                            <label className={formLabel}>Timeline</label>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-ink-faint mb-1">
+                                        Start
+                                    </span>
+                                    <input
+                                        type="date"
+                                        value={startDate}
+                                        onChange={(e) => setStartDate(e.target.value)}
+                                        className={formInput}
+                                        aria-label="Start date"
+                                    />
+                                </div>
+                                <div>
+                                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-ink-faint mb-1">
+                                        End
+                                    </span>
+                                    <input
+                                        type="date"
+                                        value={endDate}
+                                        onChange={(e) => setEndDate(e.target.value)}
+                                        className={formInput}
+                                        aria-label="End date"
+                                    />
+                                </div>
                             </div>
                         </div>
-                    </div>
 
-                    {/* Proof upload */}
-                    <div className="space-y-1">
-                        <label className="text-sm font-semibold text-[#8A1B1B]">
-                            Source Document:{" "}
-                            <span className="text-[#999] font-normal">(optional)</span>
-                        </label>
-                        {proofName && !proofFile && (
-                            <p className="text-xs text-[#666] mb-1">
-                                Current: {proofName.split("/").pop()}
-                            </p>
-                        )}
-                        <div className="flex items-center gap-2">
-                            <label className={`${DS.btnOutline} cursor-pointer`}>
-                                <Upload className="w-4 h-4" />
-                                {proofFile ? proofFile.name : "Upload File"}
-                                <input
-                                    type="file"
-                                    accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp"
-                                    className="hidden"
-                                    onChange={(e) => setProofFile(e.target.files[0] || null)}
-                                />
+                        {/* Proof upload */}
+                        <div>
+                            <label className={formLabel}>
+                                Source Document{" "}
+                                <span className="text-ink-faint font-normal">(optional)</span>
                             </label>
-                            {proofFile && (
-                                <button
-                                    onClick={() => setProofFile(null)}
-                                    className="text-[#999] hover:text-[#8A1B1B] transition"
-                                >
-                                    <X className="w-4 h-4" />
-                                </button>
+                            {proofName && !proofFile && (
+                                <p className="text-xs text-ink-muted mb-1.5 truncate">
+                                    Current: {proofName.split("/").pop()}
+                                </p>
                             )}
+                            <div className="flex items-center gap-2">
+                                <label
+                                    className="flex-1 min-w-0 flex items-center gap-3 px-3 py-2 rounded-lg
+                                        border border-dashed border-line bg-white cursor-pointer transition
+                                        hover:border-brand hover:bg-tint/40"
+                                >
+                                    <span className="shrink-0 w-8 h-8 rounded-lg bg-tint text-brand
+                                        flex items-center justify-center">
+                                        <Upload className="w-4 h-4" />
+                                    </span>
+                                    <span className="min-w-0">
+                                        <span className="block text-sm font-semibold text-ink truncate">
+                                            {proofFile ? proofFile.name : "Choose a file"}
+                                        </span>
+                                        <span className="block text-[11px] text-ink-faint">
+                                            PDF, DOC, DOCX, JPG, PNG or WEBP
+                                        </span>
+                                    </span>
+                                    <input
+                                        type="file"
+                                        accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp"
+                                        className="hidden"
+                                        onChange={(e) => setProofFile(e.target.files[0] || null)}
+                                    />
+                                </label>
+                                {proofFile && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setProofFile(null)}
+                                        aria-label="Remove selected file"
+                                        className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center
+                                            text-ink-faint hover:text-brand hover:bg-tint transition"
+                                    >
+                                        <X className="w-4 h-4" />
+                                    </button>
+                                )}
+                            </div>
                         </div>
                     </div>
-                </div>
+                </section>
 
                 {/* ── Province Table ────────────────────────────────────────── */}
                 {type === "province" && (
-                    <div className="mb-6">
+                    <section className="mb-7">
+                        <SectionTitle hint="Tap a number to edit it, or a province name to rename it.">
+                            Cases per Year
+                        </SectionTitle>
+
                         {years.length === 0 ? (
-                            <p className="text-sm text-[#999] text-center py-6 border border-dashed border-[#ead8d8] rounded-lg">
+                            <p className="text-sm text-ink-faint text-center py-8 border border-dashed border-line rounded-xl">
                                 Enter a valid start and end date to generate the table.
                             </p>
                         ) : (
-                            <div className={DS.tableScroll}>
-                                <table className={DS.table}>
-                                    <thead>
-                                        <tr className={DS.tableHeadRow}>
-                                            <th className={DS.tableHeadCell}>Year</th>
-                                            {provinces.map((prov, colIdx) => (
-                                                <th key={colIdx} className={DS.tableHeadCell}>
-                                                    {editingHeader === colIdx ? (
-                                                        <input
-                                                            autoFocus
-                                                            defaultValue={prov}
-                                                            className="w-full bg-white text-[#333] px-2 py-1 rounded text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#8A1B1B]"
-                                                            onBlur={(e) => commitHeader(colIdx, e.target.value)}
-                                                            onKeyDown={(e) => {
-                                                                if (e.key === "Enter")  commitHeader(colIdx, e.target.value);
-                                                                if (e.key === "Escape") setEditingHeader(null);
-                                                            }}
-                                                        />
-                                                    ) : (
-                                                        <span
-                                                            className="cursor-pointer hover:underline"
-                                                            title="Click to edit"
-                                                            onClick={() => setEditingHeader(colIdx)}
-                                                        >
-                                                            {prov}
-                                                        </span>
-                                                    )}
-                                                </th>
-                                            ))}
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {years.map((year, rowIdx) => (
-                                            <tr
-                                                key={year}
-                                                className={rowIdx % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd}
-                                            >
-                                                <td className={`${DS.tableCell} font-semibold`}>
-                                                    {year}
-                                                </td>
-                                                {provinces.map((_, colIdx) => {
-                                                    const key = `${year}-${colIdx}`;
-                                                    return (
-                                                        <td
-                                                            key={colIdx}
-                                                            className={DS.tableCell}
-                                                            onClick={() => setEditingCell({ key })}
-                                                        >
-                                                            {editingCell?.key === key ? (
-                                                                <input
-                                                                    autoFocus
-                                                                    type="number"
-                                                                    min="0"
-                                                                    defaultValue={getCellValue(year, colIdx)}
-                                                                    className="w-24 bg-white border border-[#8A1B1B] px-2 py-1 rounded text-sm focus:outline-none focus:ring-2 focus:ring-[#8A1B1B]"
-                                                                    onBlur={(e) => commitCell(year, colIdx, e.target.value)}
-                                                                    onKeyDown={(e) => {
-                                                                        if (e.key === "Enter")  commitCell(year, colIdx, e.target.value);
-                                                                        if (e.key === "Escape") setEditingCell(null);
-                                                                    }}
-                                                                />
-                                                            ) : (
-                                                                <span className="cursor-pointer hover:text-[#8A1B1B] transition">
-                                                                    {getCellValue(year, colIdx).toLocaleString()}
-                                                                </span>
-                                                            )}
-                                                        </td>
-                                                    );
-                                                })}
+                            <div className="rounded-xl border border-line overflow-hidden">
+                                <div className={DS.tableScroll}>
+                                    <table className={DS.table}>
+                                        <thead>
+                                            <tr className={DS.tableHeadRow}>
+                                                <th className={DS.tableHeadCell}>Year</th>
+                                                {provinces.map((prov, colIdx) => (
+                                                    <th key={colIdx} className={DS.tableHeadCell}>
+                                                        {editingHeader === colIdx ? (
+                                                            <input
+                                                                autoFocus
+                                                                defaultValue={prov}
+                                                                className="w-full min-w-[120px] bg-white text-ink px-2 py-1 rounded-md text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand/30"
+                                                                onBlur={(e) => commitHeader(colIdx, e.target.value)}
+                                                                onKeyDown={(e) => {
+                                                                    if (e.key === "Enter")  commitHeader(colIdx, e.target.value);
+                                                                    if (e.key === "Escape") setEditingHeader(null);
+                                                                }}
+                                                            />
+                                                        ) : (
+                                                            <span
+                                                                className="inline-flex items-center gap-1.5 cursor-pointer hover:underline"
+                                                                title="Click to rename"
+                                                                onClick={() => setEditingHeader(colIdx)}
+                                                            >
+                                                                {prov}
+                                                                <Pencil className="w-3 h-3 opacity-60" />
+                                                            </span>
+                                                        )}
+                                                    </th>
+                                                ))}
                                             </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
+                                        </thead>
+                                        <tbody>
+                                            {years.map((year, rowIdx) => (
+                                                <tr
+                                                    key={year}
+                                                    className={rowIdx % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd}
+                                                >
+                                                    <td className={`${DS.tableCell} font-semibold`}>
+                                                        {year}
+                                                    </td>
+                                                    {provinces.map((_, colIdx) => {
+                                                        const key = `${year}-${colIdx}`;
+                                                        return (
+                                                            <td
+                                                                key={colIdx}
+                                                                className={DS.tableCell}
+                                                                onClick={() => setEditingCell({ key })}
+                                                            >
+                                                                {editingCell?.key === key ? (
+                                                                    <input
+                                                                        autoFocus
+                                                                        type="number"
+                                                                        inputMode="numeric"
+                                                                        min="0"
+                                                                        defaultValue={getCellValue(year, colIdx)}
+                                                                        className={cellInput}
+                                                                        onBlur={(e) => commitCell(year, colIdx, e.target.value)}
+                                                                        onKeyDown={(e) => {
+                                                                            if (e.key === "Enter")  commitCell(year, colIdx, e.target.value);
+                                                                            if (e.key === "Escape") setEditingCell(null);
+                                                                        }}
+                                                                    />
+                                                                ) : (
+                                                                    <span className={cellDisplay}>
+                                                                        {getCellValue(year, colIdx).toLocaleString()}
+                                                                    </span>
+                                                                )}
+                                                            </td>
+                                                        );
+                                                    })}
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
                             </div>
                         )}
-                    </div>
+                    </section>
                 )}
 
                 {/* ── Age Group Table ───────────────────────────────────────── */}
                 {type === "age_group" && (
-                    <div className="mb-6">
-                        <div className={DS.tableScroll}>
-                            <table className={DS.table}>
-                                <thead>
-                                    <tr className={DS.tableHeadRow}>
-                                        <th className={DS.tableHeadCell}>Age Group</th>
-                                        <th className={DS.tableHeadCell}>Female</th>
-                                        <th className={DS.tableHeadCell}>Male</th>
-                                        <th className={DS.tableHeadCell}>Total</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {ageRows.map((row, rowIdx) => (
-                                        <tr
-                                            key={row.age_group}
-                                            className={rowIdx % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd}
-                                        >
-                                            <td className={`${DS.tableCell} font-semibold`}>
-                                                {row.age_group}
-                                            </td>
-                                            {["female", "male"].map((field) => (
-                                                <td
-                                                    key={field}
-                                                    className={DS.tableCell}
-                                                    onClick={() => setEditingCell({ key: `${rowIdx}-${field}` })}
-                                                >
-                                                    {editingCell?.key === `${rowIdx}-${field}` ? (
-                                                        <input
-                                                            autoFocus
-                                                            type="number"
-                                                            min="0"
-                                                            defaultValue={row[field]}
-                                                            className="w-24 bg-white border border-[#8A1B1B] px-2 py-1 rounded text-sm focus:outline-none focus:ring-2 focus:ring-[#8A1B1B]"
-                                                            onBlur={(e) => {
-                                                                updateAgeRow(rowIdx, field, e.target.value);
-                                                                setEditingCell(null);
-                                                            }}
-                                                            onKeyDown={(e) => {
-                                                                if (e.key === "Enter") {
+                    <section className="mb-7">
+                        <SectionTitle hint="Tap a number to edit it.">
+                            Cases by Age Group and Sex
+                        </SectionTitle>
+
+                        <div className="rounded-xl border border-line overflow-hidden">
+                            <div className={DS.tableScroll}>
+                                <table className={DS.table}>
+                                    <thead>
+                                        <tr className={DS.tableHeadRow}>
+                                            <th className={DS.tableHeadCell}>Age Group</th>
+                                            <th className={DS.tableHeadCell}>Female</th>
+                                            <th className={DS.tableHeadCell}>Male</th>
+                                            <th className={DS.tableHeadCell}>Total</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {ageRows.map((row, rowIdx) => (
+                                            <tr
+                                                key={row.age_group}
+                                                className={rowIdx % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd}
+                                            >
+                                                <td className={`${DS.tableCell} font-semibold`}>
+                                                    {row.age_group}
+                                                </td>
+                                                {["female", "male"].map((field) => (
+                                                    <td
+                                                        key={field}
+                                                        className={DS.tableCell}
+                                                        onClick={() => setEditingCell({ key: `${rowIdx}-${field}` })}
+                                                    >
+                                                        {editingCell?.key === `${rowIdx}-${field}` ? (
+                                                            <input
+                                                                autoFocus
+                                                                type="number"
+                                                                inputMode="numeric"
+                                                                min="0"
+                                                                defaultValue={row[field]}
+                                                                className={cellInput}
+                                                                onBlur={(e) => {
                                                                     updateAgeRow(rowIdx, field, e.target.value);
                                                                     setEditingCell(null);
-                                                                }
-                                                                if (e.key === "Escape") setEditingCell(null);
-                                                            }}
-                                                        />
-                                                    ) : (
-                                                        <span className="cursor-pointer hover:text-[#8A1B1B] transition">
-                                                            {row[field].toLocaleString()}
-                                                        </span>
-                                                    )}
+                                                                }}
+                                                                onKeyDown={(e) => {
+                                                                    if (e.key === "Enter") {
+                                                                        updateAgeRow(rowIdx, field, e.target.value);
+                                                                        setEditingCell(null);
+                                                                    }
+                                                                    if (e.key === "Escape") setEditingCell(null);
+                                                                }}
+                                                            />
+                                                        ) : (
+                                                            <span className={cellDisplay}>
+                                                                {row[field].toLocaleString()}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                ))}
+                                                <td className={`${DS.tableCell} text-ink-muted`}>
+                                                    {(row.female + row.male).toLocaleString()}
                                                 </td>
-                                            ))}
-                                            <td className={`${DS.tableCell} text-[#666]`}>
-                                                {(row.female + row.male).toLocaleString()}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                    <tfoot>
+                                        <tr className="border-t border-line bg-tint/50">
+                                            <td className={`${DS.tableCell} font-bold`}>Total</td>
+                                            <td className={`${DS.tableCell} font-bold`}>
+                                                {totalFemale.toLocaleString()}
+                                            </td>
+                                            <td className={`${DS.tableCell} font-bold`}>
+                                                {totalMale.toLocaleString()}
+                                            </td>
+                                            <td className={`${DS.tableCell} font-bold text-brand`}>
+                                                {(totalFemale + totalMale).toLocaleString()}
                                             </td>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </tfoot>
+                                </table>
+                            </div>
                         </div>
-                    </div>
+                    </section>
                 )}
 
                 {/* Footer */}
-                <div className="flex items-center justify-between pt-4 border-t border-[#ead8d8]">
-                    <div className="text-sm text-[#666]">
+                <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between
+                    gap-4 pt-5 border-t border-line">
+                    <div className="text-sm text-ink-muted">
                         {isEdit && (
                             <span>
                                 Last updated by{" "}
-                                <span className="font-semibold text-[#333]">
+                                <span className="font-semibold text-ink">
                                     {dataset?.updated_by || "—"}
                                 </span>
                             </span>
                         )}
                     </div>
-                    <div className="flex gap-3">
+                    <div className="flex flex-col-reverse sm:flex-row gap-3">
                         {isEdit && datasetStatus === "active" && (
                             <button
                                 onClick={() => setShowArchiveModal(true)}
                                 disabled={isSubmitting}
-                                className={DS.btnPrimary}
+                                className={`${DS.btnOutline} justify-center`}
                             >
                                 Deactivate
                             </button>
@@ -568,7 +657,7 @@ function DOHDataForm({ type, dataset, onBack, onSuccess }) {
                         <button
                             onClick={handleSubmit}
                             disabled={isSubmitting || years.length === 0}
-                            className={DS.btnClinic}
+                            className={`${DS.btnPrimary} justify-center`}
                         >
                             {isSubmitting ? "Saving..." : isEdit ? "Save" : "Add Data"}
                         </button>

@@ -4,13 +4,13 @@ import { useQuery } from "@tanstack/react-query";
 import {
     Download, MapPin, Database, Users,
     Gamepad2, MessageSquare, Star, FileText,
-    TrendingUp, TrendingDown, Minus,
+    TrendingUp, TrendingDown, Minus, CalendarDays,
 } from "lucide-react";
 import ActivityFeed from "../../components/admin/activity/ActivityFeed.jsx";
 import AllNotifications from "../../components/admin/notifications/AllNotifications.jsx";
 import AllActivities from "../../components/admin/activity/AllActivities.jsx";
+import Breadcrumb from "../../components/admin/shared/Breadcrumb.jsx";
 import dashboardService from "../../services/admin/dashboardService.js";
-import { CalendarDays } from "lucide-react";
 
 // ── Trend Indicator ────────────────────────────────────────────────────────
 
@@ -124,15 +124,13 @@ function AdminDashboard() {
     if (subView === "notifications") {
         return (
             <div className="h-full bg-[#FFF9F9]">
-                <div className="px-4 md:px-6 pt-4 pb-2 flex items-center gap-3">
-                    <button
-                        onClick={() => setSubView(null)}
-                        className="text-sm text-[#8A1B1B] hover:underline font-semibold transition"
-                    >
-                        ← Back to Dashboard
-                    </button>
-                    <span className="text-[#ccc]">/</span>
-                    <span className="text-sm text-[#666]">All Notifications</span>
+                <div className="px-4 md:px-6 pt-4 pb-2">
+                    <Breadcrumb
+                        crumbs={[
+                            { label: "Dashboard", onClick: () => setSubView(null) },
+                            { label: "All Notifications" },
+                        ]}
+                    />
                 </div>
                 <AllNotifications />
             </div>
@@ -142,15 +140,13 @@ function AdminDashboard() {
     if (subView === "activities") {
         return (
             <div className="h-full bg-[#FFF9F9]">
-                <div className="px-4 md:px-6 pt-4 pb-2 flex items-center gap-3">
-                    <button
-                        onClick={() => setSubView(null)}
-                        className="text-sm text-[#8A1B1B] hover:underline font-semibold transition"
-                    >
-                        ← Back to Dashboard
-                    </button>
-                    <span className="text-[#ccc]">/</span>
-                    <span className="text-sm text-[#666]">All Activities</span>
+                <div className="px-4 md:px-6 pt-4 pb-2">
+                    <Breadcrumb
+                        crumbs={[
+                            { label: "Dashboard", onClick: () => setSubView(null) },
+                            { label: "All Activities" },
+                        ]}
+                    />
                 </div>
                 <AllActivities />
             </div>
@@ -203,7 +199,7 @@ function AdminDashboard() {
                     />
                 </div>
 
-                {/* Middle Row — items-start stops the shorter card from stretching */}
+                {/* Middle Row */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
                     {/* Appointments Overview */}
@@ -214,9 +210,11 @@ function AdminDashboard() {
                             <div className="flex items-center justify-between px-5 pt-6 pb-4 flex-shrink-0">
                                 <h3 className="font-bold text-[#333]">Appointments Overview</h3>
                                 <span className="text-xs bg-[#e8f5e9] text-[#2e7d32] px-3 py-1 rounded-full font-semibold">
-                                        Live Data
+                                    Live Data
                                 </span>
                             </div>
+
+                            {/* Scrollable body */}
                             <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-6">
                                 {statsLoading ? (
                                     <div className="flex items-center justify-center py-10">
@@ -258,36 +256,28 @@ function AdminDashboard() {
                                         {/* Appointment Status */}
                                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                             <div className="rounded-xl bg-blue-50 p-3">
-                                                <p className="text-xs text-blue-600 font-medium">
-                                                    Scheduled
-                                                </p>
+                                                <p className="text-xs text-blue-600 font-medium">Scheduled</p>
                                                 <p className="text-2xl font-bold text-blue-700 mt-1">
                                                     {appointments.scheduled ?? 0}
                                                 </p>
                                             </div>
 
                                             <div className="rounded-xl bg-green-50 p-3">
-                                                <p className="text-xs text-green-600 font-medium">
-                                                    Completed
-                                                </p>
+                                                <p className="text-xs text-green-600 font-medium">Completed</p>
                                                 <p className="text-2xl font-bold text-green-700 mt-1">
                                                     {appointments.completed ?? 0}
                                                 </p>
                                             </div>
 
                                             <div className="rounded-xl bg-red-50 p-3">
-                                                <p className="text-xs text-red-600 font-medium">
-                                                    Cancelled
-                                                </p>
+                                                <p className="text-xs text-red-600 font-medium">Cancelled</p>
                                                 <p className="text-2xl font-bold text-red-700 mt-1">
                                                     {appointments.cancelled ?? 0}
                                                 </p>
                                             </div>
 
                                             <div className="rounded-xl bg-amber-50 p-3">
-                                                <p className="text-xs text-amber-600 font-medium">
-                                                    No Show
-                                                </p>
+                                                <p className="text-xs text-amber-600 font-medium">No Show</p>
                                                 <p className="text-2xl font-bold text-amber-700 mt-1">
                                                     {appointments.no_show ?? 0}
                                                 </p>
@@ -300,14 +290,13 @@ function AdminDashboard() {
                                                 <h4 className="text-sm font-bold text-[#444]">
                                                     Appointments by Clinic
                                                 </h4>
-
                                                 <span className="text-xs text-gray-400">
                                                     {appointments.clinic_breakdown?.length ?? 0} groups
                                                 </span>
                                             </div>
 
                                             {appointments.clinic_breakdown?.length > 0 ? (
-                                                <div className="space-y-3 max-h-52 overflow-y-auto pr-1">
+                                                <div className="space-y-3">
                                                     {appointments.clinic_breakdown.map((clinic, index) => (
                                                         <div
                                                             key={clinic.clinic_id ?? `unassigned-${index}`}
@@ -317,7 +306,6 @@ function AdminDashboard() {
                                                                 <p className="text-sm font-semibold text-[#444]">
                                                                     {clinic.clinic_name}
                                                                 </p>
-
                                                                 <span className="text-sm font-bold text-[#9a3412]">
                                                                     {clinic.total}
                                                                 </span>
