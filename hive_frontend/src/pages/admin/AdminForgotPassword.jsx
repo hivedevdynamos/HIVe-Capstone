@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { useMutation } from "@tanstack/react-query";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
-import logo from "../../assets/logo.png";
+import logo from "../../assets/hive_logo_circle_plain.png";
 
 function AdminForgotPassword() {
   useEffect(() => {
@@ -69,14 +69,18 @@ function AdminForgotPassword() {
     setSuccessMessage("");
     setLoading(true);
 
-    if (!email) return setError("Email is required");
+    if (!email) {
+      setError("Email is required");
+      setLoading(false);
+      return;
+    }
 
     mutation.mutate();
   };
 
   return (
     <div className="min-h-screen bg-[#F0E1E1] px-6 py-10 font-['Poppins'] flex items-center justify-center">
-      <div className="relative w-full max-w-[460px] rounded-[36px] bg-white/30 px-12 pb-16 pt-20 shadow-[0_16px_40px_rgba(95,38,48,0.08)]">
+      <div className="relative w-full max-w-[400px] rounded-[32px] bg-white/30 px-10 pb-10 pt-16 shadow-[0_16px_40px_rgba(95,38,48,0.08)]">
         {/* Back Button */}
         <button
           onClick={() => navigate("/admin")}
@@ -99,7 +103,7 @@ function AdminForgotPassword() {
           <img
             src={logo}
             alt="HIVe logo"
-            className="h-full w-full object-cover scale-150"
+            className="h-full w-full object-cover scale-100"
           />
         </div>
 
@@ -111,7 +115,7 @@ function AdminForgotPassword() {
           password.
         </p>
 
-        <form className="space-y-6">
+        <form className="space-y-5">
           <div>
             <label
               htmlFor="email"
@@ -155,7 +159,7 @@ function AdminForgotPassword() {
             type="submit"
             disabled={loading}
             onClick={handleSubmit}
-            className="mt-1 h-12 w-full rounded-md bg-[#8A1B1B] text-[18px] font-bold leading-none text-white transition hover:bg-[#771717] disabled:opacity-50"
+            className="mt-1 h-11 w-full rounded-md bg-[#8A1B1B] text-base font-bold leading-none text-white transition hover:bg-[#771717] disabled:opacity-50"
           >
             {loading
               ? "Verifying email..."
