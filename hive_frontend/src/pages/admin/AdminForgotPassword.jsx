@@ -84,7 +84,7 @@ function AdminForgotPassword() {
         {/* Back Button */}
         <button
           onClick={() => navigate("/admin")}
-          className="absolute left-6 top-6 flex items-center gap-2 text-[#8A1B1B] hover:opacity-70 transition"
+          className="mb-5 flex w-fit items-center gap-2 text-[#8A1B1B] hover:opacity-70 transition"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"

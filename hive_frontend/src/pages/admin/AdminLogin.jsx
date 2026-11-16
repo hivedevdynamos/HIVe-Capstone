@@ -168,7 +168,7 @@ function Login() {
         </div>
 
         <h1 className="mb-6 text-center text-[22px] font-bold tracking-[-0.01em] text-[#8A1B1B]">
-          Login
+          Welcome Back
         </h1>
 
         <form className="space-y-5">

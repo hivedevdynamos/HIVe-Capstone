@@ -50,7 +50,7 @@ export const ADMIN_NAV = [
 
 export const ADMIN_SETTINGS = {
     to: "/admin/settings", label: "Settings", icon: Settings,
-    title: "Settings", subtitle: "Configure app and account preferences",
+    title: "Settings", subtitle: "Configure account preferences",
 };
 
 const FALLBACK = ADMIN_NAV[0];

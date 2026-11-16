@@ -69,7 +69,7 @@ function AdminInvitation() {
   };
 
   return (
-    <div className="h-full px-6 py-8 font-['Poppins'] flex items-center justify-center">
+    <div className="flex min-h-[calc(100dvh-120px)] items-center justify-center px-6 py-8 font-['Poppins']">
       <div className="w-full max-w-[400px] rounded-[32px] bg-white px-6 sm:px-10 pb-10 pt-10 shadow-[0_16px_40px_rgba(95,38,48,0.08)] border border-[#ead8d8]">
         <div className="mb-3 flex justify-center">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#8A1B1B]/15 bg-[#8A1B1B]/10 px-3 py-1 text-xs font-semibold tracking-wide text-[#8A1B1B]">
