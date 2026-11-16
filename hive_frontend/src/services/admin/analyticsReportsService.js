@@ -62,7 +62,8 @@ const analyticsReportsService = {
         try {
             const queryParams = new URLSearchParams();
             queryParams.append("thread_id", threadId);
-            if (params.period)    queryParams.append("period",     params.period);
+            if (params.startDate) queryParams.append("start_date", params.startDate);
+            if (params.endDate)   queryParams.append("end_date",   params.endDate);
             if (params.riskLevel) queryParams.append("risk_level", params.riskLevel);
             if (params.ageGroup)  queryParams.append("age_group",  params.ageGroup);
             if (params.sex)       queryParams.append("sex",        params.sex);

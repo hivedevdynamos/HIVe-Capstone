@@ -534,7 +534,8 @@ def get_raw_data(request):
 
     Query Parameters:
         - thread_id:  REQUIRED — filter by thread
-        - period:     monthly / half_yearly / yearly
+        - start_date: Optional start date (YYYY-MM-DD)
+        - end_date:   Optional end date (YYYY-MM-DD)
         - risk_level: low / moderate / high
         - age_group:  <15 / 15-24 / 25-34 / 35-49 / 50+
         - sex:        male / female
@@ -559,40 +560,37 @@ def get_raw_data(request):
             # sess__sess_is_synthetic=False,
         ).order_by('-assess_completed_at')
 
-        # --- Period filter → maps to date range ---
-        period = request.query_params.get('period', '').strip()
-        if period:
-            from datetime import date, timedelta
-            import calendar
-            today = date.today()
-            if period == 'monthly':
-                first_of_this_month = today.replace(day=1)
-                last_month_end = first_of_this_month - timedelta(days=1)
-                start = last_month_end.replace(day=1)
-                end = last_month_end
-            elif period == 'half_yearly':
-                if today.month <= 6:
-                    start = date(today.year - 1, 7, 1)
-                    end = date(today.year - 1, 12, 31)
-                else:
-                    start = date(today.year, 1, 1)
-                    end = date(today.year, 6, 30)
-            elif period == 'yearly':
-                start = date(today.year - 1, 1, 1)
-                end = date(today.year - 1, 12, 31)
-            else:
-                start = end = None
+        # --- Date range filter ---
+        start_date, err = _parse_date_param(request, 'start_date')
+        if err:
+            return err
 
-            if start and end:
-                assessments = assessments.filter(
-                    assess_completed_at__date__gte=start,
-                    assess_completed_at__date__lte=end,
-                )
+        end_date, err = _parse_date_param(request, 'end_date')
+        if err:
+            return err
+
+        if start_date and end_date and start_date > end_date:
+            return Response(
+                {'error': 'start_date cannot be later than end_date.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if start_date:
+            assessments = assessments.filter(
+                assess_completed_at__date__gte=start_date
+            )
+
+        if end_date:
+            assessments = assessments.filter(
+                assess_completed_at__date__lte=end_date
+            )
 
         # --- Risk level filter ---
         risk_level = request.query_params.get('risk_level', '').strip()
         if risk_level:
-            assessments = assessments.filter(assess_final_risk_level=risk_level)
+            assessments = assessments.filter(
+                assess_final_risk_level=risk_level
+            )
 
         # --- Sex filter ---
         sex = request.query_params.get('sex', '').strip()
@@ -602,18 +600,21 @@ def get_raw_data(request):
         # --- Location filter ---
         location = request.query_params.get('location', '').strip()
         if location:
-            assessments = assessments.filter(sess__sess_location__icontains=location)
+            assessments = assessments.filter(
+                sess__sess_location__icontains=location
+            )
 
         # --- Age group filter ---
         age_group = request.query_params.get('age_group', '').strip()
         if age_group:
             AGE_GROUP_RANGES = {
-                '<15':   (0,  14),
+                '<15':   (0, 14),
                 '15-24': (15, 24),
                 '25-34': (25, 34),
                 '35-49': (35, 49),
                 '50+':   (50, 999),
             }
+
             if age_group in AGE_GROUP_RANGES:
                 min_age, max_age = AGE_GROUP_RANGES[age_group]
                 assessments = assessments.filter(
@@ -623,8 +624,11 @@ def get_raw_data(request):
 
         # --- Pagination ---
         try:
-            page      = max(1, int(request.query_params.get('page', 1)))
-            page_size = min(100, max(1, int(request.query_params.get('page_size', 20))))
+            page = max(1, int(request.query_params.get('page', 1)))
+            page_size = min(
+                100,
+                max(1, int(request.query_params.get('page_size', 20)))
+            )
         except (ValueError, TypeError):
             return Response(
                 {'error': 'page and page_size must be valid integers.'},
@@ -633,36 +637,36 @@ def get_raw_data(request):
 
         total_count = assessments.count()
         total_pages = math.ceil(total_count / page_size) if total_count > 0 else 1
-        page        = min(page, total_pages)
-        offset      = (page - 1) * page_size
-        paginated   = assessments[offset: offset + page_size]
+        page = min(page, total_pages)
+        offset = (page - 1) * page_size
+        paginated = assessments[offset: offset + page_size]
 
         # --- Serialize ---
         results = []
         for a in paginated:
             results.append({
-                'assess_id':                      a.assess_id,
-                'sess_nickname':                  a.sess.sess_nickname,
-                'sess_age':                       a.sess.sess_age,
-                'sess_sex':                       a.sess.sess_sex,
-                'sess_location':                  a.sess.sess_location,
-                'assess_final_risk_level':         a.assess_final_risk_level,
-                'assess_low_prob':                 a.assess_low_prob,
-                'assess_moderate_prob':            a.assess_moderate_prob,
-                'assess_high_prob':                a.assess_high_prob,
+                'assess_id': a.assess_id,
+                'sess_nickname': a.sess.sess_nickname,
+                'sess_age': a.sess.sess_age,
+                'sess_sex': a.sess.sess_sex,
+                'sess_location': a.sess.sess_location,
+                'assess_final_risk_level': a.assess_final_risk_level,
+                'assess_low_prob': a.assess_low_prob,
+                'assess_moderate_prob': a.assess_moderate_prob,
+                'assess_high_prob': a.assess_high_prob,
                 'assess_normalized_features_json': a.assess_normalized_features_json,
                 'assess_features_by_location_json': a.assess_features_by_location_json,
-                'assess_completed_at':             a.assess_completed_at,
+                'assess_completed_at': a.assess_completed_at,
             })
 
         return Response(
             {
-                'count':        total_count,
-                'total_pages':  total_pages,
+                'count': total_count,
+                'total_pages': total_pages,
                 'current_page': page,
-                'page_size':    page_size,
-                'results':      results,
-                'success':      True,
+                'page_size': page_size,
+                'results': results,
+                'success': True,
             },
             status=status.HTTP_200_OK
         )

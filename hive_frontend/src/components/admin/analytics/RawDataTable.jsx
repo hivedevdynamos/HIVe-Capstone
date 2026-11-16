@@ -41,12 +41,6 @@ const LOCATION_DISPLAY_NAMES = {
     "Lodge": "Motel",
 };
 
-const PERIOD_OPTIONS = [
-    { value: "",            label: "All Periods" },
-    { value: "monthly",     label: "Monthly" },
-    { value: "half_yearly", label: "Half-Yearly" },
-    { value: "yearly",      label: "Yearly" },
-];
 
 const RISK_OPTIONS = [
     { value: "",         label: "All Risk Levels" },
@@ -208,7 +202,8 @@ const locationCell = (r) => <LocationBehaviorRow featuresByLocation={r.assess_fe
 
 function RawDataTable({ thread, onBack }) {
     // drafts
-    const [period, setPeriod]       = useState("");
+    const [startDate, setStartDate] = useState("");
+    const [endDate, setEndDate]     = useState("");
     const [riskLevel, setRiskLevel] = useState("");
     const [ageGroup, setAgeGroup]   = useState("");
     const [sex, setSex]             = useState("");
@@ -232,14 +227,25 @@ function RawDataTable({ thread, onBack }) {
     const pageSize   = response?.page_size || 20;
     const totalPages = response?.total_pages || 1;
     const startIndex = (currentPage - 1) * pageSize;
+    const invalidDateRange = startDate && endDate && startDate > endDate;
 
     const handleApply = () => {
+        if (invalidDateRange) return;
+
         setCurrentPage(1);
-        setFilters({ period, riskLevel, ageGroup, sex, location });
+        setFilters({
+            startDate,
+            endDate,
+            riskLevel,
+            ageGroup,
+            sex,
+            location,
+        });
     };
 
     const handleReset = () => {
-        setPeriod("");
+        setStartDate("");
+        setEndDate("");
         setRiskLevel("");
         setAgeGroup("");
         setSex("");
@@ -264,29 +270,69 @@ function RawDataTable({ thread, onBack }) {
             {/* Filter card */}
             <div className="bg-white border border-line rounded-xl p-3 sm:p-4 shadow-sm">
                 <div className="grid grid-cols-2 sm:grid-cols-3
-                    xl:grid-cols-[repeat(5,minmax(130px,1fr))_auto]
+                    xl:grid-cols-[repeat(6,minmax(130px,1fr))_auto]
                     gap-x-2.5 gap-y-2.5 items-end">
 
+                    {/* Start Date */}
                     <div>
-                        <label className={fieldLabel}>Period</label>
-                        <FilterSelect value={period} onChange={setPeriod} options={PERIOD_OPTIONS} ariaLabel="Period" />
+                        <label className={fieldLabel}>Start Date</label>
+                        <input
+                            type="date"
+                            value={startDate}
+                            max={endDate || undefined}
+                            onChange={(e) => setStartDate(e.target.value)}
+                            className={fieldInput}
+                            aria-label="Start date"
+                        />
                     </div>
 
+                    {/* End Date */}
+                    <div>
+                        <label className={fieldLabel}>End Date</label>
+                        <input
+                            type="date"
+                            value={endDate}
+                            min={startDate || undefined}
+                            onChange={(e) => setEndDate(e.target.value)}
+                            className={fieldInput}
+                            aria-label="End date"
+                        />
+                    </div>
+
+                    {/* Risk Level */}
                     <div>
                         <label className={fieldLabel}>Risk Level</label>
-                        <FilterSelect value={riskLevel} onChange={setRiskLevel} options={RISK_OPTIONS} ariaLabel="Risk level" />
+                        <FilterSelect
+                            value={riskLevel}
+                            onChange={setRiskLevel}
+                            options={RISK_OPTIONS}
+                            ariaLabel="Risk level"
+                        />
                     </div>
 
+                    {/* Age Group */}
                     <div>
                         <label className={fieldLabel}>Age Group</label>
-                        <FilterSelect value={ageGroup} onChange={setAgeGroup} options={AGE_GROUP_OPTIONS} ariaLabel="Age group" />
+                        <FilterSelect
+                            value={ageGroup}
+                            onChange={setAgeGroup}
+                            options={AGE_GROUP_OPTIONS}
+                            ariaLabel="Age group"
+                        />
                     </div>
 
+                    {/* Sex */}
                     <div>
                         <label className={fieldLabel}>Sex</label>
-                        <FilterSelect value={sex} onChange={setSex} options={SEX_OPTIONS} ariaLabel="Sex" />
+                        <FilterSelect
+                            value={sex}
+                            onChange={setSex}
+                            options={SEX_OPTIONS}
+                            ariaLabel="Sex"
+                        />
                     </div>
 
+                    {/* City */}
                     <div className="col-span-2 sm:col-span-1">
                         <label className={fieldLabel}>City</label>
                         <input
@@ -294,7 +340,9 @@ function RawDataTable({ thread, onBack }) {
                             placeholder="Filter by city..."
                             value={location}
                             onChange={(e) => setLocation(e.target.value)}
-                            onKeyDown={(e) => { if (e.key === "Enter") handleApply(); }}
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter") handleApply();
+                            }}
                             className={fieldInput}
                             aria-label="City"
                         />
@@ -304,11 +352,14 @@ function RawDataTable({ thread, onBack }) {
                     <div className="col-span-2 sm:col-span-3 xl:col-span-1 flex gap-2 sm:justify-end">
                         <button
                             onClick={handleApply}
+                            disabled={!!invalidDateRange}
                             className="flex-1 sm:flex-none h-10 px-5 rounded-lg bg-brand text-white
-                                text-sm font-semibold hover:bg-brand-dark transition"
+                                text-sm font-semibold hover:bg-brand-dark transition
+                                disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             Apply
                         </button>
+
                         <button
                             onClick={handleReset}
                             className="flex-1 sm:flex-none h-10 px-4 rounded-lg border border-brand
@@ -318,6 +369,13 @@ function RawDataTable({ thread, onBack }) {
                             <RotateCcw className="w-4 h-4" /> Reset
                         </button>
                     </div>
+
+                    {/* Date validation message */}
+                    {invalidDateRange && (
+                        <p className="col-span-2 sm:col-span-3 xl:col-span-7 text-xs text-red-600">
+                            Start date cannot be later than end date.
+                        </p>
+                    )}
                 </div>
             </div>
 
