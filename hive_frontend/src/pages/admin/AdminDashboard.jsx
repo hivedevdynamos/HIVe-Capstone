@@ -14,27 +14,39 @@ import dashboardService from "../../services/admin/dashboardService.js";
 
 // ── Trend Indicator ────────────────────────────────────────────────────────
 
-function TrendBadge({ percentChange, label = "vs same period last month" }) {
+function TrendBadge({
+    percentChange,
+    label = "vs same period last month",
+    shortLabel = "vs last month",   // shown on phones
+    size = "text-xs",
+}) {
+    const text = (
+        <>
+            <span className="sm:hidden">{shortLabel}</span>
+            <span className="hidden sm:inline">{label}</span>
+        </>
+    );
+
     if (percentChange === null || percentChange === undefined) {
-        return <span className="text-xs text-[#bbb]">No previous data</span>;
+        return <span className={`${size} text-[#bbb]`}>No previous data</span>;
     }
     if (percentChange === 0) {
         return (
-            <span className="flex items-center gap-1 text-xs text-[#888]">
+            <span className={`flex items-center gap-1 ${size} text-[#888]`}>
                 <Minus className="w-3 h-3 flex-shrink-0" />
-                0% {label}
+                0% {text}
             </span>
         );
     }
     const isUp = percentChange > 0;
     return (
-        <span className={`flex items-center gap-1 text-xs font-semibold
+        <span className={`flex items-center gap-1 ${size} font-semibold
             ${isUp ? "text-[#317C40]" : "text-[#8A1B1B]"}`}>
             {isUp
                 ? <TrendingUp className="w-3 h-3 flex-shrink-0" />
                 : <TrendingDown className="w-3 h-3 flex-shrink-0" />
             }
-            {Math.abs(percentChange)}% {label}
+            {Math.abs(percentChange)}% {text}
         </span>
     );
 }
@@ -43,52 +55,105 @@ function TrendBadge({ percentChange, label = "vs same period last month" }) {
 
 function StatCard({ label, value, percentChange, trendLabel, icon: Icon, iconBg, iconColor, pending = false }) {
     return (
-        <div className="bg-white rounded-2xl border border-[#ead8d8] shadow-sm px-5 py-5 flex flex-col gap-3">
-            <div className="flex items-start justify-between">
-                <p className="text-xs text-[#999] font-medium uppercase tracking-wide leading-tight max-w-[70%]">
+        <div className="bg-white rounded-2xl border border-[#ead8d8] shadow-sm px-3.5 py-3.5 sm:px-5 sm:py-5 flex flex-col gap-1.5 sm:gap-3">
+            <div className="flex items-start justify-between gap-2">
+                <p className="text-xs text-[#666] sm:text-[#777] font-medium sm:font-bold normal-case sm:uppercase tracking-normal sm:tracking-wide leading-tight max-w-[70%]">
                     {label}
                 </p>
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${iconBg}`}>
-                    <Icon className={`w-5 h-5 ${iconColor}`} />
+                <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center flex-shrink-0 ${iconBg}`}>
+                    <Icon className={`w-4 h-4 sm:w-5 sm:h-5 ${iconColor}`} />
                 </div>
             </div>
-            <p className={`text-3xl font-extrabold ${pending ? "text-[#ccc]" : "text-[#8A1B1B]"}`}>
+            <p className={`text-xl sm:text-3xl font-extrabold leading-tight ${pending ? "text-[#ccc]" : "text-[#8A1B1B]"}`}>
                 {pending ? "—" : (value?.toLocaleString() ?? "0")}
             </p>
             {pending
                 ? <span className="text-xs text-[#bbb]">Data pending integration</span>
-                : <TrendBadge percentChange={percentChange} label={trendLabel} />
+                : <TrendBadge
+                    percentChange={percentChange}
+                    label={trendLabel}
+                    shortLabel={trendLabel || "vs same period last month"}
+                />
             }
         </div>
     );
 }
 
-// ── Engagement Item (compact tile) ─────────────────────────────────────────
+// ── Engagement Item ────────────────────────────────────────────────────────
+// Phones: compact horizontal tile.  sm+: stacked tile with a trend pill.
+
+function TrendPill({ percentChange }) {
+    if (percentChange === null || percentChange === undefined) return null;
+    if (percentChange === 0) {
+        return (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#f1f1f1] px-2.5 py-1 text-xs font-semibold text-[#777]">
+                <Minus className="w-3 h-3" /> 0%
+            </span>
+        );
+    }
+    const isUp = percentChange > 0;
+    return (
+        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold
+            ${isUp ? "bg-[#e8f5e9] text-[#317C40]" : "bg-[#fdecec] text-[#8A1B1B]"}`}>
+            {isUp ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+            {Math.abs(percentChange)}%
+        </span>
+    );
+}
 
 function EngagementItem({
     label, value, percentChange, icon: Icon, iconBg, iconColor,
     pending = false, wide = false,
 }) {
+    const hasTrend = percentChange !== null && percentChange !== undefined;
+
     return (
-        <div
-            className={`flex items-center gap-3 rounded-xl border border-[#ede9fe] bg-[#faf8ff] p-3
-                ${wide ? "sm:col-span-2" : ""}`}
-        >
-            <div className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 ${iconBg}`}>
-                <Icon className={`w-5 h-5 ${iconColor}`} />
+        <>
+            {/* Phones */}
+            <div className="sm:hidden flex items-center gap-3 rounded-xl border border-[#ede9fe] bg-[#faf8ff] p-3">
+                <div className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 ${iconBg}`}>
+                    <Icon className={`w-5 h-5 ${iconColor}`} />
+                </div>
+
+                <div className="min-w-0">
+                    <p className="text-xs text-[#666] font-medium leading-tight">{label}</p>
+                    <p className={`text-xl font-extrabold leading-tight ${pending ? "text-[#ccc]" : "text-[#333]"}`}>
+                        {pending ? "—" : (value?.toLocaleString() ?? "0")}
+                    </p>
+                    {pending
+                        ? <span className="text-xs text-[#bbb]">—</span>
+                        : <TrendBadge
+                            percentChange={percentChange}
+                            shortLabel="vs same period last month"
+                        />
+                    }
+                </div>
             </div>
 
-            <div className="min-w-0">
-                <p className="text-xs text-[#666] font-medium leading-tight">{label}</p>
-                <p className={`text-xl font-extrabold leading-tight ${pending ? "text-[#ccc]" : "text-[#333]"}`}>
+            {/* sm and up */}
+            <div
+                className={`hidden sm:flex flex-col justify-between gap-3 rounded-xl border border-[#ede9fe] bg-[#faf8ff] p-4
+                    transition-colors hover:border-[#d8ccf7] ${wide ? "sm:col-span-2" : ""}`}
+            >
+                <div className="flex items-center gap-2.5">
+                    <div className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${iconBg}`}>
+                        <Icon className={`w-[18px] h-[18px] ${iconColor}`} />
+                    </div>
+                    <p className="text-sm font-medium text-[#555]">{label}</p>
+                </div>
+
+                <p className={`text-3xl font-extrabold leading-none ${pending ? "text-[#ccc]" : "text-[#333]"}`}>
                     {pending ? "—" : (value?.toLocaleString() ?? "0")}
                 </p>
-                {pending
-                    ? <span className="text-xs text-[#bbb]">—</span>
-                    : <TrendBadge percentChange={percentChange} />
-                }
+
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-h-[26px]">
+                    {!pending && hasTrend && <TrendPill percentChange={percentChange} />}
+                    <span className="text-xs text-[#aaa]">
+                        {pending ? "—" : hasTrend ? "vs same period last month" : "No previous data"}
+                    </span>
+                </div>
             </div>
-        </div>
+        </>
     );
 }
 
@@ -157,10 +222,10 @@ function AdminDashboard() {
 
     return (
         <div className="h-full bg-[#FFF9F9] p-4 md:p-6">
-            <div className="max-w-7xl mx-auto space-y-6">
+            <div className="max-w-7xl mx-auto space-y-6 pb-8 md:pb-10">
 
                 {/* Stat Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                     <StatCard
                         label="Total Game Downloads"
                         icon={Download}
