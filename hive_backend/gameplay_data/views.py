@@ -9,7 +9,7 @@ from django.db import transaction
 from rest_framework import status
 import json
 from geopy.geocoders import Nominatim
-from geopy.exc import GeocoderTimedOut, GeocoderServiceError
+from geopy.exc import GeocoderTimedOut, GeocoderServiceError, GeocoderUnavailable
 
 from risk_pipeline.models import Session, Assessment
 from .models import GameThread
@@ -84,12 +84,15 @@ def list_threads(request):
 
     return Response(list(threads), status=status.HTTP_200_OK)
 
+# Values the game sends when no coordinates are available.
+NO_LOCATION_VALUES = ["null", "disabled", "failed", "denied"]
+
 def resolve_location_name(location_data_str):
     """
-    Parses a JSON location string containing latitude/longitude 
+    Parses a JSON location string containing latitude/longitude
     and converts it into a City, Municipality, or Province name using geopy.
     """
-    if not location_data_str or location_data_str in ["null", "disabled", "failed"]:
+    if not location_data_str or location_data_str in NO_LOCATION_VALUES:
         return "Unknown Location"
 
     try:
@@ -100,30 +103,35 @@ def resolve_location_name(location_data_str):
         if lat is None or lon is None:
             return "Unknown Location"
 
-        # Initialize Geopy Nominatim geocoder (specify a unique user_agent for compliance)
-        geolocator = Nominatim(user_agent="hive_game_backend")
-        
+        # Initialize Geopy Nominatim geocoder (specify a unique user_agent for compliance).
+        # The default timeout is 1 second, which often fails on a server.
+        geolocator = Nominatim(user_agent="hive_game_backend", timeout=10)
+
         # Reverse lookup (language='en' ensures English names like "Cebu City")
         location = geolocator.reverse((lat, lon), exactly_one=True, language="en")
 
         if location and location.raw.get("address"):
             address = location.raw["address"]
-            
+
             # Extract city/town/municipality or fallback to province/state
             city_or_town = (
-                address.get("city") or 
-                address.get("town") or 
-                address.get("municipality") or 
-                address.get("village") or 
-                address.get("county") or 
-                address.get("state") or 
+                address.get("city") or
+                address.get("town") or
+                address.get("municipality") or
+                address.get("village") or
+                address.get("county") or
+                address.get("state") or
                 "Unknown Location"
             )
             return city_or_town
 
-    except (json.JSONDecodeError, GeocoderTimedOut, GeocoderServiceError) as e:
+    except json.JSONDecodeError as e:
+        print(f"Location JSON error: {e} | raw={location_data_str!r}")
+    except (GeocoderTimedOut, GeocoderUnavailable, GeocoderServiceError) as e:
         print(f"Geocoding error: {e}")
-        return "Unknown Location"
+    except Exception as e:
+        # A failed lookup should never stop the player's session from being saved.
+        print(f"Unexpected location error: {e}")
 
     return "Unknown Location"
 
