@@ -41,7 +41,7 @@ function DOHDataTypeModal({ isOpen, onClose, onSelect }) {
                 {/* Header */}
                 <div className="relative overflow-hidden bg-linear-to-br from-[#A82222] via-brand to-[#5c1010]
                     text-white px-6 py-5">
-                    <div className="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-white/10 blur-2xl" />
+                    {/* <div className="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-white/10 blur-2xl" />
                     <button
                         onClick={onClose}
                         aria-label="Close"
@@ -49,7 +49,7 @@ function DOHDataTypeModal({ isOpen, onClose, onSelect }) {
                             hover:bg-white/25 flex items-center justify-center transition"
                     >
                         <X className="w-4 h-4" />
-                    </button>
+                    </button> */}
                     <div className="relative pr-8">
                         <h3 className="text-lg font-bold leading-tight">Choose DOH Data Type</h3>
                         <p className="text-sm text-white/75 mt-1">

@@ -114,15 +114,15 @@ function DOHProofModal({ isOpen, onClose, proofPath, title }) {
                 {/* Header (fixed) */}
                 <div className="relative overflow-hidden bg-linear-to-br from-[#A82222] via-brand to-[#5c1010]
                     text-white px-6 py-5 shrink-0">
-                    <div className="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-white/10 blur-2xl" />
-                    <button
+                    {/* <div className="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-white/10 blur-2xl" /> */}
+                    {/* <button
                         onClick={onClose}
                         aria-label="Close"
                         className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/15
                             hover:bg-white/25 flex items-center justify-center transition"
                     >
                         <X className="w-4 h-4" />
-                    </button>
+                    </button> */}
                     <div className="relative flex items-center gap-3 pr-8">
                         <span className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
                             <FileText className="w-5 h-5" />
