@@ -76,7 +76,7 @@ function ResponsiveTable({
                             {card.meta?.length > 0 && (
                                 <div className={`grid ${metaCols} gap-x-3 gap-y-2 text-xs`}>
                                     {card.meta.map((m) => (
-                                        <div key={m.label}>
+                                        <div key={m.label} className={m.full ? "col-span-full" : undefined}>
                                             <p className="text-[10px] font-semibold uppercase tracking-wide text-ink-faint">
                                                 {m.label}
                                             </p>
