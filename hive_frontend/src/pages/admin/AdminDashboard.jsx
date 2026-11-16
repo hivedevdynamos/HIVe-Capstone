@@ -187,9 +187,10 @@ function AdminDashboard() {
     // ── Sub-views ──────────────────────────────────────────────────────────
 
     if (subView === "notifications") {
-        return (
-            <div className="h-full bg-[#FFF9F9]">
-                <div className="px-4 md:px-6 pt-4 pb-2">
+    return (
+        <div className="h-full bg-[#FFF9F9]">
+            <div className="px-4 md:px-8 pt-4 pb-2">
+                <div className="max-w-7xl mx-auto">
                     <Breadcrumb
                         crumbs={[
                             { label: "Dashboard", onClick: () => setSubView(null) },
@@ -197,27 +198,28 @@ function AdminDashboard() {
                         ]}
                     />
                 </div>
-                <AllNotifications />
             </div>
-        );
-    }
-
+            <AllNotifications />
+        </div>
+    );
+}
     if (subView === "activities") {
         return (
             <div className="h-full bg-[#FFF9F9]">
-                <div className="px-4 md:px-6 pt-4 pb-2">
-                    <Breadcrumb
-                        crumbs={[
-                            { label: "Dashboard", onClick: () => setSubView(null) },
-                            { label: "All Activities" },
-                        ]}
-                    />
+                <div className="px-4 md:px-8 pt-4 pb-2">
+                    <div className="max-w-7xl mx-auto">
+                        <Breadcrumb
+                            crumbs={[
+                                { label: "Dashboard", onClick: () => setSubView(null) },
+                                { label: "All Activities" },
+                            ]}
+                        />
+                    </div>
                 </div>
                 <AllActivities />
             </div>
         );
     }
-
     // ── Dashboard Home ─────────────────────────────────────────────────────
 
     return (

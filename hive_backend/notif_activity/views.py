@@ -141,9 +141,14 @@ def notification_list(request):
     """
     Query params: search, is_read, type (comma-separated), date_start,
     date_end, page, page_size.
+    Response also includes `unread_count` (overall, ignores filters).
     """
     try:
         notifications = get_notification_queryset(request)
+
+        # Overall unread total for this recipient: counted BEFORE any filter,
+        # so it does not change with search / type / date / page.
+        unread_count = notifications.filter(notif_is_read=False).count()
 
         # Search: every word must match the message OR the actor's name
         search = (request.query_params.get('search') or '').strip()
@@ -184,6 +189,7 @@ def notification_list(request):
         return Response({
             'data': {
                 'notifications': serializer.data,
+                'unread_count': unread_count,
                 'total': paginator.count,
                 'pages': paginator.num_pages,
                 'current_page': page.number,

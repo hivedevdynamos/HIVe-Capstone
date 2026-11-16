@@ -209,7 +209,7 @@ function AllNotifications() {
     ];
 
     return (
-        <div className={`${DS.pageWrapper} !pt-0 md:!pt-0`}>
+        <div className={`${DS.pageWrapper} !pt-2 md:!pt-2`}>
             <div className={`${DS.innerWrapper} !pt-0 md:!pt-0`}>
 
                 {/* Header row */}
