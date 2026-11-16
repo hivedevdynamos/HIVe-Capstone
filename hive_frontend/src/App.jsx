@@ -97,21 +97,21 @@ function App() {
     if (isClinic) return "/clinic/dashboard";
     if (isCommunity) return "/community/home";
 
+    // No recognised role: no redirect, so "/" shows the public landing page
     return null;
   };
 
   // Show nothing while user is being fetched
   if (loading) return null;
 
+  const redirectPath = getRedirectPath();
+
   return (
     <Router>
       <Routes>
         {/* If user is already authenticated, redirect to appropriate home page */}
-        {user && (
-          <Route
-            path="/"
-            element={<Navigate to={getRedirectPath()} replace />}
-          />
+        {redirectPath && (
+          <Route path="/" element={<Navigate to={redirectPath} replace />} />
         )}
 
         {/* Public routes without PublicLayout */}

@@ -78,6 +78,21 @@
   --font-admin: "Poppins", sans-serif;
 }
 
+/* Thin scrollbar for the admin sidebar. Put this in src/index.css too. */
+.thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(138, 27, 27, 0.4) transparent;
+}
+/* Fallback for browsers without scrollbar-width (older Safari) */
+@supports not (scrollbar-width: thin) {
+  .thin-scrollbar::-webkit-scrollbar { width: 6px; }
+  .thin-scrollbar::-webkit-scrollbar-track { background: transparent; }
+  .thin-scrollbar::-webkit-scrollbar-thumb {
+    background: rgba(138, 27, 27, 0.4);
+    border-radius: 9999px;
+  }
+}
+
 
 :root {
   --background: oklch(1 0 0);

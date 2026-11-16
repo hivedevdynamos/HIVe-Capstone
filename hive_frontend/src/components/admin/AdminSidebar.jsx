@@ -139,7 +139,7 @@ function AdminSidebar({
 						}`}
 				>
 					<div className="flex min-w-0 items-center gap-3">
-						<div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white shadow-sm">
+						<div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white shadow-sm ring-1 ring-brand/10">
 							<img
 								src={logo}
 								alt="HIVe logo"
@@ -153,14 +153,15 @@ function AdminSidebar({
 						type="button"
 						onClick={onCloseMobile}
 						aria-label="Close sidebar"
-						className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#d9c2c2] bg-white text-brand shadow-sm transition hover:bg-surface lg:hidden ${FOCUS}`}
+						className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/80 text-brand/80 shadow-sm ring-1 ring-brand/10 transition hover:bg-white hover:text-brand active:scale-95 lg:hidden ${FOCUS}`}
 					>
-						<X className="h-5 w-5" aria-hidden="true" />
+						<X className="h-[18px] w-[18px]" strokeWidth={2.25} aria-hidden="true" />
 					</button>
 				</div>
 
 				{/* Navigation */}
-				<nav aria-label="Admin navigation" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+				<div className="flex min-h-0 flex-1 flex-col overflow-y-auto thin-scrollbar">
+				<nav aria-label="Admin navigation" className="flex-1 px-3 pb-4">
 					<ul className="mt-2 space-y-2">
 						{ADMIN_NAV.map((item) => (
 							<li key={item.label}>
@@ -175,7 +176,7 @@ function AdminSidebar({
 				</nav>
 
 				{/* Footer */}
-				<div className="space-y-2 border-t border-line px-3 py-3">
+				<div className="space-y-2 border-t border-line px-3 pt-3 pb-24 lg:pb-3">
 					<button
 						type="button"
 						onClick={onToggleCollapse}
@@ -202,6 +203,7 @@ function AdminSidebar({
 						<LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
 						{!compact && <span>{pending ? "Logging out…" : "Logout"}</span>}
 					</button>
+				</div>
 				</div>
 			</aside>
 		</>

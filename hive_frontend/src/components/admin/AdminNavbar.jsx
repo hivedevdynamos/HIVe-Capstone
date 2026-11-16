@@ -32,9 +32,9 @@ function AdminNavbar({ onOpenSidebar, isSidebarOpen = false }) {
 				: "";
 
 	return (
-		// `relative` (not sticky): <main> is the scroll container, and the
-		// notification panel positions itself against this header on phones.
-		<header className="relative z-30 w-full border-b border-line bg-surface px-4 py-3 text-brand md:px-6 md:py-4">
+		// `sticky top-0` keeps the bar pinned whichever element ends up scrolling,
+		// and it is also the anchor for the notification panel on phones.
+		<header className="sticky top-0 z-30 w-full border-b border-line bg-surface px-4 py-3 text-brand md:px-6 md:py-4">
 			<div className="mx-auto flex max-w-full items-center justify-between gap-3">
 				<div className="flex min-w-0 items-center gap-3">
 					<button
@@ -43,9 +43,9 @@ function AdminNavbar({ onOpenSidebar, isSidebarOpen = false }) {
 						aria-label="Open sidebar"
 						aria-controls="admin-sidebar"
 						aria-expanded={isSidebarOpen}
-						className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-tint text-brand shadow-sm transition hover:bg-tint-hover lg:hidden ${FOCUS}`}
+						className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-tint text-brand shadow-sm ring-1 ring-brand/10 transition hover:bg-tint-hover active:scale-95 lg:hidden ${FOCUS}`}
 					>
-						<Menu className="h-5 w-5" aria-hidden="true" />
+						<Menu className="h-[18px] w-[18px]" strokeWidth={2.25} aria-hidden="true" />
 					</button>
 
 					<div className="min-w-0">
@@ -64,12 +64,12 @@ function AdminNavbar({ onOpenSidebar, isSidebarOpen = false }) {
 							aria-label="Account menu"
 							aria-haspopup="menu"
 							aria-expanded={menuOpen}
-							className={`flex items-center gap-2 rounded-full ${FOCUS}`}
+							className={`group flex items-center gap-2 rounded-full ${FOCUS}`}
 						>
 							<span className="hidden max-w-[180px] truncate text-sm sm:inline">
 								{user?.email}
 							</span>
-							<span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-brand">
+							<span className="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center overflow-hidden rounded-full bg-brand shadow-sm ring-2 ring-brand/20 transition group-hover:ring-brand/40">
 								<img
 									src={user?.profile_img || userIcon}
 									alt=""
