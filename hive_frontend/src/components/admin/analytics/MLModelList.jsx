@@ -5,6 +5,9 @@ import { DS, formatDate } from "../../../styles/adminDesignSystem";
 import analyticsService from "../../../services/admin/analyticsReportsService";
 import MLModelDetail from "./MLModelDetail";
 import FilterSelect from "../shared/FilterSelect";
+import ResponsiveTable from "../shared/ResponsiveTable";
+
+// ── Constants ─────────────────────────────────────────────────────────────────
 
 const STATUS_BADGE = {
     active: "bg-[#317C40] text-white px-3 py-1 rounded-full text-xs font-semibold",
@@ -23,6 +26,18 @@ const fieldInput =
     "w-full h-10 px-3 rounded-lg border border-line bg-white text-sm text-ink " +
     "focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition";
 
+// ── Cell helpers ──────────────────────────────────────────────────────────────
+
+const statusBadge = (m) => (
+    <span className={STATUS_BADGE[m.status] || STATUS_BADGE.inactive}>
+        {m.status === "active" ? "Active" : "Inactive"}
+    </span>
+);
+
+const dataUsed = (m) => (
+    <span className="capitalize">{m.ml_model_data_used}</span>
+);
+
 function useDebounce(value, delay = 400) {
     const [debounced, setDebounced] = useState(value);
     useEffect(() => {
@@ -31,6 +46,8 @@ function useDebounce(value, delay = 400) {
     }, [value, delay]);
     return debounced;
 }
+
+// ── Component ─────────────────────────────────────────────────────────────────
 
 function MLModelList({ onBack }) {
     const [search, setSearch]             = useState("");
@@ -93,7 +110,8 @@ function MLModelList({ onBack }) {
 
                 {/* Filter card */}
                 <div className="bg-white border border-line rounded-xl p-3 sm:p-4 shadow-sm">
-                    <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-[minmax(220px,1fr)_150px_150px_150px_auto]
+                    <div className="grid grid-cols-2 sm:grid-cols-3
+                        xl:grid-cols-[minmax(220px,1fr)_150px_150px_150px_auto]
                         gap-x-2.5 gap-y-2.5 items-end">
 
                         {/* Search */}
@@ -109,6 +127,7 @@ function MLModelList({ onBack }) {
                             />
                         </div>
 
+                        {/* From */}
                         <div>
                             <label className={fieldLabel}>From</label>
                             <input
@@ -120,6 +139,7 @@ function MLModelList({ onBack }) {
                             />
                         </div>
 
+                        {/* To */}
                         <div>
                             <label className={fieldLabel}>To</label>
                             <input
@@ -131,6 +151,7 @@ function MLModelList({ onBack }) {
                             />
                         </div>
 
+                        {/* Status */}
                         <div className="col-span-2 sm:col-span-1">
                             <label className={fieldLabel}>Status</label>
                             <FilterSelect
@@ -141,6 +162,7 @@ function MLModelList({ onBack }) {
                             />
                         </div>
 
+                        {/* Actions */}
                         <div className="col-span-2 sm:col-span-3 xl:col-span-1 flex gap-2 sm:justify-end">
                             <button
                                 onClick={handleApply}
@@ -169,7 +191,6 @@ function MLModelList({ onBack }) {
                     )}
                 </div>
 
-
                 {/* Table / states */}
                 {isLoading ? (
                     <p className={DS.tableLoading}>Loading models...</p>
@@ -188,119 +209,57 @@ function MLModelList({ onBack }) {
                         </p>
                     </div>
                 ) : (
-                    <div className={DS.tableWrapper}>
-
-                        {/* Mobile: card list */}
-                        <div className="md:hidden divide-y divide-line">
-                            {models.map((model, index) => (
-                                <div key={model.ml_model_id} className="p-4 space-y-3">
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div>
-                                            <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
-                                                #{startIndex + index + 1}
-                                            </p>
-                                            <p className="text-sm font-bold text-ink leading-snug">
-                                                Ordinal Logistic Regression
-                                            </p>
-                                        </div>
-                                        <span className={STATUS_BADGE[model.status] || STATUS_BADGE.inactive}>
-                                            {model.status === "active" ? "Active" : "Inactive"}
-                                        </span>
-                                    </div>
-
-                                    <div className="grid grid-cols-3 gap-2 text-xs">
-                                        <div>
-                                            <p className="text-ink-faint uppercase tracking-wide text-[10px] font-semibold">Version</p>
-                                            <p className="text-ink font-semibold mt-0.5">{model.ml_model_ver_no}</p>
-                                        </div>
-                                        <div>
-                                            <p className="text-ink-faint uppercase tracking-wide text-[10px] font-semibold">Data</p>
-                                            <p className="text-ink-muted mt-0.5 capitalize">{model.ml_model_data_used}</p>
-                                        </div>
-                                        <div>
-                                            <p className="text-ink-faint uppercase tracking-wide text-[10px] font-semibold">Deployed</p>
-                                            <p className="text-ink-muted mt-0.5">{formatDate(model.ml_model_deployed_at)}</p>
-                                        </div>
-                                    </div>
-
+                    <ResponsiveTable
+                        rows={models}
+                        getRowKey={(m) => m.ml_model_id}
+                        startIndex={startIndex}
+                        columns={[
+                            { header: "ID",            cell: (_, n) => n },
+                            { header: "NAME",          cell: () => "Ordinal Logistic Regression" },
+                            { header: "VERSION",       cell: (m) => m.ml_model_ver_no },
+                            { header: "DATA USED",     muted: true, cell: dataUsed },
+                            { header: "DEPLOYED DATE", muted: true, cell: (m) => formatDate(m.ml_model_deployed_at) },
+                            { header: "STATUS",        cell: statusBadge },
+                        ]}
+                        action={{
+                            label: "View",
+                            mobileLabel: "View Details",
+                            onClick: setSelectedModel,
+                        }}
+                        card={{
+                            eyebrow: (_, n) => `#${n}`,
+                            title:   () => "Ordinal Logistic Regression",
+                            badge:   statusBadge,
+                            meta: [
+                                { label: "Version",  render: (m) => m.ml_model_ver_no },
+                                { label: "Data",     render: dataUsed },
+                                { label: "Deployed", render: (m) => formatDate(m.ml_model_deployed_at) },
+                            ],
+                        }}
+                        footer={
+                            <div className={DS.paginationWrapper}>
+                                <span className={DS.paginationText}>
+                                    Showing {startIndex + 1}-{Math.min(startIndex + itemsPerPage, totalCount)} of {totalCount}
+                                </span>
+                                <div className="flex gap-2">
                                     <button
-                                        onClick={() => setSelectedModel(model)}
-                                        className="w-full h-10 rounded-xl bg-tint text-brand text-sm font-semibold
-                                            hover:bg-tint-hover transition"
+                                        onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+                                        disabled={currentPage === 1}
+                                        className={DS.paginationBtn}
                                     >
-                                        View Details
+                                        <ChevronLeft className="w-5 h-5 text-brand" />
+                                    </button>
+                                    <button
+                                        onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+                                        disabled={currentPage === totalPages}
+                                        className={DS.paginationBtn}
+                                    >
+                                        <ChevronRight className="w-5 h-5 text-brand" />
                                     </button>
                                 </div>
-                            ))}
-                        </div>
-
-                        {/* Desktop / tablet: table */}
-                        <div className={`${DS.tableScroll} hidden md:block`}>
-                            <table className={DS.table}>
-                                <thead>
-                                    <tr className={DS.tableHeadRow}>
-                                        {["ID", "NAME", "VERSION", "DATA USED", "DEPLOYED DATE", "STATUS", "ACTIONS"].map((h) => (
-                                            <th key={h} className={DS.tableHeadCell}>{h}</th>
-                                        ))}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {models.map((model, index) => (
-                                        <tr
-                                            key={model.ml_model_id}
-                                            className={index % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd}
-                                        >
-                                            <td className={DS.tableCell}>{startIndex + index + 1}</td>
-                                            <td className={DS.tableCell}>Ordinal Logistic Regression</td>
-                                            <td className={DS.tableCell}>{model.ml_model_ver_no}</td>
-                                            <td className={DS.tableCellMuted}>
-                                                <span className="capitalize">{model.ml_model_data_used}</span>
-                                            </td>
-                                            <td className={DS.tableCellMuted}>
-                                                {formatDate(model.ml_model_deployed_at)}
-                                            </td>
-                                            <td className={DS.tableCell}>
-                                                <span className={STATUS_BADGE[model.status] || STATUS_BADGE.inactive}>
-                                                    {model.status === "active" ? "Active" : "Inactive"}
-                                                </span>
-                                            </td>
-                                            <td className={DS.tableCell}>
-                                                <button
-                                                    onClick={() => setSelectedModel(model)}
-                                                    className={DS.btnView}
-                                                >
-                                                    View
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-
-                        {/* Pagination */}
-                        <div className={DS.paginationWrapper}>
-                            <span className={DS.paginationText}>
-                                Showing {startIndex + 1}-{Math.min(startIndex + itemsPerPage, totalCount)} of {totalCount}
-                            </span>
-                            <div className="flex gap-2">
-                                <button
-                                    onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-                                    disabled={currentPage === 1}
-                                    className={DS.paginationBtn}
-                                >
-                                    <ChevronLeft className="w-5 h-5 text-brand" />
-                                </button>
-                                <button
-                                    onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-                                    disabled={currentPage === totalPages}
-                                    className={DS.paginationBtn}
-                                >
-                                    <ChevronRight className="w-5 h-5 text-brand" />
-                                </button>
                             </div>
-                        </div>
-                    </div>
+                        }
+                    />
                 )}
             </div>
 

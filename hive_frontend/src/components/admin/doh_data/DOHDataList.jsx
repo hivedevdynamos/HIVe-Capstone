@@ -8,6 +8,8 @@ import DOHDataTypeModal from "./DOHDataTypeModal.jsx";
 import DOHDataForm from "./DOHDataForm.jsx";
 import DOHDataView from "./DOHDataView.jsx";
 import Breadcrumb from "../shared/Breadcrumb.jsx";
+import FilterSelect from "../shared/FilterSelect.jsx";
+import ResponsiveTable from "../shared/ResponsiveTable.jsx";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -25,6 +27,18 @@ const TYPE_BADGE = {
     province:  "inline-flex items-center bg-[#dbeafe] text-[#1e40af] px-2 py-1 rounded-full text-xs font-semibold",
     age_group: "inline-flex items-center bg-[#f3e8ff] text-[#6b21a8] px-2 py-1 rounded-full text-xs font-semibold",
 };
+
+const STATUS_OPTIONS = [
+    { value: "",         label: "All Status" },
+    { value: "active",   label: "Active" },
+    { value: "archived", label: "Archived" },
+];
+
+const fieldLabel =
+    "block text-[10px] font-semibold uppercase tracking-wide text-ink-muted mb-1";
+const fieldInput =
+    "w-full h-10 px-3 rounded-lg border border-line bg-white text-sm text-ink " +
+    "focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition";
 
 // ── Normalizer ────────────────────────────────────────────────────────────────
 
@@ -221,6 +235,18 @@ function DOHDataList() {
         );
     }
 
+    const statusBadge = (d) => (
+                        <span className={DOH_STATUS_BADGE[d.status] || DOH_STATUS_BADGE.archived}>
+                            {STATUS_DISPLAY[d.status] || d.status}
+                        </span>
+                    );
+
+    const typeBadge = (d) => (
+        <span className={TYPE_BADGE[d.type]}>
+            {d.type === "province" ? "Province" : "Age Group"}
+        </span>
+    );
+
     // ── List View ─────────────────────────────────────────────────────────────
     return (
         <div className={DS.pageWrapper}>
@@ -230,71 +256,98 @@ function DOHDataList() {
                     { label: "DOH Data" },
                 ]} /> */}
 
-                {/* Search + Add Dataset */}
-                <div className="flex gap-3 items-center">
-                    <div className={`${DS.searchWrapper} flex-1`}>
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A1B1B] w-5 h-5" />
-                        <input
-                            type="text"
-                            placeholder="Search public data..."
-                            value={searchTerm}
-                            onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                            className={DS.searchInput}
-                        />
+                {/* Header: count + Add */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className={DS.countBadge}>
+                        Total Datasets: <span className="font-bold">{totalCount}</span>
                     </div>
-                    <button
-                        onClick={() => setShowTypeModal(true)}
-                        className={DS.btnPrimary}
-                    >
+                    <button onClick={() => setShowTypeModal(true)} className={DS.btnPrimary}>
                         <Plus className="w-4 h-4" /> Add Dataset
                     </button>
                 </div>
 
-                {/* Filters */}
-                <div className={DS.filterRow}>
-                    <input
-                        type="date"
-                        value={dateStart}
-                        max={dateEnd || undefined}
-                        onChange={(e) => setDateStart(e.target.value)}
-                        className={DS.selectInput}
-                        aria-label="Start date"
-                    />
-                    <input
-                        type="date"
-                        value={dateEnd}
-                        min={dateStart || undefined}
-                        onChange={(e) => setDateEnd(e.target.value)}
-                        className={DS.selectInput}
-                        aria-label="End date"
-                    />
-                    <select
-                        value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value)}
-                        className={DS.selectInput}
-                    >
-                        <option value="">All Status</option>
-                        <option value="active">Active</option>
-                        <option value="archived">Archived</option>
-                    </select>
-                    <button
-                        onClick={handleApply}
-                        disabled={invalidRange}
-                        className={`${DS.btnPrimary} disabled:opacity-50 disabled:cursor-not-allowed`}
-                    >
-                        Apply
-                    </button>
-                    <button onClick={handleReset} className={DS.btnReset}>
-                        <RotateCcw className="w-4 h-4" /> Reset
-                    </button>
-                    <div className={`${DS.countBadge} ml-auto`}>
-                        Total Datasets: <span className="font-bold">{totalCount}</span>
-                    </div>
-                </div>
+                {/* Filter card */}
+                <div className="bg-white border border-line rounded-xl p-3 sm:p-4 shadow-sm">
+                    <div className="grid grid-cols-2 sm:grid-cols-3
+                        xl:grid-cols-[minmax(220px,1fr)_150px_150px_150px_auto]
+                        gap-x-2.5 gap-y-2.5 items-end">
 
-                {invalidRange && (
-                    <p className="text-xs text-[#8A1B1B]">Start date can't be later than end date.</p>
-                )}
+                        {/* Search */}
+                        <div className="col-span-2 sm:col-span-3 xl:col-span-1 relative">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-brand w-4 h-4" />
+                            <input
+                                type="text"
+                                placeholder="Search public data..."
+                                value={searchTerm}
+                                onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+                                className={`${fieldInput} pl-9`}
+                                aria-label="Search public data"
+                            />
+                        </div>
+
+                        {/* From */}
+                        <div>
+                            <label className={fieldLabel}>From</label>
+                            <input
+                                type="date"
+                                value={dateStart}
+                                max={dateEnd || undefined}
+                                onChange={(e) => setDateStart(e.target.value)}
+                                className={fieldInput}
+                            />
+                        </div>
+
+                        {/* To */}
+                        <div>
+                            <label className={fieldLabel}>To</label>
+                            <input
+                                type="date"
+                                value={dateEnd}
+                                min={dateStart || undefined}
+                                onChange={(e) => setDateEnd(e.target.value)}
+                                className={fieldInput}
+                            />
+                        </div>
+
+                        {/* Status */}
+                        <div className="col-span-2 sm:col-span-1">
+                            <label className={fieldLabel}>Status</label>
+                            <FilterSelect
+                                value={statusFilter}
+                                onChange={setStatusFilter}
+                                options={STATUS_OPTIONS}
+                                ariaLabel="Status"
+                            />
+                        </div>
+
+                        {/* Actions */}
+                        <div className="col-span-2 sm:col-span-3 xl:col-span-1 flex gap-2 sm:justify-end">
+                            <button
+                                onClick={handleApply}
+                                disabled={invalidRange}
+                                className="flex-1 sm:flex-none h-10 px-5 rounded-lg bg-brand text-white
+                                    text-sm font-semibold hover:bg-brand-dark transition
+                                    disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                Apply
+                            </button>
+                            <button
+                                onClick={handleReset}
+                                className="flex-1 sm:flex-none h-10 px-4 rounded-lg border border-brand
+                                    text-brand text-sm font-semibold hover:bg-tint transition
+                                    inline-flex items-center justify-center gap-1.5"
+                            >
+                                <RotateCcw className="w-4 h-4" /> Reset
+                            </button>
+                        </div>
+                    </div>
+
+                    {invalidRange && (
+                        <p className="text-xs text-brand font-medium mt-2">
+                            Start date can't be later than end date.
+                        </p>
+                    )}
+                </div>
                 
                 {deepLinkError && (
                     <div className="flex items-center justify-between rounded-lg border border-[#fde68a] bg-[#fef9c3] px-4 py-3">
@@ -322,79 +375,66 @@ function DOHDataList() {
                         </p>
                     </div>
                 ) : (
-                    <div className={DS.tableWrapper}>
-                        <div className={DS.tableScroll}>
-                            <table className={DS.table}>
-                                <thead>
-                                    <tr className={DS.tableHeadRow}>
-                                        {["ID", "TYPE", "REGION", "START DATE", "END DATE", "DATE ADDED", "STATUS", "ACTIONS"].map((h) => (
-                                            <th key={h} className={DS.tableHeadCell}>{h}</th>
-                                        ))}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {datasets.map((dataset, index) => (
-                                        <tr
-                                            key={`${dataset.type}-${dataset.case_prov_id ?? dataset.case_ag_id}`}
-                                            className={index % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd}
-                                        >
-                                            <td className={DS.tableCell}>
-                                                {startIndex + index + 1}
-                                            </td>
-                                            <td className={DS.tableCell}>
-                                                <div className="space-y-1">
-                                                    <p className="font-medium">{dataset.title}</p>
-                                                    <span className={TYPE_BADGE[dataset.type]}>
-                                                        {dataset.type === "province" ? "Province" : "Age Group"}
-                                                    </span>
-                                                </div>
-                                            </td>
-                                            <td className={DS.tableCellMuted}>Region 7</td>
-                                            <td className={DS.tableCellMuted}>{formatDate(dataset.startDate)}</td>
-                                            <td className={DS.tableCellMuted}>{formatDate(dataset.endDate)}</td>
-                                            <td className={DS.tableCellMuted}>{formatDate(dataset.createdAt)}</td>
-                                            <td className={DS.tableCell}>
-                                                <span className={DOH_STATUS_BADGE[dataset.status] || DOH_STATUS_BADGE.archived}>
-                                                    {STATUS_DISPLAY[dataset.status] || dataset.status}
-                                                </span>
-                                            </td>
-                                            <td className={DS.tableCell}>
-                                                <button
-                                                    onClick={() => handleViewDataset(dataset)}
-                                                    className={DS.btnView}
-                                                >
-                                                    View
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-
-                        {/* Pagination */}
-                        <div className={DS.paginationWrapper}>
-                            <span className={DS.paginationText}>
-                                Showing {startIndex + 1}-{Math.min(startIndex + itemsPerPage, totalCount)} of {totalCount}
-                            </span>
-                            <div className="flex gap-2">
-                                <button
-                                    onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-                                    disabled={currentPage === 1}
-                                    className={DS.paginationBtn}
-                                >
-                                    <ChevronLeft className="w-5 h-5 text-[#8A1B1B]" />
-                                </button>
-                                <button
-                                    onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-                                    disabled={currentPage === totalPages || totalPages === 0}
-                                    className={DS.paginationBtn}
-                                >
-                                    <ChevronRight className="w-5 h-5 text-[#8A1B1B]" />
-                                </button>
+                    <ResponsiveTable
+                        rows={datasets}
+                        getRowKey={(d) => `${d.type}-${d.case_prov_id ?? d.case_ag_id}`}
+                        startIndex={startIndex}
+                        columns={[
+                            { header: "ID", cell: (_, n) => n },
+                            {
+                                header: "TYPE",
+                                cell: (d) => (
+                                    <div className="space-y-1">
+                                        <p className="font-medium">{d.title}</p>
+                                        {typeBadge(d)}
+                                    </div>
+                                ),
+                            },
+                            { header: "REGION",     muted: true, cell: () => "Region 7" },
+                            { header: "START DATE", muted: true, cell: (d) => formatDate(d.startDate) },
+                            { header: "END DATE",   muted: true, cell: (d) => formatDate(d.endDate) },
+                            { header: "DATE ADDED", muted: true, cell: (d) => formatDate(d.createdAt) },
+                            { header: "STATUS",     cell: statusBadge },
+                        ]}
+                        action={{ label: "View", mobileLabel: "View Details", onClick: handleViewDataset }}
+                        card={{
+                            eyebrow:  (_, n) => `#${n}`,
+                            title:    (d) => d.title,
+                            subtitle: typeBadge,
+                            badge:    statusBadge,
+                            metaCols: 2,
+                            meta: [
+                                { label: "Region",     render: () => "Region 7" },
+                                { label: "Start",      render: (d) => formatDate(d.startDate) },
+                                { label: "End",        render: (d) => formatDate(d.endDate) },
+                                { label: "Date Added", render: (d) => formatDate(d.createdAt) },
+                            ],
+                        }}
+                        footer={
+                            <div className={DS.paginationWrapper}>
+                                <span className={DS.paginationText}>
+                                    Showing {startIndex + 1}-{Math.min(startIndex + itemsPerPage, totalCount)} of {totalCount}
+                                </span>
+                                <div className="flex gap-2">
+                                    <button
+                                        onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+                                        disabled={currentPage === 1}
+                                        className={DS.paginationBtn}
+                                    >
+                                        <ChevronLeft className="w-5 h-5 text-[#8A1B1B]" />
+                                    </button>
+                                    <button
+                                        onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+                                        disabled={currentPage === totalPages || totalPages === 0}
+                                        className={DS.paginationBtn}
+                                    >
+                                        <ChevronRight className="w-5 h-5 text-[#8A1B1B]" />
+                                    </button>
+                                </div>
                             </div>
-                        </div>
-                    </div>
+                        }
+                    />
+                    
                 )}
             </div>
 
