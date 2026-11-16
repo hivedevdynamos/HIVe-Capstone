@@ -139,7 +139,7 @@ function Login() {
 
   return (
     <div className="min-h-screen bg-[#F0E1E1] px-6 py-10 font-['Poppins'] flex items-center justify-center">
-      <div className="relative w-full max-w-[400px] rounded-[32px] bg-white/30 px-10 pb-10 pt-14 shadow-[0_16px_40px_rgba(95,38,48,0.08)]">
+      <div className="relative w-full max-w-[400px] rounded-[32px] bg-white/30 px-6 sm:px-10 pb-10 pt-14 shadow-[0_16px_40px_rgba(95,38,48,0.08)]">
         <div className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 flex h-16 w-16 items-center justify-center rounded-full bg-[#f5efef] shadow-sm overflow-hidden">
           <img
             src={logo}
@@ -168,7 +168,7 @@ function Login() {
         </div>
 
         <h1 className="mb-6 text-center text-[22px] font-bold tracking-[-0.01em] text-[#8A1B1B]">
-          Welcome Back
+          Login
         </h1>
 
         <form className="space-y-5">

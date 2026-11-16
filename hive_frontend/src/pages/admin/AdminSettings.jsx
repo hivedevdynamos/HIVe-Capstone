@@ -264,10 +264,28 @@ function AdminSettings() {
 
   return (
     <div className="flex min-h-[calc(100vh-120px)] items-center justify-center px-3 py-4 sm:px-4 sm:py-6">
-      <div className="w-full max-w-[950px] rounded-[36px] border border-[#ead8d8] bg-white px-4 pb-8 pt-6 shadow-[0_16px_40px_rgba(95,38,48,0.08)] sm:px-8 sm:pb-12 sm:pt-10 lg:px-12 lg:pb-16 lg:pt-12">
+      <div className="w-full max-w-[900px] rounded-[32px] border border-[#ead8d8] bg-white px-4 pb-6 pt-6 shadow-[0_16px_40px_rgba(95,38,48,0.08)] sm:px-8 sm:pb-8 sm:pt-8 lg:px-10 lg:pb-10 lg:pt-10">
         <div className="px-1 py-2 sm:px-2 sm:py-4 lg:px-6 lg:py-6">
           <div className="text-center">
-            <h1 className="mb-3 text-[24px] font-bold tracking-[-0.01em] text-[#8A1B1B]">
+            <div className="mb-3 flex justify-center">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#8A1B1B]/15 bg-[#8A1B1B]/10 px-3 py-1 text-xs font-semibold tracking-wide text-[#8A1B1B]">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 3l8 3v6c0 4.5-3.2 8.2-8 9-4.8-.8-8-4.5-8-9V6l8-3z" />
+                  <path d="M9 12l2 2 4-4" />
+                </svg>
+                Admin Settings
+              </span>
+            </div>
+            <h1 className="mb-2 text-[22px] font-bold tracking-[-0.01em] text-[#8A1B1B]">
               Admin Account
             </h1>
           </div>
@@ -343,14 +361,17 @@ function AdminSettings() {
 
             <div className="grid gap-3 sm:grid-cols-2 sm:gap-x-4 sm:gap-y-4 md:grid-cols-2 md:gap-x-6 md:gap-y-4">
               <div className="space-y-1.5">
-                <label className="mb-2 block text-sm font-medium text-[#8A1B1B]">
+                <label
+ htmlFor="settings-first-name"
+ className="mb-2 block text-sm font-medium text-[#8A1B1B]">
                   First name
                 </label>
                 <div className="flex min-h-11 items-center rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 text-[#6a4a4e]">
                   {isEditing ? (
                     <input
                       type="text"
-                      value={firstName}
+                      id="settings-first-name"
+ value={firstName}
                       onChange={(event) => setFirstName(event.target.value)}
                       placeholder="Enter your first name"
                       className="w-full bg-transparent text-sm text-[#6a4a4e] outline-none placeholder:text-[#c6b9bb]"
@@ -364,14 +385,17 @@ function AdminSettings() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="mb-2 block text-sm font-medium text-[#8A1B1B]">
+                <label
+ htmlFor="settings-middle-name"
+ className="mb-2 block text-sm font-medium text-[#8A1B1B]">
                   Middle name
                 </label>
                 <div className="flex min-h-11 items-center rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 text-[#6a4a4e]">
                   {isEditing ? (
                     <input
                       type="text"
-                      value={middleName}
+                      id="settings-middle-name"
+ value={middleName}
                       onChange={(event) => setMiddleName(event.target.value)}
                       placeholder="Enter your middle name"
                       className="w-full bg-transparent text-sm text-[#6a4a4e] outline-none placeholder:text-[#c6b9bb]"
@@ -385,14 +409,17 @@ function AdminSettings() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="mb-2 block text-sm font-medium text-[#8A1B1B]">
+                <label
+ htmlFor="settings-last-name"
+ className="mb-2 block text-sm font-medium text-[#8A1B1B]">
                   Last name
                 </label>
                 <div className="flex min-h-11 items-center rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 text-[#6a4a4e]">
                   {isEditing ? (
                     <input
                       type="text"
-                      value={lastName}
+                      id="settings-last-name"
+ value={lastName}
                       onChange={(event) => setLastName(event.target.value)}
                       placeholder="Enter your last name"
                       className="w-full bg-transparent text-sm text-[#6a4a4e] outline-none placeholder:text-[#c6b9bb]"
@@ -406,14 +433,17 @@ function AdminSettings() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="mb-2 block text-sm font-medium text-[#8A1B1B]">
+                <label
+ htmlFor="settings-dob"
+ className="mb-2 block text-sm font-medium text-[#8A1B1B]">
                   Date of birth
                 </label>
                 <div className="flex min-h-11 items-center rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 text-[#6a4a4e]">
                   {isEditing ? (
                     <input
                       type="date"
-                      value={dob}
+                      id="settings-dob"
+ value={dob}
                       onChange={(event) => setDob(event.target.value)}
                       className="w-full bg-transparent text-sm text-[#6a4a4e] outline-none"
                     />
@@ -437,14 +467,17 @@ function AdminSettings() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="mb-2 block text-sm font-medium text-[#8A1B1B]">
+                <label
+ htmlFor="settings-phone"
+ className="mb-2 block text-sm font-medium text-[#8A1B1B]">
                   Contact number
                 </label>
                 <div className="flex min-h-11 items-center rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 text-[#6a4a4e]">
                   {isEditing ? (
                     <input
                       type="text"
-                      value={phone}
+                      id="settings-phone"
+ value={phone}
                       onChange={(event) => setPhone(event.target.value)}
                       placeholder="Enter your contact number"
                       className="w-full bg-transparent text-sm text-[#6a4a4e] outline-none placeholder:text-[#c6b9bb]"
@@ -458,13 +491,16 @@ function AdminSettings() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="mb-2 block text-sm font-medium text-[#8A1B1B]">
+                <label
+ htmlFor="settings-sex"
+ className="mb-2 block text-sm font-medium text-[#8A1B1B]">
                   Sex
                 </label>
                 <div className="flex min-h-11 items-center rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 text-[#6a4a4e]">
                   {isEditing ? (
                     <select
-                      value={sex}
+                      id="settings-sex"
+ value={sex}
                       onChange={(event) => setSex(event.target.value)}
                       className="w-full bg-transparent text-sm text-[#6a4a4e] outline-none"
                     >
@@ -481,16 +517,19 @@ function AdminSettings() {
                 </div>
               </div>
 
-              <div className="md:col-span-2">
+              <div className="sm:col-span-2">
                 <div className="space-y-1.5">
-                  <label className="mb-2 block text-sm font-medium text-[#8A1B1B]">
+                  <label
+ htmlFor="settings-address"
+ className="mb-2 block text-sm font-medium text-[#8A1B1B]">
                     Address
                   </label>
                   <div className="flex min-h-11 items-center rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 text-[#6a4a4e]">
                     {isEditing ? (
                       <input
                         type="text"
-                        value={address}
+                        id="settings-address"
+ value={address}
                         onChange={(event) => setAddress(event.target.value)}
                         placeholder="Enter your address"
                         className="w-full bg-transparent text-sm text-[#6a4a4e] outline-none placeholder:text-[#c6b9bb]"
@@ -506,15 +545,18 @@ function AdminSettings() {
 
               {isEditing && (
                 <>
-                  <div className="md:col-span-2">
+                  <div className="sm:col-span-2">
                     <div className="space-y-1.5">
-                      <label className="mb-2 block text-sm font-medium text-[#8A1B1B]">
+                      <label
+ htmlFor="settings-password"
+ className="mb-2 block text-sm font-medium text-[#8A1B1B]">
                         Password
                       </label>
                       <div className="flex h-11 items-center gap-3 rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 text-[#6a4a4e]">
                         <input
                           type={showPassword ? "text" : "password"}
-                          value={password}
+                          id="settings-password"
+ value={password}
                           onChange={(event) => setPassword(event.target.value)}
                           placeholder="Leave empty to keep current password"
                           className="min-w-0 flex-1 bg-transparent text-sm text-[#6a4a4e] outline-none placeholder:text-[#c6b9bb]"
@@ -558,15 +600,18 @@ function AdminSettings() {
                     </div>
                   </div>
 
-                  <div className="md:col-span-2">
+                  <div className="sm:col-span-2">
                     <div className="space-y-1.5">
-                      <label className="mb-2 block text-sm font-medium text-[#8A1B1B]">
+                      <label
+ htmlFor="settings-confirm-password"
+ className="mb-2 block text-sm font-medium text-[#8A1B1B]">
                         Confirm password
                       </label>
                       <div className="flex h-11 items-center gap-3 rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 text-[#6a4a4e]">
                         <input
                           type={showConfirm ? "text" : "password"}
-                          value={confirmPassword}
+                          id="settings-confirm-password"
+ value={confirmPassword}
                           onChange={(event) =>
                             setConfirmPassword(event.target.value)
                           }
@@ -641,7 +686,7 @@ function AdminSettings() {
               <button
                 type="button"
                 onClick={handleEditToggle}
-                className="h-12 w-full rounded-md bg-[#8A1B1B] px-6 text-[15px] font-bold text-white transition hover:bg-[#771717] sm:w-auto"
+                className="h-11 w-full rounded-md bg-[#8A1B1B] px-6 text-[15px] font-bold text-white transition hover:bg-[#771717] sm:w-auto"
               >
                 Edit profile
               </button>
@@ -650,7 +695,7 @@ function AdminSettings() {
                 <button
                   type="button"
                   onClick={handleCancelEdit}
-                  className="h-12 w-full rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-6 text-[15px] font-bold text-[#6a4a4e] transition hover:bg-[#f7f4f4] sm:w-auto"
+                  className="h-11 w-full rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-6 text-[15px] font-bold text-[#6a4a4e] transition hover:bg-[#f7f4f4] sm:w-auto"
                 >
                   Cancel
                 </button>
@@ -658,7 +703,7 @@ function AdminSettings() {
                   type="button"
                   onClick={handleSave}
                   disabled={updateMutation.isPending}
-                  className="h-12 w-full rounded-md bg-[#8A1B1B] px-6 text-[15px] font-bold text-white transition hover:bg-[#771717] disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
+                  className="h-11 w-full rounded-md bg-[#8A1B1B] px-6 text-[15px] font-bold text-white transition hover:bg-[#771717] disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
                 >
                   {updateMutation.isPending ? "Saving..." : "Save changes"}
                 </button>

@@ -5,6 +5,7 @@ import axios from "axios";
 import { useMutation } from "@tanstack/react-query";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import user from "../../assets/user.png";
+import logo from "../../assets/hive_logo_circle_plain.png";
 
 function AdminSignup() {
   const navigate = useNavigate();
@@ -192,9 +193,17 @@ function AdminSignup() {
 
   return (
     <div className="min-h-screen bg-[#F0E1E1] px-6 py-10 font-['Poppins'] flex items-center justify-center">
-      <div className="relative w-full max-w-[820px] rounded-[36px] bg-white/30 px-8 sm:px-12 pb-10 pt-20 shadow-[0_16px_40px_rgba(95,38,48,0.08)]">
-        <div className="mb-8 flex flex-col items-center gap-4">
-          <div className="relative h-28 w-28 rounded-full bg-[#f3d3d3] overflow-hidden border border-[#efe6e7]">
+      <div className="relative w-full max-w-[720px] rounded-[32px] bg-white/30 px-5 sm:px-10 pb-8 pt-14 shadow-[0_16px_40px_rgba(95,38,48,0.08)]">
+        <div className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 flex h-16 w-16 items-center justify-center rounded-full bg-[#f5efef] shadow-sm overflow-hidden">
+          <img
+            src={logo}
+            alt="HIVe logo"
+            className="h-full w-full object-cover scale-100"
+          />
+        </div>
+
+        <div className="mb-3 flex flex-col items-center gap-3">
+          <div className="relative h-24 w-24 rounded-full bg-[#f3d3d3] overflow-hidden border border-[#efe6e7]">
             {profilePicturePreview ? (
               <img
                 src={profilePicturePreview}
@@ -243,7 +252,26 @@ function AdminSignup() {
           Add profile image
         </label>
 
-        <h1 className="mb-7 text-center text-[24px] font-bold tracking-[-0.01em] text-[#8A1B1B]">
+        <div className="mb-3 mt-4 flex justify-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#8A1B1B]/15 bg-[#8A1B1B]/10 px-3 py-1 text-xs font-semibold tracking-wide text-[#8A1B1B]">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 3l8 3v6c0 4.5-3.2 8.2-8 9-4.8-.8-8-4.5-8-9V6l8-3z" />
+              <path d="M9 12l2 2 4-4" />
+            </svg>
+            Admin Sign-up
+          </span>
+        </div>
+
+        <h1 className="mb-6 text-center text-[22px] font-bold tracking-[-0.01em] text-[#8A1B1B]">
           Register Admin Account
         </h1>
 
@@ -456,7 +484,7 @@ function AdminSignup() {
                   setPassword(e.target.value);
                   setError("");
                 }}
-                className="h-12 w-full rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 pr-12 text-sm text-[#6a4a4e] placeholder:text-[#c6b9bb] focus:outline-none focus:ring-2 focus:ring-[#8A1B1B]/30"
+                className="h-11 w-full rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 pr-12 text-sm text-[#6a4a4e] placeholder:text-[#c6b9bb] focus:outline-none focus:ring-2 focus:ring-[#8A1B1B]/30"
               />
               <button
                 type="button"
@@ -511,7 +539,7 @@ function AdminSignup() {
                   setConfirmPassword(e.target.value);
                   setError("");
                 }}
-                className="h-12 w-full rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 pr-12 text-sm text-[#6a4a4e] placeholder:text-[#c6b9bb] focus:outline-none focus:ring-2 focus:ring-[#8A1B1B]/30"
+                className="h-11 w-full rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 pr-12 text-sm text-[#6a4a4e] placeholder:text-[#c6b9bb] focus:outline-none focus:ring-2 focus:ring-[#8A1B1B]/30"
               />
               <button
                 type="button"
@@ -567,20 +595,22 @@ function AdminSignup() {
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            onClick={handleSubmit}
-            className="mt-1 h-12 w-full rounded-md bg-[#8A1B1B] text-[18px] font-bold leading-none text-white transition hover:bg-[#771717]"
-          >
-            {loading ? "Registering..." : "Register"}
-          </button>
+          {!successMessage && (
+            <button
+              type="submit"
+              disabled={loading}
+              onClick={handleSubmit}
+              className="mt-1 h-11 w-full rounded-md bg-[#8A1B1B] text-base font-bold leading-none text-white transition hover:bg-[#771717] disabled:opacity-50"
+            >
+              {loading ? "Registering..." : "Register"}
+            </button>
+          )}
           {successMessage && (
-            <div className="mt-3">
+            <div>
               <button
                 type="button"
                 onClick={() => navigate("/admin")}
-                className="mt-1 h-12 w-full rounded-md bg-[#8A1B1B] text-[18px] font-bold leading-none text-white transition hover:bg-[#771717]"
+                className="mt-1 h-11 w-full rounded-md bg-[#8A1B1B] text-base font-bold leading-none text-white transition hover:bg-[#771717]"
               >
                 Go to Login
               </button>
