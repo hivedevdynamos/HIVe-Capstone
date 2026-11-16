@@ -43,9 +43,9 @@ function AdminNavbar({ onOpenSidebar, isSidebarOpen = false }) {
 						aria-label="Open sidebar"
 						aria-controls="admin-sidebar"
 						aria-expanded={isSidebarOpen}
-						className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-tint text-brand shadow-sm ring-1 ring-brand/10 transition hover:bg-tint-hover active:scale-95 lg:hidden ${FOCUS}`}
+						className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-brand transition hover:bg-tint active:scale-95 lg:hidden ${FOCUS}`}
 					>
-						<Menu className="h-[18px] w-[18px]" strokeWidth={2.25} aria-hidden="true" />
+						<Menu className="h-[17px] w-[17px]" strokeWidth={2.25} aria-hidden="true" />
 					</button>
 
 					<div className="min-w-0">
