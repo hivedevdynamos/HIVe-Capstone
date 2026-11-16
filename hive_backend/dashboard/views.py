@@ -1,5 +1,6 @@
 
 from datetime import date, datetime
+from django.utils import timezone
 import calendar
 
 from django.utils.timezone import make_aware
@@ -13,7 +14,7 @@ from admin_account.views import IsAdminUser
 from auth_system.models import UserProfile, Clinic
 from doh_data.models import CasesProvince, CasesAgeGroup
 from risk_pipeline.models import Session
-from submission.models import DataRequest, Feedback
+from submission.models import DataRequest, Feedback, AccountAppeal
 from public_hive.models import (
     ClinicAppointment,
     CommunityPost,
@@ -21,10 +22,11 @@ from public_hive.models import (
 )
 
 
-def get_month_range(year, month):
-    start = make_aware(datetime(year, month, 1))
+def get_month_range(year, month, through_day=None):
     last_day = calendar.monthrange(year, month)[1]
-    end = make_aware(datetime(year, month, last_day, 23, 59, 59))
+    end_day = min(through_day or last_day, last_day)
+    start = make_aware(datetime(year, month, 1))
+    end = make_aware(datetime(year, month, end_day, 23, 59, 59))
     return start, end
 
 
@@ -60,7 +62,7 @@ def get_dashboard_stats(request):
     and aggregated clinic appointment overview.
     """
     try:
-        today = date.today()
+        today = timezone.localdate()
         curr_year, curr_month = today.year, today.month
 
         if curr_month == 1:
@@ -68,8 +70,8 @@ def get_dashboard_stats(request):
         else:
             prev_year, prev_month = curr_year, curr_month - 1
 
-        curr_start, curr_end = get_month_range(curr_year, curr_month)
-        prev_start, prev_end = get_month_range(prev_year, prev_month)
+        curr_start, curr_end = get_month_range(curr_year, curr_month, today.day)
+        prev_start, prev_end = get_month_range(prev_year, prev_month, today.day)
 
         # =====================================================
         # STAT CARDS
@@ -103,12 +105,15 @@ def get_dashboard_stats(request):
         curr_community = UserProfile.objects.filter(
             user_id__groups__id=2,
             user_status='active',
+            user_id__date_joined__gte=curr_start,
+            user_id__date_joined__lte=curr_end,
         ).count()
 
         prev_community = UserProfile.objects.filter(
             user_id__groups__id=2,
             user_status='active',
-            user_id__date_joined__lt=curr_start,
+            user_id__date_joined__gte=prev_start,
+            user_id__date_joined__lte=prev_end,
         ).count()
 
         # =====================================================
@@ -118,7 +123,7 @@ def get_dashboard_stats(request):
         curr_sessions = Session.objects.filter(
             sess_started_at__gte=curr_start,
             sess_started_at__lte=curr_end,
-            sess_is_synthetic=True,
+            sess_is_synthetic=False,
         ).count()
 
         prev_sessions = Session.objects.filter(

@@ -14,15 +14,15 @@ import { CalendarDays } from "lucide-react";
 
 // ── Trend Indicator ────────────────────────────────────────────────────────
 
-function TrendBadge({ percentChange }) {
+function TrendBadge({ percentChange, label = "vs same period last month" }) {
     if (percentChange === null || percentChange === undefined) {
         return <span className="text-xs text-[#bbb]">No previous data</span>;
     }
     if (percentChange === 0) {
         return (
             <span className="flex items-center gap-1 text-xs text-[#888]">
-                <Minus className="w-3 h-3" />
-                0% vs last month
+                <Minus className="w-3 h-3 flex-shrink-0" />
+                0% {label}
             </span>
         );
     }
@@ -31,17 +31,17 @@ function TrendBadge({ percentChange }) {
         <span className={`flex items-center gap-1 text-xs font-semibold
             ${isUp ? "text-[#317C40]" : "text-[#8A1B1B]"}`}>
             {isUp
-                ? <TrendingUp className="w-3 h-3" />
-                : <TrendingDown className="w-3 h-3" />
+                ? <TrendingUp className="w-3 h-3 flex-shrink-0" />
+                : <TrendingDown className="w-3 h-3 flex-shrink-0" />
             }
-            {Math.abs(percentChange)}% vs last month
+            {Math.abs(percentChange)}% {label}
         </span>
     );
 }
 
 // ── Stat Card ──────────────────────────────────────────────────────────────
 
-function StatCard({ label, value, percentChange, icon: Icon, iconBg, iconColor, pending = false }) {
+function StatCard({ label, value, percentChange, trendLabel, icon: Icon, iconBg, iconColor, pending = false }) {
     return (
         <div className="bg-white rounded-2xl border border-[#ead8d8] shadow-sm px-5 py-5 flex flex-col gap-3">
             <div className="flex items-start justify-between">
@@ -57,28 +57,37 @@ function StatCard({ label, value, percentChange, icon: Icon, iconBg, iconColor, 
             </p>
             {pending
                 ? <span className="text-xs text-[#bbb]">Data pending integration</span>
-                : <TrendBadge percentChange={percentChange} />
+                : <TrendBadge percentChange={percentChange} label={trendLabel} />
             }
         </div>
     );
 }
 
-// ── Engagement Item ────────────────────────────────────────────────────────
+// ── Engagement Item (compact tile) ─────────────────────────────────────────
 
-function EngagementItem({ label, value, percentChange, icon: Icon, iconBg, iconColor, pending = false }) {
+function EngagementItem({
+    label, value, percentChange, icon: Icon, iconBg, iconColor,
+    pending = false, wide = false,
+}) {
     return (
-        <div className="flex flex-col items-center gap-2 text-center">
-            <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${iconBg}`}>
-                <Icon className={`w-6 h-6 ${iconColor}`} />
+        <div
+            className={`flex items-center gap-3 rounded-xl border border-[#ede9fe] bg-[#faf8ff] p-3
+                ${wide ? "sm:col-span-2" : ""}`}
+        >
+            <div className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 ${iconBg}`}>
+                <Icon className={`w-5 h-5 ${iconColor}`} />
             </div>
-            <p className="text-xs text-[#666] font-medium leading-tight">{label}</p>
-            <p className={`text-lg font-extrabold ${pending ? "text-[#ccc]" : "text-[#333]"}`}>
-                {pending ? "—" : (value?.toLocaleString() ?? "0")}
-            </p>
-            {pending
-                ? <span className="text-xs text-[#bbb]">—</span>
-                : <TrendBadge percentChange={percentChange} />
-            }
+
+            <div className="min-w-0">
+                <p className="text-xs text-[#666] font-medium leading-tight">{label}</p>
+                <p className={`text-xl font-extrabold leading-tight ${pending ? "text-[#ccc]" : "text-[#333]"}`}>
+                    {pending ? "—" : (value?.toLocaleString() ?? "0")}
+                </p>
+                {pending
+                    ? <span className="text-xs text-[#bbb]">—</span>
+                    : <TrendBadge percentChange={percentChange} />
+                }
+            </div>
         </div>
     );
 }
@@ -105,9 +114,9 @@ function AdminDashboard() {
         retry: 1,
     });
 
-    const stats    = statsRes?.data || null;
-    const cards    = stats?.stat_cards || {};
-    const engagement = stats?.engagement || {};
+    const stats        = statsRes?.data || null;
+    const cards        = stats?.stat_cards || {};
+    const engagement   = stats?.engagement || {};
     const appointments = stats?.appointments || {};
 
     // ── Sub-views ──────────────────────────────────────────────────────────
@@ -170,6 +179,7 @@ function AdminDashboard() {
                         iconColor="text-[#0284c7]"
                         value={cards.total_active_clinics?.current}
                         percentChange={cards.total_active_clinics?.percent_change}
+                        trendLabel="vs start of month"
                         pending={statsLoading || !stats}
                     />
                     <StatCard
@@ -179,6 +189,7 @@ function AdminDashboard() {
                         iconColor="text-[#d97706]"
                         value={cards.total_doh_datasets?.current}
                         percentChange={cards.total_doh_datasets?.percent_change}
+                        trendLabel="vs start of month"
                         pending={statsLoading || !stats}
                     />
                     <StatCard
@@ -192,149 +203,151 @@ function AdminDashboard() {
                     />
                 </div>
 
-                {/* Middle Row */}
+                {/* Middle Row — items-start stops the shorter card from stretching */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
                     {/* Appointments Overview */}
-                    <div className="bg-white rounded-2xl border border-[#ead8d8] shadow-sm px-5 py-6">
-                        <div className="flex items-center justify-between mb-5">
-                            <h3 className="font-bold text-[#333]">
-                                Appointments Overview
-                            </h3>
+                    <div className="relative">
+                        <div className="bg-white rounded-2xl border border-[#ead8d8] shadow-sm flex flex-col max-h-[600px] lg:max-h-none lg:absolute lg:inset-0">
 
-                            <span className="text-xs bg-[#e8f5e9] text-[#2e7d32] px-3 py-1 rounded-full font-semibold">
-                                Live Data
-                            </span>
-                        </div>
-
-                        {statsLoading ? (
-                            <div className="flex items-center justify-center py-10">
-                                <p className="text-sm text-gray-400">
-                                    Loading appointment statistics...
-                                </p>
+                            {/* Pinned header */}
+                            <div className="flex items-center justify-between px-5 pt-6 pb-4 flex-shrink-0">
+                                <h3 className="font-bold text-[#333]">Appointments Overview</h3>
+                                <span className="text-xs bg-[#e8f5e9] text-[#2e7d32] px-3 py-1 rounded-full font-semibold">
+                                        Live Data
+                                </span>
                             </div>
-                        ) : !stats ? (
-                            <div className="text-center py-10">
-                                <p className="text-sm text-red-500">
-                                    Unable to load appointment statistics.
-                                </p>
-                            </div>
-                        ) : (
-                            <div className="space-y-5">
-
-                                {/* Total Appointments */}
-                                <div className="rounded-xl bg-[#fff7ed] border border-[#fed7aa] p-4">
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <p className="text-sm text-[#9a3412] font-medium">
-                                                Total Appointments
-                                            </p>
-                                            <p className="text-3xl font-bold text-[#9a3412] mt-1">
-                                                {appointments.total ?? 0}
-                                            </p>
-                                        </div>
-
-                                        <div className="w-12 h-12 rounded-xl bg-white flex items-center justify-center">
-                                            <CalendarDays className="w-6 h-6 text-[#ea580c]" />
-                                        </div>
-                                    </div>
-
-                                    <p className="text-xs text-[#9a3412] mt-2">
-                                        {appointments.this_month ?? 0} created this month
-                                    </p>
-                                </div>
-
-                                {/* Appointment Status */}
-                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                    <div className="rounded-xl bg-blue-50 p-3">
-                                        <p className="text-xs text-blue-600 font-medium">
-                                            Scheduled
-                                        </p>
-                                        <p className="text-2xl font-bold text-blue-700 mt-1">
-                                            {appointments.scheduled ?? 0}
+                            <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-6">
+                                {statsLoading ? (
+                                    <div className="flex items-center justify-center py-10">
+                                        <p className="text-sm text-gray-400">
+                                            Loading appointment statistics...
                                         </p>
                                     </div>
-
-                                    <div className="rounded-xl bg-green-50 p-3">
-                                        <p className="text-xs text-green-600 font-medium">
-                                            Completed
-                                        </p>
-                                        <p className="text-2xl font-bold text-green-700 mt-1">
-                                            {appointments.completed ?? 0}
+                                ) : !stats ? (
+                                    <div className="text-center py-10">
+                                        <p className="text-sm text-red-500">
+                                            Unable to load appointment statistics.
                                         </p>
                                     </div>
+                                ) : (
+                                    <div className="space-y-5">
 
-                                    <div className="rounded-xl bg-red-50 p-3">
-                                        <p className="text-xs text-red-600 font-medium">
-                                            Cancelled
-                                        </p>
-                                        <p className="text-2xl font-bold text-red-700 mt-1">
-                                            {appointments.cancelled ?? 0}
-                                        </p>
-                                    </div>
-
-                                    <div className="rounded-xl bg-amber-50 p-3">
-                                        <p className="text-xs text-amber-600 font-medium">
-                                            No Show
-                                        </p>
-                                        <p className="text-2xl font-bold text-amber-700 mt-1">
-                                            {appointments.no_show ?? 0}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                {/* Clinic Breakdown */}
-                                <div>
-                                    <div className="flex items-center justify-between mb-3">
-                                        <h4 className="text-sm font-bold text-[#444]">
-                                            Appointments by Clinic
-                                        </h4>
-
-                                        <span className="text-xs text-gray-400">
-                                            {appointments.clinic_breakdown?.length ?? 0} groups
-                                        </span>
-                                    </div>
-
-                                    {appointments.clinic_breakdown?.length > 0 ? (
-                                        <div className="space-y-3 max-h-52 overflow-y-auto pr-1">
-                                            {appointments.clinic_breakdown.map((clinic, index) => (
-                                                <div
-                                                    key={clinic.clinic_id ?? `unassigned-${index}`}
-                                                    className="border border-gray-100 rounded-xl p-3"
-                                                >
-                                                    <div className="flex items-center justify-between gap-3 mb-2">
-                                                        <p className="text-sm font-semibold text-[#444]">
-                                                            {clinic.clinic_name}
-                                                        </p>
-
-                                                        <span className="text-sm font-bold text-[#9a3412]">
-                                                            {clinic.total}
-                                                        </span>
-                                                    </div>
-
-                                                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
-                                                        <span>Scheduled: {clinic.scheduled}</span>
-                                                        <span>Completed: {clinic.completed}</span>
-                                                        <span>Cancelled: {clinic.cancelled}</span>
-                                                        <span>No Show: {clinic.no_show}</span>
-                                                    </div>
+                                        {/* Total Appointments */}
+                                        <div className="rounded-xl bg-[#fff7ed] border border-[#fed7aa] p-4">
+                                            <div className="flex items-center justify-between">
+                                                <div>
+                                                    <p className="text-sm text-[#9a3412] font-medium">
+                                                        Total Appointments
+                                                    </p>
+                                                    <p className="text-3xl font-bold text-[#9a3412] mt-1">
+                                                        {appointments.total ?? 0}
+                                                    </p>
                                                 </div>
-                                            ))}
+
+                                                <div className="w-12 h-12 rounded-xl bg-white flex items-center justify-center">
+                                                    <CalendarDays className="w-6 h-6 text-[#ea580c]" />
+                                                </div>
+                                            </div>
+
+                                            <p className="text-xs text-[#9a3412] mt-2">
+                                                {appointments.this_month ?? 0} created this month
+                                            </p>
                                         </div>
-                                    ) : (
-                                        <p className="text-sm text-gray-400 text-center py-5">
-                                            No appointment records available yet.
-                                        </p>
-                                    )}
-                                </div>
+
+                                        {/* Appointment Status */}
+                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                            <div className="rounded-xl bg-blue-50 p-3">
+                                                <p className="text-xs text-blue-600 font-medium">
+                                                    Scheduled
+                                                </p>
+                                                <p className="text-2xl font-bold text-blue-700 mt-1">
+                                                    {appointments.scheduled ?? 0}
+                                                </p>
+                                            </div>
+
+                                            <div className="rounded-xl bg-green-50 p-3">
+                                                <p className="text-xs text-green-600 font-medium">
+                                                    Completed
+                                                </p>
+                                                <p className="text-2xl font-bold text-green-700 mt-1">
+                                                    {appointments.completed ?? 0}
+                                                </p>
+                                            </div>
+
+                                            <div className="rounded-xl bg-red-50 p-3">
+                                                <p className="text-xs text-red-600 font-medium">
+                                                    Cancelled
+                                                </p>
+                                                <p className="text-2xl font-bold text-red-700 mt-1">
+                                                    {appointments.cancelled ?? 0}
+                                                </p>
+                                            </div>
+
+                                            <div className="rounded-xl bg-amber-50 p-3">
+                                                <p className="text-xs text-amber-600 font-medium">
+                                                    No Show
+                                                </p>
+                                                <p className="text-2xl font-bold text-amber-700 mt-1">
+                                                    {appointments.no_show ?? 0}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        {/* Clinic Breakdown */}
+                                        <div>
+                                            <div className="flex items-center justify-between mb-3">
+                                                <h4 className="text-sm font-bold text-[#444]">
+                                                    Appointments by Clinic
+                                                </h4>
+
+                                                <span className="text-xs text-gray-400">
+                                                    {appointments.clinic_breakdown?.length ?? 0} groups
+                                                </span>
+                                            </div>
+
+                                            {appointments.clinic_breakdown?.length > 0 ? (
+                                                <div className="space-y-3 max-h-52 overflow-y-auto pr-1">
+                                                    {appointments.clinic_breakdown.map((clinic, index) => (
+                                                        <div
+                                                            key={clinic.clinic_id ?? `unassigned-${index}`}
+                                                            className="border border-gray-100 rounded-xl p-3"
+                                                        >
+                                                            <div className="flex items-center justify-between gap-3 mb-2">
+                                                                <p className="text-sm font-semibold text-[#444]">
+                                                                    {clinic.clinic_name}
+                                                                </p>
+
+                                                                <span className="text-sm font-bold text-[#9a3412]">
+                                                                    {clinic.total}
+                                                                </span>
+                                                            </div>
+
+                                                            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
+                                                                <span>Scheduled: {clinic.scheduled}</span>
+                                                                <span>Completed: {clinic.completed}</span>
+                                                                <span>Cancelled: {clinic.cancelled}</span>
+                                                                <span>No Show: {clinic.no_show}</span>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <p className="text-sm text-gray-400 text-center py-5">
+                                                    No appointment records available yet.
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
-                        )}
+                        </div>
                     </div>
 
                     {/* Engagement Overview */}
                     <div className="bg-white rounded-2xl border border-[#ead8d8] shadow-sm px-5 py-6">
                         <h3 className="font-bold text-[#333] mb-5">Engagement Overview</h3>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <EngagementItem
                                 label="Game Sessions"
                                 icon={Gamepad2}
@@ -379,6 +392,7 @@ function AdminDashboard() {
                                 value={engagement.data_request_count?.current}
                                 percentChange={engagement.data_request_count?.percent_change}
                                 pending={statsLoading || !stats}
+                                wide
                             />
                         </div>
                     </div>
