@@ -97,6 +97,36 @@ function InfoBlock({ label, children }) {
     );
 }
 
+function ProofPreview({ url }) {
+    const [failed, setFailed] = useState(false);
+    const path = url.split("?")[0].toLowerCase();
+    const isPdf = path.endsWith(".pdf");
+    const isImage = /\.(jpg|jpeg|png|gif|webp)$/.test(path);
+
+    if (failed || (!isPdf && !isImage)) {
+        return (
+            <p className="text-xs text-ink-muted">
+                A preview isn't available for this file. Use "Open in new tab" to view it.
+            </p>
+        );
+    }
+
+    return (
+        <div className="rounded-lg border border-line bg-[#faf6f6] p-2 flex justify-center">
+            {isPdf ? (
+                <embed src={url} type="application/pdf" className="w-full h-[45vh] sm:h-[420px] rounded" />
+            ) : (
+                <img
+                    src={url}
+                    alt="Attached proof"
+                    onError={() => setFailed(true)}
+                    className="max-w-full max-h-[45vh] sm:max-h-[420px] rounded object-contain"
+                />
+            )}
+        </div>
+    );
+}
+
 function ClinicChangeModal({
     isOpen,
     onClose,
@@ -144,7 +174,7 @@ function ClinicChangeModal({
         >
             <div
                 onClick={(e) => e.stopPropagation()}
-                className="bg-white w-full sm:max-w-lg max-h-[92dvh] sm:max-h-[90vh] flex flex-col
+                className="bg-white w-full sm:max-w-2xl max-h-[92dvh] sm:max-h-[90vh] flex flex-col
                     rounded-2xl shadow-2xl overflow-hidden"
             >
                 {/* Header (fixed) */}
@@ -231,30 +261,36 @@ function ClinicChangeModal({
                     )}
 
                     {update.proof_name && (
-                        <div className="flex items-start gap-3 rounded-xl border border-[#dae8dd] bg-[#e8f3eb]/50 p-4">
-                            <FileText className="w-5 h-5 text-[#2d5016] shrink-0 mt-0.5" />
-                            <div className="min-w-0">
-                                <p className="text-[11px] font-bold text-[#2d5016] uppercase tracking-widest">
-                                    Attached Proof
-                                </p>
-                                <p className="text-sm font-semibold text-ink truncate mt-0.5">{update.proof_name}</p>
-                                {update.proof_created_at && (
-                                    <p className="text-xs text-ink-muted mt-0.5">
-                                        Uploaded {formatDate(update.proof_created_at)}
+                        <div className="rounded-xl border border-[#dae8dd] bg-[#e8f3eb]/50 p-4 space-y-3">
+                            <div className="flex items-start gap-3">
+                                <FileText className="w-5 h-5 text-[#2d5016] shrink-0 mt-0.5" />
+                                <div className="min-w-0">
+                                    <p className="text-[11px] font-bold text-[#2d5016] uppercase tracking-widest">
+                                        Attached Proof
                                     </p>
-                                )}
-                                {proofHref && (
+                                    <p className="text-sm font-semibold text-ink truncate mt-0.5">{update.proof_name}</p>
+                                    {update.proof_created_at && (
+                                        <p className="text-xs text-ink-muted mt-0.5">
+                                            Uploaded {formatDate(update.proof_created_at)}
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+
+                            {proofHref && (
+                                <>
+                                    <ProofPreview key={proofHref} url={proofHref} />
                                     <a
                                         href={proofHref}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="text-xs font-semibold text-[#2d5016] hover:underline
-                                            underline-offset-4 mt-1 inline-block"
+                                            underline-offset-4 inline-block"
                                     >
-                                        View document ↗
+                                        Open in new tab ↗
                                     </a>
-                                )}
-                            </div>
+                                </>
+                            )}
                         </div>
                     )}
 
