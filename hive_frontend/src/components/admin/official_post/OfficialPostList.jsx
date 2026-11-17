@@ -425,8 +425,6 @@ function OfficialPostList() {
         <div className={DS.pageWrapper}>
             <div className={DS.innerWrapper}>
 
-                <Breadcrumb crumbs={[{ label: "Official Posts" }]} />
-
                 {actionError && (
                     <div className="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                         <span>{actionError}</span>
