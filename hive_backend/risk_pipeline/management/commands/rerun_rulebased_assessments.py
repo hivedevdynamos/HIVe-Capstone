@@ -128,7 +128,8 @@ class Command(BaseCommand):
                     assessment.assess_high_prob        = high_prob
                     assessment.assess_final_risk_level = new_risk_level
                     assessment.assess_feedback         = feedback
-                    assessment.assess_completed_at     = timezone.now()
+                    # assess_completed_at is intentionally NOT updated: reports are built from the
+                    # completion date, so a rerun must not move an assessment into another period.
                     assessment.assess_is_rulebased     = False
                     assessment.ml_model                = ml_model
                     assessment.save()
@@ -163,7 +164,7 @@ class Command(BaseCommand):
             self.stdout.write(f'  Still pending   : {remaining}')
             if remaining == 0:
                 self.stdout.write(self.style.SUCCESS(
-                    '\n  ✓ All rule-based assessments have been rerun. '
+                    '\n  All rule-based assessments have been rerun. '
                     'Safe to generate reports.'
                 ))
 
