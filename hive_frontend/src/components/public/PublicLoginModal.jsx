@@ -109,17 +109,7 @@ function PublicLoginModal({
     sessionStorage.removeItem("googleOAuthPopup");
     setGoogleLoading(false);
   };
-
-  // Lets the user manually reset if they closed the Google window
-  const handleCancelGoogle = () => {
-    try {
-      googlePopupRef.current?.close();
-    } catch {
-      // ignore: the popup may be cross-origin
-    }
-    stopGoogleLoading();
-  };
-
+  
   // GOOGLE OAUTH MESSAGE LISTENER
   useEffect(() => {
     const handleGoogleOAuthMessage = (event, fromPopupWindow = true) => {
