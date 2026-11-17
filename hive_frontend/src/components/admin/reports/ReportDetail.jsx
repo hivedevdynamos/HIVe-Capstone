@@ -5,6 +5,7 @@ import { DS, formatDate } from "../../../styles/adminDesignSystem";
 import analyticsService from "../../../services/admin/analyticsReportsService";
 import dohDataService from "../../../services/admin/dohDataService";
 import DOHDataView from "../doh_data/DOHDataView.jsx";
+import ReportPdfPreviewModal from "./ReportPdfPreviewModal";
 import {
     buildAggDistData,
     buildAgeGroupData,
@@ -488,6 +489,7 @@ function ThreadSection({ agg, insightJson, editedJson, insightDate, reportId, on
 
 function ReportDetail({ reportId, onBack }) {
     const [exporting, setExporting] = useState(false);
+    const [showPreview, setShowPreview] = useState(false);
     const queryClient = useQueryClient();
 
     const { data: response, isLoading, isError } = useQuery({
@@ -509,6 +511,7 @@ function ReportDetail({ reportId, onBack }) {
         try {
             setExporting(true);
             await analyticsService.exportReportPdf(reportId);
+            setShowPreview(false);
         } catch (err) {
             console.error("PDF export failed:", err);
         } finally {
@@ -572,12 +575,11 @@ function ReportDetail({ reportId, onBack }) {
                             <ArrowLeft className="w-4 h-4" /> Back
                         </button>
                         <button
-                            onClick={handleExport}
-                            disabled={exporting}
+                            onClick={() => setShowPreview(true)}
                             className={`${DS.btnPrimary} flex-1 sm:flex-none justify-center h-10`}
                         >
                             <Download className="w-4 h-4" />
-                            {exporting ? "Exporting..." : "Export PDF"}
+                            Export PDF
                         </button>
                     </div>
                 </div>
@@ -683,6 +685,14 @@ function ReportDetail({ reportId, onBack }) {
                 </div>
             </div>
 
+
+            <ReportPdfPreviewModal
+                isOpen={showPreview}
+                reportId={reportId}
+                onClose={() => setShowPreview(false)}
+                onDownload={handleExport}
+                downloading={exporting}
+            />
         </div>
     );
 }

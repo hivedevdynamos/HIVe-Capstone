@@ -820,6 +820,11 @@ def export_report_pdf(request, report_id):
 
     Path Parameters:
         - report_id: ID of the report to export
+
+    Query Parameters:
+        - preview: "1" returns the PDF inline for an on-screen preview.
+                    Previews are NOT logged and do not notify admins; only the
+                    real download (no preview param) is recorded as an export.
     """
     try:
         try:
@@ -846,6 +851,13 @@ def export_report_pdf(request, report_id):
                 {'error': 'PDF generation failed.'},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
+
+        # Preview: show inline, skip the export log + notification
+        if request.query_params.get('preview') == '1':
+            pdf_response['Content-Disposition'] = pdf_response['Content-Disposition'].replace(
+                'attachment', 'inline', 1
+            )
+            return pdf_response
 
         try:
             log_activity_and_notify(

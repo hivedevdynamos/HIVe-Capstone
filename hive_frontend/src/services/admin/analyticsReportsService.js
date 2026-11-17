@@ -150,6 +150,27 @@ const analyticsReportsService = {
         }
     },
 
+    // Fetches the PDF for an on-screen preview. Returns a Blob and does not
+    // trigger a download. The backend skips the export log for ?preview=1.
+    previewReportPdf: async (reportId) => {
+        try {
+            const response = await axiosClient.get(
+                `${API_ENDPOINTS.REPORT_EXPORT_PDF(reportId)}?preview=1`,
+                { responseType: "blob", timeout: 120000 }
+            );
+            return new Blob([response.data], { type: "application/pdf" });
+        } catch (error) {
+            if (error.response?.data instanceof Blob) {
+                try {
+                    error.response.data = JSON.parse(await error.response.data.text());
+                } catch { /* not JSON, keep the blob */ }
+            }
+            const errorMsg = error.response?.data?.error || error.message;
+            console.error(`Error previewing report PDF ${reportId}:`, errorMsg);
+            throw error;
+        }
+    },
+
     exportReportPdf: async (reportId) => {
         try {
             const response = await axiosClient.get(
