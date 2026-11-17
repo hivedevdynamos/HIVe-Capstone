@@ -6,6 +6,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import ConfirmModal from "../shared/ConfirmModal.jsx";
 import ProofViewModal from "./ProofViewModal.jsx";
+import { Section, Field, DetailSkeleton } from "../shared/DetailParts.jsx";
 import userManagementService from "../../../services/admin/userManagementService.js";
 import {
     DS,
@@ -680,12 +681,12 @@ function AdminClinicDetail({ clinicId, initialTab = "overview", onBack }) {
         setShowProofModal(true);
     };
 
-    if (isLoading) return <p className={DS.tableLoading}>Loading clinic details…</p>;
+    if (isLoading) return <DetailSkeleton tone="clinic" />;
 
     if (error) return (
-        <div className={DS.cardClinic}>
-            <p className="text-sm text-red-500 mb-3">{error}</p>
-            <button onClick={fetchClinicDetail} className={DS.btnPrimary}>Retry</button>
+        <div className="bg-white rounded-xl border border-[#dae8dd] shadow-sm p-5 text-center py-10">
+            <p className="text-sm text-red-600 mb-4">{error}</p>
+            <button onClick={fetchClinicDetail} className={`${DS.btnPrimary} mx-auto`}>Retry</button>
         </div>
     );
 
@@ -693,125 +694,117 @@ function AdminClinicDetail({ clinicId, initialTab = "overview", onBack }) {
 
     const hasPending = clinicData.has_pending_updates && clinicData.pending_updates?.length > 0;
     const approval   = clinicData.activation_approval;
+    const pendingCount = clinicData.pending_updates?.length || 0;
 
     const TABS = [
         { key: "overview", label: "Overview" },
         { key: "services",  label: "Services" },
-        { key: "changes",  label: `Changes${hasPending ? ` (${clinicData.pending_updates.length} pending)` : ""}` },
+        { key: "changes",  label: "Changes", badge: hasPending ? pendingCount : 0 },
         { key: "proofs",   label: "Proof Documents" },
     ];
 
+    const infoFields = [
+        { label: "Address",        value: clinicData.clinic_address,      icon: MapPin },
+        { label: "Contact Number", value: clinicData.clinic_contact_info, icon: Phone },
+    ].filter((f) => f.value);
+
+    const deactivated = formatDate(clinicData.clinic_deactivated_at, true);
+
     return (
         <>
-            <div className={DS.cardClinic}>
-                <div className="flex items-center justify-end mb-4">
-                    <span className={DS.roleBadgeClinic}>Clinic Details</span>
-                </div>
+            <div className="bg-white rounded-xl border border-[#dae8dd] shadow-sm overflow-hidden">
 
                 {/* Header */}
-                <div className={`flex items-start gap-4 pt-5 pb-5 ${DS.dividerClinic}`}>
-                {/* Initials avatar instead of icon */}
-                <div className="w-20 h-20 rounded-xl bg-[#e8f3eb] flex items-center justify-center flex-shrink-0">
-                    <span className="text-2xl font-bold text-[#2d5016]">
-                        {clinicData.clinic_name?.charAt(0).toUpperCase() || "C"}
-                    </span>
-                </div>
-
-                <div className="flex-1 min-w-0 space-y-1.5">
-                    <h2 className={DS.profileName}>{clinicData.clinic_name}</h2>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <span className={DS.clinicStatus[clinicData.clinic_status] || DS.clinicStatus.pending}>
-                            {CLINIC_STATUS_DISPLAY[clinicData.clinic_status] || clinicData.clinic_status}
-                        </span>
-                        {hasPending && (
-                            <span className="flex items-center gap-1 text-xs font-semibold text-[#9d5d1a]">
-                                <Clock className="w-3 h-3" />
-                                {clinicData.pending_updates.length} pending change{clinicData.pending_updates.length !== 1 ? "s" : ""}
+                <div className="bg-[#e8f3eb]/60 border-b border-[#dae8dd] px-5 sm:px-6 py-5">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                        <div className="w-20 h-20 rounded-xl bg-white border border-[#dae8dd] ring-4 ring-white
+                            shadow-sm flex items-center justify-center shrink-0 self-start sm:self-center">
+                            <span className="text-3xl font-bold text-[#2d5016]">
+                                {clinicData.clinic_name?.charAt(0).toUpperCase() || "C"}
                             </span>
-                        )}
+                        </div>
+
+                        <div className="flex-1 min-w-0">
+                            <h2 className="text-xl font-bold text-ink break-words">{clinicData.clinic_name}</h2>
+                            <div className="flex flex-wrap items-center gap-2 mt-2">
+                                <span className={DS.clinicStatus[clinicData.clinic_status] || DS.clinicStatus.pending}>
+                                    {CLINIC_STATUS_DISPLAY[clinicData.clinic_status] || clinicData.clinic_status}
+                                </span>
+                                {hasPending && (
+                                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#9d5d1a]">
+                                        <Clock className="w-3.5 h-3.5" />
+                                        {pendingCount} pending change{pendingCount !== 1 ? "s" : ""}
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+
+                        <span className={`${DS.roleBadgeClinic} order-first sm:order-last self-start sm:self-center whitespace-nowrap`}>
+                            Clinic Details
+                        </span>
                     </div>
                 </div>
-            </div>
 
-                {/* Tabs */}
-                <div className="flex gap-0 border-b border-[#dae8dd] mt-1 -mx-5 px-5">
+                {/* Tabs (scroll sideways on phones) */}
+                <div className="flex overflow-x-auto border-b border-[#dae8dd] px-2 sm:px-4 bg-white">
                     {TABS.map((tab) => (
                         <button
                             key={tab.key}
                             onClick={() => setActiveTab(tab.key)}
-                            className={`px-4 py-2.5 text-sm font-semibold transition border-b-2 -mb-px ${
+                            className={`px-4 py-3 text-sm font-semibold whitespace-nowrap transition border-b-2 -mb-px
+                                inline-flex items-center gap-2 ${
                                 activeTab === tab.key
                                     ? "border-[#2d5016] text-[#2d5016]"
-                                    : "border-transparent text-[#666] hover:text-[#2d5016]"
+                                    : "border-transparent text-ink-muted hover:text-[#2d5016]"
                             }`}
                         >
                             {tab.label}
+                            {tab.badge > 0 && (
+                                <span className="min-w-5 h-5 px-1.5 rounded-full bg-[#9d5d1a] text-white
+                                    text-[10px] font-bold inline-flex items-center justify-center">
+                                    {tab.badge}
+                                </span>
+                            )}
                         </button>
                     ))}
                 </div>
 
+                <div className="px-4 sm:px-6">
+
                 {/* Overview */}
                 {activeTab === "overview" && (
-                    <div className="space-y-0 mt-1">
-                        <div className={`py-5 ${DS.dividerClinic}`}>
-                            <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>Clinic Information</h3>
-                            <div className={DS.infoGrid}>
-                                {[
-                                    { label: "Address",        value: clinicData.clinic_address,      icon: MapPin },
-                                    { label: "Contact Number", value: clinicData.clinic_contact_info, icon: Phone },
-                                ]
-                                    .filter((f) => f.value)
-                                    .map(({ label, value, icon: Icon }) => (
-                                        <div key={label} className={DS.infoItem}>
-                                            <Icon className={`${DS.infoIcon} text-[#2d5016]`} />
-                                            <div className="min-w-0">
-                                                <p className={DS.infoLabel}>{label}</p>
-                                                <p className={DS.infoValue}>{value}</p>
-                                            </div>
-                                        </div>
-                                    ))}
+                    <div className="py-5 space-y-4">
+                        {(infoFields.length > 0 || clinicData.clinic_desc) && (
+                            <Section tone="clinic" icon={Building2} title="Clinic Information">
+                                {infoFields.map((f) => <Field key={f.label} tone="clinic" {...f} />)}
                                 {clinicData.clinic_desc && (
-                                    <div className={`${DS.infoItem} md:col-span-2`}>
-                                        <AlignLeft className={`${DS.infoIcon} text-[#2d5016]`} />
-                                        <div className="min-w-0">
-                                            <p className={DS.infoLabel}>Description</p>
-                                            <p className="text-sm text-[#333]">{clinicData.clinic_desc}</p>
-                                        </div>
-                                    </div>
+                                    <Field
+                                        tone="clinic"
+                                        wide
+                                        icon={AlignLeft}
+                                        label="Description"
+                                        value={clinicData.clinic_desc}
+                                    />
                                 )}
-                            </div>
-                        </div>
+                            </Section>
+                        )}
 
-                        {/* Timeline */}
-                        <div className="py-5">
-                            <h3 className={`${DS.sectionHeader} text-[#2d5016] mb-3`}>Timeline</h3>
-                            <div className={DS.infoGrid}>
-                                {[
-                                    { label: "Deactivated Date", value: formatDate(clinicData.clinic_deactivated_at, true) },
-                                ].filter((f) => f.value && f.value !== "—").map(({ label, value }) => (
-                                    <div key={label} className={DS.infoItem}>
-                                        <Calendar className={`${DS.infoIcon} text-[#2d5016]`} />
-                                        <div className="min-w-0">
-                                            <p className={DS.infoLabel}>{label}</p>
-                                            <p className={DS.infoValue}>{value}</p>
-                                        </div>
-                                    </div>
-                                ))}
+                        {(approval || deactivated !== "—") && (
+                            <Section tone="clinic" icon={Clock} title="Timeline">
                                 {approval && (
-                                    <div className={DS.infoItem}>
-                                        <Calendar className={`${DS.infoIcon} text-[#2d5016]`} />
-                                        <div className="min-w-0">
-                                            <p className={DS.infoLabel}>Approved Date</p>
-                                            <p className={DS.infoValue}>{formatDate(approval.reviewed_at, true)}</p>
-                                            <p className="text-xs text-[#666] mt-0.5">
-                                                by {approval.role}{" "}
-                                                <span className="font-semibold text-[#333]">{approval.full_name}</span>
-                                            </p>
-                                        </div>
-                                    </div>
+                                    <Field
+                                        tone="clinic"
+                                        icon={Calendar}
+                                        label="Approved Date"
+                                        value={formatDate(approval.reviewed_at, true)}
+                                        sub={`by ${approval.role} ${approval.full_name}`}
+                                    />
                                 )}
-                            </div>
-                        </div>
+                                {deactivated !== "—" && (
+                                    <Field tone="clinic" icon={Calendar} label="Deactivated Date" value={deactivated} />
+                                )}
+                            </Section>
+                        )}
                     </div>
                 )}
 
@@ -902,6 +895,7 @@ function AdminClinicDetail({ clinicId, initialTab = "overview", onBack }) {
                         <ProofDocumentsTable clinicId={clinicId} onViewProof={handleViewProof} />
                     </div>
                 )}
+                </div>
             </div>
 
             <ClinicChangeModal
