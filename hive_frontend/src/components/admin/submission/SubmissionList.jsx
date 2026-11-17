@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import { Search, RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, RotateCcw, ChevronLeft, ChevronRight, SearchX } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import submissionService from "../../../services/admin/submissionService.js";
 import SubmissionViewModal from "./SubmissionViewModal.jsx";
+import FilterSelect from "../shared/FilterSelect";
+import ResponsiveTable from "../shared/ResponsiveTable";
 import useNotifDeepLink from "../../../utils/useNotifDeepLink.js";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -17,36 +19,69 @@ const TYPE_DISPLAY = {
     feedback: "Feedback",
     request:  "Request",
     flagged:  "Flagged",
-    appeal: "Appeal",
+    appeal:   "Appeal",
 };
 
-// Active tab styles — colorful per type, matching DS palette
-const TAB_ACTIVE = {
-    feedback: "border-b-2 border-[#8A1B1B] text-[#8A1B1B] font-bold",
-    request:  "border-b-2 border-[#0891B2] text-[#0891B2] font-bold",
-    flagged:  "border-b-2 border-[#9d5d1a] text-[#9d5d1a] font-bold",
-    appeal: "border-b-2 border-[#6B21A8] text-[#6B21A8] font-bold",
+const TYPE_BADGE = {
+    feedback: "bg-[#f3d3d3] text-[#8A1B1B]",
+    request:  "bg-[#cffafe] text-[#0e7490]",
+    flagged:  "bg-[#fef3c7] text-[#92400e]",
+    appeal:   "bg-[#f3e8ff] text-[#6b21a8]",
 };
 
-const TAB_COUNT_COLOR = {
-    feedback: "text-[#8A1B1B]",
-    request:  "text-[#0891B2]",
-    flagged:  "text-[#9d5d1a]",
-    appeal: "text-[#6B21A8]",
-};
+const TYPE_OPTIONS = [
+    { value: "",         label: "All Types" },
+    { value: "feedback", label: "Feedback" },
+    { value: "request",  label: "Request" },
+    { value: "flagged",  label: "Flagged" },
+    { value: "appeal",   label: "Appeal" },
+];
+
+// Tab cards: one accent color per type (full class strings so Tailwind keeps them)
+const TABS = [
+    { key: "feedback", label: "Feedback",        active: "border-[#8A1B1B] bg-[#f3d3d3]/40", text: "text-[#8A1B1B]" },
+    { key: "request",  label: "Request",         active: "border-[#0891B2] bg-[#cffafe]/40", text: "text-[#0e7490]" },
+    { key: "flagged",  label: "Flagged Content", active: "border-[#9d5d1a] bg-[#fef3c7]/50", text: "text-[#92400e]" },
+    { key: "appeal",   label: "Account Appeal",  active: "border-[#6B21A8] bg-[#f3e8ff]/50", text: "text-[#6b21a8]" },
+];
+
+const fieldLabel =
+    "block text-[10px] font-semibold uppercase tracking-wide text-ink-muted mb-1";
+const fieldInput =
+    "w-full h-10 px-3 rounded-lg border border-line bg-white text-sm text-ink " +
+    "focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition";
 
 // ── Normalizer ────────────────────────────────────────────────────────────────
-
 
 function normalizeSubmission(item) {
     return {
         ...item,
-        email:       item.fd_email || item.req_email || item.appeal_email || item.flag_content_by || "—",
+        email:       item.fd_email || item.req_email || item.appeal_email || item.flag_content_by || "Anonymous",
         status:      item.fd_status || item.req_status || item.appeal_status || item.flag_status,
         createdAt:   item.fd_created_at || item.req_created_at || item.appeal_created_at || item.flag_created_at,
         completedAt: item.fd_completed_at || item.req_completed_at || item.appeal_completed_at || item.flag_completed_at,
     };
 }
+
+const submissionKey = (item) =>
+    `${item.type}-${item.fd_id || item.req_id || item.appeal_id || item.flag_id}`;
+
+// ── Cell helpers ──────────────────────────────────────────────────────────────
+
+const typeBadge = (item) => (
+    <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold
+        ${TYPE_BADGE[item.type] || "bg-[#f1f5f9] text-[#475569]"}`}>
+        {TYPE_DISPLAY[item.type] || item.type}
+    </span>
+);
+
+const statusBadge = (item) => (
+    <span className={STATUS_BADGE[item.status] || STATUS_BADGE.pending}>
+        {item.status === "completed" ? "Completed" : "Pending"}
+    </span>
+);
+
+const emailCell = (item) => <span className="break-all">{item.email}</span>;
 
 function useDebounce(value, delay = 400) {
     const [debounced, setDebounced] = useState(value);
@@ -131,7 +166,7 @@ function SubmissionList() {
         setDeepLinkError("");
 
         if (tab) {
-            setActiveTab(tab);   // "feedback" | "request" | "flagged"
+            setActiveTab(tab);   // "feedback" | "request" | "flagged" | "appeal"
             setTypeFilter(tab);
             setCurrentPage(1);
         }
@@ -145,129 +180,146 @@ function SubmissionList() {
         }
     });
 
-    // ── Tabs config ───────────────────────────────────────────────────────────
-
-    const tabs = [
-        { key: "feedback", label: "Feedback" },
-        { key: "request",  label: "Request"  },
-        { key: "flagged",  label: "Flagged Content" },
-        { key: "appeal",   label: "Account Appeal" },
-    ];
-
     // ── Render ────────────────────────────────────────────────────────────────
 
     return (
         <div className={DS.pageWrapper}>
             <div className={DS.innerWrapper}>
 
-               {/* Top: Tabs (left) + Search & Filters (right) */}
-                <div className="flex flex-row items-center gap-4 w-full">
-
-                    {/* Left Side: Tabs */}
-                    <div className="bg-[#f3d3d3]/40 border border-[#ead8d8] rounded-xl px-5 py-3 flex gap-6 flex-shrink-0">
-                        {tabs.map((tab) => {
-                            const s        = summary[tab.key] || {};
-                            const isActive = activeTab === tab.key;
-                            return (
-                                <button
-                                    key={tab.key}
-                                    onClick={() => handleTabChange(tab.key)}
-                                    className={`pb-1 text-sm text-left transition ${
-                                        isActive
-                                            ? TAB_ACTIVE[tab.key]
-                                            : "text-[#666] font-semibold hover:text-[#8A1B1B]"
-                                    }`}
-                                >
-                                    <span className={isActive ? TAB_COUNT_COLOR[tab.key] : ""}>
-                                        {tab.label}
-                                    </span>
-                                    <div className="flex flex-col text-xs font-normal text-[#666] mt-0.5 leading-tight">
-                                        <span>
-                                            Total:{" "}
-                                            <span className={`font-semibold ${isActive ? TAB_COUNT_COLOR[tab.key] : ""}`}>
-                                                {s.total ?? "—"}
-                                            </span>
-                                        </span>
-                                        <span>
-                                            Pending:{" "}
-                                            <span className={`font-semibold ${isActive ? TAB_COUNT_COLOR[tab.key] : ""}`}>
-                                                {s.pending ?? "—"}
-                                            </span>
-                                        </span>
-                                    </div>
-                                </button>
-                            );
-                        })}
+                {/* Header */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    {/* <h1 className="text-2xl font-bold text-brand">Submissions</h1> */}
+                    <div className={DS.countBadge}>
+                        Total Submissions: <span className="font-bold">{totalCount}</span>
                     </div>
+                </div>
 
-                    {/* Right Side: Search + Filters */}
-                    <div className="flex flex-col gap-2 flex-1 min-w-0">
+                {/* Type tabs (2x2 on phones, one row on wide screens) */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    {TABS.map((tab) => {
+                        const s        = summary[tab.key] || {};
+                        const isActive = activeTab === tab.key;
+                        return (
+                            <button
+                                key={tab.key}
+                                onClick={() => handleTabChange(tab.key)}
+                                aria-pressed={isActive}
+                                className={`rounded-xl border p-3 text-left transition shadow-sm
+                                    ${isActive
+                                        ? `${tab.active} border-2`
+                                        : "bg-white border-line hover:border-brand/40"}`}
+                            >
+                                <p className={`text-sm font-bold ${tab.text}`}>
+                                    {tab.label}
+                                </p>
+                                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-muted">
+                                    <span>
+                                        Total{" "}
+                                        <span className={`font-semibold ${tab.text}`}>
+                                            {s.total ?? "—"}
+                                        </span>
+                                    </span>
+                                    <span>
+                                        Pending{" "}
+                                        <span className={`font-semibold ${tab.text}`}>
+                                            {s.pending ?? "—"}
+                                        </span>
+                                    </span>
+                                </div>
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {/* Filter card */}
+                <div className="bg-white border border-line rounded-xl p-3 sm:p-4 shadow-sm">
+                    <div className="grid grid-cols-2 sm:grid-cols-3
+                        xl:grid-cols-[minmax(220px,1fr)_150px_150px_150px_auto]
+                        gap-x-2.5 gap-y-2.5 items-end">
 
                         {/* Search */}
-                        <div className={DS.searchWrapper}>
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A1B1B] w-4 h-4" />
+                        <div className="col-span-2 sm:col-span-3 xl:col-span-1 relative">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-brand w-4 h-4" />
                             <input
                                 type="text"
                                 placeholder="Search submissions..."
                                 value={searchTerm}
                                 onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                                className={DS.searchInput}
+                                className={`${fieldInput} pl-9`}
+                                aria-label="Search submissions"
                             />
                         </div>
 
-                        {/* Filters */}
-                        <div className={`${DS.filterRow} flex-wrap`}>
+                        {/* From */}
+                        <div>
+                            <label className={fieldLabel}>From</label>
                             <input
                                 type="date"
                                 value={dateStart}
                                 max={dateEnd || undefined}
                                 onChange={(e) => setDateStart(e.target.value)}
-                                className={DS.selectInput}
-                                aria-label="Start date"
+                                className={fieldInput}
                             />
+                        </div>
+
+                        {/* To */}
+                        <div>
+                            <label className={fieldLabel}>To</label>
                             <input
                                 type="date"
                                 value={dateEnd}
                                 min={dateStart || undefined}
                                 onChange={(e) => setDateEnd(e.target.value)}
-                                className={DS.selectInput}
-                                aria-label="End date"
+                                className={fieldInput}
                             />
-                            <select
+                        </div>
+
+                        {/* Type */}
+                        <div className="col-span-2 sm:col-span-1">
+                            <label className={fieldLabel}>Type</label>
+                            <FilterSelect
                                 value={typeFilter}
-                                onChange={(e) => setTypeFilter(e.target.value)}
-                                className={DS.selectInput}
-                            >
-                                <option value="">All Types</option>
-                                <option value="feedback">Feedback</option>
-                                <option value="request">Request</option>
-                                <option value="flagged">Flagged</option>
-                                <option value="appeal">Appeal</option>
-                            </select>
+                                onChange={setTypeFilter}
+                                options={TYPE_OPTIONS}
+                                ariaLabel="Type"
+                            />
+                        </div>
+
+                        {/* Actions */}
+                        <div className="col-span-2 sm:col-span-3 xl:col-span-1 flex gap-2 sm:justify-end">
                             <button
                                 onClick={handleApply}
                                 disabled={invalidRange}
-                                className={`${DS.btnPrimary} disabled:opacity-50 disabled:cursor-not-allowed`}
+                                className="flex-1 sm:flex-none h-10 px-5 rounded-lg bg-brand text-white
+                                    text-sm font-semibold hover:bg-brand-dark transition
+                                    disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 Apply
                             </button>
-                            <button onClick={handleReset} className={DS.btnReset}>
+                            <button
+                                onClick={handleReset}
+                                className="flex-1 sm:flex-none h-10 px-4 rounded-lg border border-brand
+                                    text-brand text-sm font-semibold hover:bg-tint transition
+                                    inline-flex items-center justify-center gap-1.5"
+                            >
                                 <RotateCcw className="w-4 h-4" /> Reset
                             </button>
                         </div>
                     </div>
+
+                    {invalidRange && (
+                        <p className="text-xs text-brand font-medium mt-2">
+                            Start date can't be later than end date.
+                        </p>
+                    )}
                 </div>
 
-                {invalidRange && (
-                    <p className="text-xs text-[#8A1B1B]">Start date can't be later than end date.</p>
-                )}
-
                 {deepLinkError && (
-                    <div className="flex items-center justify-between rounded-lg border border-[#fde68a] bg-[#fef9c3] px-4 py-3">
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-[#fde68a] bg-[#fef9c3] px-4 py-3">
                         <p className="text-xs text-[#854d0e]">{deepLinkError}</p>
                         <button
                             onClick={() => setDeepLinkError("")}
-                            className="text-xs font-semibold text-[#854d0e] underline"
+                            className="text-xs font-semibold text-[#854d0e] underline shrink-0"
                         >
                             Dismiss
                         </button>
@@ -280,81 +332,72 @@ function SubmissionList() {
                 ) : isError ? (
                     <p className={DS.tableError}>Error loading submissions.</p>
                 ) : items.length === 0 ? (
-                    <div className="border border-[#ead8d8] rounded-xl p-10 bg-white text-center">
-                        <p className="text-sm font-semibold text-[#8A1B1B] mb-1">No submissions found</p>
-                        <p className="text-xs text-[#999]">
+                    <div className="border border-line rounded-2xl p-10 bg-white text-center">
+                        <div className="w-14 h-14 mx-auto mb-4 rounded-full bg-tint text-brand
+                            flex items-center justify-center">
+                            <SearchX className="w-7 h-7" />
+                        </div>
+                        <p className="text-sm font-semibold text-brand mb-1">No submissions found</p>
+                        <p className="text-xs text-ink-faint max-w-sm mx-auto">
                             No submissions match the selected search, type, or date range.
                             Try a different range or reset the filters.
                         </p>
                     </div>
                 ) : (
-                    <div className={DS.tableWrapper}>
-                        <div className={DS.tableScroll}>
-                            <table className={DS.table}>
-                                <thead>
-                                    <tr className={DS.tableHeadRow}>
-                                        {["ID", "TYPE", "SUBMITTED BY", "SUBMITTED AT", "COMPLETED AT", "STATUS", "ACTIONS"].map((h) => (
-                                            <th key={h} className={DS.tableHeadCell}>{h}</th>
-                                        ))}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {items.map((item, index) => (
-                                        <tr
-                                            key={`${item.type}-${item.fd_id || item.req_id || item.appeal_id || item.flag_id}`}
-                                            className={index % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd}
-                                        >
-                                            <td className={DS.tableCell}>{startIndex + index + 1}</td>
-                                            <td className={DS.tableCell}>
-                                                {TYPE_DISPLAY[item.type] || item.type}
-                                            </td>
-                                            <td className={DS.tableCellMuted}>{item.email}</td>
-                                            <td className={DS.tableCellMuted}>{formatDate(item.createdAt)}</td>
-                                            <td className={DS.tableCellMuted}>
-                                                {item.completedAt ? formatDate(item.completedAt) : "—"}
-                                            </td>
-                                            <td className={DS.tableCell}>
-                                                <span className={STATUS_BADGE[item.status] || STATUS_BADGE.pending}>
-                                                    {item.status === "completed" ? "Completed" : "Pending"}
-                                                </span>
-                                            </td>
-                                            <td className={DS.tableCell}>
-                                                <button
-                                                    onClick={() => handleView(item)}
-                                                    className={DS.btnView}
-                                                >
-                                                    View
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-
-                        {/* Pagination */}
-                        <div className={DS.paginationWrapper}>
-                            <span className={DS.paginationText}>
-                                Showing {startIndex + 1}–{Math.min(startIndex + itemsPerPage, totalCount)} of {totalCount}
-                            </span>
-                            <div className="flex gap-2">
-                                <button
-                                    onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-                                    disabled={currentPage === 1}
-                                    className={DS.paginationBtn}
-                                >
-                                    <ChevronLeft className="w-5 h-5 text-[#8A1B1B]" />
-                                </button>
-                                <button
-                                    onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-                                    disabled={currentPage === totalPages || totalPages === 0}
-                                    className={DS.paginationBtn}
-                                >
-                                    <ChevronRight className="w-5 h-5 text-[#8A1B1B]" />
-                                </button>
+                    <ResponsiveTable
+                        rows={items}
+                        getRowKey={submissionKey}
+                        startIndex={startIndex}
+                        columns={[
+                            { header: "ID",           cell: (_, n) => n },
+                            { header: "TYPE",         cell: typeBadge },
+                            { header: "SUBMITTED BY", muted: true, cell: emailCell },
+                            { header: "SUBMITTED AT", muted: true, cell: (i) => formatDate(i.createdAt) },
+                            { header: "COMPLETED AT", muted: true, cell: (i) => (i.completedAt ? formatDate(i.completedAt) : "—") },
+                            { header: "STATUS",       cell: statusBadge },
+                        ]}
+                        action={{
+                            label: "View",
+                            mobileLabel: "View Details",
+                            onClick: handleView,
+                        }}
+                        card={{
+                            eyebrow:  (_, n) => `#${n}`,
+                            title:    emailCell,
+                            subtitle: typeBadge,
+                            badge:    statusBadge,
+                            metaCols: 2,
+                            meta: [
+                                { label: "Submitted", render: (i) => formatDate(i.createdAt) },
+                                { label: "Completed", render: (i) => (i.completedAt ? formatDate(i.completedAt) : "—") },
+                            ],
+                        }}
+                        footer={
+                            <div className={DS.paginationWrapper}>
+                                <span className={DS.paginationText}>
+                                    Showing {startIndex + 1}–{Math.min(startIndex + itemsPerPage, totalCount)} of {totalCount}
+                                </span>
+                                <div className="flex gap-2">
+                                    <button
+                                        onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+                                        disabled={currentPage === 1}
+                                        className={DS.paginationBtn}
+                                        aria-label="Previous page"
+                                    >
+                                        <ChevronLeft className="w-5 h-5 text-brand" />
+                                    </button>
+                                    <button
+                                        onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+                                        disabled={currentPage === totalPages || totalPages === 0}
+                                        className={DS.paginationBtn}
+                                        aria-label="Next page"
+                                    >
+                                        <ChevronRight className="w-5 h-5 text-brand" />
+                                    </button>
+                                </div>
                             </div>
-                        </div>
-                    </div>
+                        }
+                    />
                 )}
             </div>
 
