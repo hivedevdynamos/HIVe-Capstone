@@ -6,6 +6,7 @@ import ImageUploadField from "./ImageUploadFeild.jsx";
 import OfficialPostSectionNewModal from "./OfficialPostSectionNewModal.jsx";
 import getErrorMessage from "../../../services/admin/getErrorMessage.js";
 import ModalShell from "../shared/ModalShell.jsx";
+import FilterSelect from "../shared/FilterSelect.jsx";
 import {
     FIELD_INPUT, BTN_SAVE, BTN_CANCEL, FormField, Hint, ErrorBox, LineEditor,
 } from "./PostFormParts.jsx";
@@ -288,19 +289,19 @@ function OfficialPostNewModal({
                         </>
                     }
                 >
-                    <select
+                    <FilterSelect
                         value={sectionId}
-                        onChange={(e) => setSectionId(e.target.value)}
+                        onChange={setSectionId}
                         disabled={busy || activeSections.length === 0}
-                        className={FIELD_INPUT}
-                    >
-                        <option value="">Select an official section</option>
-                        {activeSections.map((section) => (
-                            <option key={section.offsection_id} value={section.offsection_id}>
-                                {section.offsection_name}
-                            </option>
-                        ))}
-                    </select>
+                        ariaLabel="Official section"
+                        options={[
+                            { value: "", label: "Select an official section" },
+                            ...activeSections.map((section) => ({
+                                value: String(section.offsection_id),
+                                label: section.offsection_name,
+                            })),
+                        ]}
+                    />
                 </FormField>
 
                 {/* 2. TITLE */}
@@ -341,15 +342,17 @@ function OfficialPostNewModal({
                         </Hint>
                     }
                 >
-                    <select
+                    <FilterSelect
                         value={postStatus}
-                        onChange={(e) => setPostStatus(e.target.value)}
+                        onChange={setPostStatus}
                         disabled={isSaving}
-                        className={FIELD_INPUT}
-                    >
-                        <option value="active">Active</option>
-                        <option value="inactive">Inactive</option>
-                    </select>
+                        menuUp
+                        ariaLabel="Post status"
+                        options={[
+                            { value: "active", label: "Active" },
+                            { value: "inactive", label: "Inactive" },
+                        ]}
+                    />
                 </FormField>
 
                 <ErrorBox message={error} />

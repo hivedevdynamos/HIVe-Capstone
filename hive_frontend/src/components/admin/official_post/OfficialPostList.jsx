@@ -16,6 +16,7 @@ import OfficialPostEditModal from "./OfficialPostEditModal.jsx";
 import OfficialPostNewModal from "./OfficialPostNewModal.jsx";
 import PreventionPostModal from "./PreventionPostModal.jsx";
 import ConfirmModal from "../shared/ConfirmModal.jsx";
+import PageBanner from "../shared/PageBanner.jsx";
 import getErrorMessage from "../../../services/admin/getErrorMessage.js";
 import useNotifDeepLink from "../../../utils/useNotifDeepLink.js";
 
@@ -27,10 +28,10 @@ const PUBLIC_PAGE_URL =
     import.meta.env.VITE_PUBLIC_URL || "/learn";
 
 const BTN_PRIMARY =
-    "inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50";
+    "inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-white px-4 text-sm font-semibold text-brand transition hover:bg-tint disabled:cursor-not-allowed disabled:opacity-50";
 
 const BTN_SOFT =
-    "inline-flex items-center justify-center gap-2 h-10 rounded-lg border border-line bg-tint px-4 text-sm font-semibold text-brand transition hover:bg-tint-hover";
+    "inline-flex items-center justify-center gap-2 h-10 rounded-lg border border-white/30 bg-white/10 px-4 text-sm font-semibold text-white transition hover:bg-white/20";
 
 const PILL_BASE =
     "inline-flex items-center justify-center gap-1.5 h-8 rounded-full px-4 text-xs font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-50";
@@ -84,20 +85,18 @@ function EmptyBox({ title, text }) {
     );
 }
 
-function SectionTitle({ title, subtitle, count, countLabel, children }) {
+function SectionTitle({ eyebrow, watermark, title, subtitle, count, countLabel, children }) {
     return (
-        <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="min-w-0">
-                <h1 className="text-2xl font-bold text-brand">{title}</h1>
-                <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>
-                {typeof count === "number" && (
-                    <div className={`${DS.countBadge} mt-3 inline-block`}>
+        <PageBanner eyebrow={eyebrow} title={title} subtitle={subtitle} watermark={watermark}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                {typeof count === "number" ? (
+                    <div className="rounded-lg border border-white/20 bg-white/15 px-4 py-2 text-sm font-semibold">
                         {countLabel}: <span className="font-bold">{count}</span>
                     </div>
-                )}
+                ) : <span />}
+                {children}
             </div>
-            {children}
-        </div>
+        </PageBanner>
     );
 }
 
@@ -118,7 +117,7 @@ function PostCard({
 
                     <div className="min-w-0">
                         {section && (
-                            <p className="mb-0.5 text-[11px] font-bold uppercase tracking-widest text-brand">
+                            <p className="mb-0.5 text-xs font-semibold text-brand">
                                 {section}
                             </p>
                         )}
@@ -137,8 +136,8 @@ function PostCard({
                 {media}
                 <div className="min-w-0 flex-1 space-y-2">
                     {lines.length === 0 ? (
-                        <p className="text-sm italic text-ink-faint">
-                            No content yet. Click UPDATE to add lines.
+                        <p className="text-sm text-ink-faint">
+                            No content yet. Click Update to add lines.
                         </p>
                     ) : (
                         lines.map((line) => (
@@ -454,6 +453,8 @@ function OfficialPostList() {
                 <section className="space-y-5">
 
                     <SectionTitle
+                        eyebrow="Section 1"
+                        watermark="01"
                         title="Prevention Posts"
                         subtitle="Manage prevention information by section."
                         count={preventionLoading ? undefined : preventionPosts.length}
@@ -461,7 +462,7 @@ function OfficialPostList() {
                     >
                         <button type="button" onClick={handleNewPreventionPost} className={BTN_PRIMARY}>
                             <Plus className="h-4 w-4" />
-                            NEW PREVENTION POST
+                            New Prevention Post
                         </button>
                     </SectionTitle>
 
@@ -518,7 +519,7 @@ function OfficialPostList() {
 
                         {/* ADMIN REMINDER */}
                         <div className="rounded-lg border border-line bg-surface px-4 py-3">
-                            <p className="text-[11px] font-bold uppercase tracking-widest text-brand">
+                            <p className="text-xs font-semibold text-brand">
                                 Admin Reminder
                             </p>
                             <p className="mt-1 text-xs leading-relaxed text-ink-muted">
@@ -574,7 +575,7 @@ function OfficialPostList() {
                                                     className={PILL_CORAL}
                                                 >
                                                     <Pencil className="h-3.5 w-3.5" />
-                                                    UPDATE
+                                                    Update
                                                 </button>
 
                                                 <button
@@ -584,7 +585,7 @@ function OfficialPostList() {
                                                     }
                                                     className={active ? PILL_GREY : PILL_GREEN}
                                                 >
-                                                    {active ? "DEACTIVATE" : "ACTIVATE"}
+                                                    {active ? "Deactivate" : "Activate"}
                                                 </button>
                                             </>
                                         }
@@ -606,6 +607,8 @@ function OfficialPostList() {
                 <section className="space-y-5">
 
                     <SectionTitle
+                        eyebrow="Section 2"
+                        watermark="02"
                         title="Educational Posts"
                         subtitle="Manage official HIV information and educational content."
                         count={officialLoading ? undefined : officialPosts.length}
@@ -618,7 +621,7 @@ function OfficialPostList() {
                                 className={BTN_PRIMARY}
                             >
                                 <Plus className="h-4 w-4" />
-                                NEW POST
+                                New Post
                             </button>
 
                             <a
@@ -672,7 +675,7 @@ function OfficialPostList() {
                                             className={PILL_CORAL}
                                         >
                                             <Pencil className="h-3.5 w-3.5" />
-                                            UPDATE
+                                            Update
                                         </button>
                                     }
                                 />

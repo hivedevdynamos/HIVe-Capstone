@@ -6,6 +6,7 @@ import ImageUploadField from "./ImageUploadFeild.jsx";
 import PreventionPostSectionNewModal from "./PreventionPostSectionNewModal.jsx";
 import getErrorMessage from "../../../services/admin/getErrorMessage.js";
 import ModalShell from "../shared/ModalShell.jsx";
+import FilterSelect from "../shared/FilterSelect.jsx";
 import {
     FIELD_INPUT, BTN_SAVE, BTN_CANCEL, FormField, Hint, ErrorBox, LineEditor,
 } from "./PostFormParts.jsx";
@@ -319,7 +320,7 @@ function PreventionPostModal({
                 >
                     <div className="flex items-center justify-between gap-3">
                         <div>
-                            <p className="text-[11px] font-bold uppercase tracking-widest text-brand">
+                            <p className="text-xs font-semibold text-brand">
                                 Public Publishing Limit
                             </p>
                             <p className="mt-1 text-xs text-ink-muted">
@@ -379,20 +380,21 @@ function PreventionPostModal({
                         </>
                     }
                 >
-                    <select
+                    <FilterSelect
                         value={sectionId}
-                        onChange={(e) => setSectionId(e.target.value)}
+                        onChange={setSectionId}
                         disabled={saving}
-                        className={FIELD_INPUT}
-                    >
-                        <option value="">Select a prevention section</option>
-                        {sectionOptions.map((section) => (
-                            <option key={section.prevsection_id} value={section.prevsection_id}>
-                                {section.prevsection_name}
-                                {section.prevsection_status !== "active" ? " (inactive)" : ""}
-                            </option>
-                        ))}
-                    </select>
+                        ariaLabel="Prevention section"
+                        options={[
+                            { value: "", label: "Select a prevention section" },
+                            ...sectionOptions.map((section) => ({
+                                value: String(section.prevsection_id),
+                                label:
+                                    section.prevsection_name +
+                                    (section.prevsection_status !== "active" ? " (inactive)" : ""),
+                            })),
+                        ]}
+                    />
                 </FormField>
 
                 {/* TITLE */}
@@ -433,17 +435,21 @@ function PreventionPostModal({
                         </Hint>
                     }
                 >
-                    <select
+                    <FilterSelect
                         value={postStatus}
-                        onChange={(e) => setPostStatus(e.target.value)}
+                        onChange={setPostStatus}
                         disabled={saving}
-                        className={FIELD_INPUT}
-                    >
-                        <option value="active" disabled={!canPublish}>
-                            Active{!canPublish ? " (Public limit reached)" : ""}
-                        </option>
-                        <option value="inactive">Inactive</option>
-                    </select>
+                        menuUp
+                        ariaLabel="Post status"
+                        options={[
+                            {
+                                value: "active",
+                                label: `Active${!canPublish ? " (Public limit reached)" : ""}`,
+                                disabled: !canPublish,
+                            },
+                            { value: "inactive", label: "Inactive" },
+                        ]}
+                    />
                 </FormField>
 
                 <ErrorBox message={error} />

@@ -92,11 +92,11 @@ function ImageUploadField({
     return (
         <div className="space-y-2">
             <div className="flex items-center gap-2">
-                <label className="block text-[11px] font-bold uppercase tracking-widest text-brand">
+                <label className="block text-xs font-semibold text-brand">
                     {label}
                 </label>
                 <span className="text-[10px] font-semibold text-brand bg-tint border border-line px-2 py-0.5 rounded-full">
-                    OPTIONAL
+                    Optional
                 </span>
             </div>
 

@@ -3,7 +3,7 @@ import { Plus, Trash2 } from "lucide-react";
 // Shared form pieces for the Official / Prevention post modals
 
 export const FIELD_LABEL =
-    "block text-[11px] font-bold uppercase tracking-widest text-brand";
+    "block text-xs font-semibold text-brand";
 
 export const FIELD_INPUT =
     "w-full h-10 px-3 rounded-lg border border-line bg-white text-sm text-ink " +
@@ -66,8 +66,8 @@ export function LineEditor({ values, onChange, onAdd, onDelete, disabled }) {
             {values.map((value, index) => (
                 <div key={index} className="rounded-xl border border-line bg-surface/60 p-3 space-y-2">
                     <div className="flex items-center justify-between">
-                        <span className="rounded-md bg-tint px-2.5 py-1 text-[11px] font-bold text-brand">
-                            LINE {index + 1}
+                        <span className="rounded-md bg-tint px-2.5 py-1 text-xs font-semibold text-brand">
+                            Line {index + 1}
                         </span>
                         <button
                             type="button"
