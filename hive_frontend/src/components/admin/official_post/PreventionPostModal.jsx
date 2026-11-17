@@ -1,17 +1,14 @@
-
 import { useState, useEffect } from "react";
-import { X, Trash2, Plus } from "lucide-react";
+import { Plus, Layers } from "lucide-react";
 
 import preventionPostService from "../../../services/admin/preventionPostService.js";
 import ImageUploadField from "./ImageUploadFeild.jsx";
 import PreventionPostSectionNewModal from "./PreventionPostSectionNewModal.jsx";
 import getErrorMessage from "../../../services/admin/getErrorMessage.js";
-
-const LABEL =
-    "block text-xs font-bold uppercase tracking-wide text-[#8A1B1B]";
-
-const INPUT =
-    "w-full rounded-lg border border-[#EAD8D8] bg-white px-3 py-2.5 text-sm text-[#333] placeholder-[#aaa] focus:outline-none focus:ring-2 focus:ring-[#8A1B1B] disabled:opacity-60";
+import ModalShell from "../shared/ModalShell.jsx";
+import {
+    FIELD_INPUT, BTN_SAVE, BTN_CANCEL, FormField, Hint, ErrorBox, LineEditor,
+} from "./PostFormParts.jsx";
 
 function PreventionPostModal({
     isOpen,
@@ -288,308 +285,169 @@ function PreventionPostModal({
        RENDER
     -------------------------------------------------- */
 
+    const limitPercent = limit > 0 ? Math.min((publicCount / limit) * 100, 100) : 0;
+
     return (
         <>
-            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4">
-                <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-[#EAD8D8] bg-white shadow-2xl">
-
-                    {/* HEADER */}
-                    <div className="flex flex-shrink-0 items-center justify-between rounded-t-xl border-b border-[#EAD8D8] bg-[#FDF1F1] px-6 py-4">
-                        <div>
-                            <h3 className="text-lg font-extrabold uppercase tracking-wide text-[#8A1B1B]">
-                                {isEditing
-                                    ? "Edit Prevention Post"
-                                    : "New Prevention Post"}
-                            </h3>
-
-                            <p className="mt-1 text-xs text-[#a05a5a]">
-                                Manage prevention information for the Public Learn HIV page.
-                            </p>
-                        </div>
-
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            disabled={saving}
-                            className="rounded p-1 transition hover:bg-[#F8D7D7] disabled:opacity-50"
-                        >
-                            <X className="h-5 w-5 text-[#8A1B1B]" />
-                        </button>
-                    </div>
-
-                    {/* BODY */}
-                    <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
-
-                        {/* PUBLIC LIMIT NOTICE */}
-                        <div
-                            className={`rounded-lg border px-4 py-3 ${
-                                limitReached
-                                    ? "border-red-200 bg-red-50"
-                                    : "border-green-200 bg-green-50"
-                            }`}
-                        >
-                            <div className="flex items-center justify-between gap-3">
-                                <div>
-                                    <p className="text-xs font-bold uppercase tracking-wide text-[#8A1B1B]">
-                                        Public Publishing Limit
-                                    </p>
-
-                                    <p className="mt-1 text-xs text-[#666]">
-                                        {publicCount} of {limit} active public posts
-                                    </p>
-                                </div>
-
-                                <p className="text-xl font-extrabold text-[#8A1B1B]">
-                                    {publicCount}/{limit}
-                                </p>
-                            </div>
-
-                            <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#F8D7D7]">
-                                <div
-                                    className="h-full rounded-full bg-[#8A1B1B] transition-all duration-300"
-                                    style={{
-                                        width: `${
-                                            limit > 0
-                                                ? Math.min(
-                                                      (publicCount / limit) * 100,
-                                                      100
-                                                  )
-                                                : 0
-                                        }%`,
-                                    }}
-                                />
-                            </div>
-
-                            {limitReached ? (
-                                <p className="mt-2 text-xs font-semibold text-red-700">
-                                    The public limit is full. You can still save inactive posts, but cannot publish another post until an existing active post is deactivated.
-                                </p>
-                            ) : (
-                                <p className="mt-2 text-xs font-semibold text-green-700">
-                                    {Math.max(limit - publicCount, 0)} public publishing slot(s) available.
-                                </p>
-                            )}
-                        </div>
-
-                        {/* SECTION */}
-                        <div className="space-y-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <label className={LABEL}>
-                                    Prevention Section
-                                </label>
-
-                                <button
-                                    type="button"
-                                    onClick={() => setSectionModalOpen(true)}
-                                    disabled={saving}
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#8A1B1B] px-3 py-1.5 text-xs font-semibold text-[#8A1B1B] transition hover:bg-[#8A1B1B] hover:text-white disabled:opacity-50"
-                                >
-                                    <Plus className="h-3.5 w-3.5" />
-                                    Add New Section
-                                </button>
-                            </div>
-
-                            <select
-                                value={sectionId}
-                                onChange={(e) =>
-                                    setSectionId(e.target.value)
-                                }
-                                disabled={saving}
-                                className={INPUT}
-                            >
-                                <option value="">
-                                    Select a prevention section
-                                </option>
-
-                                {sectionOptions.map((section) => (
-                                    <option
-                                        key={section.prevsection_id}
-                                        value={section.prevsection_id}
-                                    >
-                                        {section.prevsection_name}
-                                        {section.prevsection_status !== "active"
-                                            ? " (inactive)"
-                                            : ""}
-                                    </option>
-                                ))}
-                            </select>
-
-                            {activeSections.length === 0 && (
-                                <p className="text-xs text-red-600">
-                                    No active prevention sections are available.
-                                    Create or activate a section first.
-                                </p>
-                            )}
-
-                            {activeSections.length > 0 && (
-                                <p className="text-xs text-[#a05a5a]">
-                                    Choose the section where this prevention post belongs.
-                                </p>
-                            )}
-                        </div>
-
-                        {/* TITLE */}
-                        <div className="space-y-2">
-                            <div className="flex items-center justify-between">
-                                <label className={LABEL}>
-                                    Post Title
-                                </label>
-
-                                <span className="text-[10px] text-[#999]">
-                                    {title.length}/255
-                                </span>
-                            </div>
-
-                            <input
-                                type="text"
-                                value={title}
-                                onChange={(e) =>
-                                    setTitle(e.target.value)
-                                }
-                                placeholder="Enter post title..."
-                                maxLength={255}
-                                disabled={saving}
-                                className={INPUT}
-                            />
-                        </div>
-
-                        {/* IMAGE */}
-                        <ImageUploadField
-                            value={image}
-                            onChange={setImage}
-                            disabled={saving}
-                        />
-
-                        {/* CONTENT LINES */}
-                        <div className="space-y-3">
-                            <label className={LABEL}>
-                                Post Content
-                            </label>
-
-                            {lines.map((line, index) => (
-                                <div
-                                    key={index}
-                                    className="flex items-start gap-3"
-                                >
-                                    <span className="mt-1 min-w-[52px] flex-shrink-0 rounded-lg border border-[#EAD8D8] bg-[#F8D7D7] px-2 py-1.5 text-center text-xs font-bold text-[#8A1B1B]">
-                                        LINE {index + 1}
-                                    </span>
-
-                                    <textarea
-                                        value={line}
-                                        onChange={(e) =>
-                                            handleLineChange(
-                                                index,
-                                                e.target.value
-                                            )
-                                        }
-                                        placeholder="Write text here..."
-                                        rows={3}
-                                        disabled={saving}
-                                        className="min-w-0 flex-1 resize-none rounded-lg border border-[#EAD8D8] bg-white px-3 py-2 text-sm text-[#333] placeholder-[#aaa] focus:outline-none focus:ring-2 focus:ring-[#8A1B1B]"
-                                    />
-
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            handleDeleteLine(index)
-                                        }
-                                        disabled={
-                                            lines.length === 1 || saving
-                                        }
-                                        className="mt-1 flex-shrink-0 rounded-lg p-1.5 transition hover:bg-[#F8D7D7] disabled:cursor-not-allowed disabled:opacity-30"
-                                        title="Delete line"
-                                    >
-                                        <Trash2 className="h-4 w-4 text-[#999] hover:text-[#dc3545]" />
-                                    </button>
-                                </div>
-                            ))}
-
-                            <button
-                                type="button"
-                                onClick={handleAddLine}
-                                disabled={saving}
-                                className="mt-2 flex items-center gap-2 rounded-lg border border-[#8A1B1B] px-4 py-1.5 text-sm font-semibold text-[#8A1B1B] transition hover:bg-[#8A1B1B] hover:text-white disabled:opacity-50"
-                            >
-                                <Plus className="h-4 w-4" />
-                                Another Line
-                            </button>
-                        </div>
-
-                        {/* STATUS */}
-                        <div className="space-y-2">
-                            <label className={LABEL}>
-                                Post Status
-                            </label>
-
-                            <select
-                                value={postStatus}
-                                onChange={(e) =>
-                                    setPostStatus(e.target.value)
-                                }
-                                disabled={saving}
-                                className={INPUT}
-                            >
-                                <option
-                                    value="active"
-                                    disabled={!canPublish}
-                                >
-                                    Active
-                                    {!canPublish
-                                        ? " (Public limit reached)"
-                                        : ""}
-                                </option>
-
-                                <option value="inactive">
-                                    Inactive
-                                </option>
-                            </select>
-
-                            <p className="text-xs text-[#a05a5a]">
-                                Active posts can appear on the public page.
-                                Inactive posts are only visible in Admin.
-                            </p>
-                        </div>
-
-                        {/* ERROR */}
-                        {error && (
-                            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2">
-                                <p className="text-xs text-red-700">
-                                    {error}
-                                </p>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* FOOTER */}
-                    <div className="flex flex-shrink-0 items-center justify-end gap-3 rounded-b-xl border-t border-[#EAD8D8] bg-[#FFF9F9] px-6 py-4">
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            disabled={saving}
-                            className="rounded-lg border border-[#EAD8D8] bg-white px-4 py-2 text-sm font-semibold text-[#555] transition hover:bg-[#FFF5F5] disabled:opacity-50"
-                        >
+            <ModalShell
+                icon={Layers}
+                title={isEditing ? "Edit Prevention Post" : "New Prevention Post"}
+                subtitle="Manage prevention information for the Public Learn HIV page."
+                busy={saving}
+                onClose={onClose}
+                footer={
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+                        <button type="button" onClick={onClose} disabled={saving} className={BTN_CANCEL}>
                             Cancel
                         </button>
-
                         <button
                             type="button"
                             onClick={handleSave}
-                            disabled={
-                                saving ||
-                                (!isEditing && activeSections.length === 0)
-                            }
-                            className="rounded-lg bg-[#8A1B1B] px-6 py-2 text-sm font-semibold text-white transition hover:bg-[#6d1515] disabled:opacity-50"
+                            disabled={saving || (!isEditing && activeSections.length === 0)}
+                            className={BTN_SAVE}
                         >
-                            {saving
-                                ? "Saving..."
-                                : isEditing
-                                  ? "Save Changes"
-                                  : "Save New Post"}
+                            {saving ? "Saving..." : isEditing ? "Save Changes" : "Save New Post"}
                         </button>
                     </div>
+                }
+            >
+                {/* PUBLIC LIMIT NOTICE */}
+                <div
+                    className={`rounded-xl border px-4 py-3 ${
+                        limitReached ? "border-red-200 bg-red-50" : "border-green-200 bg-green-50"
+                    }`}
+                >
+                    <div className="flex items-center justify-between gap-3">
+                        <div>
+                            <p className="text-[11px] font-bold uppercase tracking-widest text-brand">
+                                Public Publishing Limit
+                            </p>
+                            <p className="mt-1 text-xs text-ink-muted">
+                                {publicCount} of {limit} active public posts
+                            </p>
+                        </div>
+                        <p className="text-xl font-extrabold text-brand">
+                            {publicCount}/{limit}
+                        </p>
+                    </div>
+
+                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-tint">
+                        <div
+                            className="h-full rounded-full bg-brand transition-all duration-300"
+                            style={{ width: `${limitPercent}%` }}
+                        />
+                    </div>
+
+                    {limitReached ? (
+                        <p className="mt-2 text-xs font-semibold text-red-700">
+                            The public limit is full. You can still save inactive posts, but cannot
+                            publish another post until an existing active post is deactivated.
+                        </p>
+                    ) : (
+                        <p className="mt-2 text-xs font-semibold text-green-700">
+                            {Math.max(limit - publicCount, 0)} public publishing slot(s) available.
+                        </p>
+                    )}
                 </div>
-            </div>
+
+                {/* SECTION */}
+                <FormField
+                    label="Prevention Section"
+                    right={
+                        <button
+                            type="button"
+                            onClick={() => setSectionModalOpen(true)}
+                            disabled={saving}
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand
+                                hover:text-brand-dark transition disabled:opacity-50"
+                        >
+                            <Plus className="w-4 h-4" />
+                            Add New Section
+                        </button>
+                    }
+                    hint={
+                        <>
+                            {activeSections.length === 0 && (
+                                <Hint tone="error">
+                                    No active prevention sections are available. Create or activate a
+                                    section first.
+                                </Hint>
+                            )}
+                            {activeSections.length > 0 && (
+                                <Hint>Choose the section where this prevention post belongs.</Hint>
+                            )}
+                        </>
+                    }
+                >
+                    <select
+                        value={sectionId}
+                        onChange={(e) => setSectionId(e.target.value)}
+                        disabled={saving}
+                        className={FIELD_INPUT}
+                    >
+                        <option value="">Select a prevention section</option>
+                        {sectionOptions.map((section) => (
+                            <option key={section.prevsection_id} value={section.prevsection_id}>
+                                {section.prevsection_name}
+                                {section.prevsection_status !== "active" ? " (inactive)" : ""}
+                            </option>
+                        ))}
+                    </select>
+                </FormField>
+
+                {/* TITLE */}
+                <FormField
+                    label="Post Title"
+                    right={<span className="text-[10px] text-ink-faint">{title.length}/255</span>}
+                >
+                    <input
+                        type="text"
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        placeholder="Enter post title..."
+                        maxLength={255}
+                        disabled={saving}
+                        className={FIELD_INPUT}
+                    />
+                </FormField>
+
+                {/* IMAGE */}
+                <ImageUploadField value={image} onChange={setImage} disabled={saving} />
+
+                {/* CONTENT LINES */}
+                <LineEditor
+                    values={lines}
+                    onChange={handleLineChange}
+                    onAdd={handleAddLine}
+                    onDelete={handleDeleteLine}
+                    disabled={saving}
+                />
+
+                {/* STATUS */}
+                <FormField
+                    label="Post Status"
+                    hint={
+                        <Hint>
+                            Active posts can appear on the public page. Inactive posts are only
+                            visible in Admin.
+                        </Hint>
+                    }
+                >
+                    <select
+                        value={postStatus}
+                        onChange={(e) => setPostStatus(e.target.value)}
+                        disabled={saving}
+                        className={FIELD_INPUT}
+                    >
+                        <option value="active" disabled={!canPublish}>
+                            Active{!canPublish ? " (Public limit reached)" : ""}
+                        </option>
+                        <option value="inactive">Inactive</option>
+                    </select>
+                </FormField>
+
+                <ErrorBox message={error} />
+            </ModalShell>
 
             {/* NEW SECTION MODAL */}
             <PreventionPostSectionNewModal

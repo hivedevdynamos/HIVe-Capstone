@@ -1,9 +1,13 @@
 import { useState, useEffect } from "react";
-import { X, Trash2, Plus } from "lucide-react";
+import { Pencil } from "lucide-react";
 import officialPostService from "../../../services/admin/officialPostService.js";
 import ConfirmModal from "../shared/ConfirmModal.jsx";
 import ImageUploadField from "./ImageUploadFeild.jsx";
 import getErrorMessage from "../../../services/admin/getErrorMessage.js";
+import ModalShell from "../shared/ModalShell.jsx";
+import {
+    FIELD_INPUT, BTN_SAVE, BTN_CANCEL, FormField, ErrorBox, LineEditor,
+} from "./PostFormParts.jsx";
 
 function OfficialPostEditModal({ isOpen, post, onClose, onSaved }) {
     const [title, setTitle] = useState("");
@@ -121,161 +125,77 @@ function OfficialPostEditModal({ isOpen, post, onClose, onSaved }) {
 
     return (
         <>
-            <div className="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center p-4">
-                <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl border border-[#EAD8D8] flex flex-col max-h-[90vh]">
-
-                    {/* Header */}
-                    <div className="flex items-center justify-between px-6 py-4 border-b border-[#EAD8D8] bg-[#FDF1F1] rounded-t-xl flex-shrink-0">
-                        <div>
-                            <div className="flex items-center gap-3">
-                                <h3 className="text-lg font-extrabold text-[#8A1B1B] uppercase tracking-wide">
-                                    Edit Official Post
-                                </h3>
-                                <span
-                                    className={
-                                        isActive
-                                            ? "bg-[#2E7D3A] text-white px-3 py-0.5 rounded-full text-xs font-semibold"
-                                            : "bg-[#777] text-white px-3 py-0.5 rounded-full text-xs font-semibold"
-                                    }
-                                >
-                                    {isActive ? "Active" : "Inactive"}
-                                </span>
-                            </div>
-
-                            {post.offpost_section_name && (
-                                <p className="text-xs text-[#a05a5a] mt-1">
-                                    Section: {post.offpost_section_name}
-                                </p>
-                            )}
-                        </div>
-
+            <ModalShell
+                icon={Pencil}
+                title="Edit Official Post"
+                subtitle={post.offpost_section_name ? `Section: ${post.offpost_section_name}` : undefined}
+                badge={
+                    <span className="shrink-0 rounded-full bg-white/20 px-3 py-0.5 text-xs font-semibold">
+                        {isActive ? "Active" : "Inactive"}
+                    </span>
+                }
+                busy={isSaving}
+                z="z-[60]"
+                onClose={onClose}
+                footer={
+                    <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <button
-                            onClick={onClose}
-                            disabled={isSaving}
-                            className="p-1 hover:bg-[#F8D7D7] rounded transition disabled:opacity-50"
-                        >
-                            <X className="w-5 h-5 text-[#8A1B1B]" />
-                        </button>
-                    </div>
-
-                    {/* Body */}
-                    <div className="overflow-y-auto flex-1 px-6 py-4 space-y-5">
-
-                        {/* Title */}
-                        <div className="space-y-2">
-                            <label className="block text-xs font-bold text-[#8A1B1B] uppercase tracking-wide">
-                                Post Title
-                            </label>
-
-                            <input
-                                type="text"
-                                value={title}
-                                onChange={(e) => setTitle(e.target.value)}
-                                maxLength={255}
-                                disabled={isSaving}
-                                placeholder="Enter post title..."
-                                className="w-full bg-white text-[#333] text-sm rounded-lg px-3 py-2.5 border border-[#EAD8D8] focus:outline-none focus:ring-2 focus:ring-[#8A1B1B] placeholder-[#aaa]"
-                            />
-                        </div>
-
-                        {/* Image */}
-                        {hasVideo ? (
-                            <p className="text-xs text-[#a05a5a] bg-[#FFF5F5] border border-[#EAD8D8] rounded-lg px-3 py-2">
-                                This post uses a video. Video media is kept as-is when you save.
-                            </p>
-                        ) : (
-                            <ImageUploadField
-                                value={image}
-                                onChange={setImage}
-                                disabled={isSaving}
-                            />
-                        )}
-
-                        {/* Lines */}
-                        <div className="space-y-3">
-                            <label className="block text-xs font-bold text-[#8A1B1B] uppercase tracking-wide">
-                                Post Content
-                            </label>
-
-                            {lines.map((line, index) => (
-                                <div key={index} className="flex items-start gap-3">
-                                    <span className="text-xs font-bold text-[#8A1B1B] bg-[#F8D7D7] border border-[#EAD8D8] px-2 py-1.5 rounded-lg flex-shrink-0 mt-1 min-w-[52px] text-center">
-                                        LINE {index + 1}
-                                    </span>
-
-                                    <textarea
-                                        value={line.line_content}
-                                        onChange={(e) =>
-                                            handleLineChange(index, e.target.value)
-                                        }
-                                        placeholder="Write text here..."
-                                        rows={3}
-                                        disabled={isSaving}
-                                        className="flex-1 min-w-0 bg-white text-[#333] text-sm rounded-lg px-3 py-2 border border-[#EAD8D8] focus:outline-none focus:ring-2 focus:ring-[#8A1B1B] resize-none placeholder-[#aaa]"
-                                    />
-
-                                    <button
-                                        onClick={() => handleDeleteLine(index)}
-                                        disabled={lines.length === 1 || isSaving}
-                                        className="p-1.5 mt-1 hover:bg-[#F8D7D7] rounded-lg transition disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0"
-                                        title="Delete line"
-                                    >
-                                        <Trash2 className="w-4 h-4 text-[#999] hover:text-[#dc3545]" />
-                                    </button>
-                                </div>
-                            ))}
-
-                            <button
-                                onClick={handleAddLine}
-                                disabled={isSaving}
-                                className="flex items-center gap-2 mt-2 border border-[#8A1B1B] text-[#8A1B1B] hover:bg-[#8A1B1B] hover:text-white px-4 py-1.5 rounded-lg text-sm font-semibold transition disabled:opacity-50"
-                            >
-                                <Plus className="w-4 h-4" />
-                                Another Line
-                            </button>
-                        </div>
-
-                        {error && (
-                            <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                                <p className="text-xs text-red-700">{error}</p>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Footer */}
-                    <div className="px-6 py-4 border-t border-[#EAD8D8] bg-[#FFF9F9] rounded-b-xl flex justify-between items-center flex-shrink-0">
-                        <button
+                            type="button"
                             onClick={() => setShowDeactivateModal(true)}
                             disabled={isSaving}
                             className={`${
                                 isActive
                                     ? "bg-[#777] hover:bg-[#5f5f5f]"
-                                    : "bg-[#2E7D3A] hover:bg-[#256331]"
-                            } text-white px-4 py-2 rounded-lg text-sm font-semibold transition disabled:opacity-50`}
+                                    : "bg-[#317C40] hover:bg-[#265a32]"
+                            } h-10 px-5 rounded-lg text-white text-sm font-semibold transition disabled:opacity-50`}
                         >
                             {isActive ? "Deactivate" : "Activate"}
                         </button>
 
-                        <div className="flex items-center gap-3">
-                            <button
-                                onClick={onClose}
-                                disabled={isSaving}
-                                className="bg-white border border-[#EAD8D8] hover:bg-[#FFF5F5] text-[#555] px-4 py-2 rounded-lg text-sm font-semibold transition disabled:opacity-50"
-                            >
+                        <div className="grid grid-cols-2 gap-2 sm:flex">
+                            <button type="button" onClick={onClose} disabled={isSaving} className={BTN_CANCEL}>
                                 Cancel
                             </button>
-
-                            <button
-                                onClick={handleSave}
-                                disabled={isSaving}
-                                className="bg-[#8A1B1B] hover:bg-[#6d1515] text-white px-6 py-2 rounded-lg text-sm font-semibold transition disabled:opacity-50"
-                            >
+                            <button type="button" onClick={handleSave} disabled={isSaving} className={BTN_SAVE}>
                                 {isSaving ? "Saving..." : "Save"}
                             </button>
                         </div>
                     </div>
-                </div>
-            </div>
+                }
+            >
+                <FormField
+                    label="Post Title"
+                    right={<span className="text-[10px] text-ink-faint">{title.length}/255</span>}
+                >
+                    <input
+                        type="text"
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        maxLength={255}
+                        disabled={isSaving}
+                        placeholder="Enter post title..."
+                        className={FIELD_INPUT}
+                    />
+                </FormField>
+
+                {hasVideo ? (
+                    <p className="text-xs text-ink-muted bg-tint/40 border border-line rounded-lg px-3 py-2">
+                        This post uses a video. Video media is kept as-is when you save.
+                    </p>
+                ) : (
+                    <ImageUploadField value={image} onChange={setImage} disabled={isSaving} />
+                )}
+
+                <LineEditor
+                    values={lines.map((l) => l.line_content)}
+                    onChange={handleLineChange}
+                    onAdd={handleAddLine}
+                    onDelete={handleDeleteLine}
+                    disabled={isSaving}
+                />
+
+                <ErrorBox message={error} />
+            </ModalShell>
 
             <ConfirmModal
                 isOpen={showDeactivateModal}

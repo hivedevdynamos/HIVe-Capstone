@@ -23,34 +23,28 @@ import useNotifDeepLink from "../../../utils/useNotifDeepLink.js";
 /* CONSTANTS                                                                  */
 /* -------------------------------------------------------------------------- */
 
-const STATUS_BADGE = {
-    active: "bg-[#2E7D3A] text-white px-3 py-0.5 rounded-full text-xs font-semibold",
-    inactive: "bg-[#777777] text-white px-3 py-0.5 rounded-full text-xs font-semibold",
-};
-
 const PUBLIC_PAGE_URL =
     import.meta.env.VITE_PUBLIC_URL || "/learn";
 
 const BTN_PRIMARY =
-    "inline-flex items-center justify-center gap-2 rounded-lg bg-[#8A1B1B] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#6d1515] disabled:cursor-not-allowed disabled:opacity-50";
+    "inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50";
 
 const BTN_SOFT =
-    "inline-flex items-center justify-center gap-2 rounded-lg border border-[#EAD8D8] bg-[#F8D7D7] px-4 py-2 text-sm font-semibold text-[#8A1B1B] transition hover:bg-[#f2c4c4]";
+    "inline-flex items-center justify-center gap-2 h-10 rounded-lg border border-line bg-tint px-4 text-sm font-semibold text-brand transition hover:bg-tint-hover";
 
 const PILL_BASE =
-    "inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-1 text-xs font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-50";
+    "inline-flex items-center justify-center gap-1.5 h-8 rounded-full px-4 text-xs font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-50";
 
-const PILL_CORAL = `${PILL_BASE} bg-[#F26B6B] hover:bg-[#E25555]`;
-const PILL_GREEN = `${PILL_BASE} bg-[#2E7D3A] hover:bg-[#256331]`;
-const PILL_GREY = `${PILL_BASE} bg-[#777777] hover:bg-[#5f5f5f]`;
+const PILL_CORAL = `${PILL_BASE} bg-[#FF6B6B] hover:bg-[#ff5252]`;
+const PILL_GREEN = `${PILL_BASE} bg-[#317C40] hover:bg-[#265a32]`;
+const PILL_GREY  = `${PILL_BASE} bg-[#777777] hover:bg-[#5f5f5f]`;
 
-const CARD = "overflow-hidden rounded-xl border border-[#EAD8D8] bg-white shadow-sm";
+const CARD = "overflow-hidden rounded-xl border border-line bg-white shadow-sm";
 
 const CARD_HEADER =
-    "flex flex-wrap items-center justify-between gap-3 border-b border-[#EAD8D8] bg-[#FDF1F1] px-5 py-3";
+    "flex flex-wrap items-center justify-between gap-3 border-b border-line bg-tint/40 px-4 sm:px-5 py-3";
 
-const CARD_FOOTER = "border-t border-[#EAD8D8] bg-[#FFF9F9] px-5 py-2";
-const HIGHLIGHT = "ring-2 ring-[#8A1B1B] ring-offset-2";
+const HIGHLIGHT = "ring-2 ring-brand ring-offset-2";
 
 /* -------------------------------------------------------------------------- */
 /* SMALL SHARED PIECES                                                        */
@@ -64,7 +58,7 @@ function PostMedia({ src, type, alt }) {
             <video
                 src={src}
                 controls
-                className="h-28 w-44 flex-shrink-0 rounded-lg bg-black object-cover"
+                className="h-40 w-full sm:h-28 sm:w-44 shrink-0 rounded-lg bg-black object-cover"
             />
         );
     }
@@ -73,49 +67,99 @@ function PostMedia({ src, type, alt }) {
         <img
             src={src}
             alt={alt}
-            className="h-28 w-28 flex-shrink-0 rounded-lg border border-[#EAD8D8] bg-[#fafafa] object-cover"
+            className="h-40 w-full sm:h-28 sm:w-28 shrink-0 rounded-lg border border-line bg-white object-cover"
         />
     );
 }
 
-function PostBody({ media, children }) {
+function EmptyBox({ title, text }) {
     return (
-        <div className="flex items-start gap-4 px-5 py-4">
-            {media}
-            <div className="min-w-0 flex-1 space-y-2">{children}</div>
+        <div className="rounded-2xl border border-line bg-white px-5 py-10 text-center">
+            <div className="w-14 h-14 mx-auto mb-4 rounded-full bg-tint text-brand flex items-center justify-center">
+                <Layers className="w-7 h-7" />
+            </div>
+            <p className="text-sm font-semibold text-brand">{title}</p>
+            {text && <p className="mt-1 text-xs text-ink-faint">{text}</p>}
         </div>
     );
 }
 
-function PostFooter({ updatedBy, updatedAt }) {
-    if (!updatedBy) return null;
-
+function SectionTitle({ title, subtitle, count, countLabel, children }) {
     return (
-        <div className={CARD_FOOTER}>
-            <p className="text-xs text-[#999]">
-                Last updated by{" "}
-                <span className="font-semibold text-[#8A1B1B]">
-                    {updatedBy}
-                </span>
-                {updatedAt && <> &bull; {formatDate(updatedAt)}</>}
-            </p>
-        </div>
-    );
-}
-
-function SectionTitle({ title, subtitle, children }) {
-    return (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-                <h1 className="text-2xl font-bold text-[#8A1B1B]">
-                    {title}
-                </h1>
-                <p className="mt-1 text-sm text-[#a05a5a]">
-                    {subtitle}
-                </p>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="min-w-0">
+                <h1 className="text-2xl font-bold text-brand">{title}</h1>
+                <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>
+                {typeof count === "number" && (
+                    <div className={`${DS.countBadge} mt-3 inline-block`}>
+                        {countLabel}: <span className="font-bold">{count}</span>
+                    </div>
+                )}
             </div>
             {children}
         </div>
+    );
+}
+
+/**
+ * One post card, used for both Prevention and Educational posts.
+ *  lines   - [{ key, text }]
+ *  actions - buttons shown in the header
+ */
+function PostCard({
+    id, highlighted, section, title, active, actions,
+    media, lines, updatedBy, updatedAt,
+}) {
+    return (
+        <article id={id} className={`${CARD} ${highlighted ? HIGHLIGHT : ""}`}>
+            <div className={CARD_HEADER}>
+                <div className="flex min-w-0 items-center gap-3">
+                    <div className="h-10 w-1 shrink-0 rounded-full bg-brand" />
+
+                    <div className="min-w-0">
+                        {section && (
+                            <p className="mb-0.5 text-[11px] font-bold uppercase tracking-widest text-brand">
+                                {section}
+                            </p>
+                        )}
+                        <h3 className="break-words text-base font-bold text-ink">{title}</h3>
+                    </div>
+
+                    <span className={`shrink-0 ${active ? DS.userStatus.active : DS.userStatus.disabled}`}>
+                        {active ? "Active" : "Inactive"}
+                    </span>
+                </div>
+
+                <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+            </div>
+
+            <div className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-start sm:px-5">
+                {media}
+                <div className="min-w-0 flex-1 space-y-2">
+                    {lines.length === 0 ? (
+                        <p className="text-sm italic text-ink-faint">
+                            No content yet. Click UPDATE to add lines.
+                        </p>
+                    ) : (
+                        lines.map((line) => (
+                            <p key={line.key} className="text-sm leading-relaxed text-ink">
+                                {line.text}
+                            </p>
+                        ))
+                    )}
+                </div>
+            </div>
+
+            {updatedBy && (
+                <div className="border-t border-line bg-surface px-4 sm:px-5 py-2">
+                    <p className="text-xs text-ink-faint">
+                        Last updated by{" "}
+                        <span className="font-semibold text-brand">{updatedBy}</span>
+                        {updatedAt && <> &bull; {formatDate(updatedAt)}</>}
+                    </p>
+                </div>
+            )}
+        </article>
     );
 }
 
@@ -381,12 +425,13 @@ function OfficialPostList() {
             <div className={DS.innerWrapper}>
 
                 {actionError && (
-                    <div className="mb-5 flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    <div className="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                         <span>{actionError}</span>
                         <button
                             type="button"
                             onClick={() => setActionError("")}
-                            className="flex-shrink-0 text-red-500 hover:text-red-700"
+                            aria-label="Dismiss"
+                            className="shrink-0 text-red-500 hover:text-red-700"
                         >
                             <X className="h-4 w-4" />
                         </button>
@@ -394,15 +439,15 @@ function OfficialPostList() {
                 )}
 
                 {linkError && (
-                    <div className="mb-5 flex items-start justify-between gap-3 rounded-lg border border-[#fde68a] bg-[#fef9c3] px-4 py-3 text-sm text-[#854d0e]">
+                    <div className="flex items-start justify-between gap-3 rounded-lg border border-[#fde68a] bg-[#fef9c3] px-4 py-3 text-sm text-[#854d0e]">
                         <span>{linkError}</span>
-                        <button type="button" onClick={() => setLinkError("")}>
+                        <button type="button" onClick={() => setLinkError("")} aria-label="Dismiss">
                             <X className="h-4 w-4" />
                         </button>
                     </div>
                 )}
 
-                                {/* ==========================================================
+                {/* ==========================================================
                     PREVENTION POSTS
                 ========================================================== */}
 
@@ -411,76 +456,49 @@ function OfficialPostList() {
                     <SectionTitle
                         title="Prevention Posts"
                         subtitle="Manage prevention information by section."
+                        count={preventionLoading ? undefined : preventionPosts.length}
+                        countLabel="Total Prevention Posts"
                     >
-                        <button
-                            type="button"
-                            onClick={handleNewPreventionPost}
-                            className={BTN_PRIMARY}
-                        >
+                        <button type="button" onClick={handleNewPreventionPost} className={BTN_PRIMARY}>
                             <Plus className="h-4 w-4" />
                             NEW PREVENTION POST
                         </button>
                     </SectionTitle>
 
                     {/* PUBLIC POST LIMIT */}
-                    <div className="rounded-xl border border-[#EAD8D8] bg-white p-5 shadow-sm">
+                    <div className="space-y-4 rounded-xl border border-line bg-white p-4 shadow-sm sm:p-5">
 
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-
-                            {/* LEFT SIDE: TITLE AND ADMIN REMINDER */}
+                        <div className="flex flex-wrap items-start justify-between gap-3">
                             <div className="min-w-0 flex-1">
-
-                                <p className="text-sm font-bold text-[#8A1B1B]">
+                                <p className="text-sm font-bold text-brand">
                                     Public Prevention Posts
                                 </p>
-
-                                <p className="mt-1 text-xs text-[#777]">
+                                <p className="mt-1 text-xs text-ink-muted">
                                     Only the four newest active Prevention posts can appear
                                     on the public Community page.
                                 </p>
-
-                                <div className="mt-3 rounded-lg border border-[#EAD8D8] bg-[#FFF9F9] px-4 py-3">
-                                    <p className="text-xs font-bold text-[#8A1B1B]">
-                                        ADMIN REMINDER
-                                    </p>
-
-                                    <p className="mt-1 text-xs leading-relaxed text-[#666]">
-                                        Maintain a maximum of four active Prevention posts.
-                                        Prioritize accurate, relevant, and essential HIV
-                                        prevention information. This limit helps keep the
-                                        public Community page organized, readable, and easy
-                                        for users to understand.
-                                    </p>
-                                </div>
-
                             </div>
 
-                            {/* RIGHT SIDE: POST COUNT */}
                             <div className="text-right">
-                                <p className="text-2xl font-extrabold text-[#8A1B1B]">
+                                <p className="text-2xl font-extrabold text-brand">
                                     {activePublicCount}/{preventionPublicLimit}
                                 </p>
-
-                                <p className="text-xs font-semibold text-[#777]">
+                                <p className="text-xs font-semibold text-ink-muted">
                                     Active public posts
                                 </p>
                             </div>
-
                         </div>
 
                         {/* PROGRESS BAR */}
-                        <div className="mt-4 h-3 overflow-hidden rounded-full bg-[#F8D7D7]">
+                        <div className="h-2.5 overflow-hidden rounded-full bg-tint">
                             <div
-                                className="h-full rounded-full bg-[#8A1B1B] transition-all duration-300"
-                                style={{
-                                    width: `${preventionProgress}%`,
-                                }}
+                                className="h-full rounded-full bg-brand transition-all duration-300"
+                                style={{ width: `${preventionProgress}%` }}
                             />
                         </div>
 
                         {/* REMAINING SLOTS / LIMIT WARNING */}
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                             {preventionLimitReached ? (
                                 <p className="text-xs font-bold text-red-600">
                                     Public limit reached. Deactivate an active post before
@@ -493,107 +511,48 @@ function OfficialPostList() {
                                 </p>
                             )}
 
-                            <p className="text-xs text-[#999]">
+                            <p className="text-xs text-ink-faint">
                                 Inactive posts do not occupy public slots.
                             </p>
-
                         </div>
 
+                        {/* ADMIN REMINDER */}
+                        <div className="rounded-lg border border-line bg-surface px-4 py-3">
+                            <p className="text-[11px] font-bold uppercase tracking-widest text-brand">
+                                Admin Reminder
+                            </p>
+                            <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                                Maintain a maximum of four active Prevention posts.
+                                Prioritize accurate, relevant, and essential HIV
+                                prevention information. This limit helps keep the
+                                public Community page organized, readable, and easy
+                                for users to understand.
+                            </p>
+                        </div>
                     </div>
 
                     {/* PREVENTION POST LIST */}
                     {preventionLoading ? (
-                        <p className={DS.tableLoading}>
-                            Loading prevention posts...
-                        </p>
+                        <p className={DS.tableLoading}>Loading prevention posts...</p>
                     ) : preventionError ? (
-                        <p className={DS.tableError}>
-                            Error loading prevention posts.
-                        </p>
+                        <p className={DS.tableError}>Error loading prevention posts.</p>
                     ) : preventionPosts.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-[#d9baba] bg-white px-5 py-10 text-center">
-                            <Layers className="mx-auto mb-3 h-8 w-8 text-[#c7a0a0]" />
-
-                            <p className="font-semibold text-[#555]">
-                                No prevention posts found.
-                            </p>
-
-                            <p className="mt-1 text-sm text-[#999]">
-                                Create a prevention post to get started.
-                            </p>
-                        </div>
+                        <EmptyBox
+                            title="No prevention posts found"
+                            text="Create a prevention post to get started."
+                        />
                     ) : (
                         <div className="space-y-4">
-                            {preventionPosts.map((post) => (
-                                <div
-                                    key={post.prevpost_id}
-                                    id={`prevention-post-${post.prevpost_id}`}
-                                    className={`${CARD} ${isHighlighted("prevention", post.prevpost_id) ? HIGHLIGHT : ""}`}
-                                >
-                                    {/* HEADER */}
-                                    <div className={CARD_HEADER}>
-                                        <div className="flex min-w-0 items-center gap-3">
-
-                                            <div className="h-8 w-1 flex-shrink-0 rounded-full bg-[#8A1B1B]" />
-
-                                            <div className="min-w-0">
-                                                <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-[#8A1B1B]">
-                                                    {post.prevpost_section_name || "Unassigned Section"}
-                                                </p>
-
-                                                <h3 className="break-words text-base font-bold text-[#333]">
-                                                    {post.prevpost_title}
-                                                </h3>
-                                            </div>
-
-                                            <span
-                                                className={
-                                                    STATUS_BADGE[post.prevpost_status] ||
-                                                    STATUS_BADGE.inactive
-                                                }
-                                            >
-                                                {post.prevpost_status === "active"
-                                                    ? "Active"
-                                                    : "Inactive"}
-                                            </span>
-
-                                        </div>
-
-                                        <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
-
-                                            <button
-                                                type="button"
-                                                onClick={() => handleEditPreventionPost(post)}
-                                                className={PILL_CORAL}
-                                            >
-                                                <Pencil className="h-3.5 w-3.5" />
-                                                UPDATE
-                                            </button>
-
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    setConfirmTarget({
-                                                        kind: "post",
-                                                        item: post,
-                                                    })
-                                                }
-                                                className={
-                                                    post.prevpost_status === "active"
-                                                        ? PILL_GREY
-                                                        : PILL_GREEN
-                                                }
-                                            >
-                                                {post.prevpost_status === "active"
-                                                    ? "DEACTIVATE"
-                                                    : "ACTIVATE"}
-                                            </button>
-
-                                        </div>
-                                    </div>
-
-                                    {/* IMAGE / TEXT */}
-                                    <PostBody
+                            {preventionPosts.map((post) => {
+                                const active = post.prevpost_status === "active";
+                                return (
+                                    <PostCard
+                                        key={post.prevpost_id}
+                                        id={`prevention-post-${post.prevpost_id}`}
+                                        highlighted={isHighlighted("prevention", post.prevpost_id)}
+                                        section={post.prevpost_section_name || "Unassigned Section"}
+                                        title={post.prevpost_title}
+                                        active={active}
                                         media={
                                             <PostMedia
                                                 src={post.prevpost_image}
@@ -601,40 +560,44 @@ function OfficialPostList() {
                                                 alt={post.prevpost_title}
                                             />
                                         }
-                                    >
-                                        {!post.lines || post.lines.length === 0 ? (
-                                            <p className="text-sm italic text-[#999]">
-                                                No content yet. Click UPDATE to add lines.
-                                            </p>
-                                        ) : (
-                                            post.lines.map((line, index) => (
-                                                <p
-                                                    key={
-                                                        line.prevline_id ||
-                                                        `${post.prevpost_id}-${index}`
-                                                    }
-                                                    className="text-sm leading-relaxed text-[#333]"
-                                                >
-                                                    {line.prevline_content}
-                                                </p>
-                                            ))
-                                        )}
-                                    </PostBody>
-
-                                    <PostFooter
+                                        lines={(post.lines || []).map((line, index) => ({
+                                            key: line.prevline_id || `${post.prevpost_id}-${index}`,
+                                            text: line.prevline_content,
+                                        }))}
                                         updatedBy={post.prevpost_updated_by}
                                         updatedAt={post.prevpost_updated_at}
-                                    />
+                                        actions={
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleEditPreventionPost(post)}
+                                                    className={PILL_CORAL}
+                                                >
+                                                    <Pencil className="h-3.5 w-3.5" />
+                                                    UPDATE
+                                                </button>
 
-                                </div>
-                            ))}
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setConfirmTarget({ kind: "post", item: post })
+                                                    }
+                                                    className={active ? PILL_GREY : PILL_GREEN}
+                                                >
+                                                    {active ? "DEACTIVATE" : "ACTIVATE"}
+                                                </button>
+                                            </>
+                                        }
+                                    />
+                                );
+                            })}
                         </div>
                     )}
 
                 </section>
 
                 {/* DIVIDER */}
-                <div className="my-10 border-t-2 border-dashed border-[#e5cccc]" />
+                <div className="my-8 border-t-2 border-dashed border-line" />
 
                 {/* ==========================================================
                     OFFICIAL POSTS
@@ -645,9 +608,10 @@ function OfficialPostList() {
                     <SectionTitle
                         title="Educational Posts"
                         subtitle="Manage official HIV information and educational content."
+                        count={officialLoading ? undefined : officialPosts.length}
+                        countLabel="Total Educational Posts"
                     >
                         <div className="flex flex-wrap items-center gap-3">
-
                             <button
                                 type="button"
                                 onClick={() => setNewPostModalOpen(true)}
@@ -666,103 +630,52 @@ function OfficialPostList() {
                                 <ExternalLink className="h-4 w-4" />
                                 View Public Page
                             </a>
-
                         </div>
                     </SectionTitle>
 
                     {officialLoading ? (
-                        <p className={DS.tableLoading}>
-                            Loading official posts...
-                        </p>
+                        <p className={DS.tableLoading}>Loading official posts...</p>
                     ) : officialError ? (
-                        <p className={DS.tableError}>
-                            Error loading official posts.
-                        </p>
+                        <p className={DS.tableError}>Error loading official posts.</p>
                     ) : officialPosts.length === 0 ? (
-                        <p className={DS.tableEmpty}>
-                            No official posts found.
-                        </p>
+                        <EmptyBox
+                            title="No official posts found"
+                            text="Create a post to get started."
+                        />
                     ) : (
                         <div className="space-y-4">
                             {officialPosts.map((post) => (
-                                <div
+                                <PostCard
                                     key={post.offpost_id}
                                     id={`official-post-${post.offpost_id}`}
-                                    className={`${CARD} ${isHighlighted("official", post.offpost_id) ? HIGHLIGHT : ""}`}
-                                >
-                                    {/* HEADER */}
-                                    <div className={CARD_HEADER}>
-                                        <div className="flex min-w-0 items-center gap-3">
-
-                                            <div className="h-8 w-1 flex-shrink-0 rounded-full bg-[#8A1B1B]" />
-
-                                            <div className="min-w-0">
-                                                {post.offpost_section_name && (
-                                                    <p className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-[#8A1B1B]">
-                                                        {post.offpost_section_name}
-                                                    </p>
-                                                )}
-
-                                                <h2 className="break-words text-base font-bold text-[#333]">
-                                                    {post.offpost_title}
-                                                </h2>
-                                            </div>
-
-                                            <span
-                                                className={
-                                                    STATUS_BADGE[post.offpost_status] ||
-                                                    STATUS_BADGE.inactive
-                                                }
-                                            >
-                                                {post.offpost_status === "active"
-                                                    ? "Active"
-                                                    : "Inactive"}
-                                            </span>
-
-                                        </div>
-
+                                    highlighted={isHighlighted("official", post.offpost_id)}
+                                    section={post.offpost_section_name}
+                                    title={post.offpost_title}
+                                    active={post.offpost_status === "active"}
+                                    media={
+                                        <PostMedia
+                                            src={post.offpost_image}
+                                            type={post.offpost_media_type}
+                                            alt={post.offpost_title}
+                                        />
+                                    }
+                                    lines={(post.lines || []).map((line) => ({
+                                        key: line.line_id,
+                                        text: line.line_content,
+                                    }))}
+                                    updatedBy={post.offpost_updated_by}
+                                    updatedAt={post.offpost_updated_at}
+                                    actions={
                                         <button
                                             type="button"
                                             onClick={() => handleEdit(post)}
-                                            className={`${PILL_CORAL} flex-shrink-0`}
+                                            className={PILL_CORAL}
                                         >
+                                            <Pencil className="h-3.5 w-3.5" />
                                             UPDATE
                                         </button>
-
-                                    </div>
-
-                                    {/* IMAGE / TEXT */}
-                                    <PostBody
-                                        media={
-                                            <PostMedia
-                                                src={post.offpost_image}
-                                                type={post.offpost_media_type}
-                                                alt={post.offpost_title}
-                                            />
-                                        }
-                                    >
-                                        {!post.lines || post.lines.length === 0 ? (
-                                            <p className="text-sm italic text-[#999]">
-                                                No content yet. Click UPDATE to add lines.
-                                            </p>
-                                        ) : (
-                                            post.lines.map((line) => (
-                                                <p
-                                                    key={line.line_id}
-                                                    className="text-sm leading-relaxed text-[#333]"
-                                                >
-                                                    {line.line_content}
-                                                </p>
-                                            ))
-                                        )}
-                                    </PostBody>
-
-                                    <PostFooter
-                                        updatedBy={post.offpost_updated_by}
-                                        updatedAt={post.offpost_updated_at}
-                                    />
-
-                                </div>
+                                    }
+                                />
                             ))}
                         </div>
                     )}
