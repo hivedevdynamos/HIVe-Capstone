@@ -1,8 +1,34 @@
+import { useState, useEffect } from "react";
 import {
     PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer,
     LineChart, Line, XAxis, YAxis, CartesianGrid,
     BarChart, Bar,
 } from "recharts";
+
+// ── Responsive helpers ─────────────────────────────────────────────────────
+
+// True below the Tailwind `sm` breakpoint (640px). Charts use it to switch to
+// phone-friendly layouts, since recharts can't react to CSS breakpoints.
+function useIsMobile(breakpoint = 640) {
+    const query = `(max-width: ${breakpoint - 1}px)`;
+    const [isMobile, setIsMobile] = useState(
+        () => typeof window !== "undefined" && window.matchMedia(query).matches
+    );
+    useEffect(() => {
+        const mq = window.matchMedia(query);
+        const onChange = (e) => setIsMobile(e.matches);
+        setIsMobile(mq.matches);
+        mq.addEventListener("change", onChange);
+        return () => mq.removeEventListener("change", onChange);
+    }, [query]);
+    return isMobile;
+}
+
+const truncate = (s, n) =>
+    typeof s === "string" && s.length > n ? `${s.slice(0, n - 1)}…` : s;
+
+const TICK = { fontSize: 11, fill: "#555" };
+
 
 // ── Color constants ────────────────────────────────────────────────────────
 
@@ -231,6 +257,50 @@ export function LocationBehaviorTooltip({ active, payload, label }) {
 }
 
 export function LocationBehaviorChart({ data, locations, hasData }) {
+    const isMobile = useIsMobile();
+
+    const bars = locations.map((loc, i) => (
+        <Bar
+            key={loc}
+            dataKey={loc}
+            fill={LOCATION_BEHAVIOR_COLORS[i % LOCATION_BEHAVIOR_COLORS.length]}
+            opacity={hasData ? 1 : 0.2}
+        />
+    ));
+
+    // Phone: horizontal bars, feature names on the left (no angled labels).
+    if (isMobile) {
+        const perFeature = Math.max(1, locations.length) * 16 + 24;
+        return (
+            <ResponsiveContainer width="100%" height={data.length * perFeature + 60}>
+                <BarChart
+                    data={data}
+                    layout="vertical"
+                    margin={{ top: 5, right: 12, left: 0, bottom: 5 }}
+                >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                    <XAxis
+                        type="number"
+                        domain={[0, 1]}
+                        tick={TICK}
+                        tickFormatter={(v) => `${(v * 100).toFixed(0)}%`}
+                    />
+                    <YAxis
+                        type="category"
+                        dataKey="feature"
+                        tick={TICK}
+                        width={92}
+                        interval={0}
+                        tickFormatter={(v) => truncate(v, 14)}
+                    />
+                    <Tooltip content={<LocationBehaviorTooltip />} />
+                    <Legend verticalAlign="top" wrapperStyle={{ fontSize: 12, paddingBottom: 8 }} />
+                    {bars}
+                </BarChart>
+            </ResponsiveContainer>
+        );
+    }
+
     return (
         <ResponsiveContainer width="100%" height={380}>
             <BarChart
@@ -252,14 +322,7 @@ export function LocationBehaviorChart({ data, locations, hasData }) {
                 />
                 <Tooltip content={<LocationBehaviorTooltip />} />
                 <Legend verticalAlign="top" wrapperStyle={{ paddingBottom: 10 }} />
-                {locations.map((loc, i) => (
-                    <Bar
-                        key={loc}
-                        dataKey={loc}
-                        fill={LOCATION_BEHAVIOR_COLORS[i % LOCATION_BEHAVIOR_COLORS.length]}
-                        opacity={hasData ? 1 : 0.2}
-                    />
-                ))}
+                {bars}
             </BarChart>
         </ResponsiveContainer>
     );
@@ -284,17 +347,27 @@ export function RiskTooltip({ active, payload, label }) {
 // ── Chart Components ───────────────────────────────────────────────────────
 
 export function DistributionChart({ data, hasData }) {
+    const isMobile = useIsMobile();
+    const total = data.reduce((sum, d) => sum + d.value, 0);
+
+    // Phone: no outside labels (they get clipped); percentages go in the legend.
+    const legendFormatter = (value) => {
+        if (!hasData || !total) return value;
+        const item = data.find((d) => d.name === value);
+        return `${value} ${(((item?.value || 0) / total) * 100).toFixed(1)}%`;
+    };
+
     return (
-        <ResponsiveContainer width="100%" height={300}>
+        <ResponsiveContainer width="100%" height={isMobile ? 270 : 300}>
             <PieChart>
                 <Pie
                     data={data}
                     cx="50%"
-                    cy="50%"
-                    innerRadius={70}
-                    outerRadius={120}
+                    cy={isMobile ? "45%" : "50%"}
+                    innerRadius={isMobile ? 45 : 70}
+                    outerRadius={isMobile ? 85 : 120}
                     dataKey="value"
-                    label={hasData
+                    label={hasData && !isMobile
                         ? ({ name, percent }) => `${name} ${(percent * 100).toFixed(1)}%`
                         : false
                     }
@@ -312,21 +385,28 @@ export function DistributionChart({ data, hasData }) {
                     ))}
                 </Pie>
                 <Tooltip />
-                <Legend />
+                <Legend
+                    formatter={isMobile ? legendFormatter : undefined}
+                    wrapperStyle={isMobile ? { fontSize: 12 } : undefined}
+                />
             </PieChart>
         </ResponsiveContainer>
     );
 }
 
 export function TrendChart() {
+    const isMobile = useIsMobile();
     return (
-        <ResponsiveContainer width="100%" height={280}>
-            <LineChart data={EMPTY_TREND} margin={{ top: 10, right: 20, left: 0, bottom: 10 }}>
+        <ResponsiveContainer width="100%" height={isMobile ? 240 : 280}>
+            <LineChart
+                data={EMPTY_TREND}
+                margin={{ top: 10, right: isMobile ? 12 : 20, left: 0, bottom: 10 }}
+            >
                 <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                 <XAxis dataKey="period" tick={{ fontSize: 12, fill: "#555" }} />
-                <YAxis tick={{ fontSize: 12, fill: "#555" }} />
+                <YAxis tick={{ fontSize: 12, fill: "#555" }} width={isMobile ? 32 : 60} />
                 <Tooltip content={<RiskTooltip />} />
-                <Legend />
+                <Legend wrapperStyle={isMobile ? { fontSize: 12 } : undefined} />
                 <Line type="monotone" dataKey="High" stroke={RISK_COLORS.high} strokeWidth={2} dot={{ r: 4 }} />
                 <Line type="monotone" dataKey="Moderate" stroke={RISK_COLORS.moderate} strokeWidth={2} dot={{ r: 4 }} />
                 <Line type="monotone" dataKey="Low" stroke={RISK_COLORS.low} strokeWidth={2} dot={{ r: 4 }} />
@@ -335,70 +415,120 @@ export function TrendChart() {
     );
 }
 
-export function AgeGroupChart({ data, hasData }) {
+// Shared: horizontal grouped bars (age group, sex, location).
+// Phone drops the large left margin and gives the category axis a fixed width.
+function RiskBarsHorizontal({ data, hasData, height, mobileHeight, axisWidth, mobileAxisWidth, desktopLeft, tickSize = 12, maxLabel = 14 }) {
+    const isMobile = useIsMobile();
     return (
-        <ResponsiveContainer width="100%" height={280}>
+        <ResponsiveContainer width="100%" height={isMobile ? mobileHeight : height}>
             <BarChart
                 data={data}
                 layout="vertical"
-                margin={{ top: 10, right: 20, left: 60, bottom: 10 }}
+                margin={isMobile
+                    ? { top: 5, right: 12, left: 0, bottom: 5 }
+                    : { top: 10, right: 20, left: desktopLeft, bottom: 10 }}
             >
                 <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                <XAxis type="number" tick={{ fontSize: 12, fill: "#555" }} />
-                <YAxis type="category" dataKey="name" tick={{ fontSize: 12, fill: "#555" }} />
+                <XAxis type="number" tick={{ fontSize: 12, fill: "#555" }} allowDecimals={false} />
+                <YAxis
+                    type="category"
+                    dataKey="name"
+                    tick={{ fontSize: isMobile ? 11 : tickSize, fill: "#555" }}
+                    width={isMobile ? mobileAxisWidth : axisWidth}
+                    interval={0}
+                    tickFormatter={isMobile ? (v) => truncate(v, maxLabel) : undefined}
+                />
                 <Tooltip content={<RiskTooltip />} />
-                <Legend />
+                <Legend wrapperStyle={isMobile ? { fontSize: 12 } : undefined} />
                 <Bar dataKey="High" fill={RISK_COLORS.high} opacity={hasData ? 1 : 0.2} />
                 <Bar dataKey="Moderate" fill={RISK_COLORS.moderate} opacity={hasData ? 1 : 0.2} />
                 <Bar dataKey="Low" fill={RISK_COLORS.low} opacity={hasData ? 1 : 0.2} />
             </BarChart>
         </ResponsiveContainer>
+    );
+}
+
+export function AgeGroupChart({ data, hasData }) {
+    return (
+        <RiskBarsHorizontal
+            data={data}
+            hasData={hasData}
+            height={280}
+            mobileHeight={Math.max(280, data.length * 68)}
+            axisWidth={60}
+            mobileAxisWidth={44}
+            desktopLeft={60}
+        />
     );
 }
 
 export function SexChart({ data, hasData }) {
     return (
-        <ResponsiveContainer width="100%" height={200}>
-            <BarChart
-                data={data}
-                layout="vertical"
-                margin={{ top: 10, right: 20, left: 60, bottom: 10 }}
-            >
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                <XAxis type="number" tick={{ fontSize: 12, fill: "#555" }} />
-                <YAxis type="category" dataKey="name" tick={{ fontSize: 12, fill: "#555" }} />
-                <Tooltip content={<RiskTooltip />} />
-                <Legend />
-                <Bar dataKey="High" fill={RISK_COLORS.high} opacity={hasData ? 1 : 0.2} />
-                <Bar dataKey="Moderate" fill={RISK_COLORS.moderate} opacity={hasData ? 1 : 0.2} />
-                <Bar dataKey="Low" fill={RISK_COLORS.low} opacity={hasData ? 1 : 0.2} />
-            </BarChart>
-        </ResponsiveContainer>
+        <RiskBarsHorizontal
+            data={data}
+            hasData={hasData}
+            height={200}
+            mobileHeight={Math.max(200, data.length * 80)}
+            axisWidth={60}
+            mobileAxisWidth={52}
+            desktopLeft={60}
+        />
     );
 }
 
 export function LocationChart({ data, hasData }) {
     return (
-        <ResponsiveContainer width="100%" height={Math.max(200, data.length * 40)}>
-            <BarChart
-                data={data}
-                layout="vertical"
-                margin={{ top: 10, right: 20, left: 100, bottom: 10 }}
-            >
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                <XAxis type="number" tick={{ fontSize: 12, fill: "#555" }} />
-                <YAxis type="category" dataKey="name" tick={{ fontSize: 11, fill: "#555" }} width={95} />
-                <Tooltip content={<RiskTooltip />} />
-                <Legend />
-                <Bar dataKey="High" fill={RISK_COLORS.high} opacity={hasData ? 1 : 0.2} />
-                <Bar dataKey="Moderate" fill={RISK_COLORS.moderate} opacity={hasData ? 1 : 0.2} />
-                <Bar dataKey="Low" fill={RISK_COLORS.low} opacity={hasData ? 1 : 0.2} />
-            </BarChart>
-        </ResponsiveContainer>
+        <RiskBarsHorizontal
+            data={data}
+            hasData={hasData}
+            height={Math.max(200, data.length * 40)}
+            mobileHeight={Math.max(220, data.length * 64)}
+            axisWidth={95}
+            mobileAxisWidth={84}
+            desktopLeft={100}
+            tickSize={11}
+            maxLabel={13}
+        />
     );
 }
 
 export function FeatureChart({ data, hasData }) {
+    const isMobile = useIsMobile();
+    const bars = (
+        <>
+            <Bar dataKey="Low" fill={FEATURE_COLORS.low} opacity={hasData ? 1 : 0.2} />
+            <Bar dataKey="Moderate" fill={FEATURE_COLORS.moderate} opacity={hasData ? 1 : 0.2} />
+            <Bar dataKey="High" fill={FEATURE_COLORS.high} opacity={hasData ? 1 : 0.2} />
+        </>
+    );
+
+    // Phone: horizontal bars with feature names on the left (no angled labels).
+    if (isMobile) {
+        return (
+            <ResponsiveContainer width="100%" height={Math.max(320, data.length * 72 + 40)}>
+                <BarChart
+                    data={data}
+                    layout="vertical"
+                    margin={{ top: 5, right: 12, left: 0, bottom: 5 }}
+                >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                    <XAxis type="number" domain={[0, 1]} tick={TICK} tickFormatter={(v) => v.toFixed(1)} />
+                    <YAxis
+                        type="category"
+                        dataKey="feature"
+                        tick={TICK}
+                        width={92}
+                        interval={0}
+                        tickFormatter={(v) => truncate(v, 14)}
+                    />
+                    <Tooltip content={<RiskTooltip />} />
+                    <Legend verticalAlign="top" wrapperStyle={{ fontSize: 12, paddingBottom: 8 }} />
+                    {bars}
+                </BarChart>
+            </ResponsiveContainer>
+        );
+    }
+
     return (
         <ResponsiveContainer width="100%" height={360}>
             <BarChart
@@ -420,9 +550,7 @@ export function FeatureChart({ data, hasData }) {
                 />
                 <Tooltip content={<RiskTooltip />} />
                 <Legend verticalAlign="top" wrapperStyle={{ paddingBottom: 10 }} />
-                <Bar dataKey="Low" fill={FEATURE_COLORS.low} opacity={hasData ? 1 : 0.2} />
-                <Bar dataKey="Moderate" fill={FEATURE_COLORS.moderate} opacity={hasData ? 1 : 0.2} />
-                <Bar dataKey="High" fill={FEATURE_COLORS.high} opacity={hasData ? 1 : 0.2} />
+                {bars}
             </BarChart>
         </ResponsiveContainer>
     );

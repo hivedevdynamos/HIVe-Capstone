@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, X } from "lucide-react";
+import { Pencil, X, ArrowLeft, Download, Layers, Cpu, CalendarCheck, CalendarRange } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem";
 import analyticsService from "../../../services/admin/analyticsReportsService";
 import dohDataService from "../../../services/admin/dohDataService";
@@ -20,6 +20,26 @@ import {
     FeatureChart,
     LocationBehaviorChart,
 } from "../analytics/RiskCharts";
+
+const PERIOD_BADGE = {
+    monthly: "bg-[#dbeafe] text-[#1e40af]",
+    half_yearly: "bg-[#f3e8ff] text-[#6b21a8]",
+    yearly: "bg-[#dcfce7] text-[#166534]",
+};
+
+function MetaTile({ icon: Icon, label, children }) {
+    return (
+        <div className="flex items-start gap-3 rounded-lg bg-surface border border-line px-3 py-2.5 min-w-0">
+            <span className="w-8 h-8 shrink-0 rounded-lg bg-tint text-brand flex items-center justify-center">
+                <Icon className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">{label}</p>
+                <div className="text-sm font-semibold text-ink mt-0.5 break-words">{children}</div>
+            </div>
+        </div>
+    );
+}
 
 // ── Edit Insight Modal ─────────────────────────────────────────────────────
 
@@ -94,6 +114,57 @@ function EditInsightModal({ isOpen, onClose, onSave, initialInsight, initialReco
     );
 }
 
+// ── Insight header (shared by both insight boxes) ───────────────────────────
+
+function InsightHeader({ generatedAt, isEdited, showOriginal, onToggleOriginal, onEdit }) {
+    const hasActions = isEdited || onEdit;
+    return (
+        <div className="mb-3 space-y-2 sm:space-y-0 sm:flex sm:items-center sm:justify-between sm:gap-3">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                <span className="inline-flex items-center bg-[#317C40] text-white text-xs
+                    font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">
+                    Google Gemini 3.6 Flash
+                </span>
+                {isEdited && (
+                    <span className="inline-flex items-center bg-[#D4A017] text-white text-xs
+                        font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">
+                        Edited
+                    </span>
+                )}
+                {generatedAt && (
+                    <span className="text-xs text-ink-muted whitespace-nowrap">
+                        {formatDate(generatedAt)}
+                    </span>
+                )}
+            </div>
+
+            {hasActions && (
+                <div className="flex items-center gap-2 pt-2 sm:pt-0 border-t border-[#4a7c4e]/15 sm:border-0">
+                    {isEdited && (
+                        <button
+                            onClick={onToggleOriginal}
+                            className="h-8 px-3 rounded-lg text-xs font-semibold text-ink-muted
+                                hover:bg-white/70 transition"
+                        >
+                            {showOriginal ? "Hide Original" : "View Original"}
+                        </button>
+                    )}
+                    {onEdit && (
+                        <button
+                            onClick={onEdit}
+                            className="ml-auto h-8 px-3 rounded-lg bg-white border border-brand/30
+                                text-brand text-xs font-semibold inline-flex items-center gap-1.5
+                                hover:bg-tint transition"
+                        >
+                            <Pencil className="w-3 h-3" /> Edit
+                        </button>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
+
 // ── Insight Box ────────────────────────────────────────────────────────────
 
 function InsightBox({ text, generatedAt, onEdit, isEdited }) {
@@ -110,42 +181,13 @@ function InsightBox({ text, generatedAt, onEdit, isEdited }) {
 
     return (
         <div className="bg-[#f0f7f0] border-l-4 border-[#4a7c4e] rounded-r-lg p-4 mt-3">
-            <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2 flex-wrap">
-                    <span className="inline-flex items-center gap-1.5 bg-[#317C40] text-white
-                        text-xs font-semibold px-2.5 py-1 rounded-full">
-                        Google Gemini 3.6 Flash
-                        {generatedAt && (
-                            <span className="opacity-80 font-normal">· {formatDate(generatedAt)}</span>
-                        )}
-                    </span>
-                    {isEdited && (
-                        <span className="inline-flex items-center bg-[#D4A017] text-white
-                            text-xs font-semibold px-2.5 py-1 rounded-full">
-                            Edited
-                        </span>
-                    )}
-                </div>
-                <div className="flex items-center gap-2">
-                    {isEdited && (
-                        <button
-                            onClick={() => setShowOriginal(v => !v)}
-                            className="text-xs text-[#666] hover:text-[#333] underline"
-                        >
-                            {showOriginal ? "Hide Original" : "View Original"}
-                        </button>
-                    )}
-                    {onEdit && (
-                        <button
-                            onClick={onEdit}
-                            className="flex items-center gap-1 text-xs text-[#8A1B1B] font-semibold
-                                hover:underline"
-                        >
-                            <Pencil className="w-3 h-3" /> Edit
-                        </button>
-                    )}
-                </div>
-            </div>
+            <InsightHeader
+                generatedAt={generatedAt}
+                isEdited={isEdited}
+                showOriginal={showOriginal}
+                onToggleOriginal={() => setShowOriginal(v => !v)}
+                onEdit={onEdit}
+            />
 
             {isObject ? (
                 <div className="space-y-2">
@@ -249,40 +291,13 @@ function EditableInsightBox({ graphKey, threadId, insightJson, editedJson, gener
     return (
         <>
             <div className="bg-[#f0f7f0] border-l-4 border-[#4a7c4e] rounded-r-lg p-4 mt-3">
-                <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2 flex-wrap">
-                        <span className="inline-flex items-center gap-1.5 bg-[#317C40] text-white
-                            text-xs font-semibold px-2.5 py-1 rounded-full">
-                            Google Gemini 3.6 Flash
-                            {generatedAt && (
-                                <span className="opacity-80 font-normal">· {formatDate(generatedAt)}</span>
-                            )}
-                        </span>
-                        {isEdited && (
-                            <span className="inline-flex items-center bg-[#D4A017] text-white
-                                text-xs font-semibold px-2.5 py-1 rounded-full">
-                                Edited
-                            </span>
-                        )}
-                    </div>
-                    <div className="flex items-center gap-3">
-                        {isEdited && (
-                            <button
-                                onClick={() => setShowOriginal(v => !v)}
-                                className="text-xs text-[#666] hover:text-[#333] underline"
-                            >
-                                {showOriginal ? "Hide Original" : "View Original"}
-                            </button>
-                        )}
-                        <button
-                            onClick={() => setModalOpen(true)}
-                            className="flex items-center gap-1 text-xs text-[#8A1B1B]
-                                font-semibold hover:underline"
-                        >
-                            <Pencil className="w-3 h-3" /> Edit
-                        </button>
-                    </div>
-                </div>
+                <InsightHeader
+                    generatedAt={generatedAt}
+                    isEdited={isEdited}
+                    showOriginal={showOriginal}
+                    onToggleOriginal={() => setShowOriginal(v => !v)}
+                    onEdit={() => setModalOpen(true)}
+                />
 
                 {activeText && typeof activeText === 'object' ? (
                     <div className="space-y-2">
@@ -320,7 +335,7 @@ function EditableInsightBox({ graphKey, threadId, insightJson, editedJson, gener
 
 function ChartSection({ title, children, graphKey, threadId, insightJson, editedJson, generatedAt, reportId, onSaved }) {
     return (
-        <div className="border border-[#ead8d8] rounded-xl p-5 bg-white space-y-2">
+        <div className="border border-[#ead8d8] rounded-xl p-3 sm:p-5 bg-white space-y-2">
             <h4 className="text-sm font-bold text-[#8A1B1B]">{title}</h4>
             {children}
             <EditableInsightBox
@@ -366,7 +381,7 @@ function ThreadSection({ agg, insightJson, editedJson, insightDate, reportId, on
                 )}
             </div>
 
-            <div className="p-5 space-y-5">
+            <div className="p-3 sm:p-5 space-y-4 sm:space-y-5">
                 {/* Stats */}
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
                     <div className="bg-[#f9f0f0] rounded-lg p-3 text-center">
@@ -539,26 +554,50 @@ function ReportDetail({ reportId, onBack }) {
         <div className="space-y-6">
 
             {/* Header */}
-            <div className="flex items-start justify-between">
-                <div>
-                    <h1 className="text-2xl font-bold text-[#8A1B1B]">
-                        Aggregated Behavioral Risk Report
-                    </h1>
-                    <div className="mt-2 space-y-1 text-sm text-[#555]">
-                        <p><span className="font-semibold text-[#333]">Period Type:</span> {report.period?.period_name.toUpperCase()}</p>
-                        <p><span className="font-semibold text-[#333]">Risk Model:</span> Ordinal Logistic Regression</p>
-                        <p><span className="font-semibold text-[#333]">Date Generated:</span> {formatDate(report.report_created_at)}</p>
-                        <p>
-                            <span className="font-semibold text-[#333]">For Time Period:</span>{" "}
-                            {formatDate(report.report_date_start)} - {formatDate(report.report_date_end)}
+            <div className="bg-white border border-line rounded-xl shadow-sm p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint mb-1">
+                            Report #{reportId}
                         </p>
+                        <h1 className="text-xl sm:text-2xl font-bold text-brand leading-tight">
+                            Aggregated Behavioral Risk Report
+                        </h1>
+                    </div>
+                    <div className="flex gap-2 w-full sm:w-auto">
+                        <button
+                            onClick={onBack}
+                            className={`${DS.btnOutline} flex-1 sm:flex-none justify-center h-10`}
+                        >
+                            <ArrowLeft className="w-4 h-4" /> Back
+                        </button>
+                        <button
+                            onClick={handleExport}
+                            disabled={exporting}
+                            className={`${DS.btnPrimary} flex-1 sm:flex-none justify-center h-10`}
+                        >
+                            <Download className="w-4 h-4" />
+                            {exporting ? "Exporting..." : "Export PDF"}
+                        </button>
                     </div>
                 </div>
-                <div className="flex gap-3">
-                    <button onClick={onBack} className={DS.btnOutline}>← Back</button>
-                    <button onClick={handleExport} disabled={exporting} className={DS.btnPrimary}>
-                        {exporting ? "Exporting..." : "Export PDF"}
-                    </button>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+                    <MetaTile icon={Layers} label="Period Type">
+                        <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase
+                            ${PERIOD_BADGE[report.period?.period_name?.toLowerCase().replace(/[\s-]/g, "_")] || PERIOD_BADGE.monthly}`}>
+                            {report.period?.period_name}
+                        </span>
+                    </MetaTile>
+                    <MetaTile icon={Cpu} label="Risk Model">
+                        Ordinal Logistic Regression
+                    </MetaTile>
+                    <MetaTile icon={CalendarRange} label="For Time Period">
+                        {formatDate(report.report_date_start)} - {formatDate(report.report_date_end)}
+                    </MetaTile>
+                    <MetaTile icon={CalendarCheck} label="Date Generated">
+                        {formatDate(report.report_created_at)}
+                    </MetaTile>
                 </div>
             </div>
 
