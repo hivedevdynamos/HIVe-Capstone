@@ -237,6 +237,7 @@ function AdminClinicUsers() {
 
                 {/* Header row: count badge */}
                 <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h1 className="text-2xl font-bold text-brand">Clinic Users</h1>
                     <div className={DS.countBadge}>
                         Total Clinic Accounts: <span className="font-bold">{totalCount}</span>
                     </div>
