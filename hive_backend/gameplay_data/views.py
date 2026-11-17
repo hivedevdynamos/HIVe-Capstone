@@ -11,12 +11,14 @@ from rest_framework.decorators import (
     api_view,
     authentication_classes,
     permission_classes,
+    throttle_classes,
 )
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 
 from risk_pipeline.models import Session, Assessment
 from .models import GameThread
+from .throttles import GAME_THROTTLES
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +52,7 @@ def _parse_positive_int(value):
 @api_view(['GET'])
 @authentication_classes([])
 @permission_classes([HasGameKey])
+@throttle_classes(GAME_THROTTLES)
 def resolve_session(request):
     sess_token = request.query_params.get('sess_token')
 
@@ -89,6 +92,7 @@ def resolve_session(request):
 @api_view(['GET'])
 @authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes(GAME_THROTTLES)
 def list_threads(request):
     """
     Returns active threads for the player selection screen.
@@ -153,6 +157,7 @@ def resolve_location_name(location_data_str):
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([HasGameKey])
+@throttle_classes(GAME_THROTTLES)
 def save_player_demographics(request):
     sess_token = request.data.get('sess_token')
     thread_id = request.data.get('thread_id')
@@ -217,6 +222,7 @@ def save_player_demographics(request):
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([HasGameKey])
+@throttle_classes(GAME_THROTTLES)
 def get_assessment_feedback(request):
     sess_token = request.data.get('sess_token')
     thread_id = request.data.get('thread_id')

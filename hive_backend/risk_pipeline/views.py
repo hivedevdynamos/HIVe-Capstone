@@ -7,7 +7,7 @@ from django.utils import timezone
 from django.conf import settings
 from django.db import transaction
 
-from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.decorators import api_view, authentication_classes, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
@@ -18,6 +18,7 @@ from rule_based_feedback.models import Rule
 from rule_based_feedback.views import evaluate_rule
 
 from gameplay_data.views import HasGameKey
+from gameplay_data.throttles import GAME_THROTTLES
 
 logger = logging.getLogger(__name__)
 
@@ -553,6 +554,7 @@ def predict_session(request):
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([HasGameKey])
+@throttle_classes(GAME_THROTTLES)
 def run_pipeline(request):
     """
         API endpoint that runs the full assessment pipeline in a single call.
@@ -573,7 +575,7 @@ def run_pipeline(request):
 
         Pipeline steps:
         1. Validate sess_token and resolve active session
-            (the session is only closed in step 4, after validation passes)
+           (the session is only closed in step 4, after validation passes)
         2. Validate location_breakdown (if provided)
         3. Validate overall_metrics behavioral data
         4. Save raw input features + create Assessment record
