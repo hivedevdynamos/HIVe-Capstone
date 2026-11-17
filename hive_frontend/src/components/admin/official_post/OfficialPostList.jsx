@@ -5,6 +5,7 @@ import {
     Plus,
     Pencil,
     Layers,
+    Info,
     X,
 } from "lucide-react";
 
@@ -16,6 +17,7 @@ import OfficialPostEditModal from "./OfficialPostEditModal.jsx";
 import OfficialPostNewModal from "./OfficialPostNewModal.jsx";
 import PreventionPostModal from "./PreventionPostModal.jsx";
 import ConfirmModal from "../shared/ConfirmModal.jsx";
+import Breadcrumb from "../shared/Breadcrumb.jsx";
 import PageBanner from "../shared/PageBanner.jsx";
 import getErrorMessage from "../../../services/admin/getErrorMessage.js";
 import useNotifDeepLink from "../../../utils/useNotifDeepLink.js";
@@ -423,6 +425,8 @@ function OfficialPostList() {
         <div className={DS.pageWrapper}>
             <div className={DS.innerWrapper}>
 
+                <Breadcrumb crumbs={[{ label: "Official Posts" }]} />
+
                 {actionError && (
                     <div className="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                         <span>{actionError}</span>
@@ -447,7 +451,7 @@ function OfficialPostList() {
                 )}
 
                 {/* ==========================================================
-                    PREVENTION POSTS
+                    OFFICIAL POSTS
                 ========================================================== */}
 
                 <section className="space-y-5">
@@ -455,160 +459,6 @@ function OfficialPostList() {
                     <SectionTitle
                         eyebrow="Section 1"
                         watermark="01"
-                        title="Prevention Posts"
-                        subtitle="Manage prevention information by section."
-                        count={preventionLoading ? undefined : preventionPosts.length}
-                        countLabel="Total Prevention Posts"
-                    >
-                        <button type="button" onClick={handleNewPreventionPost} className={BTN_PRIMARY}>
-                            <Plus className="h-4 w-4" />
-                            New Prevention Post
-                        </button>
-                    </SectionTitle>
-
-                    {/* PUBLIC POST LIMIT */}
-                    <div className="space-y-4 rounded-xl border border-line bg-white p-4 shadow-sm sm:p-5">
-
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div className="min-w-0 flex-1">
-                                <p className="text-sm font-bold text-brand">
-                                    Public Prevention Posts
-                                </p>
-                                <p className="mt-1 text-xs text-ink-muted">
-                                    Only the four newest active Prevention posts can appear
-                                    on the public Community page.
-                                </p>
-                            </div>
-
-                            <div className="text-right">
-                                <p className="text-2xl font-extrabold text-brand">
-                                    {activePublicCount}/{preventionPublicLimit}
-                                </p>
-                                <p className="text-xs font-semibold text-ink-muted">
-                                    Active public posts
-                                </p>
-                            </div>
-                        </div>
-
-                        {/* PROGRESS BAR */}
-                        <div className="h-2.5 overflow-hidden rounded-full bg-tint">
-                            <div
-                                className="h-full rounded-full bg-brand transition-all duration-300"
-                                style={{ width: `${preventionProgress}%` }}
-                            />
-                        </div>
-
-                        {/* REMAINING SLOTS / LIMIT WARNING */}
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            {preventionLimitReached ? (
-                                <p className="text-xs font-bold text-red-600">
-                                    Public limit reached. Deactivate an active post before
-                                    publishing another.
-                                </p>
-                            ) : (
-                                <p className="text-xs font-semibold text-green-700">
-                                    {remainingPublicSlots} public publishing slot
-                                    {remainingPublicSlots === 1 ? "" : "s"} remaining.
-                                </p>
-                            )}
-
-                            <p className="text-xs text-ink-faint">
-                                Inactive posts do not occupy public slots.
-                            </p>
-                        </div>
-
-                        {/* ADMIN REMINDER */}
-                        <div className="rounded-lg border border-line bg-surface px-4 py-3">
-                            <p className="text-xs font-semibold text-brand">
-                                Admin Reminder
-                            </p>
-                            <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                                Maintain a maximum of four active Prevention posts.
-                                Prioritize accurate, relevant, and essential HIV
-                                prevention information. This limit helps keep the
-                                public Community page organized, readable, and easy
-                                for users to understand.
-                            </p>
-                        </div>
-                    </div>
-
-                    {/* PREVENTION POST LIST */}
-                    {preventionLoading ? (
-                        <p className={DS.tableLoading}>Loading prevention posts...</p>
-                    ) : preventionError ? (
-                        <p className={DS.tableError}>Error loading prevention posts.</p>
-                    ) : preventionPosts.length === 0 ? (
-                        <EmptyBox
-                            title="No prevention posts found"
-                            text="Create a prevention post to get started."
-                        />
-                    ) : (
-                        <div className="space-y-4">
-                            {preventionPosts.map((post) => {
-                                const active = post.prevpost_status === "active";
-                                return (
-                                    <PostCard
-                                        key={post.prevpost_id}
-                                        id={`prevention-post-${post.prevpost_id}`}
-                                        highlighted={isHighlighted("prevention", post.prevpost_id)}
-                                        section={post.prevpost_section_name || "Unassigned Section"}
-                                        title={post.prevpost_title}
-                                        active={active}
-                                        media={
-                                            <PostMedia
-                                                src={post.prevpost_image}
-                                                type="image"
-                                                alt={post.prevpost_title}
-                                            />
-                                        }
-                                        lines={(post.lines || []).map((line, index) => ({
-                                            key: line.prevline_id || `${post.prevpost_id}-${index}`,
-                                            text: line.prevline_content,
-                                        }))}
-                                        updatedBy={post.prevpost_updated_by}
-                                        updatedAt={post.prevpost_updated_at}
-                                        actions={
-                                            <>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleEditPreventionPost(post)}
-                                                    className={PILL_CORAL}
-                                                >
-                                                    <Pencil className="h-3.5 w-3.5" />
-                                                    Update
-                                                </button>
-
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setConfirmTarget({ kind: "post", item: post })
-                                                    }
-                                                    className={active ? PILL_GREY : PILL_GREEN}
-                                                >
-                                                    {active ? "Deactivate" : "Activate"}
-                                                </button>
-                                            </>
-                                        }
-                                    />
-                                );
-                            })}
-                        </div>
-                    )}
-
-                </section>
-
-                {/* DIVIDER */}
-                <div className="my-8 border-t-2 border-dashed border-line" />
-
-                {/* ==========================================================
-                    OFFICIAL POSTS
-                ========================================================== */}
-
-                <section className="space-y-5">
-
-                    <SectionTitle
-                        eyebrow="Section 2"
-                        watermark="02"
                         title="Educational Posts"
                         subtitle="Manage official HIV information and educational content."
                         count={officialLoading ? undefined : officialPosts.length}
@@ -680,6 +530,182 @@ function OfficialPostList() {
                                     }
                                 />
                             ))}
+                        </div>
+                    )}
+
+                </section>
+
+                {/* DIVIDER */}
+                <div className="my-8 border-t-2 border-dashed border-line" />
+
+                {/* ==========================================================
+                    PREVENTION POSTS
+                ========================================================== */}
+
+                <section className="space-y-5">
+
+                    <SectionTitle
+                        eyebrow="Section 2"
+                        watermark="02"
+                        title="Prevention Posts"
+                        subtitle="Manage prevention information by section."
+                        count={preventionLoading ? undefined : preventionPosts.length}
+                        countLabel="Total Prevention Posts"
+                    >
+                        <button type="button" onClick={handleNewPreventionPost} className={BTN_PRIMARY}>
+                            <Plus className="h-4 w-4" />
+                            New Prevention Post
+                        </button>
+                    </SectionTitle>
+
+                    {/* PUBLIC SLOT TRACKER */}
+                    <div className="rounded-2xl border border-dashed border-brand/40 bg-tint/50 p-4 sm:p-5">
+                        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+
+                            {/* Ring gauge */}
+                            <div className="relative h-24 w-24 shrink-0 self-center sm:self-auto">
+                                <svg viewBox="0 0 72 72" className="h-full w-full -rotate-90" aria-hidden="true">
+                                    <circle cx="36" cy="36" r="30" fill="none" strokeWidth="8" className="stroke-white" />
+                                    <circle
+                                        cx="36"
+                                        cy="36"
+                                        r="30"
+                                        fill="none"
+                                        strokeWidth="8"
+                                        strokeLinecap="round"
+                                        className="stroke-brand transition-all duration-500"
+                                        strokeDasharray={`${(preventionProgress / 100) * 188.5} 188.5`}
+                                    />
+                                </svg>
+                                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                                    <span className="text-xl font-extrabold leading-none text-brand">
+                                        {activePublicCount}/{preventionPublicLimit}
+                                    </span>
+                                    <span className="mt-1 text-[10px] font-semibold text-ink-muted">Active</span>
+                                </div>
+                            </div>
+
+                            <div className="min-w-0 flex-1 space-y-3">
+                                <div>
+                                    <p className="text-sm font-bold text-brand">Public Prevention Posts</p>
+                                    <p className="mt-0.5 text-xs text-ink-muted">
+                                        Only the four newest active Prevention posts can appear
+                                        on the public Community page.
+                                    </p>
+                                </div>
+
+                                {/* Slots */}
+                                <div className="flex flex-wrap gap-2" aria-label="Public publishing slots">
+                                    {Array.from({ length: Math.min(preventionPublicLimit, 12) }).map((_, i) => {
+                                        const filled = i < activePublicCount;
+                                        return (
+                                            <span
+                                                key={i}
+                                                className={`flex h-9 w-9 items-center justify-center rounded-lg text-xs font-bold ${
+                                                    filled
+                                                        ? "bg-brand text-white"
+                                                        : "border border-dashed border-brand/40 bg-white text-brand/50"
+                                                }`}
+                                            >
+                                                {i + 1}
+                                            </span>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    {preventionLimitReached ? (
+                                        <p className="text-xs font-bold text-red-600">
+                                            Public limit reached. Deactivate an active post before
+                                            publishing another.
+                                        </p>
+                                    ) : (
+                                        <p className="text-xs font-semibold text-green-700">
+                                            {remainingPublicSlots} public publishing slot
+                                            {remainingPublicSlots === 1 ? "" : "s"} remaining.
+                                        </p>
+                                    )}
+                                    <p className="text-xs text-ink-faint">
+                                        Inactive posts do not occupy public slots.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Admin reminder */}
+                        <div className="mt-4 flex items-start gap-2.5 border-t border-brand/15 pt-4">
+                            <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+                            <p className="text-xs leading-relaxed text-ink-muted">
+                                <span className="font-semibold text-brand">Admin reminder: </span>
+                                Maintain a maximum of four active Prevention posts.
+                                Prioritize accurate, relevant, and essential HIV
+                                prevention information. This limit helps keep the
+                                public Community page organized, readable, and easy
+                                for users to understand.
+                            </p>
+                        </div>
+                    </div>
+
+                    {/* PREVENTION POST LIST */}
+                    {preventionLoading ? (
+                        <p className={DS.tableLoading}>Loading prevention posts...</p>
+                    ) : preventionError ? (
+                        <p className={DS.tableError}>Error loading prevention posts.</p>
+                    ) : preventionPosts.length === 0 ? (
+                        <EmptyBox
+                            title="No prevention posts found"
+                            text="Create a prevention post to get started."
+                        />
+                    ) : (
+                        <div className="space-y-4">
+                            {preventionPosts.map((post) => {
+                                const active = post.prevpost_status === "active";
+                                return (
+                                    <PostCard
+                                        key={post.prevpost_id}
+                                        id={`prevention-post-${post.prevpost_id}`}
+                                        highlighted={isHighlighted("prevention", post.prevpost_id)}
+                                        section={post.prevpost_section_name || "Unassigned Section"}
+                                        title={post.prevpost_title}
+                                        active={active}
+                                        media={
+                                            <PostMedia
+                                                src={post.prevpost_image}
+                                                type="image"
+                                                alt={post.prevpost_title}
+                                            />
+                                        }
+                                        lines={(post.lines || []).map((line, index) => ({
+                                            key: line.prevline_id || `${post.prevpost_id}-${index}`,
+                                            text: line.prevline_content,
+                                        }))}
+                                        updatedBy={post.prevpost_updated_by}
+                                        updatedAt={post.prevpost_updated_at}
+                                        actions={
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleEditPreventionPost(post)}
+                                                    className={PILL_CORAL}
+                                                >
+                                                    <Pencil className="h-3.5 w-3.5" />
+                                                    Update
+                                                </button>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setConfirmTarget({ kind: "post", item: post })
+                                                    }
+                                                    className={active ? PILL_GREY : PILL_GREEN}
+                                                >
+                                                    {active ? "Deactivate" : "Activate"}
+                                                </button>
+                                            </>
+                                        }
+                                    />
+                                );
+                            })}
                         </div>
                     )}
 
