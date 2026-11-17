@@ -14,8 +14,30 @@ import dashboardService from "../../services/admin/dashboardService.js";
 
 // ── Trend Indicator ────────────────────────────────────────────────────────
 
+// Wording when there is no percent change to show. The backend returns
+// percent_change = null whenever last month's matching period had 0 items,
+// so say that instead of implying the app has no history at all.
+// basis "start": running totals compared with the start of the month.
+// basis "last":  this month compared with the same period last month.
+function noTrendText(current, previous, basis = "last") {
+    if (previous === 0 && current > 0) {
+        return basis === "start"
+            ? { short: "None at start of month", long: "None at start of month" }
+            : { short: "None last month", long: "None in same period last month" };
+    }
+    if (previous === 0 && current === 0) {
+        return basis === "start"
+            ? { short: "No data yet", long: "No data yet" }
+            : { short: "No activity yet", long: "No activity yet" };
+    }
+    return { short: "No previous data", long: "No previous data" };
+}
+
 function TrendBadge({
     percentChange,
+    current,    // optional: this month's count (engagement tiles)
+    previous,   // optional: same period last month's count
+    basis = "last",
     label = "vs same period last month",
     shortLabel = "vs last month",   // shown on phones
     size = "text-xs",
@@ -28,13 +50,18 @@ function TrendBadge({
     );
 
     if (percentChange === null || percentChange === undefined) {
-        return <span className={`${size} text-[#bbb]`}>No previous data</span>;
+        const t = noTrendText(current, previous, basis);
+        return (
+            <span className={`${size} text-[#bbb]`}>
+                <span className="sm:hidden">{t.short}</span>
+                <span className="hidden sm:inline">{t.long}</span>
+            </span>
+        );
     }
     if (percentChange === 0) {
         return (
-            <span className={`flex items-center gap-1 ${size} text-[#888]`}>
-                <Minus className="w-3 h-3 flex-shrink-0" />
-                0% {text}
+            <span className={`${size} text-[#888]`}>
+                No change {text}
             </span>
         );
     }
@@ -53,7 +80,7 @@ function TrendBadge({
 
 // ── Stat Card ──────────────────────────────────────────────────────────────
 
-function StatCard({ label, value, percentChange, trendLabel, icon: Icon, iconBg, iconColor, pending = false }) {
+function StatCard({ label, value, percentChange, previousValue, trendLabel, icon: Icon, iconBg, iconColor, pending = false }) {
     return (
         <div className="bg-white rounded-2xl border border-[#ead8d8] shadow-sm px-3.5 py-3.5 sm:px-5 sm:py-5 flex flex-col gap-1.5 sm:gap-3">
             <div className="flex items-start justify-between gap-2">
@@ -71,6 +98,9 @@ function StatCard({ label, value, percentChange, trendLabel, icon: Icon, iconBg,
                 ? <span className="text-xs text-[#bbb]">Data pending integration</span>
                 : <TrendBadge
                     percentChange={percentChange}
+                    current={value}
+                    previous={previousValue}
+                    basis={trendLabel ? "start" : "last"}
                     label={trendLabel}
                     shortLabel={trendLabel || "vs same period last month"}
                 />
@@ -102,10 +132,11 @@ function TrendPill({ percentChange }) {
 }
 
 function EngagementItem({
-    label, value, percentChange, icon: Icon, iconBg, iconColor,
-    pending = false, wide = false,
+    label, value, percentChange, previousValue, icon: Icon, iconBg, iconColor,
+    pending = false, wide = false, footer = null,
 }) {
     const hasTrend = percentChange !== null && percentChange !== undefined;
+    const noTrend = noTrendText(value, previousValue);
 
     return (
         <>
@@ -124,9 +155,14 @@ function EngagementItem({
                         ? <span className="text-xs text-[#bbb]">—</span>
                         : <TrendBadge
                             percentChange={percentChange}
+                            current={value}
+                            previous={previousValue}
                             shortLabel="vs same period last month"
                         />
                     }
+                    {!pending && footer && (
+                        <div className="mt-1 text-[11px] text-[#777] leading-snug">{footer}</div>
+                    )}
                 </div>
             </div>
 
@@ -149,9 +185,13 @@ function EngagementItem({
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-h-[26px]">
                     {!pending && hasTrend && <TrendPill percentChange={percentChange} />}
                     <span className="text-xs text-[#aaa]">
-                        {pending ? "—" : hasTrend ? "vs same period last month" : "No previous data"}
+                        {pending ? "—" : hasTrend ? "vs same period last month" : noTrend.long}
                     </span>
                 </div>
+
+                {!pending && footer && (
+                    <div className="border-t border-[#ede9fe] pt-2.5 text-xs text-[#666]">{footer}</div>
+                )}
             </div>
         </>
     );
@@ -242,7 +282,7 @@ function AdminDashboard() {
                         iconColor="text-[#0284c7]"
                         value={cards.total_active_clinics?.current}
                         percentChange={cards.total_active_clinics?.percent_change}
-                        trendLabel="vs start of month"
+                        previousValue={cards.total_active_clinics?.last_month}
                         pending={statsLoading || !stats}
                     />
                     <StatCard
@@ -252,7 +292,7 @@ function AdminDashboard() {
                         iconColor="text-[#d97706]"
                         value={cards.total_doh_datasets?.current}
                         percentChange={cards.total_doh_datasets?.percent_change}
-                        trendLabel="vs start of month"
+                        previousValue={cards.total_doh_datasets?.last_month}
                         pending={statsLoading || !stats}
                     />
                     <StatCard
@@ -262,6 +302,7 @@ function AdminDashboard() {
                         iconColor="text-[#16a34a]"
                         value={cards.total_community_users?.current}
                         percentChange={cards.total_community_users?.percent_change}
+                        previousValue={cards.total_community_users?.last_month}
                         pending={statsLoading || !stats}
                     />
                 </div>
@@ -401,7 +442,12 @@ function AdminDashboard() {
 
                     {/* Engagement Overview */}
                     <div className="bg-white rounded-2xl border border-[#ead8d8] shadow-sm px-5 py-6">
-                        <h3 className="font-bold text-[#333] mb-5">Engagement Overview</h3>
+                        <div className="flex flex-wrap items-center gap-2 mb-5">
+                            <h3 className="font-bold text-[#333]">Engagement Overview</h3>
+                            <span className="rounded-full bg-[#ede9fe] px-2.5 py-0.5 text-[11px] font-semibold text-[#6d28d9]">
+                                This month
+                            </span>
+                        </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <EngagementItem
                                 label="Game Sessions"
@@ -410,6 +456,7 @@ function AdminDashboard() {
                                 iconColor="text-[#7c3aed]"
                                 value={engagement.game_sessions?.current}
                                 percentChange={engagement.game_sessions?.percent_change}
+                                previousValue={engagement.game_sessions?.last_month}
                                 pending={statsLoading || !stats}
                             />
                             <EngagementItem
@@ -419,6 +466,7 @@ function AdminDashboard() {
                                 iconColor="text-[#7c3aed]"
                                 value={engagement.community_posts?.current}
                                 percentChange={engagement.community_posts?.percent_change}
+                                previousValue={engagement.community_posts?.last_month}
                                 pending={statsLoading || !stats}
                             />
                             <EngagementItem
@@ -428,6 +476,7 @@ function AdminDashboard() {
                                 iconColor="text-[#7c3aed]"
                                 value={engagement.comments?.current}
                                 percentChange={engagement.comments?.percent_change}
+                                previousValue={engagement.comments?.last_month}
                                 pending={statsLoading || !stats}
                             />
                             <EngagementItem
@@ -437,7 +486,23 @@ function AdminDashboard() {
                                 iconColor="text-[#7c3aed]"
                                 value={engagement.feedback_count?.current}
                                 percentChange={engagement.feedback_count?.percent_change}
+                                previousValue={engagement.feedback_count?.last_month}
                                 pending={statsLoading || !stats}
+                                footer={
+                                    <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                                        <span>
+                                            All time:{" "}
+                                            <b className="text-[#333]">{engagement.feedback_count?.all_time_total ?? 0}</b> total ·{" "}
+                                            <b className="text-[#333]">{engagement.feedback_count?.all_time_pending ?? 0}</b> pending
+                                        </span>
+                                        {engagement.feedback_count?.avg_rating != null && (
+                                            <span className="inline-flex items-center gap-1">
+                                                <Star className="w-3 h-3 fill-[#F59E0B] text-[#F59E0B]" />
+                                                <b className="text-[#333]">{engagement.feedback_count.avg_rating}</b> avg
+                                            </span>
+                                        )}
+                                    </span>
+                                }
                             />
                             <EngagementItem
                                 label="Data Request"
@@ -446,8 +511,16 @@ function AdminDashboard() {
                                 iconColor="text-[#7c3aed]"
                                 value={engagement.data_request_count?.current}
                                 percentChange={engagement.data_request_count?.percent_change}
+                                previousValue={engagement.data_request_count?.last_month}
                                 pending={statsLoading || !stats}
                                 wide
+                                footer={
+                                    <span>
+                                        All time:{" "}
+                                        <b className="text-[#333]">{engagement.data_request_count?.all_time_total ?? 0}</b> total ·{" "}
+                                        <b className="text-[#333]">{engagement.data_request_count?.all_time_pending ?? 0}</b> pending
+                                    </span>
+                                }
                             />
                         </div>
                     </div>

@@ -1,7 +1,7 @@
 import math
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Avg, Count
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.conf import settings
@@ -364,10 +364,20 @@ def get_submissions_list(request):
             return Response({"error": err}, status=status.HTTP_400_BAD_REQUEST)
 
         # ── Tab summary counts ────────────────────────────────────────────────
+        # Average rating only counts rated feedback (fd_rating is nullable);
+        # it is None when nothing has been rated yet.
+        fd_rating_stats = Feedback.objects.aggregate(
+            avg_rating=Avg("fd_rating"),
+            rated_count=Count("fd_rating"),
+        )
+        avg_rating = fd_rating_stats["avg_rating"]
+
         summary = {
             "feedback": {
-                "total":   Feedback.objects.count(),
-                "pending": Feedback.objects.filter(fd_status="pending").count(),
+                "total":       Feedback.objects.count(),
+                "pending":     Feedback.objects.filter(fd_status="pending").count(),
+                "avg_rating":  round(avg_rating, 1) if avg_rating is not None else None,
+                "rated_count": fd_rating_stats["rated_count"],
             },
             "request": {
                 "total":   DataRequest.objects.count(),

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import { Search, RotateCcw, ChevronLeft, ChevronRight, SearchX } from "lucide-react";
+import { Search, RotateCcw, ChevronLeft, ChevronRight, SearchX, Star } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem.js";
 import submissionService from "../../../services/admin/submissionService.js";
 import SubmissionViewModal from "./SubmissionViewModal.jsx";
@@ -188,7 +188,7 @@ function SubmissionList() {
 
                 {/* Header */}
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    {/* <h1 className="text-2xl font-bold text-brand">Submissions</h1> */}
+                    <h1 className="text-2xl font-bold text-brand">Submissions</h1>
                     <div className={DS.countBadge}>
                         Total Submissions: <span className="font-bold">{totalCount}</span>
                     </div>
@@ -225,6 +225,16 @@ function SubmissionList() {
                                             {s.pending ?? "—"}
                                         </span>
                                     </span>
+                                    {tab.key === "feedback" && s.avg_rating != null && (
+                                        <span
+                                            className="inline-flex items-center gap-1"
+                                            title={`Average of ${s.rated_count} rated feedback`}
+                                        >
+                                            <Star className="w-3 h-3 fill-[#F59E0B] text-[#F59E0B]" />
+                                            <span className={`font-semibold ${tab.text}`}>{s.avg_rating}</span>
+                                            avg
+                                        </span>
+                                    )}
                                 </div>
                             </button>
                         );
