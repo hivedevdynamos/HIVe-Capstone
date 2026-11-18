@@ -2,14 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
 
-import newLogo from "../../assets/new_logo.png";
+/*
+  Shared footer (same one used on the public pages).
+*/
+import PublicFooter from "../../components/Public/PublicFooter";
+
 import hivLogo from "../../assets/real_HIV_logo.png";
 import virusImg from "../../assets/learn-virus.png";
 import houseOverview from "../../assets/house_overview1.png"; // 1st section background
 import hiNew from "../../assets/hi_new.png"; // 1st section character
-import upperImage from "../../assets/game1.png";
-import lowerImage from "../../assets/game4.jpg";
-import game2 from "../../assets/game2.png";
+import upperImage from "../../assets/upper_image.jpg";
+import lowerImage from "../../assets/S3.jpg";
+import game2 from "../../assets/overview1.jpg";
 import gameplayIcon from "../../assets/3d game.png";
 import assessmentIcon from "../../assets/AI assessment.png";
 import scenarioIcon from "../../assets/scenario.png";
@@ -25,7 +29,9 @@ const LEARN_PATH = "/community/learn-hiv";
 const CLINICS_PATH = "/community/clinics";
 const PROFILE_PATH = "/community/profile";
 
-const ITCH_URL = "https://itch.io"; // TODO: replace with your game's itch.io page
+// The game's itch.io page.
+const ITCH_URL =
+  "https://hivedevdynamos.itch.io/hive-chain-of-choices?fbclid=IwY2xjawVpRqVleHRuA2FlbQIxMQBwZG9mA3NydGMGYXBwX2lkATAAAR9rd2f4wTIw_-INsZ_HHaFNf3emiAGpRI-AjgStmX8DK9hCBdusTPe85fsVbg_aem_XbHIGzB49kgEHvpPsWVmBw";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
 const COMMUNITY_POSTS_URL = `${API_BASE}/public_hive/community-posts/`;
@@ -94,13 +100,14 @@ const PAGE_CSS = `
 /* shiny sweep across buttons */
 @keyframes hive-shine { 0%,55% { left: -80%; } 100% { left: 140%; } }
 
-/* pulsing glow ring for the main call to action */
+/* pulsing glow ring for the main call to action
+   (same 6px drop as the other hero buttons so all three line up) */
 @keyframes hive-ring {
-  0%,100% { box-shadow: 0 8px 0 rgba(72,23,6,.45), 0 0 0 0 rgba(239,173,50,.65); }
-  60% { box-shadow: 0 8px 0 rgba(72,23,6,.45), 0 0 0 16px rgba(239,173,50,0); }
+  0%,100% { box-shadow: 0 6px 0 rgba(72,23,6,.45), 0 0 0 0 rgba(239,173,50,.65); }
+  60% { box-shadow: 0 6px 0 rgba(72,23,6,.45), 0 0 0 16px rgba(239,173,50,0); }
 }
 
-/* ---- NEW: hero entrance + ambient motion ---- */
+/* ---- hero entrance + ambient motion ---- */
 @keyframes hive-kenburns {
   from { transform: scale(1.02) translate3d(0,0,0); }
   to { transform: scale(1.12) translate3d(-1.2%,-1%,0); }
@@ -126,6 +133,7 @@ const PAGE_CSS = `
 @keyframes hive-underline { from { transform: scaleX(0); opacity: 0; } to { transform: scaleX(1); opacity: 1; } }
 @keyframes hive-bounce-down { 0%,100% { transform: translateY(0); opacity: .95; } 50% { transform: translateY(9px); opacity: .45; } }
 @keyframes hive-wheel { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(10px); opacity: 0; } }
+@keyframes hive-flow { from { background-position: 0 0; } to { background-position: 24px 0; } }
 
 .community-home .hive-float { animation: hive-float 5s ease-in-out infinite; }
 .community-home .hive-float-sm { animation: hive-float-sm 4s ease-in-out infinite; }
@@ -149,6 +157,12 @@ const PAGE_CSS = `
 .community-home .hive-underline { animation: hive-underline .8s cubic-bezier(.22,1,.36,1) 1.5s both; }
 .community-home .hive-bounce-down { animation: hive-bounce-down 1.8s ease-in-out infinite; }
 .community-home .hive-wheel { animation: hive-wheel 1.6s ease-in-out infinite; }
+.community-home .hive-flow {
+  background-image: linear-gradient(90deg, #CA571F 50%, transparent 50%);
+  background-size: 24px 3px;
+  background-repeat: repeat-x;
+  animation: hive-flow 1.2s linear infinite;
+}
 .community-home .hive-skeleton {
   background: linear-gradient(90deg, rgba(255,255,255,.05) 25%, rgba(255,255,255,.14) 50%, rgba(255,255,255,.05) 75%);
   background-size: 800px 100%;
@@ -162,13 +176,32 @@ const PAGE_CSS = `
   transform: skewX(-20deg); animation: hive-shine 3.6s ease-in-out infinite;
 }
 
-/* frosted glass */
+/* frosted glass (light, used on the 2nd section) */
 .community-home .glass {
   background: linear-gradient(135deg, rgba(255,255,255,.62), rgba(255,255,255,.2));
   -webkit-backdrop-filter: blur(18px) saturate(170%);
   backdrop-filter: blur(18px) saturate(170%);
   border: 1.5px solid rgba(255,255,255,.75);
   box-shadow: 0 12px 40px rgba(72,23,6,.18), inset 0 1px 0 rgba(255,255,255,.95);
+}
+
+/* CLEAR glass (hero): see-through, no yellow tint, the picture shows through */
+.community-home .glass-clear {
+  background: linear-gradient(135deg, rgba(255,255,255,.34), rgba(255,255,255,.1));
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  border: 1.5px solid rgba(255,255,255,.65);
+  box-shadow: 0 10px 34px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.8);
+}
+.community-home .text-lift { text-shadow: 0 1px 0 rgba(255,255,255,.7), 0 2px 14px rgba(255,255,255,.55); }
+
+/* dark glass (2nd section call to action) */
+.community-home .glass-dark {
+  background: linear-gradient(135deg, rgba(72,23,6,.92), rgba(95,38,9,.85));
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1.5px solid rgba(247,202,96,.35);
+  box-shadow: 0 16px 40px rgba(72,23,6,.35), inset 0 1px 0 rgba(255,255,255,.12);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -196,6 +229,7 @@ const PAGE_CSS = `
   .community-home .hive-underline,
   .community-home .hive-bounce-down,
   .community-home .hive-wheel,
+  .community-home .hive-flow,
   .community-home .hive-skeleton { animation: none !important; }
   .community-home .btn-shine::after { animation: none; display: none; }
 }
@@ -207,8 +241,11 @@ const POP =
 const POP_SOFT =
   "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-1.5 hover:scale-[1.02] active:scale-[0.98]";
 
-/* honeycomb pattern (3rd section) */
+/* honeycomb pattern (2nd + 3rd section) */
 const HEX_BG = `url("data:image/svg+xml,%3Csvg width='28' height='49' viewBox='0 0 28 49' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.35' fill-rule='nonzero'%3E%3Cpath d='M13.99 9.25l13 7.5v15l-13 7.5L1 31.75v-15l12.99-7.5zM3 17.9v12.7l10.99 6.34 11-6.35V17.9l-11-6.34L3 17.9zM0 15l12.98-7.5V0h-2v6.35L0 12.69v2.3zm0 18.5L12.98 41v8h-2v-6.85L0 35.81v-2.3zM15 0v7.5L27.99 15H28v-2.31h-.01L17 6.35V0h-2zm0 49v-8l12.99-7.5H28v2.31h-.01L17 42.15V49h-2z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`;
+
+/* same pattern in brown, for the light 2nd section */
+const HEX_BG_DARK = HEX_BG.replace("%23ffffff", "%235F2609");
 
 /* -------------------------------------------------------------------------- */
 /* DATA                                                                       */
@@ -243,16 +280,36 @@ const gameFeatures = [
 
 const featureStyles = {
   gold: {
-    blob: "bg-[#EFAD32]/50",
-    iconBox: "bg-[#EFD8A5] ring-4 ring-[#EFAD32]",
+    glow: "bg-[#EFAD32]/45",
+    icon: "from-[#F7CA60] to-[#E28D26]",
     bar: "from-[#F7CA60] to-[#E28D26]",
+    num: "text-[#E28D26]/35",
   },
   red: {
-    blob: "bg-[#B2200F]/30",
-    iconBox: "bg-[#EFD8A5] ring-4 ring-[#CA571F]",
+    glow: "bg-[#B2200F]/25",
+    icon: "from-[#CA571F] to-[#B2200F]",
     bar: "from-[#CA571F] to-[#B2200F]",
+    num: "text-[#B2200F]/25",
   },
 };
+
+const playSteps = [
+  {
+    n: "01",
+    title: "Meet the characters",
+    text: "Step into 3D scenes and talk to people in real-life situations.",
+  },
+  {
+    n: "02",
+    title: "Make your choices",
+    text: "Every decision you make changes how the story unfolds.",
+  },
+  {
+    n: "03",
+    title: "See your insights",
+    text: "Get private, AI-powered feedback on your behavioral risk.",
+  },
+];
 
 const heroChips = [
   {
@@ -303,9 +360,10 @@ const categoryAccent = {
   Others: "bg-[#B2200F]",
 };
 
+/* footer "Platform" column: Home, Community, Learn HIV, Clinic Directory, Profile */
 const footerLinks = [
-  { to: FEED_PATH, label: "Community" },
   { to: HOME_PATH, label: "Home" },
+  { to: FEED_PATH, label: "Community" },
   { to: LEARN_PATH, label: "Learn HIV" },
   { to: CLINICS_PATH, label: "Clinic Directory" },
   { to: PROFILE_PATH, label: "Profile" },
@@ -313,22 +371,50 @@ const footerLinks = [
 
 /* ---- floating viruses / HIV logo per section ---- */
 const SHADOW = "drop-shadow-[0_10px_14px_rgba(72,23,6,0.35)]";
+const TINY_SHADOW = "drop-shadow-[0_3px_5px_rgba(72,23,6,0.3)]";
 
 const heroFloat = [
+  /* ---- original (bigger) ones ---- */
   { src: hivLogo, pos: "right-[4%] top-[9%]", size: "w-14 sm:w-20 lg:w-28 xl:w-32", anim: "hive-bob", dur: "6s", cls: SHADOW },
   { src: virusImg, pos: "left-[2%] top-[38%]", size: "w-9 sm:w-14 lg:w-16", anim: "hive-drift", dur: "10s", delay: "0.5s", rot: "-12deg", cls: SHADOW },
   { src: virusImg, pos: "left-[47%] top-[10%]", size: "w-8 sm:w-12 lg:w-14", anim: "hive-spin", dur: "26s", cls: "opacity-80" },
   { src: hivLogo, pos: "left-[5%] bottom-[8%]", size: "w-12 sm:w-16 lg:w-20", anim: "hive-bob", dur: "7.5s", delay: "1.2s", cls: `hidden sm:block ${SHADOW}` },
   { src: virusImg, pos: "right-[2%] bottom-[32%]", size: "w-10 sm:w-14 lg:w-20", anim: "hive-drift", dur: "12s", delay: "2s", rot: "15deg", cls: SHADOW },
   { src: virusImg, pos: "right-[36%] bottom-[10%]", size: "w-14 lg:w-20", anim: "hive-drift", dur: "11s", delay: "1s", cls: "hidden lg:block blur-[1.5px]" },
+
+  /* ---- NEW: tiny viruses scattered around the hero ---- */
+  { src: virusImg, pos: "left-[10%] top-[6%]", size: "w-4 sm:w-5 lg:w-6", anim: "hive-drift", dur: "8s", delay: "0.2s", rot: "10deg", cls: `opacity-80 ${TINY_SHADOW}` },
+  { src: virusImg, pos: "left-[22%] top-[16%]", size: "w-3 sm:w-4 lg:w-5", anim: "hive-bob", dur: "5.5s", delay: "0.9s", rot: "-14deg", cls: `opacity-70 ${TINY_SHADOW}` },
+  { src: virusImg, pos: "left-[33%] top-[5%]", size: "w-4 lg:w-5", anim: "hive-spin", dur: "20s", cls: `hidden sm:block opacity-70 ${TINY_SHADOW}` },
+  { src: virusImg, pos: "left-[58%] top-[18%]", size: "w-3 sm:w-4 lg:w-6", anim: "hive-drift", dur: "9s", delay: "1.4s", rot: "20deg", cls: `opacity-75 ${TINY_SHADOW}` },
+  { src: virusImg, pos: "left-[70%] top-[6%]", size: "w-4 sm:w-5 lg:w-6", anim: "hive-bob", dur: "6.5s", delay: "0.4s", rot: "-8deg", cls: `hidden sm:block opacity-80 ${TINY_SHADOW}` },
+  { src: virusImg, pos: "right-[14%] top-[30%]", size: "w-3 sm:w-4 lg:w-5", anim: "hive-drift", dur: "7s", delay: "1.8s", rot: "12deg", cls: `opacity-70 ${TINY_SHADOW}` },
+  { src: virusImg, pos: "left-[6%] top-[22%]", size: "w-3 sm:w-4", anim: "hive-bob", dur: "6s", delay: "2.2s", rot: "-6deg", cls: `opacity-70 ${TINY_SHADOW}` },
+  { src: virusImg, pos: "left-[16%] top-[52%]", size: "w-4 sm:w-5 lg:w-6", anim: "hive-drift", dur: "10s", delay: "0.7s", rot: "16deg", cls: `hidden sm:block opacity-75 ${TINY_SHADOW}` },
+  { src: virusImg, pos: "left-[40%] top-[44%]", size: "w-3 lg:w-4", anim: "hive-spin", dur: "24s", delay: "1s", cls: `hidden lg:block opacity-60 ${TINY_SHADOW}` },
+  { src: virusImg, pos: "right-[22%] top-[52%]", size: "w-3 sm:w-4 lg:w-5", anim: "hive-bob", dur: "7.5s", delay: "1.1s", rot: "-18deg", cls: `hidden md:block opacity-70 ${TINY_SHADOW}` },
+  { src: virusImg, pos: "right-[7%] top-[46%]", size: "w-4 sm:w-5", anim: "hive-drift", dur: "9.5s", delay: "0.3s", rot: "8deg", cls: `opacity-80 ${TINY_SHADOW}` },
+  { src: virusImg, pos: "left-[28%] bottom-[20%]", size: "w-3 sm:w-4 lg:w-5", anim: "hive-drift", dur: "8.5s", delay: "1.6s", rot: "-10deg", cls: `hidden sm:block opacity-70 ${TINY_SHADOW}` },
+  { src: virusImg, pos: "left-[48%] bottom-[6%]", size: "w-4 lg:w-6", anim: "hive-bob", dur: "6.8s", delay: "0.5s", rot: "14deg", cls: `hidden lg:block opacity-75 ${TINY_SHADOW}` },
+  { src: virusImg, pos: "right-[28%] bottom-[22%]", size: "w-3 sm:w-4", anim: "hive-spin", dur: "22s", delay: "0.8s", cls: `opacity-65 ${TINY_SHADOW}` },
+  { src: virusImg, pos: "right-[5%] bottom-[10%]", size: "w-4 sm:w-5 lg:w-6", anim: "hive-drift", dur: "11s", delay: "2.4s", rot: "-12deg", cls: `opacity-80 ${TINY_SHADOW}` },
+  { src: virusImg, pos: "left-[12%] bottom-[30%]", size: "w-3 sm:w-4", anim: "hive-bob", dur: "5.8s", delay: "1.3s", rot: "6deg", cls: `opacity-70 ${TINY_SHADOW}` },
+
+  /* ---- NEW: tiny real HIV logos ---- */
+  { src: hivLogo, pos: "left-[18%] top-[8%]", size: "w-5 sm:w-7 lg:w-9", anim: "hive-bob", dur: "7s", delay: "0.6s", rot: "-8deg", cls: `opacity-90 ${TINY_SHADOW}` },
+  { src: hivLogo, pos: "left-[38%] top-[30%]", size: "w-5 lg:w-7", anim: "hive-drift", dur: "9s", delay: "1.5s", rot: "10deg", cls: `hidden lg:block opacity-80 ${TINY_SHADOW}` },
+  { src: hivLogo, pos: "right-[18%] top-[6%]", size: "w-5 sm:w-6 lg:w-8", anim: "hive-bob", dur: "6.4s", delay: "0.2s", rot: "6deg", cls: `hidden sm:block opacity-90 ${TINY_SHADOW}` },
+  { src: hivLogo, pos: "right-[10%] top-[60%]", size: "w-5 sm:w-6 lg:w-8", anim: "hive-drift", dur: "10.5s", delay: "1s", rot: "-12deg", cls: `opacity-85 ${TINY_SHADOW}` },
+  { src: hivLogo, pos: "left-[3%] top-[62%]", size: "w-5 sm:w-6 lg:w-7", anim: "hive-bob", dur: "7.8s", delay: "2s", rot: "8deg", cls: `opacity-85 ${TINY_SHADOW}` },
+  { src: hivLogo, pos: "left-[30%] bottom-[8%]", size: "w-5 lg:w-7", anim: "hive-drift", dur: "8.8s", delay: "0.9s", rot: "-6deg", cls: `hidden md:block opacity-80 ${TINY_SHADOW}` },
+  { src: hivLogo, pos: "right-[30%] bottom-[6%]", size: "w-5 sm:w-6 lg:w-8", anim: "hive-bob", dur: "6.2s", delay: "1.7s", rot: "14deg", cls: `hidden sm:block opacity-90 ${TINY_SHADOW}` },
 ];
 
 const gameFloat = [
-  { src: virusImg, pos: "left-[3%] top-[6%]", size: "w-12 sm:w-20 lg:w-28", anim: "hive-drift", dur: "11s", rot: "-10deg", cls: "opacity-90" },
-  { src: hivLogo, pos: "right-[4%] top-[5%]", size: "w-14 sm:w-20 lg:w-28", anim: "hive-bob", dur: "7s", delay: "1s", cls: "opacity-90" },
-  { src: virusImg, pos: "left-[5%] bottom-[5%]", size: "w-10 sm:w-16 lg:w-24", anim: "hive-bob", dur: "8s", delay: "0.6s", cls: "opacity-80" },
-  { src: hivLogo, pos: "right-[6%] bottom-[5%]", size: "w-10 sm:w-14 lg:w-20", anim: "hive-drift", dur: "10s", delay: "1.6s", rot: "12deg", cls: "opacity-80" },
-  { src: virusImg, pos: "left-[48%] top-[2%]", size: "w-8 lg:w-14", anim: "hive-spin", dur: "30s", cls: "hidden sm:block opacity-60 blur-[1px]" },
+  { src: virusImg, pos: "left-[2%] top-[4%]", size: "w-12 sm:w-20 lg:w-24", anim: "hive-drift", dur: "11s", rot: "-10deg", cls: "opacity-70" },
+  { src: hivLogo, pos: "right-[3%] top-[3%]", size: "w-14 sm:w-20 lg:w-24", anim: "hive-bob", dur: "7s", delay: "1s", cls: "opacity-70" },
+  { src: virusImg, pos: "left-[4%] bottom-[3%]", size: "w-10 sm:w-16 lg:w-20", anim: "hive-bob", dur: "8s", delay: "0.6s", cls: "opacity-60" },
+  { src: hivLogo, pos: "right-[5%] bottom-[3%]", size: "w-10 sm:w-14 lg:w-16", anim: "hive-drift", dur: "10s", delay: "1.6s", rot: "12deg", cls: "opacity-60" },
 ];
 
 const postsFloat = [
@@ -367,6 +453,12 @@ const HeartIcon = () => (
 const CommentIcon = ({ size = 15 }) => (
   <svg viewBox="0 0 24 24" width={size} height={size} {...svgBase}>
     <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z" />
+  </svg>
+);
+
+const PlayIcon = () => (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+    <path d="M8 5v14l11-7z" />
   </svg>
 );
 
@@ -473,22 +565,33 @@ const Divider = () => (
   <div className="h-2.5 w-full bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
 );
 
-/* "GET IT ON itch.io" badge */
+/*
+  "GET IT ON itch.io" badge.
+  compact = the hero size: fixed height + full width, so it lines up exactly
+  with the "Explore HIVe" and "Visit Community" buttons next to it.
+*/
 const ItchButton = ({ className = "", compact = false }) => (
   <a
     href={ITCH_URL}
     target="_blank"
     rel="noreferrer"
-    className={`btn-shine flex items-center justify-center rounded-2xl border-[3px] border-white bg-gradient-to-b from-[#2a2a2a] to-black text-left text-white shadow-[0_8px_0_rgba(72,23,6,0.4),0_14px_26px_rgba(0,0,0,0.35)] hover:border-[#FA5C5C] ${
-      compact ? "gap-3 px-4 py-2" : "gap-4 px-6 py-3"
+    className={`btn-shine flex items-center justify-center rounded-2xl border-[3px] border-white bg-gradient-to-b from-[#2a2a2a] to-black text-left text-white shadow-[0_6px_0_rgba(72,23,6,0.4),0_12px_22px_rgba(0,0,0,0.3)] hover:border-[#FA5C5C] ${
+      compact ? "h-14 gap-2.5 px-3" : "gap-4 px-6 py-3"
     } ${POP} ${className}`}
   >
-    <svg viewBox="0 0 24 24" className={compact ? "h-7 w-7" : "h-10 w-10"} fill="#FA5C5C" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      className={compact ? "h-7 w-7 shrink-0" : "h-10 w-10"}
+      fill="#FA5C5C"
+      aria-hidden="true"
+    >
       <path d="M6 7h12a4.5 4.5 0 0 1 4.4 3.6l.5 3A3.2 3.2 0 0 1 17.6 16L15.8 14H8.2L6.4 16A3.2 3.2 0 0 1 1.1 13.6l.5-3A4.5 4.5 0 0 1 6 7zm1.2 2.2v1.2H6v1.6h1.2v1.2h1.6V12H10v-1.6H8.8V9.2H7.2zm8.6.4a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2.4 1.8a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" />
     </svg>
     <span className="flex flex-col leading-tight">
-      <span className="text-[11px] font-semibold tracking-wide">GET IT ON</span>
-      <span className={`f-head tracking-tight ${compact ? "text-xl" : "text-3xl"}`}>itch.io</span>
+      <span className="text-[10px] font-semibold tracking-wide">GET IT ON</span>
+      <span className={`f-head tracking-tight ${compact ? "text-xl" : "text-3xl"}`}>
+        itch.io
+      </span>
     </span>
   </a>
 );
@@ -501,12 +604,123 @@ const formatDate = (value) => {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 };
 
+/*
+  POST MEDIA
+  Community posts store their pictures / videos in `media_items`
+  (each item: { media_link, media_type: "image" | "video" }), the same
+  field the Community page uses. Older field names are still checked as
+  a fallback. A relative path such as "/media/posts/a.jpg" is turned into
+  a full URL using the backend's address.
+*/
+function resolveMediaUrl(value) {
+  if (!value || typeof value !== "string") return "";
+
+  const url = value.trim();
+
+  if (!url) return "";
+  if (/^(https?:)?\/\//i.test(url) || url.startsWith("data:") || url.startsWith("blob:")) {
+    return url;
+  }
+
+  let origin = "";
+
+  try {
+    origin = new URL(API_BASE).origin;
+  } catch {
+    origin = "";
+  }
+
+  return `${origin}${url.startsWith("/") ? "" : "/"}${url}`;
+}
+
+/* legacy single-picture field names (fallback only) */
+function getLegacyImage(post) {
+  const first = (value) => {
+    if (Array.isArray(value)) value = value[0];
+
+    if (value && typeof value === "object") {
+      return value.url ?? value.image ?? value.image_url ?? value.file ?? "";
+    }
+
+    return value;
+  };
+
+  return resolveMediaUrl(
+    first(post.image_url) ||
+      first(post.image) ||
+      first(post.post_image) ||
+      first(post.photo) ||
+      first(post.picture) ||
+      first(post.thumbnail) ||
+      first(post.media_url) ||
+      first(post.media) ||
+      first(post.images) ||
+      first(post.attachments)
+  );
+}
+
+/* Returns the picture to show for a post: { url, type, extra } */
+function getPostMedia(post) {
+  if (!post) return { url: "", type: "image", extra: 0 };
+
+  const items = Array.isArray(post.media_items)
+    ? post.media_items.filter((item) => item && item.media_link)
+    : [];
+
+  if (items.length > 0) {
+    const firstImage = items.find((item) => item.media_type !== "video");
+    const chosen = firstImage || items[0];
+
+    return {
+      url: resolveMediaUrl(chosen.media_link),
+      type: chosen.media_type === "video" ? "video" : "image",
+      extra: items.length - 1,
+    };
+  }
+
+  return { url: getLegacyImage(post), type: "image", extra: 0 };
+}
+
+/* Picture (or video preview) inside a post. Hides itself if it cannot load. */
+function PostImage({ media, alt, className = "" }) {
+  const [failed, setFailed] = useState(false);
+
+  if (!media?.url || failed) return null;
+
+  if (media.type === "video") {
+    return (
+      <video
+        src={media.url}
+        muted
+        playsInline
+        preload="metadata"
+        onError={() => setFailed(true)}
+        className={`bg-black object-cover ${className}`}
+      />
+    );
+  }
+
+  return (
+    <img
+      src={media.url}
+      alt={alt}
+      loading="lazy"
+      draggable="false"
+      onError={() => setFailed(true)}
+      className={`object-cover ${className}`}
+    />
+  );
+}
+
 /* One community post card (featured = large, compact = timeline entry) */
 function PostCard({ post, featured = false }) {
   const categoryClass = categoryStyles[post.category] || categoryStyles.Others;
   const accent = categoryAccent[post.category] || categoryAccent.Others;
   const author = post.author_display || "Community Member";
   const date = formatDate(post.created_at);
+  const media = getPostMedia(post);
+  const hasMedia = Boolean(media.url);
+  const isVideo = media.type === "video";
 
   return (
     <Link
@@ -518,15 +732,17 @@ function PostCard({ post, featured = false }) {
       {/* category colour stripe */}
       <span className={`absolute left-0 top-0 h-full w-2 ${accent}`} />
 
-      {/* big decorative quote mark */}
-      <span
-        className={`f-head pointer-events-none absolute right-4 top-0 select-none leading-none text-[#EFD8A5]/60 transition-transform duration-500 group-hover:rotate-6 group-hover:scale-110 ${
-          featured ? "text-[7rem]" : "text-[4.5rem]"
-        }`}
-        aria-hidden="true"
-      >
-        &ldquo;
-      </span>
+      {/* big decorative quote mark (only when the post has no picture) */}
+      {!hasMedia && (
+        <span
+          className={`f-head pointer-events-none absolute right-4 top-0 select-none leading-none text-[#EFD8A5]/60 transition-transform duration-500 group-hover:rotate-6 group-hover:scale-110 ${
+            featured ? "text-[7rem]" : "text-[4.5rem]"
+          }`}
+          aria-hidden="true"
+        >
+          &ldquo;
+        </span>
+      )}
 
       <div className="relative flex flex-wrap items-center gap-2.5">
         {featured && (
@@ -544,23 +760,70 @@ function PostCard({ post, featured = false }) {
         )}
       </div>
 
-      <h3
-        className={`f-head relative mt-3 text-[#481706] transition-colors group-hover:text-[#B2200F] ${
-          featured ? "line-clamp-2 text-3xl sm:text-4xl" : "line-clamp-1 text-lg sm:text-xl"
-        }`}
-      >
-        {post.title}
-      </h3>
+      {/* title + text (compact posts: picture thumbnail on the left) */}
+      <div className={!featured && hasMedia ? "relative mt-3 flex items-start gap-3" : "relative"}>
+        {!featured && hasMedia && (
+          <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 border-white shadow-[0_3px_0_rgba(72,23,6,0.2)] sm:h-24 sm:w-24">
+            <PostImage
+              media={media}
+              alt={post.title || "Community post picture"}
+              className="h-full w-full"
+            />
+            {isVideo && (
+              <span className="absolute inset-0 flex items-center justify-center bg-black/30 text-white">
+                <PlayIcon />
+              </span>
+            )}
+          </div>
+        )}
 
-      <p
-        className={`relative mt-2 text-[#5F2609]/85 ${
-          featured
-            ? "line-clamp-5 text-base leading-8 sm:text-lg"
-            : "line-clamp-2 text-sm leading-6"
-        }`}
-      >
-        {post.content}
-      </p>
+        <div className="min-w-0 flex-1">
+          <h3
+            className={`f-head text-[#481706] transition-colors group-hover:text-[#B2200F] ${
+              featured
+                ? "mt-3 line-clamp-2 text-3xl sm:text-4xl"
+                : `line-clamp-1 text-lg sm:text-xl ${hasMedia ? "" : "mt-3"}`
+            }`}
+          >
+            {post.title}
+          </h3>
+
+          <p
+            className={`mt-2 text-[#5F2609]/85 ${
+              featured
+                ? `${hasMedia ? "line-clamp-3" : "line-clamp-5"} text-base leading-8 sm:text-lg`
+                : "line-clamp-2 text-sm leading-6"
+            }`}
+          >
+            {post.content}
+          </p>
+        </div>
+      </div>
+
+      {/* featured post: the picture fills the space under the text */}
+      {featured && hasMedia && (
+        <div className="relative mb-4 mt-5 min-h-[200px] flex-1 overflow-hidden rounded-2xl border-[3px] border-white shadow-[0_5px_0_rgba(72,23,6,0.2)]">
+          <PostImage
+            media={media}
+            alt={post.title || "Community post picture"}
+            className="absolute inset-0 h-full w-full transition-transform duration-700 group-hover:scale-105"
+          />
+
+          {isVideo && (
+            <span className="absolute inset-0 flex items-center justify-center bg-black/25">
+              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/90 text-[#B2200F] shadow-lg">
+                <PlayIcon />
+              </span>
+            </span>
+          )}
+
+          {media.extra > 0 && (
+            <span className="f-head absolute bottom-3 right-3 rounded-full bg-[#481706]/85 px-3 py-1 text-sm text-[#F7CA60] shadow">
+              +{media.extra} more
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="relative mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-[#EFD8A5] pt-3">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -597,7 +860,6 @@ function PostCard({ post, featured = false }) {
 function CommunityHome() {
   const [latestPosts, setLatestPosts] = useState([]);
   const [postsLoading, setPostsLoading] = useState(Boolean(API_BASE));
-  const [showTop, setShowTop] = useState(false);
 
   const heroRef = useRef(null);
   const barRef = useRef(null);
@@ -624,15 +886,14 @@ function CommunityHome() {
     fetchLatestPosts();
   }, []);
 
-  // Back-to-top visibility + scroll progress bar + hero parallax
+  // Scroll progress bar + hero parallax
+  // (the back-to-top button lives in PublicFooter)
   useEffect(() => {
     let ticking = false;
 
     const update = () => {
       const y = window.scrollY;
       const max = document.documentElement.scrollHeight - window.innerHeight;
-
-      setShowTop(y > 500);
 
       if (barRef.current) {
         barRef.current.style.transform = `scaleX(${max > 0 ? Math.min(y / max, 1) : 0})`;
@@ -665,7 +926,13 @@ function CommunityHome() {
   const [featuredPost, ...otherPosts] = latestPosts;
 
   return (
-    <main className="community-home w-full overflow-x-hidden bg-[#EFD8A5] text-[#481706]">
+    /*
+      overflow-x-CLIP (not "hidden"): "hidden" turns this <main> into its own
+      scroll container, which is what produced the SECOND scroll bar next to
+      the browser's one. "clip" hides sideways overflow without creating a
+      scroll container, so only the normal page scroll bar remains.
+    */
+    <main className="community-home w-full max-w-full overflow-x-clip bg-[#EFD8A5] text-[#481706]">
       <style>{FONT_IMPORT}</style>
       <style>{PAGE_CSS}</style>
 
@@ -682,7 +949,7 @@ function CommunityHome() {
       </div>
 
       {/* ============================================================
-          1. HERO: fits the screen under the navbar
+          1. HERO: clear + glassy (no yellow wash), fits under the navbar
              (house_overview1.png, hi_new.png)
       ============================================================ */}
       <section
@@ -699,11 +966,9 @@ function CommunityHome() {
           style={{ backgroundImage: `url(${houseOverview})` }}
         />
 
-        {/* light overlays: bright and airy, only enough tint to keep text readable */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#FFF8E6]/85 via-[#FFF3C4]/40 to-transparent" />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/25 via-transparent to-[#EFD8A5]/30" />
-        <div className="hive-blob pointer-events-none absolute -left-24 top-10 h-80 w-80 rounded-full bg-[#F7CA60]/50 blur-3xl" />
-        <div className="hive-blob pointer-events-none absolute -right-20 bottom-24 h-80 w-80 rounded-full bg-white/50 blur-3xl" />
+        {/* only a whisper of white so the picture stays clear (no yellow) */}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/25 via-white/5 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/10 via-transparent to-transparent" />
 
         {/* floating HIV logo + viruses (drift upward slightly while scrolling) */}
         <FloatField items={heroFloat} speed={-0.14} />
@@ -726,7 +991,7 @@ function CommunityHome() {
           {/* ---------- TOP + CENTER: chips and the welcome heading ---------- */}
           <div className="flex flex-col items-center text-center">
             <div
-              className="hive-pop-in glass inline-flex flex-wrap items-center justify-center gap-2 rounded-full py-1.5 pl-3 pr-3 sm:gap-3"
+              className="hive-pop-in glass-clear inline-flex flex-wrap items-center justify-center gap-2 rounded-full py-1.5 pl-3 pr-3 sm:gap-3"
               style={{ animationDelay: "0.1s" }}
             >
               <img
@@ -738,7 +1003,7 @@ function CommunityHome() {
               {heroChips.map((chip, i) => (
                 <span
                   key={chip.label}
-                  className={`hive-pop-in flex items-center gap-1.5 rounded-full border border-[#CA571F]/30 bg-white/70 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#B2200F] hover:border-[#B2200F] hover:bg-white sm:text-xs ${POP}`}
+                  className={`hive-pop-in flex items-center gap-1.5 rounded-full border border-white/70 bg-white/25 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#481706] backdrop-blur-md hover:border-white hover:bg-white/60 hover:text-[#B2200F] sm:text-xs ${POP}`}
                   style={{ animationDelay: `${0.3 + i * 0.12}s` }}
                 >
                   <svg viewBox="0 0 24 24" width="14" height="14" {...svgBase}>
@@ -759,36 +1024,36 @@ function CommunityHome() {
 
           {/* ---------- MAIN CONTENT ---------- */}
           <div className="flex flex-1 items-center py-8 lg:py-4">
-            <div className="relative z-20 mx-auto w-full max-w-xl text-center lg:mx-0 lg:w-[50%] lg:max-w-none lg:text-left">
-              <p className="f-body hive-rise-delay-2 mx-auto max-w-xl rounded-3xl border-2 border-white/80 bg-white/55 px-5 py-4 text-base font-semibold leading-7 text-[#481706] shadow-[0_8px_24px_rgba(72,23,6,0.15)] backdrop-blur-md sm:text-lg lg:mx-0">
+            <div className="relative z-20 mx-auto w-full max-w-xl text-center lg:mx-0 lg:w-[54%] lg:max-w-none lg:text-left">
+              <p className="f-body hive-rise-delay-2 glass-clear text-lift mx-auto max-w-xl rounded-3xl px-5 py-4 text-base font-semibold leading-7 text-[#481706] sm:text-lg lg:mx-0">
                 A safe and supportive space for HIV education, awareness, and
                 prevention. Together, we can break stigma, share knowledge, and
                 build a more informed community.
               </p>
 
-              {/* Buttons */}
-              <div className="mt-7 flex flex-col items-center justify-center gap-4 sm:flex-row sm:flex-wrap lg:justify-start">
+              {/* Buttons: one row, same height + same width, perfectly aligned */}
+              <div className="mx-auto mt-7 grid w-full max-w-xl grid-cols-1 gap-3 sm:grid-cols-3 lg:mx-0 lg:max-w-[600px]">
                 <Link
                   to={LEARN_PATH}
-                  className={`hive-pop-in btn-shine hive-ring f-head group inline-flex items-center justify-center gap-3 rounded-full border-4 border-white bg-gradient-to-b from-[#E28D26] via-[#CA571F] to-[#B2200F] px-8 py-3.5 text-lg uppercase tracking-wide text-white sm:text-xl ${POP}`}
+                  className={`hive-pop-in btn-shine hive-ring f-head group flex h-14 w-full items-center justify-center gap-2 rounded-full border-[3px] border-white bg-gradient-to-b from-[#E28D26] via-[#CA571F] to-[#B2200F] px-3 text-base uppercase tracking-wide text-white ${POP}`}
                   style={{ animationDelay: "1.3s" }}
                 >
-                  Explore HIVe
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#B2200F] transition-transform duration-300 group-hover:translate-x-1.5">
+                  Explore HIV
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#B2200F] transition-transform duration-300 group-hover:translate-x-1">
                     <ArrowIcon />
                   </span>
                 </Link>
 
                 <Link
                   to={FEED_PATH}
-                  className={`hive-pop-in f-head inline-flex items-center justify-center rounded-full border-[3px] border-[#B2200F] bg-white/70 px-7 py-3 text-base uppercase tracking-wide text-[#B2200F] shadow-[0_5px_0_rgba(72,23,6,0.2)] backdrop-blur hover:bg-[#B2200F] hover:text-white sm:text-lg ${POP}`}
+                  className={`hive-pop-in glass-clear f-head flex h-14 w-full items-center justify-center rounded-full border-[3px] border-white px-3 text-base uppercase tracking-wide text-[#481706] shadow-[0_6px_0_rgba(72,23,6,0.2)] hover:bg-[#B2200F] hover:text-white ${POP}`}
                   style={{ animationDelay: "1.45s" }}
                 >
                   Visit Community
                 </Link>
 
-                <div className="hive-pop-in" style={{ animationDelay: "1.6s" }}>
-                  <ItchButton compact />
+                <div className="hive-pop-in w-full" style={{ animationDelay: "1.6s" }}>
+                  <ItchButton compact className="w-full" />
                 </div>
               </div>
             </div>
@@ -810,7 +1075,7 @@ function CommunityHome() {
           className="hive-pop-in pointer-events-none absolute bottom-3 left-1/2 z-20 hidden -translate-x-1/2 lg:block"
           style={{ animationDelay: "2s" }}
         >
-          <div className="hive-bounce-down flex h-10 w-6 items-start justify-center rounded-full border-2 border-[#5F2609]/60 bg-white/40 pt-1.5 backdrop-blur">
+          <div className="hive-bounce-down flex h-10 w-6 items-start justify-center rounded-full border-2 border-[#5F2609]/60 bg-white/30 pt-1.5 backdrop-blur">
             <span className="hive-wheel block h-2 w-1 rounded-full bg-[#B2200F]" />
           </div>
         </div>
@@ -821,24 +1086,28 @@ function CommunityHome() {
       {/* ============================================================
           2. MEET THE GAME
       ============================================================ */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#FFF3C4] via-[#F7CA60]/60 to-[#EFAD32]/50 px-4 py-10 sm:px-6 sm:py-14 lg:px-10 lg:py-16">
-        {/* color blobs: they show through the glass */}
-        <div className="hive-blob pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-[#CA571F]/35 blur-3xl" />
-        <div className="hive-blob pointer-events-none absolute -right-24 bottom-10 h-80 w-80 rounded-full bg-[#B2200F]/25 blur-3xl" />
-        <div className="pointer-events-none absolute left-1/3 top-1/2 h-64 w-64 rounded-full bg-white/60 blur-3xl" />
+      <section className="relative overflow-hidden bg-gradient-to-b from-[#FFF8E6] via-[#FBE6B4] to-[#F7CA60]/70 px-4 py-14 sm:px-6 sm:py-20 lg:px-10 lg:py-24">
+        {/* honeycomb texture + soft colour glows */}
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          style={{ backgroundImage: HEX_BG_DARK, backgroundSize: "56px 98px" }}
+        />
+        <div className="hive-blob pointer-events-none absolute -left-28 top-16 h-80 w-80 rounded-full bg-[#CA571F]/25 blur-3xl" />
+        <div className="hive-blob pointer-events-none absolute -right-28 bottom-24 h-96 w-96 rounded-full bg-[#B2200F]/20 blur-3xl" />
+        <div className="pointer-events-none absolute left-1/2 top-1/3 h-72 w-72 -translate-x-1/2 rounded-full bg-white/70 blur-3xl" />
 
         <FloatField items={gameFloat} />
 
-        <div className="relative z-10 mx-auto max-w-[1400px]">
-          {/* heading */}
-          <div className="mx-auto mb-12 flex max-w-3xl flex-col items-center text-center">
+        <div className="relative z-10 mx-auto max-w-[1300px]">
+          {/* ---- heading ---- */}
+          <div className="mx-auto mb-14 flex max-w-3xl flex-col items-center text-center">
             <Reveal variant="drop">
-              <div className={`mb-5 inline-flex items-center gap-2 rounded-full border-2 border-white bg-white/80 px-4 py-2 shadow-[0_3px_0_rgba(72,23,6,0.2)] backdrop-blur ${POP}`}>
+              <div className={`mb-5 inline-flex items-center gap-2 rounded-full border border-[#CA571F]/30 bg-white/70 px-4 py-2 shadow-[0_4px_14px_rgba(72,23,6,0.12)] backdrop-blur ${POP}`}>
                 <span className="relative flex h-3 w-3">
                   <span className="hive-ping absolute inline-flex h-full w-full rounded-full bg-[#B2200F]" />
                   <span className="relative inline-flex h-3 w-3 rounded-full bg-[#B2200F]" />
                 </span>
-                <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#5F2609]">
+                <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#5F2609]">
                   Meet the game
                 </span>
               </div>
@@ -863,122 +1132,216 @@ function CommunityHome() {
             </Reveal>
           </div>
 
-          <div className="grid items-center gap-12 lg:grid-cols-[0.95fr_1.05fr] lg:gap-14">
-            {/* LEFT: picture collage */}
+          {/* ---- showcase + features ---- */}
+          <div className="grid items-center gap-14 lg:grid-cols-[1.02fr_0.98fr] lg:gap-16">
+            {/* LEFT: gameplay showcase (framed screen + overlapping shots) */}
             <Reveal variant="left">
-              <div className="relative mx-auto w-full max-w-[620px]">
+              <div className="relative mx-auto w-full max-w-[620px] pb-12 sm:pb-14">
+                {/* glow behind the frame */}
+                <div className="pointer-events-none absolute -inset-4 rounded-[44px] bg-gradient-to-br from-[#EFAD32]/50 via-[#CA571F]/25 to-[#B2200F]/30 blur-2xl" />
+
                 {/* sticker */}
                 <div
-                  className="hive-float-sm absolute -left-2 -top-4 z-20 flex items-center gap-2 rounded-full border-[3px] border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-4 py-1.5 shadow-[0_5px_0_rgba(72,23,6,0.35)] sm:-left-5"
+                  className="hive-float-sm absolute -left-2 -top-5 z-30 flex items-center gap-2 rounded-full border-[3px] border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-4 py-1.5 shadow-[0_5px_0_rgba(72,23,6,0.35)] sm:-left-5"
                   style={{ "--tilt": "-6deg" }}
                 >
                   <span className="h-2.5 w-2.5 rounded-full bg-[#F7CA60]" />
                   <span className="f-head text-sm text-white sm:text-base">Mobile Game</span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4 sm:gap-5">
-                  <Reveal variant="flip" className="col-span-2">
-                    <div className={`group -rotate-1 overflow-hidden rounded-[26px] border-4 border-white shadow-[0_10px_0_rgba(72,23,6,0.3)] hover:rotate-0 ${POP_SOFT}`}>
+                {/* floating glass badge */}
+                <div
+                  className="hive-float-sm glass absolute -right-1 top-10 z-30 hidden items-center gap-2 rounded-2xl px-3 py-2 sm:flex sm:-right-4"
+                  style={{ "--tilt": "4deg", animationDelay: "0.8s" }}
+                >
+                  <img src={assessmentIcon} alt="" className="h-7 w-7 object-contain" />
+                  <div className="leading-tight">
+                    <p className="f-head text-sm text-[#481706]">AI Assessment</p>
+                    <p className="text-[10px] font-semibold text-[#5F2609]/70">Private &amp; anonymized</p>
+                  </div>
+                </div>
+
+                {/* main framed screenshot */}
+                <Reveal variant="flip">
+                  <div className={`group relative overflow-hidden rounded-[30px] border-4 border-white bg-[#481706] shadow-[0_14px_0_rgba(72,23,6,0.28),0_30px_50px_rgba(72,23,6,0.25)] ${POP_SOFT}`}>
+                    {/* fake window bar */}
+                    <div className="flex items-center gap-1.5 bg-gradient-to-r from-[#481706] to-[#5F2609] px-4 py-2.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#B2200F]" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#EFAD32]" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#F7CA60]" />
+                      <span className="f-head ml-3 truncate text-xs tracking-wide text-[#EFD8A5]/80">
+                        Chain of Choices
+                      </span>
+                    </div>
+
+                    <div className="relative overflow-hidden">
                       <img
                         src={upperImage}
                         alt="HIVe: Chain of Choices gameplay"
                         loading="lazy"
-                        className="h-[200px] w-full object-cover transition-transform duration-700 group-hover:scale-110 sm:h-[290px] lg:h-[320px]"
+                        className="h-[220px] w-full object-cover transition-transform duration-700 group-hover:scale-105 sm:h-[320px] lg:h-[340px]"
                       />
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-[#481706]/55 to-transparent" />
                     </div>
-                  </Reveal>
-                  <Reveal variant="flip" delay={120}>
-                    <div className={`group rotate-1 overflow-hidden rounded-[22px] border-4 border-white shadow-[0_8px_0_rgba(72,23,6,0.3)] hover:rotate-0 ${POP_SOFT}`}>
-                      <img
-                        src={lowerImage}
-                        alt="HIVe: Chain of Choices scene"
-                        loading="lazy"
-                        className="h-[130px] w-full object-cover transition-transform duration-700 group-hover:scale-110 sm:h-[190px] lg:h-[200px]"
-                      />
-                    </div>
-                  </Reveal>
-                  <Reveal variant="flip" delay={240}>
-                    <div className={`group -rotate-2 overflow-hidden rounded-[22px] border-4 border-white shadow-[0_8px_0_rgba(72,23,6,0.3)] hover:rotate-0 ${POP_SOFT}`}>
-                      <img
-                        src={game2}
-                        alt="HIVe: Chain of Choices gameplay scene"
-                        loading="lazy"
-                        className="h-[130px] w-full object-cover transition-transform duration-700 group-hover:scale-110 sm:h-[190px] lg:h-[200px]"
-                      />
-                    </div>
-                  </Reveal>
-                </div>
+                  </div>
+                </Reveal>
+
+                {/* overlapping shots */}
+                <Reveal variant="pop" delay={150} className="absolute -bottom-0 left-2 z-20 w-[42%] sm:left-0">
+                  <div className={`group -rotate-3 overflow-hidden rounded-[20px] border-4 border-white shadow-[0_8px_0_rgba(72,23,6,0.3)] hover:rotate-0 ${POP_SOFT}`}>
+                    <img
+                      src={lowerImage}
+                      alt="HIVe: Chain of Choices scene"
+                      loading="lazy"
+                      className="h-[100px] w-full object-cover transition-transform duration-700 group-hover:scale-110 sm:h-[140px]"
+                    />
+                  </div>
+                </Reveal>
+
+                <Reveal variant="pop" delay={280} className="absolute -bottom-0 right-2 z-20 w-[42%] sm:right-0">
+                  <div className={`group rotate-3 overflow-hidden rounded-[20px] border-4 border-white shadow-[0_8px_0_rgba(72,23,6,0.3)] hover:rotate-0 ${POP_SOFT}`}>
+                    <img
+                      src={game2}
+                      alt="HIVe: Chain of Choices gameplay scene"
+                      loading="lazy"
+                      className="h-[100px] w-full object-cover transition-transform duration-700 group-hover:scale-110 sm:h-[140px]"
+                    />
+                  </div>
+                </Reveal>
               </div>
             </Reveal>
 
-            {/* RIGHT: glass feature panel */}
-            <Reveal variant="right" delay={100}>
-              <div className="glass rounded-[34px] p-4 sm:p-6 lg:p-8">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
-                  {gameFeatures.map((feature, index) => {
-                    const s = featureStyles[feature.variant];
+            {/* RIGHT: feature cards */}
+            <div>
+              <Reveal variant="right">
+                <p className="f-head mb-5 flex items-center gap-3 text-2xl text-[#B2200F] sm:text-3xl">
+                  What you can do
+                  <span className="h-1 flex-1 rounded-full bg-gradient-to-r from-[#CA571F]/60 to-transparent" />
+                </p>
+              </Reveal>
 
-                    return (
-                      <Reveal key={feature.title} variant="flip" delay={index * 120} className="h-full">
-                        <article
-                          className={`group relative flex h-full flex-col items-center overflow-hidden rounded-[26px] border-2 border-white/90 bg-white/50 px-5 pb-6 pt-7 text-center shadow-[0_10px_0_rgba(72,23,6,0.16)] backdrop-blur-md hover:rotate-1 ${POP_SOFT}`}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
+                {gameFeatures.map((feature, index) => {
+                  const s = featureStyles[feature.variant];
+
+                  return (
+                    <Reveal key={feature.title} variant="flip" delay={index * 110} className="h-full">
+                      <article
+                        className={`group relative flex h-full flex-col overflow-hidden rounded-[26px] border-2 border-white bg-white/70 p-5 shadow-[0_10px_0_rgba(72,23,6,0.14),0_18px_30px_rgba(72,23,6,0.1)] backdrop-blur-md hover:border-[#F7CA60] ${POP_SOFT}`}
+                      >
+                        {/* top colour bar */}
+                        <div className={`absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r ${s.bar}`} />
+                        {/* corner glow */}
+                        <div className={`pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full blur-2xl transition-opacity duration-500 group-hover:opacity-100 ${s.glow} opacity-70`} />
+                        {/* big number */}
+                        <span className={`f-head pointer-events-none absolute right-4 top-3 select-none text-5xl leading-none ${s.num}`}>
+                          0{index + 1}
+                        </span>
+
+                        <div
+                          className={`relative flex h-16 w-16 items-center justify-center rounded-2xl border-[3px] border-white bg-gradient-to-br shadow-[0_5px_0_rgba(72,23,6,0.2)] transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110 ${s.icon}`}
                         >
-                          <div className={`pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full blur-2xl ${s.blob}`} />
-                          <div className={`absolute inset-x-0 top-0 h-2 bg-gradient-to-r ${s.bar}`} />
+                          <img src={feature.icon} alt="" className="h-9 w-9 object-contain" />
+                        </div>
 
-                          <div
-                            className={`relative flex h-[72px] w-[72px] items-center justify-center rounded-[22px] border-4 border-white shadow-md transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110 ${s.iconBox}`}
-                          >
-                            <img src={feature.icon} alt="" className="h-10 w-10 object-contain" />
-                          </div>
+                        <h3 className="f-head relative mt-4 text-2xl leading-tight text-[#481706]">
+                          {feature.title}
+                        </h3>
+                        <p className="relative mt-1.5 text-sm font-medium leading-relaxed text-[#5F2609] sm:text-[15px]">
+                          {feature.text}
+                        </p>
+                      </article>
+                    </Reveal>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
 
-                          <h3 className="f-head relative mt-4 text-2xl leading-none text-[#481706]">
-                            {feature.title}
-                          </h3>
-                          <p className="relative mt-2 text-sm font-medium leading-snug text-[#5F2609] sm:text-base">
-                            {feature.text}
-                          </p>
-                        </article>
-                      </Reveal>
-                    );
-                  })}
+          {/* ---- how it plays ---- */}
+          <div className="mt-20">
+            <Reveal variant="up">
+              <div className="mb-10 text-center">
+                <p className="f-head text-3xl text-[#481706] sm:text-4xl">How it plays</p>
+                <span className="mx-auto mt-2 block h-1.5 w-24 rounded-full bg-gradient-to-r from-[#F7CA60] via-[#E28D26] to-[#B2200F]" />
+              </div>
+            </Reveal>
+
+            <div className="relative grid gap-6 md:grid-cols-3 md:gap-8">
+              {/* animated dashed connector (desktop) */}
+              <div
+                aria-hidden="true"
+                className="hive-flow pointer-events-none absolute left-[16%] right-[16%] top-9 z-0 hidden h-[3px] md:block"
+              />
+
+              {playSteps.map((step, index) => (
+                <Reveal key={step.n} variant="up" delay={index * 140} className="relative z-10">
+                  <div className={`glass group flex h-full flex-col items-center rounded-[26px] px-6 pb-7 pt-5 text-center ${POP_SOFT}`}>
+                    <span className="f-head flex h-[58px] w-[58px] items-center justify-center rounded-full border-[3px] border-white bg-gradient-to-br from-[#E28D26] to-[#B2200F] text-2xl text-white shadow-[0_5px_0_rgba(72,23,6,0.3)] transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110">
+                      {step.n}
+                    </span>
+                    <h4 className="f-head mt-4 text-xl text-[#481706] sm:text-2xl">{step.title}</h4>
+                    <p className="mt-2 text-sm font-medium leading-relaxed text-[#5F2609] sm:text-base">
+                      {step.text}
+                    </p>
+                  </div>
+                </Reveal>
+              ))}
+            </div>
+          </div>
+
+          {/* ---- CTA bar ---- */}
+          <Reveal variant="flip" delay={100} className="mt-16">
+            <div className="glass-dark relative overflow-hidden rounded-[32px] px-6 py-8 sm:px-10 lg:px-12">
+              <div
+                className="pointer-events-none absolute inset-0 opacity-[0.1]"
+                style={{ backgroundImage: HEX_BG, backgroundSize: "56px 98px" }}
+              />
+              <div className="hive-blob pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-[#EFAD32]/30 blur-3xl" />
+
+              <div className="relative flex flex-col items-center justify-between gap-7 lg:flex-row">
+                <div className="text-center lg:text-left">
+                  <p className="f-head text-3xl text-white sm:text-4xl">
+                    Ready to make your{" "}
+                    <span className="bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] bg-clip-text text-transparent">
+                      first choice?
+                    </span>
+                  </p>
+
+                  <div className="mt-4 flex flex-wrap justify-center gap-2.5 lg:justify-start">
+                    {["Educational Use", "Privacy Protected", "Anonymized Data"].map((label) => (
+                      <span
+                        key={label}
+                        className="flex items-center gap-2 rounded-full border border-[#F7CA60]/40 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-[#EFD8A5] backdrop-blur sm:text-sm"
+                      >
+                        <span className="h-2 w-2 rounded-full bg-gradient-to-br from-[#F7CA60] to-[#CA571F]" />
+                        {label}
+                      </span>
+                    ))}
+                  </div>
                 </div>
 
-                {/* CTA row */}
-                <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row sm:flex-wrap">
+                <div className="flex flex-col items-center gap-4 sm:flex-row">
                   <ItchButton />
 
                   <Link
                     to={LEARN_PATH}
-                    className={`btn-shine f-head inline-flex items-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#B2200F] to-[#481706] px-7 py-3 text-lg text-white shadow-[0_5px_0_rgba(72,23,6,0.3)] ${POP}`}
+                    className={`btn-shine f-head inline-flex items-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#F7CA60] to-[#EFAD32] px-7 py-3.5 text-lg text-[#481706] shadow-[0_5px_0_#CA571F] ${POP}`}
                   >
                     Learn About HIV
                     <ArrowIcon />
                   </Link>
                 </div>
-
-                <div className="mt-6 flex flex-wrap justify-center gap-2.5">
-                  {["Educational Use", "Privacy Protected", "Anonymized Data"].map((label, i) => (
-                    <Reveal key={label} variant="pop" delay={i * 90}>
-                      <span
-                        className={`flex items-center gap-2 rounded-full border-2 border-white bg-white/60 px-4 py-1.5 text-sm font-semibold text-[#5F2609] shadow-sm backdrop-blur ${POP}`}
-                      >
-                        <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#EFAD32] to-[#B2200F]" />
-                        {label}
-                      </span>
-                    </Reveal>
-                  ))}
-                </div>
               </div>
-            </Reveal>
-          </div>
+            </div>
+          </Reveal>
         </div>
       </section>
 
       <Divider />
 
       {/* ============================================================
-          3. COMMUNITY POST HISTORY
+          3. COMMUNITY POST HISTORY (posts show their picture / video)
       ============================================================ */}
       <section className="relative overflow-hidden bg-[#481706] px-4 py-10 sm:px-6 sm:py-14 lg:px-10 lg:py-16">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_85%_10%,rgba(202,87,31,0.30),transparent_55%),linear-gradient(160deg,#2D1005_0%,#481706_55%,#5F2609_100%)]" />
@@ -1143,107 +1506,9 @@ function CommunityHome() {
       </section>
 
       {/* ============================================================
-          FOOTER (same style as PublicHome, no feedback box)
+          FOOTER: shared PublicFooter
       ============================================================ */}
-      <footer className="f-body relative w-full bg-gradient-to-r from-[#2a0d04] via-[#3a1205] to-[#481706] text-white">
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#EFAD32] via-[#E28D26] to-[#E60002]" />
-
-        <div className="mx-auto w-full max-w-[1600px] px-6 py-12 sm:px-8 lg:px-12">
-          <div className="grid grid-cols-1 gap-12 lg:grid-cols-4">
-            {/* Brand */}
-            <Reveal variant="left">
-              <div className="space-y-6">
-                <div
-                  className="flex h-16 w-[190px] items-center bg-gradient-to-r from-[#EFAD32] to-[#E28D26] pl-4"
-                  style={{ clipPath: "polygon(0 0, 100% 0, 84% 100%, 0 100%)" }}
-                >
-                  <img src={newLogo} alt="HIVe" className="h-14 w-auto object-contain" />
-                </div>
-
-                <p className="max-w-[340px] text-base leading-relaxed text-white/80">
-                  An HIV awareness and behavioral analytics platform powered by a
-                  mobile game and AI promoting education without stigma.
-                </p>
-              </div>
-            </Reveal>
-
-            {/* Links */}
-            <div className="lg:col-span-3">
-              <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
-                <Reveal variant="up">
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">
-                    Platform
-                  </h4>
-                  <ul className="space-y-2 text-base font-medium text-white">
-                    {footerLinks.map((link) => (
-                      <li key={link.to}>
-                        <Link
-                          to={link.to}
-                          className="inline-block transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                        >
-                          {link.label}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </Reveal>
-
-                <Reveal variant="up" delay={100}>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">
-                    Resources
-                  </h4>
-                  <ul className="space-y-2 text-base font-medium text-white/80">
-                    {["FAQ", "Data Transparency", "Accessibility"].map((item) => (
-                      <li
-                        key={item}
-                        className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                      >
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                </Reveal>
-
-                <Reveal variant="up" delay={200}>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">
-                    Legal
-                  </h4>
-                  <ul className="space-y-2 text-base font-medium text-white/80">
-                    {["Privacy Policy", "Terms of Service", "Contact"].map((item) => (
-                      <li
-                        key={item}
-                        className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                      >
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                </Reveal>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="border-t border-[#E28D26]/30 bg-[#1a0803] py-4">
-          <div className="mx-auto w-full max-w-[1600px] px-6 text-sm text-white/60 sm:px-8 lg:px-12">
-            © 2026 HIVe. All rights reserved.
-          </div>
-        </div>
-      </footer>
-
-      {/* FLOATING BACK TO TOP BUTTON */}
-      <button
-        type="button"
-        aria-label="Back to top"
-        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        className={`f-head fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full border-4 border-[#F7CA60] bg-gradient-to-br from-[#F7CA60] to-[#EFAD32] text-3xl text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.4)] sm:bottom-8 sm:right-8 sm:h-16 sm:w-16 sm:text-4xl ${POP} ${
-          showTop
-            ? "translate-y-0 opacity-100"
-            : "pointer-events-none translate-y-6 opacity-0"
-        }`}
-      >
-        ↑
-      </button>
+      <PublicFooter platformLinks={footerLinks} />
     </main>
   );
 }

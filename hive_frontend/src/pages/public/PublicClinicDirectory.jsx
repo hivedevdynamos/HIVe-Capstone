@@ -26,6 +26,14 @@ import PublicFooter from "../../components/public/PublicFooter";
     <PublicClinicDirectory isCommunity />  -> signed-in Community members
   Everything is identical except the booking endpoint and a few labels.
   Community members also get a "My Appointments" button (opens the history).
+
+  NEW:
+    - Service cards are now compact (3 per row on laptops, 4 on very wide
+      screens).
+    - "Recommendation" button (left of the search bar). It finds the clinics
+      that are the most available for appointments (open the most days per
+      week and have the most free time slots in the next 14 days) and shows
+      the TOP 3.
 */
 
 const FONT_IMPORT =
@@ -44,6 +52,14 @@ const PAGE_CSS = `
 }
 /* Scrolling inside a modal never drags the page behind it */
 .hive-modal{overscroll-behavior:contain}
+
+/* keeps long descriptions short on the compact cards */
+.hive-clamp{
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
 
 /* scroll reveal: animates IN when visible and OUT when it leaves */
 .reveal{opacity:0;transition:opacity .7s ease,transform .7s cubic-bezier(.22,1,.36,1)}
@@ -120,6 +136,10 @@ const CEBU_BOUNDS = [
 const GEO_CACHE_KEY = "hive_clinic_geo_v1";
 
 const MAX_DAYS_AHEAD = 90;
+
+// Recommendation: how many days ahead are checked, and how many clinics shown.
+const RECOMMEND_WINDOW_DAYS = 14;
+const RECOMMEND_TOP = 3;
 
 const WEEK_DAYS = [
   "Monday",
@@ -235,6 +255,18 @@ function formatLongDate(value) {
       weekday: "long",
       year: "numeric",
       month: "long",
+      day: "numeric",
+    });
+  } catch {
+    return value;
+  }
+}
+
+function formatShortDate(value) {
+  try {
+    return parseDateInput(value).toLocaleDateString("en-PH", {
+      weekday: "short",
+      month: "short",
       day: "numeric",
     });
   } catch {
@@ -504,6 +536,81 @@ function getBreakNote(schedules = [], dateString) {
   }
 
   return "";
+}
+
+/*
+  RECOMMENDATION
+  Finds the clinics that are the most available for appointments.
+  For each clinic it looks at the next RECOMMEND_WINDOW_DAYS days (starting
+  from the first day a visitor is allowed to book) and counts:
+    - openDays      : different weekdays the clinic offers bookable services
+    - totalSlots    : free time slots across all its services
+    - bookableCount : services that can actually be booked
+  Clinics are ranked by openDays, then totalSlots, then bookableCount, and
+  the best RECOMMEND_TOP are returned. Clinics with no free slot are skipped.
+*/
+function buildRecommendations(clinics, isCommunity) {
+  const now = new Date();
+  const first = isCommunity ? now : addDays(now, 1);
+
+  const dates = Array.from({ length: RECOMMEND_WINDOW_DAYS }, (_, i) =>
+    toDateInput(addDays(first, i))
+  );
+
+  return clinics
+    .map((clinic) => {
+      const openDays = new Set();
+      let totalSlots = 0;
+      let bookableCount = 0;
+      let nextDate = "";
+      let bestService = null;
+      let bestServiceSlots = 0;
+
+      clinic.services.forEach((service) => {
+        let serviceSlots = 0;
+
+        dates.forEach((day) => {
+          const count = generateSlots(service.schedules, day).length;
+
+          if (count > 0) {
+            serviceSlots += count;
+            if (!nextDate || day < nextDate) nextDate = day;
+          }
+        });
+
+        if (serviceSlots > 0) {
+          bookableCount += 1;
+
+          service.schedules
+            .filter((slot) => slot.available)
+            .forEach((slot) => openDays.add(slot.day));
+
+          if (serviceSlots > bestServiceSlots) {
+            bestServiceSlots = serviceSlots;
+            bestService = service;
+          }
+        }
+
+        totalSlots += serviceSlots;
+      });
+
+      return {
+        clinic,
+        bestService,
+        openDays: openDays.size,
+        totalSlots,
+        bookableCount,
+        nextDate,
+      };
+    })
+    .filter((item) => item.totalSlots > 0 && item.bestService)
+    .sort(
+      (a, b) =>
+        b.openDays - a.openDays ||
+        b.totalSlots - a.totalSlots ||
+        b.bookableCount - a.bookableCount
+    )
+    .slice(0, RECOMMEND_TOP);
 }
 
 function formatDistance(meters) {
@@ -794,21 +901,21 @@ const SearchIcon = () => (
   </svg>
 );
 
-const PhoneIcon = () => (
-  <svg {...iconProps} className="h-4 w-4 shrink-0">
+const PhoneIcon = ({ className = "h-4 w-4 shrink-0" }) => (
+  <svg {...iconProps} className={className}>
     <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.2a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z" />
   </svg>
 );
 
-const MailIcon = () => (
-  <svg {...iconProps} className="h-4 w-4 shrink-0">
+const MailIcon = ({ className = "h-4 w-4 shrink-0" }) => (
+  <svg {...iconProps} className={className}>
     <rect x="3" y="5" width="18" height="14" rx="2" />
     <path d="m3 7 9 6 9-6" />
   </svg>
 );
 
-const ClockIcon = () => (
-  <svg {...iconProps} className="h-4 w-4 shrink-0">
+const ClockIcon = ({ className = "h-4 w-4 shrink-0" }) => (
+  <svg {...iconProps} className={className}>
     <circle cx="12" cy="12" r="9" />
     <path d="M12 7v5l3 2" />
   </svg>
@@ -873,6 +980,12 @@ const HistoryIcon = ({ className = "h-5 w-5" }) => (
     <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
     <path d="M3 3v5h5" />
     <path d="M12 7v5l3 2" />
+  </svg>
+);
+
+const StarIcon = ({ className = "h-5 w-5" }) => (
+  <svg {...iconProps} className={className}>
+    <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z" />
   </svg>
 );
 
@@ -2701,7 +2814,9 @@ function AppointmentsModal({
 }
 
 /* ================================================================
-   SERVICE CARD (one card per service)
+   SERVICE CARD (one COMPACT card per service)
+   Smaller padding, smaller text, a 2-line description and slim
+   buttons, so more cards fit on the screen.
 ================================================================ */
 
 function ServiceCard({ clinic, service, onBook, onGuide }) {
@@ -2711,71 +2826,69 @@ function ServiceCard({ clinic, service, onBook, onGuide }) {
 
   return (
     <article
-      className={`group relative flex h-full flex-col overflow-hidden rounded-[26px] border-4 border-white bg-gradient-to-b from-white to-[#FFF4D6] shadow-[0_10px_0_rgba(72,23,6,0.3)] [@media(hover:hover)]:hover:-rotate-[0.6deg] ${POP_SOFT}`}
+      className={`group relative flex h-full flex-col overflow-hidden rounded-[20px] border-[3px] border-white bg-gradient-to-b from-white to-[#FFF4D6] shadow-[0_6px_0_rgba(72,23,6,0.28)] ${POP_SOFT}`}
     >
-      <span className="hive-shine absolute inset-x-0 top-0 h-2 bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
+      <span className="hive-shine absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
 
-      <div className="flex flex-1 flex-col p-5 pt-7 sm:p-6 sm:pt-8">
-        <div className="min-w-0">
-          <p className="text-xs font-bold uppercase tracking-wider text-[#CA571F]">
-            Clinic
-          </p>
-
-          <h3 className="f-head mt-1 break-words text-2xl leading-snug text-[#481706]">
-            {clinic.name}
-          </h3>
-        </div>
-
-        <div className="my-4 border-t-2 border-dashed border-[#E28D26]/40" />
-
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-[#CA571F]">
-            Service
-          </p>
-
-          <h4 className="f-head mt-1 break-words text-2xl text-[#B2200F] sm:text-3xl">
-            {service.name}
-          </h4>
+      <div className="flex flex-1 flex-col p-4 pt-5">
+        {/* clinic + category badge */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#CA571F]">
+              Clinic
+            </p>
+            <h3 className="f-head break-words text-base leading-tight text-[#481706]">
+              {clinic.name}
+            </h3>
+          </div>
 
           <span
-            className={`mt-3 inline-flex rounded-full border-2 border-white px-3.5 py-1 text-xs font-bold shadow-sm ${style.cls}`}
+            className={`shrink-0 rounded-full border-2 border-white px-2.5 py-0.5 text-[10px] font-bold shadow-sm ${style.cls}`}
           >
             {style.label}
           </span>
         </div>
 
+        <div className="my-2.5 border-t border-dashed border-[#E28D26]/40" />
+
+        {/* service */}
+        <p className="text-[10px] font-bold uppercase tracking-wider text-[#CA571F]">
+          Service
+        </p>
+        <h4 className="f-head break-words text-xl leading-tight text-[#B2200F]">
+          {service.name}
+        </h4>
+
         {service.desc && (
-          <p className="mt-4 whitespace-pre-wrap break-words text-sm font-medium leading-6 text-[#5F2609]/85 sm:text-base sm:leading-7">
+          <p className="hive-clamp mt-2 break-words text-xs font-medium leading-5 text-[#5F2609]/85">
             {service.desc}
           </p>
         )}
 
-        <ul className="mt-5 space-y-3 text-sm font-medium text-[#5F2609] sm:text-base">
-          <li className="flex items-start gap-2.5">
-            <PinIcon className="mt-1 h-4 w-4 shrink-0 text-[#CA571F]" />
+        <ul className="mt-3 space-y-1.5 text-xs font-medium text-[#5F2609]">
+          <li className="flex items-start gap-2">
+            <PinIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#CA571F]" />
             <span className="min-w-0 break-words">
               {clinic.address || "Address not provided"}
             </span>
           </li>
 
           {clinic.phone && (
-            <li className="flex items-center gap-2.5 text-[#B2200F]">
-              <PhoneIcon />
+            <li className="flex items-center gap-2 text-[#B2200F]">
+              <PhoneIcon className="h-3.5 w-3.5 shrink-0" />
               <span className="min-w-0 break-all">{clinic.phone}</span>
             </li>
           )}
 
           {clinic.email && (
-            <li className="flex items-center gap-2.5 text-[#B2200F]">
-              <MailIcon />
+            <li className="flex items-center gap-2 text-[#B2200F]">
+              <MailIcon className="h-3.5 w-3.5 shrink-0" />
               <span className="min-w-0 break-all">{clinic.email}</span>
             </li>
           )}
 
-          <li className="flex items-start gap-2.5">
-            <span className="mt-1">
-              <ClockIcon />
-            </span>
+          <li className="flex items-start gap-2">
+            <ClockIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span className="min-w-0 break-words">
               {hours || "No operating schedule available"}
             </span>
@@ -2783,27 +2896,162 @@ function ServiceCard({ clinic, service, onBook, onGuide }) {
         </ul>
       </div>
 
-      <div className="flex flex-col gap-2.5 border-t-2 border-[#E28D26]/20 bg-[#EFD8A5]/40 px-4 py-4 min-[460px]:flex-row min-[460px]:flex-wrap sm:px-6">
+      <div className="flex gap-2 border-t-2 border-[#E28D26]/20 bg-[#EFD8A5]/40 px-3 py-3">
         <button
           type="button"
           onClick={() => onBook(clinic, service)}
           disabled={!bookable}
-          className={`f-head flex w-full items-center justify-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-4 py-3 text-base uppercase tracking-wide text-white shadow-[0_5px_0_rgba(72,23,6,0.4)] disabled:cursor-not-allowed disabled:opacity-50 min-[460px]:min-w-[190px] min-[460px]:flex-1 sm:text-lg ${POP}`}
+          className={`f-head flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-3 py-2 text-sm uppercase tracking-wide text-white shadow-[0_4px_0_rgba(72,23,6,0.4)] disabled:cursor-not-allowed disabled:opacity-50 ${POP}`}
         >
-          <CalendarIcon className="h-5 w-5 shrink-0" />
-          {bookable ? "Book appointment" : "Schedule not available"}
+          <CalendarIcon className="h-4 w-4 shrink-0" />
+          <span className="truncate">
+            {bookable ? "Book" : "Not available"}
+          </span>
         </button>
 
         <button
           type="button"
           onClick={() => onGuide(clinic)}
-          className={`f-head flex w-full items-center justify-center gap-2 rounded-full border-2 border-[#481706] bg-white px-5 py-3 text-base text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.2)] hover:bg-[#481706] hover:text-white min-[460px]:w-auto sm:text-lg ${POP}`}
+          className={`f-head flex shrink-0 items-center justify-center gap-1.5 rounded-full border-2 border-[#481706] bg-white px-3.5 py-2 text-sm text-[#481706] shadow-[0_4px_0_rgba(72,23,6,0.2)] hover:bg-[#481706] hover:text-white ${POP}`}
         >
-          <NavIcon className="h-4 w-4" />
+          <NavIcon className="h-3.5 w-3.5" />
           Guide map
         </button>
       </div>
     </article>
+  );
+}
+
+/* ================================================================
+   RECOMMENDATION PANEL
+   Shows the TOP 3 clinics that are the most available for
+   appointments. Opened by the "Recommendation" button.
+================================================================ */
+
+const RANK_STYLES = [
+  "from-[#F7CA60] to-[#E28D26] text-[#481706]",
+  "from-[#e5e7eb] to-[#9ca3af] text-[#1f2937]",
+  "from-[#E6A672] to-[#B5651D] text-white",
+];
+
+function RecommendationPanel({ items, onBook, onGuide, onClose }) {
+  return (
+    <section
+      aria-label="Top recommended clinics"
+      className="hive-pop mt-6 rounded-[26px] border-4 border-white bg-gradient-to-br from-[#481706] via-[#5F2609] to-[#B2200F] p-4 text-white shadow-[0_10px_0_rgba(72,23,6,0.35)] sm:p-6"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <span className="f-head inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-3 py-1 text-xs uppercase tracking-wide text-[#481706] sm:text-sm">
+            <StarIcon className="h-4 w-4" />
+            Recommended for you
+          </span>
+
+          <h2 className="f-head mt-2 text-2xl leading-tight text-[#FFF3E2] sm:text-3xl">
+            Top {RECOMMEND_TOP} clinics you can book
+          </h2>
+
+          <p className="mt-1 text-sm font-medium text-[#EFD8A5]">
+            These clinics are open on the most days and have the most free time
+            slots in the next {RECOMMEND_WINDOW_DAYS} days.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close recommendations"
+          className={`shrink-0 rounded-full bg-white/10 p-2 hover:bg-white/25 ${POP}`}
+        >
+          <CloseIcon />
+        </button>
+      </div>
+
+      {items.length === 0 ? (
+        <p className="mt-5 rounded-2xl bg-white/10 px-4 py-6 text-center text-base font-semibold text-[#FFF3E2]">
+          No clinic has free appointment slots in the next{" "}
+          {RECOMMEND_WINDOW_DAYS} days.
+        </p>
+      ) : (
+        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+          {items.map((item, index) => (
+            <article
+              key={item.clinic.id}
+              className="relative flex flex-col overflow-hidden rounded-[20px] border-[3px] border-white bg-gradient-to-b from-white to-[#FFF4D6] p-4 text-[#481706] shadow-[0_6px_0_rgba(0,0,0,0.3)]"
+            >
+              <span
+                className={`f-head absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-gradient-to-b text-lg shadow ${
+                  RANK_STYLES[index] || RANK_STYLES[2]
+                }`}
+                aria-label={`Rank ${index + 1}`}
+              >
+                {index + 1}
+              </span>
+
+              <h3 className="f-head break-words pr-11 text-xl leading-tight text-[#B2200F]">
+                {item.clinic.name}
+              </h3>
+
+              <p className="mt-1.5 flex items-start gap-2 text-xs font-medium text-[#5F2609]">
+                <PinIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#CA571F]" />
+                <span className="min-w-0 break-words">
+                  {item.clinic.address || "Address not provided"}
+                </span>
+              </p>
+
+              <ul className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-bold">
+                <li className="rounded-full bg-[#d9f5e3] px-2.5 py-1 text-[#1b7f46]">
+                  Open {item.openDays} day{item.openDays === 1 ? "" : "s"} / week
+                </li>
+                <li className="rounded-full bg-[#dbeafe] px-2.5 py-1 text-[#1d4ed8]">
+                  {item.totalSlots} free slot{item.totalSlots === 1 ? "" : "s"}
+                </li>
+                <li className="rounded-full bg-[#fdf0c4] px-2.5 py-1 text-[#a15c07]">
+                  {item.bookableCount} bookable service
+                  {item.bookableCount === 1 ? "" : "s"}
+                </li>
+              </ul>
+
+              {item.nextDate && (
+                <p className="mt-3 flex items-center gap-2 text-xs font-semibold text-[#5F2609]">
+                  <CalendarIcon className="h-3.5 w-3.5 shrink-0 text-[#CA571F]" />
+                  Next available: {formatShortDate(item.nextDate)}
+                </p>
+              )}
+
+              {item.bestService && (
+                <p className="mt-1.5 break-words text-xs font-medium text-[#5F2609]/80">
+                  Most open service:{" "}
+                  <span className="font-bold text-[#481706]">
+                    {item.bestService.name}
+                  </span>
+                </p>
+              )}
+
+              <div className="mt-4 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => onBook(item.clinic, item.bestService)}
+                  className={`f-head flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-3 py-2 text-sm uppercase tracking-wide text-white shadow-[0_4px_0_rgba(72,23,6,0.4)] ${POP}`}
+                >
+                  <CalendarIcon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Book</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onGuide(item.clinic)}
+                  className={`f-head flex shrink-0 items-center justify-center gap-1.5 rounded-full border-2 border-[#481706] bg-white px-3.5 py-2 text-sm text-[#481706] shadow-[0_4px_0_rgba(72,23,6,0.2)] hover:bg-[#481706] hover:text-white ${POP}`}
+                >
+                  <NavIcon className="h-3.5 w-3.5" />
+                  Guide map
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -2820,6 +3068,7 @@ function PublicClinicDirectory({ isCommunity = false }) {
   const [loadError, setLoadError] = useState("");
 
   const [search, setSearch] = useState("");
+  const [showRecommend, setShowRecommend] = useState(false);
 
   const [bookings, setBookings] = useState([]);
   const [appointmentsLoading, setAppointmentsLoading] = useState(false);
@@ -2962,6 +3211,20 @@ function PublicClinicDirectory({ isCommunity = false }) {
 
   const clinics = useMemo(() => normalizeClinics(rawClinics), [rawClinics]);
   const coords = useClinicCoordinates(clinics);
+
+  /* ---- recommendation: top 3 most available clinics ---- */
+
+  const recommendations = useMemo(
+    () => buildRecommendations(clinics, isCommunity),
+    [clinics, isCommunity]
+  );
+
+  const toggleRecommend = useCallback(
+    () => setShowRecommend((previous) => !previous),
+    []
+  );
+
+  const closeRecommend = useCallback(() => setShowRecommend(false), []);
 
   /* ---- search ----
      Every word you type must match somewhere in the clinic name,
@@ -3137,13 +3400,29 @@ function PublicClinicDirectory({ isCommunity = false }) {
       {/* ================= MAIN (full width) ================= */}
       <div className="w-full bg-gradient-to-b from-[#EFD8A5] via-[#F7CA60]/40 to-[#EFD8A5]">
         <main className="mx-auto w-full max-w-none px-4 pb-10 pt-4 sm:px-8 sm:pt-5 lg:px-14 lg:pb-14 lg:pt-5 xl:px-20">
-          {/* SEARCH (+ My Appointments button for Community members) */}
+          {/* (RECOMMENDATION) (SEARCH BAR)  (+ My Appointments for Community) */}
           <Reveal variant="zoom">
             <section
               role="search"
               className="rounded-[28px] border-4 border-white bg-gradient-to-br from-[#F7CA60] via-[#EFAD32] to-[#E28D26] p-3 shadow-[0_10px_0_rgba(72,23,6,0.35)] sm:p-6"
             >
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
+                {/* RECOMMENDATION BUTTON */}
+                <button
+                  type="button"
+                  onClick={toggleRecommend}
+                  aria-pressed={showRecommend}
+                  className={`f-head relative flex w-full shrink-0 items-center justify-center gap-2 rounded-full border-2 border-white px-6 py-3 text-base uppercase tracking-wide shadow-[0_5px_0_rgba(72,23,6,0.45)] sm:py-3.5 sm:text-xl lg:w-auto lg:px-7 ${POP} ${
+                    showRecommend
+                      ? "bg-[#481706] text-[#F7CA60]"
+                      : "bg-gradient-to-b from-[#CA571F] to-[#B2200F] text-white"
+                  }`}
+                >
+                  <StarIcon className="h-5 w-5" />
+                  Recommendation
+                </button>
+
+                {/* SEARCH BAR */}
                 <form
                   onSubmit={(event) => event.preventDefault()}
                   className="flex min-w-0 flex-1 items-center gap-3 rounded-full border-2 border-white bg-white px-4 py-3 text-[#B2200F] shadow-inner transition focus-within:ring-4 focus-within:ring-[#481706]/20 sm:px-5 sm:py-3.5"
@@ -3192,10 +3471,19 @@ function PublicClinicDirectory({ isCommunity = false }) {
             </section>
           </Reveal>
 
-          {/* RESULTS HEADER (the List / Map switch was removed: every card
-              already has its own Guide map button) */}
+          {/* TOP 3 RECOMMENDED CLINICS (shown when Recommendation is clicked) */}
+          {showRecommend && !isLoading && !loadError && (
+            <RecommendationPanel
+              items={recommendations}
+              onBook={openBooking}
+              onGuide={openGuide}
+              onClose={closeRecommend}
+            />
+          )}
+
+          {/* RESULTS HEADER */}
           <Reveal>
-            <div className="mb-6 mt-8 flex items-center gap-3 sm:mt-10 sm:gap-4">
+            <div className="mb-5 mt-8 flex items-center gap-3 sm:mt-10 sm:gap-4">
               <span className="h-9 w-2 shrink-0 rounded-full bg-gradient-to-b from-[#EFAD32] to-[#B2200F]" />
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -3247,26 +3535,26 @@ function PublicClinicDirectory({ isCommunity = false }) {
 
           {/* LOADING SKELETON */}
           {isLoading && (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 2xl:grid-cols-3">
-              {[1, 2, 3, 4].map((item) => (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 2xl:grid-cols-4">
+              {[1, 2, 3, 4, 5, 6].map((item) => (
                 <div
                   key={item}
-                  className="animate-pulse rounded-[26px] border-4 border-white bg-[#FFF9EE] p-6 shadow-[0_10px_0_rgba(72,23,6,0.2)]"
+                  className="animate-pulse rounded-[20px] border-[3px] border-white bg-[#FFF9EE] p-4 shadow-[0_6px_0_rgba(72,23,6,0.2)]"
                 >
-                  <div className="h-11 w-11 rounded-xl bg-[#F7CA60]/45" />
-                  <div className="mt-4 h-5 w-2/3 rounded bg-[#EFD8A5]" />
-                  <div className="mt-3 h-3 w-full rounded bg-[#EFD8A5]/70" />
-                  <div className="mt-3 h-3 w-3/4 rounded bg-[#EFD8A5]/70" />
+                  <div className="h-8 w-8 rounded-xl bg-[#F7CA60]/45" />
+                  <div className="mt-3 h-4 w-2/3 rounded bg-[#EFD8A5]" />
+                  <div className="mt-2.5 h-3 w-full rounded bg-[#EFD8A5]/70" />
+                  <div className="mt-2.5 h-3 w-3/4 rounded bg-[#EFD8A5]/70" />
                 </div>
               ))}
             </div>
           )}
 
-          {/* SERVICE LIST */}
+          {/* SERVICE LIST (compact cards: 1 / 2 / 3 / 4 per row) */}
           {!isLoading && !loadError && (
             <>
               {serviceListings.length > 0 ? (
-                <div className="grid grid-cols-1 gap-6 md:grid-cols-2 2xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 2xl:grid-cols-4">
                   {serviceListings.map(({ clinic, service }, index) => (
                     <Reveal
                       key={`${clinic.id}-${service.id}`}

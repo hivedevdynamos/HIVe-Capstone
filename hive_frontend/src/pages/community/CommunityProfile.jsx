@@ -31,6 +31,33 @@ const ACCOUNT_PATH = COMMUNITY_ROUTES.account;
 
 const POSTS_PER_PAGE = 5;
 
+/* ---------- my-post ids remembered on this device ----------
+   The Community feed can call rememberMyPostId(newPost.id) right after
+   the user publishes a post. That way even ANONYMOUS posts show up in
+   My Posts History. */
+const MY_POST_IDS_KEY = "hive_my_post_ids";
+
+export function getStoredPostIds() {
+  try {
+    const raw = window.localStorage.getItem(MY_POST_IDS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberMyPostId(id) {
+  if (id === null || id === undefined || id === "") return;
+  try {
+    const ids = new Set(getStoredPostIds());
+    ids.add(String(id));
+    window.localStorage.setItem(MY_POST_IDS_KEY, JSON.stringify([...ids]));
+  } catch {
+    /* storage unavailable: ignore */
+  }
+}
+
 /* ---------- data helpers ---------- */
 
 const asText = (value) => {
@@ -56,49 +83,96 @@ const lower = (v) => String(v ?? "").trim().toLowerCase();
   Decide if a post belongs to the logged-in user.
   It checks (in this order):
    1. an "is mine" flag from the backend  (is_mine / is_owner / mine / is_author)
-   2. an author id that matches the user's id
-   3. the author name (only when the post is not anonymous)
-  If your posts are anonymous AND the backend sends no flag or id,
-  they cannot be matched: see the note in the reply.
+   2. an author id (plain or nested object) that matches the user's id
+   3. an author username / email that matches the user
+   4. a post id saved on this device when the user published it
+   5. the author name (only when the post is not anonymous)
 */
 function isMyPost(post, user) {
   if (!user || !post) return false;
 
+  // 1. backend flags
   if (
     post.is_mine === true ||
     post.is_owner === true ||
     post.mine === true ||
-    post.is_author === true
+    post.is_author === true ||
+    post.is_own === true ||
+    post.owned_by_me === true
   ) {
     return true;
   }
 
-  const userId = user.id ?? user.pk ?? user.user_id;
-  const postIds = [
+  // 4. ids remembered on this device
+  const postOwnId = post.id ?? post.post_id;
+  if (
+    postOwnId !== undefined &&
+    postOwnId !== null &&
+    getStoredPostIds().includes(String(postOwnId))
+  ) {
+    return true;
+  }
+
+  // 2. author id (plain value or nested object)
+  const userIds = [user.id, user.pk, user.user_id]
+    .filter((v) => v !== undefined && v !== null && v !== "")
+    .map(String);
+
+  const authorFields = [
     post.author_id,
     post.user_id,
     post.owner_id,
     post.created_by,
+    post.created_by_id,
+    post.account_id,
     post.author,
     post.user,
     post.owner,
+  ];
+
+  const postIds = [];
+  const postHandles = [];
+
+  authorFields.forEach((v) => {
+    if (v === null || v === undefined || v === "") return;
+    if (typeof v === "object") {
+      [v.id, v.pk, v.user_id].forEach((x) => {
+        if (x !== undefined && x !== null && x !== "") postIds.push(String(x));
+      });
+      [v.username, v.email].forEach((x) => {
+        if (x) postHandles.push(lower(x));
+      });
+    } else {
+      postIds.push(String(v));
+    }
+  });
+
+  if (userIds.length && postIds.some((id) => userIds.includes(id))) return true;
+
+  // 3. username / email
+  const myHandles = [lower(user.username), lower(user.email)].filter(Boolean);
+  const flatHandles = [
+    post.author_username,
+    post.author_email,
+    post.username,
+    post.email,
   ]
-    .map((v) => (v && typeof v === "object" ? v.id ?? v.pk : v))
-    .filter((v) => v !== null && v !== undefined && v !== "");
+    .map(lower)
+    .filter(Boolean)
+    .concat(postHandles);
 
-  if (userId !== undefined && userId !== null) {
-    if (postIds.some((v) => String(v) === String(userId))) return true;
-  }
+  if (flatHandles.some((h) => myHandles.includes(h))) return true;
 
+  // 5. author display name (not anonymous)
   const myNames = [
     [user.first_name, user.last_name],
     [user.first_name, user.middle_name, user.last_name],
   ]
     .map((parts) => lower(parts.filter(Boolean).join(" ")))
-    .concat([lower(user.username), lower(user.email)])
+    .concat(myHandles)
     .filter(Boolean);
 
-  const authorNames = [post.author_display, post.author_name, post.author_username]
+  const authorNames = [post.author_display, post.author_name]
     .map(lower)
     .filter((n) => n && n !== "anonymous" && n !== "community member");
 
@@ -124,6 +198,7 @@ async function fetchCommunityPosts() {
   if (Array.isArray(body?.posts)) return body.posts;
   if (Array.isArray(body)) return body;
   if (Array.isArray(body?.data)) return body.data;
+  if (Array.isArray(body?.results)) return body.results;
   return [];
 }
 
@@ -162,12 +237,6 @@ const PostIcon = () => (
 const HeartIcon = () => (
   <svg {...iconProps} width="16" height="16">
     <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" />
-  </svg>
-);
-
-const CommentIcon = () => (
-  <svg {...iconProps} width="16" height="16">
-    <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z" />
   </svg>
 );
 
@@ -409,7 +478,6 @@ function CommunityProfile() {
                                 </span>
                                 {post.likes}
                               </span>
-                          
                             </div>
                           </div>
 

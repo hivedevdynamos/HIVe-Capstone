@@ -35,6 +35,7 @@ const REQUEST_TYPE_LABEL = {
     general: "General Clinic Update",
     profile: "Clinic Profile Change",
     service: "New Clinic Service",
+    service_edit: "Clinic Service Edit Request",
 };
 
 const PROFILE_FIELD_LABELS = {
@@ -209,39 +210,163 @@ function ClinicChangeModal({
                             )}
                         </div>
                     )}
+                                        {/* Clinic service edit request */}
+                    {requestType === "service_edit" && (
+                        <div className="space-y-3">
+                            <div className="border-t border-[#dae8dd] pt-3">
+                                <h3 className="text-sm font-semibold text-[#2d5016]">
+                                    Proposed Service Changes
+                                </h3>
 
-                    {/* Attached proof */}
-                    {update.proof_name && (
-                        <div className="bg-[#f9f9f9] border border-[#dae8dd] rounded-lg p-3 flex items-start gap-3">
-                            <FileText className="w-5 h-5 text-[#2d5016] flex-shrink-0 mt-0.5" />
+                                <p className="text-xs text-[#777] mt-1">
+                                    Compare the existing service information with
+                                    the changes submitted by the clinic.
+                                </p>
+                            </div>
 
-                            <div className="min-w-0">
-                                <p className={DS.infoLabel}>Attached Proof</p>
+                            {/* Service Name */}
+                            <div className="bg-[#f9faf9] border border-[#dae8dd] rounded-lg p-3 space-y-3">
+                                <p className={DS.infoLabel}>Service Name</p>
 
-                                <p className="text-sm font-semibold text-[#333] truncate">
-                                    {update.proof_name}
+                                <div>
+                                    <p className="text-xs text-[#888]">
+                                        Original Name
+                                    </p>
+                                    <p className="text-sm text-[#333] mt-1 break-words">
+                                        {formatValue(proposedData.title?.old)}
+                                    </p>
+                                </div>
+
+                                <div className="border-t border-[#dae8dd] pt-2">
+                                    <p className="text-xs font-semibold text-[#2d5016]">
+                                        Proposed Name
+                                    </p>
+                                    <p className="text-sm font-semibold text-[#333] mt-1 break-words">
+                                        {formatValue(proposedData.title?.new)}
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* Service Description */}
+                            <div className="bg-[#f9faf9] border border-[#dae8dd] rounded-lg p-3 space-y-3">
+                                <p className={DS.infoLabel}>
+                                    Service Description
                                 </p>
 
-                                {update.proof_created_at && (
-                                    <p className="text-xs text-[#666] mt-0.5">
-                                        Uploaded {formatDate(update.proof_created_at)}
+                                <div>
+                                    <p className="text-xs text-[#888]">
+                                        Original Description
                                     </p>
-                                )}
+                                    <p className="text-sm text-[#333] mt-1 leading-relaxed whitespace-pre-wrap break-words">
+                                        {formatValue(proposedData.description?.old)}
+                                    </p>
+                                </div>
 
-                                {update.proof_document && (
-                                    <a
-                                        href={
-                                            update.proof_document.startsWith("http")
-                                                ? update.proof_document
-                                                : `${import.meta.env.VITE_SUPABASE_STORAGE_URL}/${update.proof_document}`
-                                        }
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="text-xs text-[#2d5016] underline mt-1 inline-block"
+                                <div className="border-t border-[#dae8dd] pt-2">
+                                    <p className="text-xs font-semibold text-[#2d5016]">
+                                        Proposed Description
+                                    </p>
+                                    <p className="text-sm text-[#333] mt-1 leading-relaxed whitespace-pre-wrap break-words">
+                                        {formatValue(proposedData.description?.new)}
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* Unchangeable Service Category */}
+                            <div className="bg-[#f9faf9] border border-[#dae8dd] rounded-lg p-3">
+                                <p className={DS.infoLabel}>
+                                    Service Category
+                                </p>
+                                <p className="text-sm text-[#333] mt-1 capitalize">
+                                    {formatValue(service?.category)}
+                                </p>
+                                <p className="text-xs text-[#888] mt-1">
+                                    Category cannot be changed through this request.
+                                </p>
+                            </div>
+
+                            {/* Current Service Status */}
+                            <div className="bg-[#f9faf9] border border-[#dae8dd] rounded-lg p-3">
+                                <p className={DS.infoLabel}>
+                                    Current Service Status
+                                </p>
+                                <p className="text-sm text-[#333] mt-1 capitalize">
+                                    {formatValue(service?.status)}
+                                </p>
+                                <p className="text-xs text-[#888] mt-1">
+                                    The service status will remain unchanged.
+                                </p>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Attached verification documents */}
+                    {(
+                        update.proof_documents?.length
+                            ? update.proof_documents
+                            : update.proof_name
+                            ? [{
+                                proof_id: update.proof_id,
+                                proof_name: update.proof_name,
+                                proof_document: update.proof_document,
+                                proof_created_at: update.proof_created_at,
+                            }]
+                            : []
+                    ).length > 0 && (
+                        <div className="bg-[#f9f9f9] border border-[#dae8dd] rounded-lg p-3">
+                            <p className={`${DS.infoLabel} mb-3`}>
+                                Attached Verification Documents
+                            </p>
+
+                            <div className="space-y-3">
+                                {(
+                                    update.proof_documents?.length
+                                        ? update.proof_documents
+                                        : [{
+                                            proof_id: update.proof_id,
+                                            proof_name: update.proof_name,
+                                            proof_document: update.proof_document,
+                                            proof_created_at: update.proof_created_at,
+                                        }]
+                                ).map((proof, index) => (
+                                    <div
+                                        key={proof.proof_id || index}
+                                        className="flex items-start gap-3"
                                     >
-                                        View document ↗
-                                    </a>
-                                )}
+                                        <FileText className="w-5 h-5 text-[#2d5016] flex-shrink-0 mt-0.5" />
+
+                                        <div className="min-w-0">
+                                            <p className="text-xs font-semibold text-[#666]">
+                                                Document {index + 1}
+                                            </p>
+
+                                            <p className="text-sm font-semibold text-[#333] break-all">
+                                                {proof.proof_name}
+                                            </p>
+
+                                            {proof.proof_created_at && (
+                                                <p className="text-xs text-[#666] mt-0.5">
+                                                    Uploaded {formatDate(proof.proof_created_at)}
+                                                </p>
+                                            )}
+
+                                            {proof.proof_document && (
+                                                <a
+                                                    href={
+                                                        proof.proof_document.startsWith("http")
+                                                            ? proof.proof_document
+                                                            : `${import.meta.env.VITE_SUPABASE_STORAGE_URL}/${proof.proof_document}`
+                                                    }
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="text-xs text-[#2d5016] underline mt-1 inline-block"
+                                                >
+                                                    View document ↗
+                                                </a>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
                             </div>
                         </div>
                     )}
@@ -843,10 +968,18 @@ function AdminClinicDetail({ clinicId, initialTab = "overview", onBack }) {
                                             <span className={UPDATE_STATUS_BADGE.pending}>Pending</span>
                                         </div>
 
-                                        {update.proof_name && (
+                                        {(
+                                            update.proof_documents?.length ||
+                                            (update.proof_name ? 1 : 0)
+                                        ) > 0 && (
                                             <div className="flex items-center gap-2 text-xs text-[#666] mb-3">
                                                 <FileText className="w-3.5 h-3.5 text-[#2d5016]" />
-                                                <span>{update.proof_name}</span>
+
+                                                <span>
+                                                    {update.proof_documents?.length ||
+                                                        (update.proof_name ? 1 : 0)}{" "}
+                                                    verification document(s) attached
+                                                </span>
                                             </div>
                                         )}
 

@@ -76,6 +76,13 @@ urlpatterns = [
         views.clinic_services,
         name="clinic_services",
     ),
+    
+    path(
+    "clinic-services/<int:service_id>/",
+    views.clinic_service_detail,
+    name="clinic_service_detail",
+    ),
+    
     path(
         "admin/clinic-services/",
         views.admin_clinic_services,

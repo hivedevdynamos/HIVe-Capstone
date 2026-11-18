@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 
 import learnBg from "../../assets/learn-bg.png";
@@ -12,8 +13,8 @@ import postImg3 from "../../assets/game3.png";
 import factPrevention from "../../assets/prevention.jpg";
 import factTesting from "../../assets/testing.jpg";
 import factTreatment from "../../assets/Treatment.jpg";
-import clinicImage from "../../assets/game3.png";
-import playImage from "../../assets/game3.png";
+import clinicImage from "../../assets/clinicTop.png";
+import playImage from "../../assets/game.png";
 import PublicFooter from "../../components/public/PublicFooter";
 /*
   HIVe PALETTE
@@ -75,9 +76,38 @@ html,body{max-width:100%;overflow-x:clip;overscroll-behavior-x:none}
 @keyframes hive-shine{0%{background-position:0% 50%}100%{background-position:200% 50%}}
 .hive-shine{background-size:200% 100%;animation:hive-shine 6s linear infinite}
 
+/* pop-up modal */
+@keyframes hive-fade{from{opacity:0}to{opacity:1}}
+.hive-fade{animation:hive-fade .25s both ease}
+@keyframes hive-pop{from{opacity:0;transform:scale(.92) translateY(18px)}to{opacity:1;transform:none}}
+.hive-pop{animation:hive-pop .4s both cubic-bezier(.34,1.56,.64,1)}
+@keyframes hive-tab{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.hive-tab{animation:hive-tab .35s both cubic-bezier(.22,1,.36,1)}
+
+/* thin scrollbar inside the modal */
+.modal-scroll{scrollbar-width:thin;scrollbar-color:#CA571F #FFF1D0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.modal-scroll::-webkit-scrollbar{width:8px}
+.modal-scroll::-webkit-scrollbar-track{background:#FFF1D0;border-radius:999px}
+.modal-scroll::-webkit-scrollbar-thumb{background:#CA571F;border-radius:999px}
+
+/* MODAL FIX: the pop-up is rendered on top of EVERYTHING (above the navbar),
+   and its height is measured against the visible screen so the header
+   and footer are never cut off. */
+.hive-modal-overlay{z-index:2147483000}
+.hive-modal-panel{max-height:calc(100vh - 1.5rem)}
+@supports (height:100dvh){
+  .hive-modal-panel{max-height:calc(100dvh - 1.5rem)}
+}
+@media (min-width:640px){
+  .hive-modal-panel{max-height:calc(100vh - 3rem)}
+  @supports (height:100dvh){
+    .hive-modal-panel{max-height:calc(100dvh - 3rem)}
+  }
+}
+
 @media (prefers-reduced-motion:reduce){
   .reveal{opacity:1;transform:none;transition:none}
-  .hive-float,.hive-rise,.hive-pulse,.hive-drift,.hive-shine{animation:none}
+  .hive-float,.hive-rise,.hive-pulse,.hive-drift,.hive-shine,.hive-fade,.hive-pop,.hive-tab{animation:none}
 }
 `;
 
@@ -97,11 +127,111 @@ const OFFICIAL_POSTS_URL = `${API_BASE}/official_posts/public/`;
 
 const WHO_HIV_URL = "https://www.who.int/news-room/fact-sheets/detail/hiv-aids";
 
-/* a pill with an `href` is clickable and opens in a new tab */
+/* Official itch.io page of the game */
+const ITCH_URL = "https://hivedevdynamos.itch.io/hive-chain-of-choices";
+
+/* Links shown inside the FAQ / HIV Information pop-up */
+const LINKS = {
+  who: { label: "WHO HIV Fact Sheet", href: WHO_HIV_URL },
+  doh: { label: "Department of Health Philippines", href: "https://doh.gov.ph/" },
+  cdc: { label: "CDC: HIV Basics", href: "https://www.cdc.gov/hiv/" },
+  unaids: { label: "UNAIDS", href: "https://www.unaids.org/" },
+  transmission: {
+    label: "HIV.gov: How is HIV transmitted?",
+    href: "https://www.hiv.gov/hiv-basics/overview/about-hiv-and-aids/how-is-hiv-transmitted",
+  },
+  loveYourself: { label: "Love Yourself (Philippines)", href: "https://www.loveyourself.ph/" },
+};
+
+/* a pill with an `href` opens a link; a pill with a `modal` opens the pop-up */
 const heroPills = [
-  { label: "FAQ" },
-  { label: "HIV Information" },
+  { label: "FAQ", modal: "faq" },
+  { label: "HIV Information", modal: "info" },
   { label: "Based on WHO guidelines", href: WHO_HIV_URL },
+];
+
+/* ---------------- POP-UP CONTENT ---------------- */
+
+const faqItems = [
+  {
+    q: "What is HIV?",
+    a: "HIV (Human Immunodeficiency Virus) is a virus that attacks the body's immune system, especially the cells that help fight infection. Without treatment, it can slowly weaken the immune system and lead to AIDS.",
+    links: [LINKS.who],
+  },
+  {
+    q: "Is HIV the same as AIDS?",
+    a: "No. HIV is the virus. AIDS is the most advanced stage of HIV infection, when the immune system is badly damaged. With proper treatment, most people with HIV never develop AIDS.",
+    links: [LINKS.cdc],
+  },
+  {
+    q: "How is HIV spread?",
+    a: "HIV spreads through certain body fluids: blood, semen, pre-seminal fluid, rectal fluids, vaginal fluids, and breast milk. This mainly happens through sex without a condom or other protection, sharing needles or syringes, and from a mother to her baby during pregnancy, birth, or breastfeeding.",
+    links: [LINKS.transmission],
+  },
+  {
+    q: "How is HIV NOT spread?",
+    a: "You cannot get HIV from hugging, shaking hands, sharing food or drinks, using the same toilet, coughing or sneezing, mosquito bites, or everyday contact at school or work. The virus does not survive well outside the body.",
+    links: [LINKS.who],
+  },
+  {
+    q: "How can I protect myself?",
+    a: "Use condoms correctly every time, get tested regularly, and never share needles. Ask a health worker about PrEP (medicine taken before possible exposure) and PEP (emergency medicine taken within 72 hours after a possible exposure). Treating HIV and reaching an undetectable viral load also stops the virus from being passed on.",
+    links: [LINKS.cdc, LINKS.unaids],
+  },
+  {
+    q: "How do I know if I have HIV?",
+    a: "The only way to know is to get tested. Many people with HIV have no symptoms for years, so you cannot tell by how you look or feel. Testing is quick, and a health worker can explain which test to take and when.",
+    links: [LINKS.doh],
+  },
+  {
+    q: "Is there a cure for HIV?",
+    a: "There is no cure yet, but treatment called antiretroviral therapy (ART) keeps the virus under control. People who start treatment early and take it every day can live long, healthy lives.",
+    links: [LINKS.who],
+  },
+  {
+    q: "Is HIV testing confidential?",
+    a: "Yes. HIV testing and results are meant to be private and confidential, and Philippine law (RA 11166, the Philippine HIV and AIDS Policy Act) protects the privacy of people who get tested and live with HIV.",
+    links: [LINKS.doh],
+  },
+  {
+    q: "Where can I get tested or find support?",
+    a: "You can get tested and counseled at clinics, social hygiene clinics, and community organizations. Use our Clinic Directory to find services near you.",
+    links: [LINKS.loveYourself],
+    internal: { to: "/clinics", label: "Open the Clinic Directory" },
+  },
+];
+
+const hivStages = [
+  {
+    title: "Acute HIV",
+    text: "The first weeks after infection. Some people feel flu-like symptoms; others feel nothing. The amount of virus in the body is very high, so it spreads more easily.",
+  },
+  {
+    title: "Chronic HIV",
+    text: "The virus keeps multiplying at low levels. Without treatment this stage can last for years with few symptoms. With treatment, it can last for decades.",
+  },
+  {
+    title: "AIDS",
+    text: "The most advanced stage, when the immune system is badly damaged and serious infections can occur. Treatment can prevent this stage.",
+  },
+];
+
+const infoTools = [
+  { icon: "🛡️", title: "Condoms", text: "Used correctly every time, they greatly lower the risk of HIV and other STIs." },
+  { icon: "💊", title: "PrEP", text: "Daily medicine for people at higher risk that helps prevent HIV infection." },
+  { icon: "⏱️", title: "PEP", text: "Emergency medicine taken as soon as possible, within 72 hours, after a possible exposure." },
+  { icon: "🧪", title: "Regular testing", text: "Knowing your status early protects you and the people you care about." },
+  { icon: "💉", title: "Safe needles", text: "Never share needles, syringes, or other injecting equipment." },
+  { icon: "❤️", title: "Treatment (ART)", text: "Keeps the virus under control, protects health, and helps stop it from being passed on." },
+];
+
+const helpfulLinks = [
+  LINKS.who,
+  LINKS.cdc,
+  LINKS.unaids,
+  LINKS.doh,
+  LINKS.transmission,
+  LINKS.loveYourself,
 ];
 
 const fallbackImages = [postImg1, postImg2, postImg3];
@@ -174,6 +304,53 @@ function getSectionId(sectionKey, postId) {
     .replace(/^-|-$/g, "");
 
   return `${slug || "official-post"}-${postId}`;
+}
+
+/* ---------------- POST IMAGE HELPERS ----------------
+   The admin page shows the real uploaded image, but the public page showed the
+   grey placeholder (game3.png). Two things caused that:
+   1) the public API can send a RELATIVE path ("/media/..."), which the browser
+      then loads from the website address instead of the backend, so it fails
+      and the placeholder is used;
+   2) after the admin replaces the picture, the browser/CDN can keep showing
+      the OLD file because the address did not change.
+   These helpers fix both.
+*/
+
+/* Turns whatever the API sends into a full, loadable image address. */
+function resolveImageUrl(raw) {
+  if (!raw) return "";
+
+  let value = raw;
+
+  if (typeof value === "object") {
+    value = value.url || value.file_url || value.src || value.path || "";
+  }
+
+  value = String(value).trim();
+
+  if (!value) return "";
+
+  // already complete (or inline) -> leave it alone
+  if (/^(https?:)?\/\//i.test(value) || /^(data|blob):/i.test(value)) {
+    return value;
+  }
+
+  // relative path from Django (e.g. "/media/official/x.png" or "media/x.png")
+  return `${API_BASE}${value.startsWith("/") ? "" : "/"}${value}`;
+}
+
+/* Adds ?v=<last update time> so a replaced picture is downloaded again.
+   Addresses that already have a query string (signed links) are not touched. */
+function withCacheBust(url, version) {
+  if (!url || !version) return url;
+  if (/^(data|blob):/i.test(url)) return url;
+  if (url.includes("?")) return url;
+
+  const stamp = new Date(version).getTime();
+  const token = Number.isNaN(stamp) ? String(version) : String(stamp);
+
+  return `${url}?v=${encodeURIComponent(token)}`;
 }
 
 function normalizedPostText(post) {
@@ -306,6 +483,25 @@ function LinkIcon() {
   );
 }
 
+function ChevronIcon({ open }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`h-4 w-4 shrink-0 transition-transform duration-300 ${
+        open ? "rotate-180" : ""
+      }`}
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
 function SectionHeader({ children, id, number }) {
   return (
     <Reveal>
@@ -328,6 +524,323 @@ function SectionHeader({ children, id, number }) {
   );
 }
 
+/* ================================================================ */
+/* FAQ + HIV INFORMATION POP-UP                                     */
+/*   Opens from the hero pills. Esc, the X, the Close button and a  */
+/*   click outside all close it. The page behind cannot scroll.     */
+/*                                                                  */
+/*   FIX: the pop-up is now rendered through a portal straight into */
+/*   <body> with a very high z-index, so the website navbar can no  */
+/*   longer cover the header ("HIV Information" / "Frequently Asked */
+/*   Questions"). Its height also follows the visible screen.       */
+/* ================================================================ */
+
+function ExternalLinkChip({ link }) {
+  return (
+    <a
+      href={link.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`inline-flex max-w-full items-center gap-2 rounded-full border-2 border-white bg-gradient-to-r from-[#B2200F] to-[#CA571F] px-4 py-1.5 text-xs font-semibold text-white shadow-[0_3px_0_rgba(72,23,6,0.28)] hover:brightness-110 sm:text-sm ${POP_SOFT}`}
+    >
+      <LinkIcon />
+      <span className="truncate">{link.label}</span>
+    </a>
+  );
+}
+
+function FaqTab() {
+  const [openIndex, setOpenIndex] = useState(0);
+
+  return (
+    <div className="hive-tab space-y-3">
+      <p className="text-sm font-medium leading-relaxed text-[#5F2609] sm:text-base">
+        Quick, clear answers to the questions people ask most about HIV. Tap a
+        question to open it.
+      </p>
+
+      {faqItems.map((item, index) => {
+        const isOpen = openIndex === index;
+
+        return (
+          <div
+            key={item.q}
+            className={`overflow-hidden rounded-2xl border-2 bg-white shadow-[0_3px_0_rgba(72,23,6,0.12)] transition-colors duration-300 ${
+              isOpen ? "border-[#CA571F]" : "border-[#EFAD32]/60"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setOpenIndex(isOpen ? -1 : index)}
+              aria-expanded={isOpen}
+              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+            >
+              <span className="flex min-w-0 items-center gap-3">
+                <span className="f-head flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#CA571F] to-[#B2200F] text-sm text-white">
+                  {index + 1}
+                </span>
+                <span className="f-head break-words text-base leading-tight text-[#B2200F] sm:text-lg">
+                  {item.q}
+                </span>
+              </span>
+
+              <span className="text-[#CA571F]">
+                <ChevronIcon open={isOpen} />
+              </span>
+            </button>
+
+            {isOpen && (
+              <div className="hive-tab border-t border-dashed border-[#EFAD32]/70 bg-[#FFF8E6] px-4 pb-4 pt-3">
+                <p className="break-words text-sm font-medium leading-relaxed text-[#481706] sm:text-[0.95rem]">
+                  {item.a}
+                </p>
+
+                {(item.links?.length > 0 || item.internal) && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {item.links?.map((link) => (
+                      <ExternalLinkChip key={link.href} link={link} />
+                    ))}
+
+                    {item.internal && (
+                      <Link
+                        to={item.internal.to}
+                        className={`f-head inline-flex items-center gap-2 rounded-full border-2 border-white bg-[#481706] px-4 py-1.5 text-sm text-[#F7CA60] shadow-[0_3px_0_#2a0d04] ${POP_SOFT}`}
+                      >
+                        {item.internal.label} →
+                      </Link>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function InfoTab() {
+  return (
+    <div className="hive-tab space-y-6">
+      {/* basics */}
+      <div className="rounded-2xl border-2 border-[#EFAD32]/60 bg-white p-4 shadow-[0_3px_0_rgba(72,23,6,0.12)] sm:p-5">
+        <h3 className="f-head text-xl text-[#B2200F] sm:text-2xl">
+          HIV at a glance
+        </h3>
+
+        <p className="mt-2 break-words text-sm font-medium leading-relaxed text-[#481706] sm:text-[0.95rem]">
+          HIV (Human Immunodeficiency Virus) weakens the body's immune system.
+          It is passed on through blood, semen, pre-seminal fluid, rectal
+          fluids, vaginal fluids, and breast milk, and it is not spread through
+          hugging, sharing food, or everyday contact. There is no cure yet, but
+          daily treatment keeps the virus under control, so people with HIV can
+          live long, healthy lives.
+        </p>
+      </div>
+
+      {/* stages */}
+      <div>
+        <h3 className="f-head mb-3 text-xl text-[#481706] sm:text-2xl">
+          The 3 stages of HIV
+        </h3>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          {hivStages.map((stage, i) => (
+            <div
+              key={stage.title}
+              className="rounded-2xl border-2 border-white bg-gradient-to-b from-[#F7CA60] to-[#EFAD32] p-4 shadow-[0_4px_0_rgba(72,23,6,0.22)]"
+            >
+              <span className="f-head flex h-8 w-8 items-center justify-center rounded-full bg-[#481706] text-base text-[#F7CA60]">
+                {i + 1}
+              </span>
+
+              <h4 className="f-head mt-2 text-lg text-[#481706]">
+                {stage.title}
+              </h4>
+
+              <p className="mt-1 text-[13px] font-medium leading-relaxed text-[#481706]/90">
+                {stage.text}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* prevention, testing, treatment tools */}
+      <div>
+        <h3 className="f-head mb-3 text-xl text-[#481706] sm:text-2xl">
+          Prevention, testing, and treatment
+        </h3>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          {infoTools.map((tool) => (
+            <div
+              key={tool.title}
+              className="flex items-start gap-3 rounded-2xl border border-[#CA571F]/25 bg-white p-3 shadow-[0_3px_0_rgba(72,23,6,0.1)]"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F7CA60] to-[#E28D26] text-xl">
+                {tool.icon}
+              </span>
+
+              <span className="min-w-0 leading-tight">
+                <span className="f-head block text-base text-[#B2200F]">
+                  {tool.title}
+                </span>
+                <span className="mt-0.5 block text-[13px] font-medium leading-snug text-[#5F2609]">
+                  {tool.text}
+                </span>
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* helpful links */}
+      <div className="rounded-2xl border-2 border-dashed border-[#CA571F]/50 bg-[#FFF1D0] p-4">
+        <h3 className="f-head text-xl text-[#481706]">Helpful links</h3>
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          {helpfulLinks.map((link) => (
+            <ExternalLinkChip key={link.href} link={link} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function HivInfoModal({ tab, onTabChange, onClose }) {
+  const closeButtonRef = useRef(null);
+
+  // Esc closes, the page behind stops scrolling, focus moves into the pop-up.
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+
+    document.addEventListener("keydown", onKey);
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    closeButtonRef.current?.focus();
+
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [onClose]);
+
+  const tabs = [
+    { key: "faq", label: "FAQ" },
+    { key: "info", label: "HIV Information" },
+  ];
+
+  if (typeof document === "undefined") return null;
+
+  // Rendered through a portal into <body> so no parent element can trap it
+  // underneath the navbar, and with a z-index above the navbar.
+  return createPortal(
+    <div
+      className="hive-modal-overlay hive-fade fixed inset-0 flex items-center justify-center bg-[#2a0d04]/80 p-3 backdrop-blur-sm sm:p-6"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="hiv-modal-title"
+    >
+      <div
+        onClick={(event) => event.stopPropagation()}
+        className="hive-modal-panel hive-pop relative flex w-full max-w-[860px] flex-col overflow-hidden rounded-[26px] border-4 border-white bg-[#FFF8E6] shadow-[0_12px_0_rgba(0,0,0,0.3)]"
+      >
+        {/* header */}
+        <div className="relative shrink-0 bg-gradient-to-r from-[#481706] via-[#5F2609] to-[#B2200F] px-5 py-4 pr-16 sm:px-7">
+          <span className="f-head inline-block rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-3 py-0.5 text-xs uppercase tracking-wide text-[#481706]">
+            Learn HIV
+          </span>
+
+          <h2
+            id="hiv-modal-title"
+            className="f-head mt-1 text-2xl leading-tight text-white sm:text-3xl"
+          >
+            {tab === "faq" ? "Frequently Asked Questions" : "HIV Information"}
+          </h2>
+
+          <button
+            ref={closeButtonRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-[#CA571F] to-[#B2200F] text-2xl leading-none text-white shadow-lg transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:rotate-90 hover:scale-110"
+          >
+            ×
+          </button>
+        </div>
+
+        {/* tabs */}
+        <div
+          role="tablist"
+          aria-label="Learn HIV pop-up sections"
+          className="flex shrink-0 gap-2 border-b-2 border-[#EFAD32]/50 bg-[#EFD8A5] px-4 py-2.5 sm:px-6"
+        >
+          {tabs.map((item) => {
+            const isActive = tab === item.key;
+
+            return (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => onTabChange(item.key)}
+                className={`rounded-full px-4 py-1.5 text-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 active:scale-95 sm:px-5 sm:text-base ${
+                  isActive
+                    ? "f-head border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] text-white shadow-[0_3px_0_rgba(72,23,6,0.3)]"
+                    : "border border-[#EFAD32] bg-white font-semibold text-[#5F2609]"
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* scrollable content */}
+        <div className="modal-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-7 sm:py-5">
+          {tab === "faq" ? <FaqTab key="faq" /> : <InfoTab key="info" />}
+        </div>
+
+        {/* footer */}
+        <div className="flex shrink-0 flex-col gap-3 border-t-2 border-dashed border-[#CA571F]/40 bg-[#F7CA60]/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+          <p className="text-xs font-semibold leading-snug text-[#5F2609]">
+            For education only, not medical advice. Talk to a qualified
+            healthcare professional about your situation.
+          </p>
+
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Link
+              to="/clinics"
+              onClick={onClose}
+              className={`f-head rounded-full border-2 border-white bg-[#481706] px-4 py-1.5 text-sm text-[#F7CA60] shadow-[0_3px_0_#2a0d04] ${POP}`}
+            >
+              Find a clinic
+            </Link>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className={`f-head rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-5 py-1.5 text-sm text-white shadow-[0_3px_0_rgba(72,23,6,0.35)] ${POP}`}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 /* Dynamic official post card */
 function OfficialPostCard({ post, index }) {
   const hasLines = Array.isArray(post.lines) && post.lines.length > 0;
@@ -339,6 +852,12 @@ function OfficialPostCard({ post, index }) {
     : [];
 
   const [imageFailed, setImageFailed] = useState(false);
+
+  // A new image address (admin replaced the picture) gets a fresh try.
+  useEffect(() => {
+    setImageFailed(false);
+  }, [post.image]);
+
   const fallback = fallbackImages[index % fallbackImages.length];
   const imageSrc = post.image && !imageFailed ? post.image : fallback;
   const imageOnRight = index % 2 === 1;
@@ -365,10 +884,17 @@ function OfficialPostCard({ post, index }) {
               }`}
             >
               <img
+                key={imageSrc}
                 src={imageSrc}
                 alt={post.title || "Official post"}
                 loading="lazy"
-                onError={() => setImageFailed(true)}
+                onError={() => {
+                  console.warn(
+                    "Official post image could not be loaded, using the placeholder instead:",
+                    post.image
+                  );
+                  setImageFailed(true);
+                }}
                 className="aspect-[16/11] w-full object-cover transition-transform duration-700 group-hover:scale-105"
               />
             </div>
@@ -508,12 +1034,15 @@ function PlayAndLearnSection() {
             </p>
 
             <div className="flex flex-wrap gap-3 pt-1">
-              <Link
-                to="/play"
+              {/* Opens the game on itch.io in a new tab */}
+              <a
+                href={ITCH_URL}
+                target="_blank"
+                rel="noopener noreferrer"
                 className={`f-head rounded-full border-2 border-[#F7CA60] bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-6 py-2 text-lg text-white shadow-[0_4px_0_rgba(0,0,0,0.3)] ${POP}`}
               >
                 Play the game
-              </Link>
+              </a>
 
               <Link
                 to="/play"
@@ -590,22 +1119,29 @@ function PublicLearnHIV({
   const [error, setError] = useState("");
   const [showTop, setShowTop] = useState(false);
   const [selectedId, setSelectedId] = useState(""); // "" = default view (What is HIV? + Updates from DOH)
+  const [modalTab, setModalTab] = useState(null); // null = closed, "faq" or "info" = open
   const pendingScrollRef = useRef("");
   const navRef = useRef(null);
+
+  const closeModal = useCallback(() => setModalTab(null), []);
 
   useEffect(() => {
     document.title = "Learn HIV | HIVe";
 
     let isMounted = true;
 
-    const fetchOfficialPosts = async () => {
+    // showLoading = true  -> first load (spinner)
+    // showLoading = false -> quiet refresh when the visitor comes back to this tab,
+    //                        so a picture the admin just replaced shows up
+    const fetchOfficialPosts = async (showLoading = true) => {
       try {
-        setLoading(true);
+        if (showLoading) setLoading(true);
         setError("");
 
         const response = await fetch(OFFICIAL_POSTS_URL, {
           method: "GET",
           credentials: "include",
+          cache: "no-store",
           headers: { Accept: "application/json" },
         });
 
@@ -619,23 +1155,38 @@ function PublicLearnHIV({
 
         const receivedPosts = Array.isArray(result.data) ? result.data : [];
 
-        const formattedPosts = receivedPosts.map((post) => ({
-          id: post.offpost_id,
-          section_key: post.offpost_section_key,
-          title: post.offpost_title,
-          text: post.offpost_text,
-          image: post.offpost_image,
-          status: post.offpost_status,
-          created_at: post.offpost_created_at,
-          deleted_at: post.offpost_deleted_at,
-          lines: Array.isArray(post.lines)
-            ? post.lines.map((line) => ({
-                id: line.line_id,
-                line_order: line.line_order,
-                line_content: line.line_content,
-              }))
-            : [],
-        }));
+        const formattedPosts = receivedPosts.map((post) => {
+          // the image can arrive under a few different field names
+          const rawImage =
+            post.offpost_image ??
+            post.offpost_image_url ??
+            post.offpost_media_url ??
+            post.offpost_media ??
+            post.image ??
+            "";
+
+          const updatedAt =
+            post.offpost_updated_at || post.offpost_created_at || "";
+
+          return {
+            id: post.offpost_id,
+            section_key: post.offpost_section_key,
+            title: post.offpost_title,
+            text: post.offpost_text,
+            image: withCacheBust(resolveImageUrl(rawImage), updatedAt),
+            status: post.offpost_status,
+            created_at: post.offpost_created_at,
+            updated_at: post.offpost_updated_at,
+            deleted_at: post.offpost_deleted_at,
+            lines: Array.isArray(post.lines)
+              ? post.lines.map((line) => ({
+                  id: line.line_id,
+                  line_order: line.line_order,
+                  line_content: line.line_content,
+                }))
+              : [],
+          };
+        });
 
         // newest first, then the pinned ones ("What is HIV?", "Updates from DOH")
         const sortedPosts = formattedPosts
@@ -653,28 +1204,41 @@ function PublicLearnHIV({
           setPosts(uniquePosts);
 
           if (uniquePosts.length > 0) {
+            // keep the topic the visitor is already on
             setActiveTopic(
-              getSectionId(uniquePosts[0].section_key, uniquePosts[0].id)
+              (current) =>
+                current ||
+                getSectionId(uniquePosts[0].section_key, uniquePosts[0].id)
             );
           }
         }
       } catch (err) {
-        if (isMounted) {
+        // a failed quiet refresh must not replace the page with an error
+        if (isMounted && showLoading) {
           setError(
             err.message || "Unable to load official posts. Please try again."
           );
         }
       } finally {
-        if (isMounted) {
+        if (isMounted && showLoading) {
           setLoading(false);
         }
       }
     };
 
-    fetchOfficialPosts();
+    fetchOfficialPosts(true);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        fetchOfficialPosts(false);
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       isMounted = false;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, []);
 
@@ -866,6 +1430,23 @@ function PublicLearnHIV({
                   );
                 }
 
+                // pill with a pop-up (FAQ, HIV Information) -> opens the modal
+                if (pill.modal) {
+                  return (
+                    <button
+                      key={pill.label}
+                      type="button"
+                      onClick={() => setModalTab(pill.modal)}
+                      aria-haspopup="dialog"
+                      className={`${pillClass} cursor-pointer`}
+                    >
+                      <span className="inline-block skew-x-12">
+                        {pill.label}
+                      </span>
+                    </button>
+                  );
+                }
+
                 return (
                   <span key={pill.label} className={pillClass}>
                     <span className="inline-block skew-x-12">{pill.label}</span>
@@ -1031,6 +1612,15 @@ function PublicLearnHIV({
       </main>
 
       <PublicFooter platformLinks={platformLinks} />
+
+      {/* ================= FAQ / HIV INFORMATION POP-UP ================= */}
+      {modalTab && (
+        <HivInfoModal
+          tab={modalTab}
+          onTabChange={setModalTab}
+          onClose={closeModal}
+        />
+      )}
     </div>
   );
 }

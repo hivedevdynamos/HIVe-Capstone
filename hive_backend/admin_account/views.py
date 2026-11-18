@@ -998,44 +998,81 @@ def get_clinic_proofs(request, clinic_id):
 
 
 
+
 @api_view(['GET'])
 @permission_classes([IsAdminUser])
 def get_clinic_services(request, clinic_id):
     try:
-        clinic = Clinic.objects.select_related('user_profile__user_id').get(pk=clinic_id)
+        clinic = Clinic.objects.select_related(
+            'user_profile__user_id'
+        ).get(pk=clinic_id)
     except Clinic.DoesNotExist:
-        return Response({'error': 'Clinic not found.'}, status=404)
+        return Response(
+            {'error': 'Clinic not found.'},
+            status=status.HTTP_404_NOT_FOUND,
+        )
 
     if not clinic.user_profile or not clinic.user_profile.user_id:
-        return Response({'results': [], 'count': 0})
+        return Response({
+            'results': [],
+            'count': 0,
+            'total_pages': 0,
+            'current_page': 1,
+            'page_size': 10,
+        })
 
-    services = (
-        ClinicService.objects
-        .filter(
-            clinic=clinic.user_profile.user_id,
-            status=ClinicService.STATUS_APPROVED,
-        )
-        .order_by('-created_at')
-    )
+    # Get service IDs mapped to this exact Clinic record.
+    clinic_service_ids = ClinicUpdates.objects.filter(
+        clinic_id=clinic,
+        request_type='service',
+    ).values_list('service_id', flat=True)
 
+    # Start with only services belonging to this exact clinic.
+    services = ClinicService.objects.filter(
+        pk__in=clinic_service_ids,
+        clinic=clinic.user_profile.user_id,
+    ).distinct()
+
+    # Preserve the existing default: show approved services.
     status_filter = request.query_params.get('status')
-    if status_filter and status_filter in ['pending', 'approved', 'rejected']:
-        services = ClinicService.objects.filter(
-            clinic=clinic.user_profile.user_id,
-            status=status_filter,
-        ).order_by('-created_at')
 
-    page_size = int(request.query_params.get('page_size', 10))
-    page_num  = int(request.query_params.get('page', 1))
+    if status_filter in ['pending', 'approved', 'rejected']:
+        services = services.filter(status=status_filter)
+    else:
+        services = services.filter(
+            status=ClinicService.STATUS_APPROVED
+        )
+
+    services = services.order_by('-created_at')
+
+    try:
+        page_size = int(request.query_params.get('page_size', 10))
+        page_num = int(request.query_params.get('page', 1))
+
+        if page_size < 1:
+            page_size = 10
+
+        if page_num < 1:
+            page_num = 1
+
+    except (ValueError, TypeError):
+        return Response(
+            {'error': 'Invalid pagination parameters.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     paginator = Paginator(services, page_size)
-    page      = paginator.get_page(page_num)
+    page = paginator.get_page(page_num)
 
     return Response({
-        'count':        paginator.count,
-        'total_pages':  paginator.num_pages,
+        'count': paginator.count,
+        'total_pages': paginator.num_pages,
         'current_page': page_num,
-        'page_size':    page_size,
-        'results':      AdminClinicServiceSerializer(page.object_list, many=True).data,
+        'page_size': page_size,
+        'results': AdminClinicServiceSerializer(
+            page.object_list,
+            many=True,
+        ).data,
     })
 
 

@@ -16,6 +16,9 @@ const FOCUS =
 // How many characters of a service description show before "Show more".
 const DESCRIPTION_PREVIEW_LENGTH = 110;
 
+// How many clinic cards show at first, and how many more each "Show more" adds.
+const CLINICS_PAGE_SIZE = 12;
+
 // ======================================================
 // CONSTANTS
 // ======================================================
@@ -36,6 +39,20 @@ const categoryLabels = {
   treatment: "Treatment and Care",
   other: "Other Services",
 };
+
+const sortOptions = [
+  { value: "name-asc", label: "Name (A–Z)" },
+  { value: "name-desc", label: "Name (Z–A)" },
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+];
+
+const detailOptions = [
+  { value: "all", label: "All clinics" },
+  { value: "description", label: "With description" },
+  { value: "contact", label: "With contact info" },
+  { value: "address", label: "With address" },
+];
 
 // Card colors, all taken from the clinic palette.
 const palettes = {
@@ -110,6 +127,24 @@ function getClinicState(clinic) {
     return "rejected";
   }
   return "pending";
+}
+
+function hasText(value) {
+  return String(value ?? "").trim().length > 0;
+}
+
+// Lower-case text used by the clinic search box.
+function getClinicSearchText(clinic) {
+  return [
+    clinic?.clinic_name,
+    clinic?.clinic_address,
+    clinic?.clinic_contact_info,
+    clinic?.clinic_desc,
+    clinic?.clinic_id,
+  ]
+    .map((value) => String(value ?? ""))
+    .join(" ")
+    .toLowerCase();
 }
 
 function getServiceId(service) {
@@ -329,6 +364,15 @@ function ExpandIcon({ size = 14 }) {
   );
 }
 
+function SearchIcon({ size = 18 }) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
+  );
+}
+
 function Spinner({ label }) {
   return (
     <div className="flex flex-col items-center gap-3 py-14">
@@ -528,6 +572,116 @@ function FilterChip({ active, onClick, children, count }) {
   );
 }
 
+// Search box, filter and sort for the clinic list.
+function ClinicToolbar({
+  search,
+  onSearchChange,
+  detailFilter,
+  onDetailChange,
+  sort,
+  onSortChange,
+  shownCount,
+  totalCount,
+  hasActiveFilters,
+  onClear,
+}) {
+  const selectClass = `w-full rounded-full border border-[#E0E0E0] bg-white px-4 py-2.5 text-sm font-semibold text-[#1A1A1A] transition hover:border-[#FF3D3D] ${FOCUS}`;
+
+  return (
+    <section
+      aria-label="Search and filter clinics"
+      className="mb-6 rounded-2xl border border-[#E0E0E0] bg-white p-4 shadow-sm sm:p-5"
+    >
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        {/* Search */}
+        <div className="relative">
+          <label htmlFor="clinic-search" className="sr-only">
+            Search clinics
+          </label>
+          <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#1A1A1A]/50">
+            <SearchIcon />
+          </span>
+          <input
+            id="clinic-search"
+            type="search"
+            value={search}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder="Search by name, address, contact or description"
+            autoComplete="off"
+            className={`w-full rounded-full border border-[#E0E0E0] bg-white py-2.5 pl-11 pr-10 text-sm text-[#1A1A1A] placeholder:text-[#1A1A1A]/45 transition hover:border-[#FF3D3D] ${FOCUS}`}
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => onSearchChange("")}
+              aria-label="Clear search"
+              className={`absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-lg leading-none text-[#1A1A1A]/60 transition hover:bg-[#FFE4E1] hover:text-[#B22222] ${FOCUS}`}
+            >
+              ×
+            </button>
+          )}
+        </div>
+
+        {/* Filter */}
+        <div>
+          <label htmlFor="clinic-filter" className="sr-only">
+            Filter clinics
+          </label>
+          <select
+            id="clinic-filter"
+            value={detailFilter}
+            onChange={(event) => onDetailChange(event.target.value)}
+            className={selectClass}
+          >
+            {detailOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Sort */}
+        <div>
+          <label htmlFor="clinic-sort" className="sr-only">
+            Sort clinics
+          </label>
+          <select
+            id="clinic-sort"
+            value={sort}
+            onChange={(event) => onSortChange(event.target.value)}
+            className={selectClass}
+          >
+            {sortOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-[#1A1A1A]/70" role="status" aria-live="polite">
+          Showing <span className="font-semibold text-[#B22222]">{shownCount}</span> of{" "}
+          <span className="font-semibold text-[#1A1A1A]">{totalCount}</span>{" "}
+          {totalCount === 1 ? "clinic" : "clinics"}
+        </p>
+
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={onClear}
+            className={`rounded-full border border-[#E0E0E0] px-4 py-1.5 text-xs font-semibold text-[#B22222] transition hover:border-[#B22222] hover:bg-[#FFE4E1] ${FOCUS}`}
+          >
+            Clear search and filters
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
 // Full-screen image preview.
 function ImageLightbox({ doc, onClose }) {
   return (
@@ -634,6 +788,12 @@ function ClinicProfile() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
 
+  // Clinic list search, filter, sort and paging
+  const [clinicSearch, setClinicSearch] = useState("");
+  const [detailFilter, setDetailFilter] = useState("all");
+  const [clinicSort, setClinicSort] = useState("name-asc");
+  const [visibleCount, setVisibleCount] = useState(CLINICS_PAGE_SIZE);
+
   // Services modal
   const [serviceClinic, setServiceClinic] = useState(null);
   const [services, setServices] = useState([]);
@@ -710,6 +870,62 @@ function ClinicProfile() {
     [clinics]
   );
 
+  // Search + filter + sort applied to the registered clinics.
+  const filteredClinics = useMemo(() => {
+    const query = clinicSearch.trim().toLowerCase();
+    const terms = query ? query.split(/\s+/) : [];
+
+    const matches = registeredClinics.filter((clinic) => {
+      if (detailFilter === "description" && !hasText(clinic.clinic_desc)) return false;
+      if (detailFilter === "contact" && !hasText(clinic.clinic_contact_info)) return false;
+      if (detailFilter === "address" && !hasText(clinic.clinic_address)) return false;
+
+      if (terms.length === 0) return true;
+      const haystack = getClinicSearchText(clinic);
+      return terms.every((term) => haystack.includes(term));
+    });
+
+    const byName = (a, b) =>
+      String(a.clinic_name || "").localeCompare(String(b.clinic_name || ""), undefined, {
+        sensitivity: "base",
+      });
+    const byId = (a, b) => Number(a.clinic_id) - Number(b.clinic_id);
+
+    const sorted = [...matches];
+    if (clinicSort === "name-desc") sorted.sort((a, b) => byName(b, a));
+    else if (clinicSort === "newest") sorted.sort((a, b) => byId(b, a));
+    else if (clinicSort === "oldest") sorted.sort(byId);
+    else sorted.sort(byName);
+
+    return sorted;
+  }, [registeredClinics, clinicSearch, detailFilter, clinicSort]);
+
+  const visibleClinics = filteredClinics.slice(0, visibleCount);
+  const hasActiveFilters =
+    clinicSearch.trim() !== "" || detailFilter !== "all" || clinicSort !== "name-asc";
+
+  const handleSearchChange = (value) => {
+    setClinicSearch(value);
+    setVisibleCount(CLINICS_PAGE_SIZE);
+  };
+
+  const handleDetailChange = (value) => {
+    setDetailFilter(value);
+    setVisibleCount(CLINICS_PAGE_SIZE);
+  };
+
+  const handleSortChange = (value) => {
+    setClinicSort(value);
+    setVisibleCount(CLINICS_PAGE_SIZE);
+  };
+
+  const clearClinicFilters = () => {
+    setClinicSearch("");
+    setDetailFilter("all");
+    setClinicSort("name-asc");
+    setVisibleCount(CLINICS_PAGE_SIZE);
+  };
+
   // ---------------------------------------------------------
   // Services and schedules
   // ---------------------------------------------------------
@@ -742,30 +958,56 @@ function ClinicProfile() {
       : list;
   }, []);
 
-  const fetchSchedule = useCallback(async (service) => {
-    const fallback = Array.isArray(service.schedules) ? service.schedules : [];
+  const fetchSchedule = useCallback(async (service, clinic) => {
+    const fallback = Array.isArray(service.schedules)
+      ? service.schedules
+      : [];
+
     const serviceId = getServiceId(service);
 
-    if (serviceId === undefined || serviceId === null) return fallback;
+    if (
+      serviceId === undefined ||
+      serviceId === null ||
+      !clinic?.clinic_id
+    ) {
+      return fallback;
+    }
 
     try {
       const response = await fetch(
-        `${API_BASE_URL}/public_hive/clinic-services/${serviceId}/schedules/`,
+        `${API_BASE_URL}/public_hive/clinic-services/${serviceId}/schedules/?clinic_id=${encodeURIComponent(
+          clinic.clinic_id
+        )}`,
         {
           method: "GET",
           credentials: "include",
-          headers: { Accept: "application/json" },
+          headers: {
+            Accept: "application/json",
+          },
         }
       );
 
       const result = await response.json().catch(() => ({}));
 
-      if (!response.ok || result.success === false) return fallback;
+      if (!response.ok || result.success === false) {
+        console.error(
+          "Unable to load clinic service schedules:",
+          result.message || response.status
+        );
+        return fallback;
+      }
 
-      if (Array.isArray(result.schedules)) return result.schedules;
-      if (Array.isArray(result)) return result;
+      if (Array.isArray(result.schedules)) {
+        return result.schedules;
+      }
+
+      if (Array.isArray(result)) {
+        return result;
+      }
+
       return fallback;
-    } catch {
+    } catch (error) {
+      console.error("Schedule loading error:", error);
       return fallback;
     }
   }, []);
@@ -786,7 +1028,10 @@ function ClinicProfile() {
       setServices(list);
 
       const entries = await Promise.all(
-        list.map(async (service) => [getServiceId(service), await fetchSchedule(service)])
+        list.map(async (service) => [
+          getServiceId(service),
+          await fetchSchedule(service, clinic),
+        ])
       );
       if (requestId !== servicesRequest.current) return;
 
@@ -973,63 +1218,120 @@ function ClinicProfile() {
           </div>
         )}
 
-        {/* Clinic cards */}
+        {/* Search, filter and sort */}
         {!isLoading && !loadError && registeredClinics.length > 0 && (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] items-stretch gap-6">
-            {registeredClinics.map((clinic, index) => {
-              const palette = palettes[clinicPaletteOrder[index % clinicPaletteOrder.length]];
+          <ClinicToolbar
+            search={clinicSearch}
+            onSearchChange={handleSearchChange}
+            detailFilter={detailFilter}
+            onDetailChange={handleDetailChange}
+            sort={clinicSort}
+            onSortChange={handleSortChange}
+            shownCount={filteredClinics.length}
+            totalCount={registeredClinics.length}
+            hasActiveFilters={hasActiveFilters}
+            onClear={clearClinicFilters}
+          />
+        )}
 
-              return (
-                <article key={clinic.clinic_id} className="flex">
-                  <div
-                    className={`flex w-full flex-col overflow-hidden rounded-2xl border ${palette.frame} ${palette.bar} pt-2 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md`}
-                  >
-                    <div className={`flex flex-1 flex-col rounded-t-xl ${palette.body}`}>
-                      <div className="flex flex-1 flex-col px-5 pb-4 pt-5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className={`rounded-full border bg-white px-3 py-1 text-xs font-semibold ${palette.pill}`}>
-                            Registered clinic
-                          </span>
-                          <span className={`rounded-full border bg-white px-4 py-1 text-xs font-semibold ${palette.pill}`}>
-                            Active
-                          </span>
+        {/* No search results */}
+        {!isLoading &&
+          !loadError &&
+          registeredClinics.length > 0 &&
+          filteredClinics.length === 0 && (
+            <div className="mx-auto mt-6 flex max-w-md flex-col items-center rounded-2xl border border-dashed border-[#E0E0E0] bg-white px-6 py-12 text-center">
+              <span className="text-[#B22222]/70">
+                <SearchIcon size={30} />
+              </span>
+              <h2 className="mt-3 text-lg font-semibold text-[#1A1A1A]">No clinics match</h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#1A1A1A]/60">
+                Try a different search word, or clear the filters to see every registered clinic.
+              </p>
+              <button
+                type="button"
+                onClick={clearClinicFilters}
+                className={`mt-5 rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-110 ${FOCUS}`}
+              >
+                Clear search and filters
+              </button>
+            </div>
+          )}
+
+        {/* Clinic cards */}
+        {!isLoading && !loadError && filteredClinics.length > 0 && (
+          <>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] items-stretch gap-6">
+              {visibleClinics.map((clinic, index) => {
+                const palette = palettes[clinicPaletteOrder[index % clinicPaletteOrder.length]];
+
+                return (
+                  <article key={clinic.clinic_id} className="flex">
+                    <div
+                      className={`flex w-full flex-col overflow-hidden rounded-2xl border ${palette.frame} ${palette.bar} pt-2 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md`}
+                    >
+                      <div className={`flex flex-1 flex-col rounded-t-xl ${palette.body}`}>
+                        <div className="flex flex-1 flex-col px-5 pb-4 pt-5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className={`rounded-full border bg-white px-3 py-1 text-xs font-semibold ${palette.pill}`}>
+                              Registered clinic
+                            </span>
+                            <span className={`rounded-full border bg-white px-4 py-1 text-xs font-semibold ${palette.pill}`}>
+                              Active
+                            </span>
+                          </div>
+
+                          <h2 className={`mt-4 break-words text-xl font-bold leading-tight tracking-tight sm:text-2xl ${palette.title}`}>
+                            {clinic.clinic_name || "Unnamed Clinic"}
+                          </h2>
+
+                          <dl className="mt-4 space-y-3">
+                            <InfoRow label="Contact information" value={clinic.clinic_contact_info} palette={palette} />
+                            <InfoRow label="Clinic address" value={clinic.clinic_address} palette={palette} />
+                            <InfoRow label="Clinic description" value={clinic.clinic_desc} palette={palette} />
+                          </dl>
                         </div>
 
-                        <h2 className={`mt-4 break-words text-xl font-bold leading-tight tracking-tight sm:text-2xl ${palette.title}`}>
-                          {clinic.clinic_name || "Unnamed Clinic"}
-                        </h2>
-
-                        <dl className="mt-4 space-y-3">
-                          <InfoRow label="Contact information" value={clinic.clinic_contact_info} palette={palette} />
-                          <InfoRow label="Clinic address" value={clinic.clinic_address} palette={palette} />
-                          <InfoRow label="Clinic description" value={clinic.clinic_desc} palette={palette} />
-                        </dl>
-                      </div>
-
-                      <div className={`flex flex-wrap items-center justify-center gap-2 border-t px-4 py-3 ${palette.divider}`}>
-                        <button
-                          type="button"
-                          onClick={() => openServices(clinic)}
-                          className={`min-w-0 flex-1 whitespace-nowrap rounded-full border-2 px-4 py-2 text-sm font-semibold transition focus:outline-none focus:ring-4 ${palette.button}`}
-                          aria-label={`View services of ${clinic.clinic_name}`}
-                        >
-                          View services
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openDocuments(clinic)}
-                          className={`min-w-0 flex-1 whitespace-nowrap rounded-full border-2 bg-white px-4 py-2 text-sm font-semibold transition hover:bg-[#FFE4E1] focus:outline-none focus:ring-4 ${palette.pill} focus:ring-black/10`}
-                          aria-label={`View documents of ${clinic.clinic_name}`}
-                        >
-                          Documents
-                        </button>
+                        <div className={`flex flex-wrap items-center justify-center gap-2 border-t px-4 py-3 ${palette.divider}`}>
+                          <button
+                            type="button"
+                            onClick={() => openServices(clinic)}
+                            className={`min-w-0 flex-1 whitespace-nowrap rounded-full border-2 px-4 py-2 text-sm font-semibold transition focus:outline-none focus:ring-4 ${palette.button}`}
+                            aria-label={`View services of ${clinic.clinic_name}`}
+                          >
+                            View services
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openDocuments(clinic)}
+                            className={`min-w-0 flex-1 whitespace-nowrap rounded-full border-2 bg-white px-4 py-2 text-sm font-semibold transition hover:bg-[#FFE4E1] focus:outline-none focus:ring-4 ${palette.pill} focus:ring-black/10`}
+                            aria-label={`View documents of ${clinic.clinic_name}`}
+                          >
+                            Documents
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Show more */}
+            {filteredClinics.length > visibleCount && (
+              <div className="mt-8 flex flex-col items-center gap-2">
+                <p className="text-xs text-[#1A1A1A]/60">
+                  Showing {visibleClinics.length} of {filteredClinics.length} clinics
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((count) => count + CLINICS_PAGE_SIZE)}
+                  className={`rounded-full border-2 border-[#B22222] bg-white px-7 py-2.5 text-sm font-semibold text-[#B22222] transition hover:bg-[#B22222] hover:text-white ${FOCUS}`}
+                >
+                  Show more clinics
+                </button>
+              </div>
+            )}
+          </>
         )}
 
         {/* Empty state */}

@@ -1,11 +1,12 @@
-
 import {
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
-  useCallback,
 } from "react";
+import { createPortal } from "react-dom";
 import { NavLink, useNavigate } from "react-router-dom";
 
 import UserContext, { API_BASE, getCookie } from "../../UserContext.jsx";
@@ -42,20 +43,24 @@ export const NAV_FONT = {
 const POP =
   "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-110 active:scale-95";
 
+/* Gentler pop for wide buttons */
+const POP_SOFT =
+  "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-[1.03] active:scale-95";
+
 /* ================================================================ */
-/* COLORS                                                            */
+/* SETTINGS                                                          */
 /* ================================================================ */
 
-const COLORS = {
-  darkBrown: "#2A0D04",
-  brown: "#3A1205",
-  deepBrown: "#481706",
-  gold: "#EFAD32",
-  orange: "#E28D26",
-  red: "#8C0000",
-  cream: "#FAF3CD",
-  white: "#FFFFFF",
-};
+/* How many notifications the bell dropdown previews. */
+const DROPDOWN_PREVIEW_COUNT = 5;
+
+/* How many are added each time "Show more" is pressed in View all. */
+const MODAL_PAGE_SIZE = 10;
+
+/* Welcome notification (remembered per account on this device). */
+const WELCOME_ID = "local-welcome";
+const WELCOME_STORAGE_PREFIX = "hive_welcome_notification_";
+const WELCOME_MAX_ACCOUNT_AGE_DAYS = 7;
 
 /* ================================================================ */
 /* ICONS                                                             */
@@ -158,6 +163,360 @@ const navigationItems = [
 ];
 
 /* ================================================================ */
+/* SMALL HELPERS                                                     */
+/* ================================================================ */
+
+/* "official_post_updated" -> "Official post updated" */
+const prettyType = (value) => {
+  const text = String(value ?? "")
+    .replace(/[_-]+/g, " ")
+    .trim();
+
+  if (!text) return "Notification";
+
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+const timeValue = (value) => {
+  const t = new Date(value).getTime();
+  return Number.isNaN(t) ? 0 : t;
+};
+
+const formatNotificationTime = (value) => {
+  if (!value) return "";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return date.toLocaleString();
+};
+
+/* Where a notification should take the user when clicked. */
+const getNotificationDestination = (notification) => {
+  // Prefer a destination supplied by the backend.
+  const backendLink = notification.link || notification.clinicLink;
+
+  if (backendLink) {
+    return backendLink;
+  }
+
+  const message = notification.message?.toLowerCase() || "";
+
+  // Prevention information notifications.
+  if (
+    notification.type === "official_post_updated" &&
+    message.includes("prevention")
+  ) {
+    return "/community";
+  }
+
+  // Other official HIV educational post notifications.
+  if (notification.type === "official_post_updated") {
+    return "/community/learn-hiv";
+  }
+
+  // Default destination.
+  return "/community";
+};
+
+/* ---------- welcome notification storage (per account) ---------- */
+
+function readWelcome(key) {
+  try {
+    const raw = window.localStorage.getItem(WELCOME_STORAGE_PREFIX + key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveWelcome(key, value) {
+  try {
+    window.localStorage.setItem(
+      WELCOME_STORAGE_PREFIX + key,
+      JSON.stringify(value)
+    );
+  } catch {
+    /* storage unavailable: ignore */
+  }
+}
+
+/*
+  Only brand-new accounts get the welcome. If the user object has a
+  "joined" date and it is older than a week, we skip it so old accounts
+  opening the site on a new device are not welcomed again.
+  If no date is available we treat the account as new.
+*/
+function isNewAccount(user) {
+  const joined =
+    user?.date_joined ?? user?.created_at ?? user?.joined_at ?? user?.created;
+
+  if (!joined) return true;
+
+  const t = new Date(joined).getTime();
+
+  if (Number.isNaN(t)) return true;
+
+  return Date.now() - t <= WELCOME_MAX_ACCOUNT_AGE_DAYS * 24 * 60 * 60 * 1000;
+}
+
+/* ================================================================ */
+/* ONE NOTIFICATION ROW (used by the dropdown and View all)          */
+/* ================================================================ */
+
+function NotificationItem({ notification, updating, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onClick(notification)}
+      disabled={updating}
+      className={`flex w-full items-start gap-3 border-b border-[#E28D26]/20 px-4 py-4 text-left transition hover:bg-[#FFF4DC] disabled:cursor-wait disabled:opacity-70 sm:px-5 ${
+        notification.read ? "bg-white" : "bg-[#EFAD32]/10"
+      }`}
+    >
+      <span
+        className={`mt-2 h-2.5 w-2.5 shrink-0 rounded-full ${
+          notification.read ? "bg-[#050505]/20" : "bg-[#8C0000]"
+        }`}
+      />
+
+      <span className="min-w-0 flex-1">
+        <span className="flex items-start justify-between gap-2">
+          <span className="min-w-0 break-words text-base font-semibold text-[#050505]">
+            {notification.title}
+          </span>
+
+          {!notification.read && (
+            <span className="shrink-0 rounded-full bg-[#8C0000] px-2 py-0.5 text-xs font-medium text-white">
+              New
+            </span>
+          )}
+        </span>
+
+        <span className="mt-1 block break-words text-sm leading-5 text-[#050505]/75">
+          {notification.message}
+        </span>
+
+        <span className="mt-2 block break-words text-xs text-[#CD8417]">
+          {notification.actor} · {formatNotificationTime(notification.time)}
+        </span>
+
+        <span className="mt-2 block text-sm font-semibold text-[#8C0000]">
+          {updating ? "Updating..." : "Click to view"}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/* ================================================================ */
+/* VIEW ALL NOTIFICATIONS (full list)                                */
+/* ================================================================ */
+
+function AllNotificationsModal({
+  notifications,
+  unreadCount,
+  loading,
+  error,
+  updatingId,
+  isMarkingAllRead,
+  onClose,
+  onItemClick,
+  onMarkAll,
+  onRetry,
+}) {
+  const [filter, setFilter] = useState("all"); // "all" | "unread"
+  const [visibleCount, setVisibleCount] = useState(MODAL_PAGE_SIZE);
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+
+    document.addEventListener("keydown", onKey);
+
+    const previousOverflowY = document.body.style.overflowY;
+    document.body.style.overflowY = "hidden";
+
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflowY = previousOverflowY;
+    };
+  }, [onClose]);
+
+  const filtered =
+    filter === "unread"
+      ? notifications.filter((item) => !item.read)
+      : notifications;
+
+  const shown = filtered.slice(0, visibleCount);
+  const remaining = filtered.length - shown.length;
+
+  const changeFilter = (next) => {
+    setFilter(next);
+    setVisibleCount(MODAL_PAGE_SIZE);
+  };
+
+  const tabClass = (active) =>
+    `f-head rounded-full border-2 px-4 py-1.5 text-sm tracking-wide transition ${
+      active
+        ? "border-[#B2200F] bg-[#B2200F] text-white"
+        : "border-[#E28D26] bg-white text-[#5F2609] hover:bg-[#FFF0D2]"
+    }`;
+
+  return createPortal(
+    <div
+      className="f-body fixed inset-0 z-[90] flex items-center justify-center overscroll-contain bg-[#2a0d04]/80 p-3 backdrop-blur-sm sm:p-6"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="All notifications"
+      style={{ fontFamily: BODY_FONT }}
+    >
+      <div
+        onClick={(event) => event.stopPropagation()}
+        className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-[26px] border-4 border-white bg-white shadow-[0_12px_0_rgba(0,0,0,0.3)]"
+      >
+        {/* HEADER */}
+        <div className="flex shrink-0 items-start justify-between gap-3 bg-gradient-to-r from-[#3A1205] to-[#481706] px-4 py-4 sm:px-6">
+          <div className="min-w-0">
+            <h3
+              className="text-2xl leading-tight text-[#EFAD32] sm:text-3xl"
+              style={{ fontFamily: DISPLAY_FONT }}
+            >
+              All Notifications
+            </h3>
+
+            <p className="mt-1 text-sm text-white/80">
+              {notifications.length} total ·{" "}
+              {unreadCount > 0 ? `${unreadCount} unread` : "all caught up"}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close all notifications"
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-white bg-[#B2200F] text-white shadow-lg ${POP}`}
+          >
+            <Icon name="close" className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* TABS + MARK ALL */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-2 border-[#E28D26]/30 bg-[#FFF8E6] px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => changeFilter("all")}
+              className={tabClass(filter === "all")}
+            >
+              All ({notifications.length})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => changeFilter("unread")}
+              className={tabClass(filter === "unread")}
+            >
+              Unread ({unreadCount})
+            </button>
+          </div>
+
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={onMarkAll}
+              disabled={isMarkingAllRead}
+              className="rounded-lg px-2 py-1.5 text-sm font-semibold text-[#B2200F] transition hover:bg-[#B2200F]/10 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isMarkingAllRead ? "Updating..." : "Mark all read"}
+            </button>
+          )}
+        </div>
+
+        {/* LIST */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          {error && (
+            <div className="border-b border-[#8C0000]/20 bg-[#8C0000]/10 px-5 py-3">
+              <p className="text-sm leading-6 text-[#8C0000]">{error}</p>
+
+              <button
+                type="button"
+                onClick={onRetry}
+                className="mt-2 text-sm font-semibold text-[#8C0000] underline"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {loading ? (
+            <div className="px-5 py-12 text-center">
+              <p className="text-base text-[#050505]/70">
+                Loading notifications...
+              </p>
+            </div>
+          ) : shown.length > 0 ? (
+            shown.map((notification) => (
+              <NotificationItem
+                key={notification.id}
+                notification={notification}
+                updating={updatingId === notification.id}
+                onClick={onItemClick}
+              />
+            ))
+          ) : (
+            <div className="px-5 py-12 text-center">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#FFF0D2] text-[#8C0000]">
+                <Icon name="bell" className="h-6 w-6" />
+              </div>
+
+              <p className="text-base font-semibold text-[#050505]">
+                {filter === "unread"
+                  ? "No unread notifications"
+                  : error
+                  ? "Notifications unavailable"
+                  : "No notifications yet"}
+              </p>
+
+              <p className="mt-1 text-sm text-[#050505]/70">
+                New updates will appear here.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* FOOTER */}
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-t-2 border-dashed border-[#CA571F]/40 bg-[#F7CA60]/50 px-4 py-3 sm:px-6">
+          {remaining > 0 && (
+            <button
+              type="button"
+              onClick={() => setVisibleCount((count) => count + MODAL_PAGE_SIZE)}
+              className={`f-head rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-5 py-2 text-sm text-white shadow-[0_3px_0_rgba(72,23,6,0.35)] ${POP_SOFT}`}
+            >
+              Show more ({remaining} left)
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onClose}
+            className={`f-head rounded-full border-2 border-white bg-gradient-to-b from-[#481706] to-[#2a0d04] px-5 py-2 text-sm text-[#F7CA60] shadow-[0_3px_0_rgba(72,23,6,0.35)] ${POP_SOFT}`}
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+/* ================================================================ */
 /* COMMUNITY NAVBAR                                                  */
 /* ================================================================ */
 
@@ -170,6 +529,7 @@ function CommunityNavbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
+  const [isAllNotificationsOpen, setIsAllNotificationsOpen] = useState(false);
 
   /* NOTIFICATION STATES */
 
@@ -179,6 +539,9 @@ function CommunityNavbar() {
   const [notificationError, setNotificationError] = useState("");
   const [updatingNotificationId, setUpdatingNotificationId] = useState(null);
   const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
+
+  /* WELCOME NOTIFICATION STATE: { time, read } or null */
+  const [welcome, setWelcome] = useState(null);
 
   /* REFS */
 
@@ -190,8 +553,84 @@ function CommunityNavbar() {
   const displayName =
     user?.email?.split("@")[0]?.replace(/[0-9]+$/, "") || "User";
 
+  const userKey = user?.id ?? user?.pk ?? user?.user_id ?? user?.email ?? null;
+  const accountIsNew = isNewAccount(user);
+
   /* ================================================================ */
-  /* NOTIFICATIONS                                                     */
+  /* WELCOME NOTIFICATION                                              */
+  /* The first time a community user with an account opens the         */
+  /* navbar, a welcome notification is created (once per account).     */
+  /* ================================================================ */
+
+  useEffect(() => {
+    if (userKey === null || userKey === undefined || userKey === "") {
+      setWelcome(null);
+      return;
+    }
+
+    const key = String(userKey);
+    const stored = readWelcome(key);
+
+    if (stored) {
+      setWelcome(stored);
+      return;
+    }
+
+    if (!accountIsNew) {
+      setWelcome(null);
+      return;
+    }
+
+    const fresh = { time: new Date().toISOString(), read: false };
+    saveWelcome(key, fresh);
+    setWelcome(fresh);
+  }, [userKey, accountIsNew]);
+
+  const markWelcomeRead = () => {
+    if (!welcome || welcome.read || userKey === null) return;
+
+    const next = { ...welcome, read: true };
+    saveWelcome(String(userKey), next);
+    setWelcome(next);
+  };
+
+  const welcomeNotification = useMemo(() => {
+    if (!welcome) return null;
+
+    return {
+      id: WELCOME_ID,
+      title: "Welcome to HIVe Community!",
+      message: `Hi ${displayName}! We're glad you're here. Explore the community feed, learn about HIV, and find clinics near you.`,
+      time: welcome.time,
+      read: Boolean(welcome.read),
+      actor: "HIVe Team",
+      type: "welcome",
+      link: "/community/home",
+      clinicLink: "",
+    };
+  }, [welcome, displayName]);
+
+  /* If the backend already sends its own welcome, don't add ours. */
+  const serverHasWelcome = useMemo(
+    () => notifications.some((item) => /welcome/i.test(item.type || "")),
+    [notifications]
+  );
+
+  const showLocalWelcome = Boolean(welcomeNotification) && !serverHasWelcome;
+
+  const allNotifications = useMemo(() => {
+    const list = showLocalWelcome
+      ? [welcomeNotification, ...notifications]
+      : notifications;
+
+    return [...list].sort((a, b) => timeValue(b.time) - timeValue(a.time));
+  }, [notifications, welcomeNotification, showLocalWelcome]);
+
+  const totalUnread =
+    unreadCount + (showLocalWelcome && !welcomeNotification.read ? 1 : 0);
+
+  /* ================================================================ */
+  /* NOTIFICATIONS (from the server)                                   */
   /* ================================================================ */
 
   const fetchNotifications = useCallback(async (showLoading = false) => {
@@ -225,7 +664,7 @@ function CommunityNavbar() {
       setNotifications(
         items.map((notification) => ({
           id: notification.notif_id,
-          title: notification.notif_type,
+          title: prettyType(notification.notif_type),
           message: notification.notif_message,
           time: notification.notif_created_at,
           read: notification.notif_is_read,
@@ -296,8 +735,9 @@ function CommunityNavbar() {
     };
   }, []);
 
+  /* Desktop menu and hamburger switch at the SAME breakpoint (lg). */
   useEffect(() => {
-    const mediaQuery = window.matchMedia("(min-width: 1280px)");
+    const mediaQuery = window.matchMedia("(min-width: 1024px)");
 
     const handleChange = (event) => {
       if (event.matches) {
@@ -322,6 +762,7 @@ function CommunityNavbar() {
     } finally {
       setIsProfileMenuOpen(false);
       setIsNotificationOpen(false);
+      setIsAllNotificationsOpen(false);
       setIsMenuOpen(false);
 
       navigate("/", {
@@ -341,12 +782,30 @@ function CommunityNavbar() {
     setIsMenuOpen(false);
   };
 
+  const openAllNotifications = () => {
+    setIsAllNotificationsOpen(true);
+    setIsNotificationOpen(false);
+    setIsProfileMenuOpen(false);
+    setIsMenuOpen(false);
+  };
+
+  const closeAllNotifications = useCallback(
+    () => setIsAllNotificationsOpen(false),
+    []
+  );
+
   const markNotificationAsRead = async (notificationId) => {
-    const notification = notifications.find(
+    const notification = allNotifications.find(
       (item) => item.id === notificationId
     );
 
     if (!notification || notification.read) {
+      return;
+    }
+
+    /* The welcome notification only lives on this device. */
+    if (notificationId === WELCOME_ID) {
+      markWelcomeRead();
       return;
     }
 
@@ -387,38 +846,6 @@ function CommunityNavbar() {
   };
 
   /* ================================================================ */
-  /* NOTIFICATION DESTINATION                                          */
-  /* ================================================================ */
-
-  const getNotificationDestination = (notification) => {
-    // Prefer a destination supplied by the backend.
-    const backendLink =
-      notification.link || notification.clinicLink;
-
-    if (backendLink) {
-      return backendLink;
-    }
-
-    const message = notification.message?.toLowerCase() || "";
-
-    // Prevention information notifications.
-    if (
-      notification.type === "official_post_updated" &&
-      message.includes("prevention")
-    ) {
-      return "/community";
-    }
-
-    // Other official HIV educational post notifications.
-    if (notification.type === "official_post_updated") {
-      return "/community/learn-hiv";
-    }
-
-    // Default destination.
-    return "/community";
-  };
-
-  /* ================================================================ */
   /* HANDLE NOTIFICATION ITEM CLICK                                    */
   /* ================================================================ */
 
@@ -430,15 +857,15 @@ function CommunityNavbar() {
     // Mark unread notifications as read.
     await markNotificationAsRead(notification.id);
 
-    // Close all dropdowns.
+    // Close everything.
     setIsNotificationOpen(false);
+    setIsAllNotificationsOpen(false);
     setIsProfileMenuOpen(false);
     setIsMenuOpen(false);
 
-    // Determine the destination.
+    // Determine the destination and go there.
     const destination = getNotificationDestination(notification);
 
-    // Navigate to the destination.
     if (/^https?:\/\//i.test(destination)) {
       window.location.assign(destination);
     } else {
@@ -447,7 +874,15 @@ function CommunityNavbar() {
   };
 
   const markAllAsRead = async () => {
-    if (unreadCount === 0 || isMarkingAllRead) {
+    if (totalUnread === 0 || isMarkingAllRead) {
+      return;
+    }
+
+    // The welcome notification is marked locally.
+    markWelcomeRead();
+
+    // Nothing unread on the server: done.
+    if (unreadCount === 0) {
       return;
     }
 
@@ -488,22 +923,6 @@ function CommunityNavbar() {
   };
 
   /* ================================================================ */
-  /* DATE FORMATTING                                                   */
-  /* ================================================================ */
-
-  const formatNotificationTime = (value) => {
-    if (!value) return "";
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) {
-      return value;
-    }
-
-    return date.toLocaleString();
-  };
-
-  /* ================================================================ */
   /* SHARED STYLES                                                     */
   /* ================================================================ */
 
@@ -512,7 +931,7 @@ function CommunityNavbar() {
 
   const navLinkClass = (isActive, size) =>
     [
-      "f-head relative flex items-center justify-center whitespace-nowrap px-2 py-2 text-lg tracking-wide",
+      "f-head relative flex items-center justify-center whitespace-nowrap px-2 py-2 tracking-wide",
       "after:absolute after:inset-x-2 after:-bottom-0.5 after:h-1 after:rounded-full after:bg-[#E28D26] after:transition-opacity",
       POP,
       size,
@@ -520,6 +939,11 @@ function CommunityNavbar() {
         ? "text-[#E28D26] after:opacity-100"
         : "text-white after:opacity-0 hover:text-[#E28D26] hover:after:opacity-70",
     ].join(" ");
+
+  const previewNotifications = allNotifications.slice(
+    0,
+    DROPDOWN_PREVIEW_COUNT
+  );
 
   /* ================================================================ */
   /* RENDER                                                            */
@@ -538,22 +962,28 @@ function CommunityNavbar() {
         {/* MAIN DARK BROWN NAVBAR                                      */}
         {/* ========================================================== */}
 
-        <div className="relative flex h-16 w-full items-center gap-2 bg-gradient-to-r from-[#2A0D04] via-[#3A1205] to-[#481706] shadow-[0_6px_20px_rgba(0,0,0,0.45)] sm:h-20 sm:gap-4 lg:h-24">
+        <div className="relative flex h-16 w-full items-center gap-2 bg-gradient-to-r from-[#2A0D04] via-[#3A1205] to-[#481706] shadow-[0_6px_20px_rgba(0,0,0,0.45)] sm:h-20 sm:gap-4 xl:h-24">
 
-          {/* GOLD SLANTED LOGO BLOCK */}
+          {/*
+            GOLD SLANTED LOGO BLOCK
+            The block now sizes itself to the logo (no fixed width), with
+            extra right padding so the slanted edge never cuts the logo.
+          */}
           <div
-            className="relative z-10 flex h-full w-[110px] shrink-0 items-center justify-start bg-gradient-to-r from-[#EFAD32] to-[#E28D26] pl-3 sm:w-[170px] sm:pl-6 lg:w-[210px] lg:pl-8 xl:w-[250px] xl:pl-10"
-            style={{ clipPath: "polygon(0 0, 100% 0, 86% 100%, 0 100%)" }}
+            className="relative z-10 flex h-full shrink-0 items-center bg-gradient-to-r from-[#EFAD32] to-[#E28D26] pl-3 pr-9 sm:pl-5 sm:pr-11 xl:pl-8 xl:pr-14"
+            style={{
+              clipPath: "polygon(0 0, 100% 0, calc(100% - 24px) 100%, 0 100%)",
+            }}
           >
             <NavLink
               to="/community/home"
               aria-label="HIVe Community Home"
-              className={`${POP} hover:scale-105`}
+              className="flex items-center transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-105 active:scale-95"
             >
               <img
                 src={logo}
                 alt="HIVe logo"
-                className="h-9 max-h-[70%] w-auto max-w-full object-contain sm:h-12 lg:h-14 xl:h-16"
+                className="h-8 w-auto max-w-none object-contain min-[400px]:h-9 sm:h-11 xl:h-14"
               />
             </NavLink>
           </div>
@@ -562,7 +992,7 @@ function CommunityNavbar() {
 
           <nav
             aria-label="Main navigation"
-            className="hidden min-w-0 flex-1 items-center justify-center gap-6 px-2 lg:flex xl:gap-7 2xl:gap-8"
+            className="hidden min-w-0 flex-1 items-center justify-center gap-3 px-2 lg:flex xl:gap-7 2xl:gap-8"
           >
             {navigationItems.map((item) => (
               <NavLink
@@ -570,10 +1000,7 @@ function CommunityNavbar() {
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  navLinkClass(
-                    isActive,
-                    "text-base xl:text-lg 2xl:text-xl"
-                  )
+                  navLinkClass(isActive, "text-[15px] xl:text-lg 2xl:text-xl")
                 }
               >
                 {item.label}
@@ -592,7 +1019,7 @@ function CommunityNavbar() {
                 type="button"
                 onClick={handleNotificationClick}
                 aria-label={`Notifications${
-                  unreadCount > 0 ? `, ${unreadCount} unread` : ""
+                  totalUnread > 0 ? `, ${totalUnread} unread` : ""
                 }`}
                 aria-expanded={isNotificationOpen}
                 aria-haspopup="dialog"
@@ -600,25 +1027,29 @@ function CommunityNavbar() {
               >
                 <Icon name="bell" className="h-5 w-5 sm:h-6 sm:w-6" />
 
-                {unreadCount > 0 && (
+                {totalUnread > 0 && (
                   <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#E60002] px-1 text-[11px] font-semibold text-white ring-2 ring-[#481706]">
-                    {unreadCount > 9 ? "9+" : unreadCount}
+                    {totalUnread > 9 ? "9+" : totalUnread}
                   </span>
                 )}
               </button>
 
-              {/* NOTIFICATION DROPDOWN */}
+              {/*
+                NOTIFICATION DROPDOWN
+                Phones: a full-width panel under the navbar (so it can never
+                run off the screen). sm and up: a normal dropdown under the bell.
+              */}
 
               {isNotificationOpen && (
                 <div
                   role="dialog"
                   aria-label="Notifications"
-                  className="absolute right-0 top-full z-50 mt-3 w-[min(420px,calc(100vw-24px))] overflow-hidden rounded-3xl border-2 border-[#E28D26] bg-white shadow-[0_20px_50px_rgba(0,0,0,0.35)]"
+                  className="fixed inset-x-3 top-[4.5rem] z-50 flex max-h-[calc(100dvh-5.5rem)] flex-col overflow-hidden rounded-3xl border-2 border-[#E28D26] bg-white shadow-[0_20px_50px_rgba(0,0,0,0.35)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-3 sm:max-h-none sm:w-[420px] sm:max-w-[calc(100vw-24px)]"
                 >
                   {/* HEADER */}
 
-                  <div className="flex items-center justify-between gap-3 border-b-2 border-[#E28D26]/40 bg-gradient-to-r from-[#3A1205] to-[#481706] px-5 py-4">
-                    <div>
+                  <div className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-[#E28D26]/40 bg-gradient-to-r from-[#3A1205] to-[#481706] px-4 py-4 sm:px-5">
+                    <div className="min-w-0">
                       <h3
                         className="text-[22px] leading-tight text-[#EFAD32]"
                         style={{ fontFamily: DISPLAY_FONT }}
@@ -627,29 +1058,29 @@ function CommunityNavbar() {
                       </h3>
 
                       <p className="mt-1 text-[14px] text-white/80">
-                        {unreadCount > 0
-                          ? `${unreadCount} unread notification${
-                              unreadCount !== 1 ? "s" : ""
+                        {totalUnread > 0
+                          ? `${totalUnread} unread notification${
+                              totalUnread !== 1 ? "s" : ""
                             }`
                           : "You're all caught up!"}
                       </p>
                     </div>
 
-                    {unreadCount > 0 && (
+                    {totalUnread > 0 && (
                       <button
                         type="button"
                         onClick={markAllAsRead}
                         disabled={isMarkingAllRead}
-                        className={`rounded-lg px-2 py-2 text-[14px] font-semibold text-[#EFAD32] transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 ${POP}`}
+                        className={`shrink-0 rounded-lg px-2 py-2 text-[14px] font-semibold text-[#EFAD32] transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 ${POP}`}
                       >
                         {isMarkingAllRead ? "Updating..." : "Mark all read"}
                       </button>
                     )}
                   </div>
 
-                  {/* LIST */}
+                  {/* LIST (latest few) */}
 
-                  <div className="max-h-[60vh] overflow-y-auto sm:max-h-[460px]">
+                  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain sm:max-h-[420px]">
                     {notificationError && (
                       <div className="border-b border-[#8C0000]/20 bg-[#8C0000]/10 px-5 py-3">
                         <p className="text-sm leading-6 text-[#8C0000]">
@@ -666,66 +1097,20 @@ function CommunityNavbar() {
                       </div>
                     )}
 
-                    {notificationLoading ? (
+                    {notificationLoading && allNotifications.length === 0 ? (
                       <div className="px-5 py-12 text-center">
                         <p className="text-base text-[#050505]/70">
                           Loading notifications...
                         </p>
                       </div>
-                    ) : notifications.length > 0 ? (
-                      notifications.map((notification) => (
-                        <button
+                    ) : previewNotifications.length > 0 ? (
+                      previewNotifications.map((notification) => (
+                        <NotificationItem
                           key={notification.id}
-                          type="button"
-                          onClick={() =>
-                            handleNotificationItemClick(notification)
-                          }
-                          disabled={
-                            updatingNotificationId === notification.id
-                          }
-                          className={`flex w-full items-start gap-3 border-b border-[#E28D26]/20 px-5 py-4 text-left transition hover:bg-[#FFF4DC] disabled:cursor-wait disabled:opacity-70 ${
-                            notification.read
-                              ? "bg-white"
-                              : "bg-[#EFAD32]/10"
-                          }`}
-                        >
-                          <span
-                            className={`mt-2 h-2.5 w-2.5 shrink-0 rounded-full ${
-                              notification.read
-                                ? "bg-[#050505]/20"
-                                : "bg-[#8C0000]"
-                            }`}
-                          />
-
-                          <span className="min-w-0 flex-1">
-                            <span className="flex items-center justify-between gap-2">
-                              <span className="text-base font-semibold text-[#050505]">
-                                {notification.title}
-                              </span>
-
-                              {!notification.read && (
-                                <span className="shrink-0 rounded-full bg-[#8C0000] px-2 py-0.5 text-xs font-medium text-white">
-                                  New
-                                </span>
-                              )}
-                            </span>
-
-                            <span className="mt-1 block text-sm leading-5 text-[#050505]/75">
-                              {notification.message}
-                            </span>
-
-                            <span className="mt-2 block text-xs text-[#CD8417]">
-                              {notification.actor} ·{" "}
-                              {formatNotificationTime(notification.time)}
-                            </span>
-
-                            <span className="mt-2 block text-sm font-semibold text-[#8C0000]">
-                              {updatingNotificationId === notification.id
-                                ? "Updating..."
-                                : "Click to view"}
-                            </span>
-                          </span>
-                        </button>
+                          notification={notification}
+                          updating={updatingNotificationId === notification.id}
+                          onClick={handleNotificationItemClick}
+                        />
                       ))
                     ) : (
                       <div className="px-5 py-12 text-center">
@@ -746,13 +1131,24 @@ function CommunityNavbar() {
                     )}
                   </div>
 
-                  {/* FOOTER */}
+                  {/* FOOTER: view all + close */}
 
-                  <div className="border-t-2 border-[#E28D26]/40 bg-gradient-to-r from-[#3A1205] to-[#481706] px-5 py-3">
+                  <div className="flex shrink-0 items-center gap-2 border-t-2 border-[#E28D26]/40 bg-gradient-to-r from-[#3A1205] to-[#481706] px-4 py-3 sm:px-5">
+                    <button
+                      type="button"
+                      onClick={openAllNotifications}
+                      className={`f-head min-w-0 flex-1 truncate rounded-full border-2 border-[#EFAD32] bg-gradient-to-b from-[#EFAD32] to-[#E28D26] px-3 py-2.5 text-sm uppercase tracking-wide text-[#481706] ${POP_SOFT}`}
+                    >
+                      View all
+                      {allNotifications.length > 0
+                        ? ` (${allNotifications.length})`
+                        : ""}
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => setIsNotificationOpen(false)}
-                      className={`f-head w-full rounded-full border-2 border-[#E28D26] bg-[#7A0A0A]/50 px-4 py-2.5 text-sm uppercase tracking-wide text-white transition hover:bg-[#E60002] ${POP}`}
+                      className={`f-head shrink-0 rounded-full border-2 border-[#E28D26] bg-[#7A0A0A]/50 px-4 py-2.5 text-sm uppercase tracking-wide text-white transition hover:bg-[#E60002] ${POP_SOFT}`}
                     >
                       Close
                     </button>
@@ -800,12 +1196,10 @@ function CommunityNavbar() {
               {isProfileMenuOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 top-full z-50 mt-3 w-64 overflow-hidden rounded-3xl border-2 border-[#E28D26] bg-white shadow-[0_20px_50px_rgba(0,0,0,0.35)]"
+                  className="absolute right-0 top-full z-50 mt-3 w-64 max-w-[calc(100vw-24px)] overflow-hidden rounded-3xl border-2 border-[#E28D26] bg-white shadow-[0_20px_50px_rgba(0,0,0,0.35)]"
                 >
                   <div className="border-b-2 border-[#E28D26]/40 bg-gradient-to-r from-[#3A1205] to-[#481706] px-5 py-4">
-                    <p className="text-sm text-white/75">
-                      Signed in as
-                    </p>
+                    <p className="text-sm text-white/75">Signed in as</p>
 
                     <p className="mt-1 truncate text-base font-semibold text-[#EFAD32]">
                       {user?.email || "Community User"}
@@ -816,7 +1210,7 @@ function CommunityNavbar() {
                     to="/community/account"
                     role="menuitem"
                     onClick={() => setIsProfileMenuOpen(false)}
-                    className={`f-head flex items-center gap-3 px-5 py-3 text-base text-[#481706] transition-colors hover:bg-[#FFF0D2] hover:text-[#8C0000] ${POP}`}
+                    className={`f-head flex items-center gap-3 px-5 py-3 text-base text-[#481706] transition-colors hover:bg-[#FFF0D2] hover:text-[#8C0000] ${POP_SOFT}`}
                   >
                     <Icon name="account" className="h-5 w-5" />
                     Account
@@ -826,7 +1220,7 @@ function CommunityNavbar() {
                     type="button"
                     role="menuitem"
                     onClick={handleLogout}
-                    className={`f-head flex w-full items-center gap-3 border-t border-[#E28D26]/30 px-5 py-3 text-left text-base text-[#8C0000] transition-colors hover:bg-[#8C0000] hover:text-white ${POP}`}
+                    className={`f-head flex w-full items-center gap-3 border-t border-[#E28D26]/30 px-5 py-3 text-left text-base text-[#8C0000] transition-colors hover:bg-[#8C0000] hover:text-white ${POP_SOFT}`}
                   >
                     <Icon name="logout" className="h-5 w-5" />
                     Logout
@@ -835,7 +1229,7 @@ function CommunityNavbar() {
               )}
             </div>
 
-            {/* MOBILE / TABLET MENU BUTTON */}
+            {/* MOBILE / TABLET MENU BUTTON (hidden from lg up) */}
 
             <button
               type="button"
@@ -847,7 +1241,7 @@ function CommunityNavbar() {
               aria-label={isMenuOpen ? "Close menu" : "Open menu"}
               aria-expanded={isMenuOpen}
               aria-controls="mobile-navigation"
-              className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/30 bg-[#5F2609]/80 text-white shadow-sm transition hover:bg-[#8F1717] sm:h-12 sm:w-12 xl:hidden ${POP} ${focusRing}`}
+              className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/30 bg-[#5F2609]/80 text-white shadow-sm transition hover:bg-[#8F1717] sm:h-11 sm:w-11 lg:hidden ${POP} ${focusRing}`}
             >
               <Icon
                 name={isMenuOpen ? "close" : "menu"}
@@ -862,8 +1256,11 @@ function CommunityNavbar() {
         {/* ========================================================== */}
 
         {isMenuOpen && (
-          <div className="absolute left-0 right-0 top-full border-t border-[#E28D26]/40 bg-gradient-to-br from-[#3A1205]/98 to-[#481706]/98 px-4 py-4 text-white shadow-[0_14px_24px_rgba(0,0,0,0.35)] backdrop-blur-xl xl:hidden">
-            <div className="mx-auto max-h-[calc(100dvh-130px)] max-w-2xl overflow-y-auto">
+          <div
+            id="mobile-navigation"
+            className="absolute left-0 right-0 top-full border-t border-[#E28D26]/40 bg-gradient-to-br from-[#3A1205]/98 to-[#481706]/98 px-4 py-4 text-white shadow-[0_14px_24px_rgba(0,0,0,0.35)] backdrop-blur-xl lg:hidden"
+          >
+            <div className="mx-auto max-h-[calc(100dvh-6rem)] max-w-2xl overflow-y-auto overscroll-contain">
               {/* USER CARD */}
 
               <div className="mb-4 flex items-center gap-3 rounded-2xl border-2 border-[#E28D26]/70 bg-white/10 p-3">
@@ -914,6 +1311,22 @@ function CommunityNavbar() {
 
                 <div className="my-2 h-px bg-[#E28D26]/40" />
 
+                {/* ALL NOTIFICATIONS */}
+
+                <button
+                  type="button"
+                  onClick={openAllNotifications}
+                  className="flex items-center gap-3 rounded-xl px-4 py-3 text-left text-white transition-all duration-300 hover:translate-x-2 hover:bg-white/10 hover:text-[#E28D26]"
+                >
+                  <Icon name="bell" className="h-5 w-5" />
+                  All notifications
+                  {totalUnread > 0 && (
+                    <span className="ml-auto rounded-full bg-[#E60002] px-2 py-0.5 text-xs font-semibold text-white">
+                      {totalUnread > 9 ? "9+" : totalUnread}
+                    </span>
+                  )}
+                </button>
+
                 {/* ACCOUNT */}
 
                 <NavLink
@@ -937,7 +1350,7 @@ function CommunityNavbar() {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className={`flex items-center gap-3 rounded-xl px-4 py-3 text-left text-white transition-all duration-300 hover:translate-x-2 hover:bg-[#8C0000] hover:text-white ${POP}`}
+                  className="flex items-center gap-3 rounded-xl px-4 py-3 text-left text-white transition-all duration-300 hover:translate-x-2 hover:bg-[#8C0000] hover:text-white"
                 >
                   <Icon name="logout" className="h-5 w-5" />
                   Logout
@@ -947,6 +1360,23 @@ function CommunityNavbar() {
           </div>
         )}
       </header>
+
+      {/* VIEW ALL NOTIFICATIONS */}
+
+      {isAllNotificationsOpen && (
+        <AllNotificationsModal
+          notifications={allNotifications}
+          unreadCount={totalUnread}
+          loading={notificationLoading && allNotifications.length === 0}
+          error={notificationError}
+          updatingId={updatingNotificationId}
+          isMarkingAllRead={isMarkingAllRead}
+          onClose={closeAllNotifications}
+          onItemClick={handleNotificationItemClick}
+          onMarkAll={markAllAsRead}
+          onRetry={() => fetchNotifications(true)}
+        />
+      )}
     </>
   );
 }

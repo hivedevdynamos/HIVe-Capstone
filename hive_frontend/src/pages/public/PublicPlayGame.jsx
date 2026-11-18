@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 
-import heroBackground from "../../assets/house_overview1.png"; // NEW hero background
-import overviewBackground from "../../assets/bg-playgame.png";
+import heroBackground from "../../assets/house_overview1.png"; // hero poster + fallback while the video loads
+import heroVideo from "../../assets/web_landingvid.mp4"; // NEW hero background video (muted, loops, NO music)
+import overviewBackground from "../../assets/overview2.jpg";
 import chainImage from "../../assets/pg-chain.png";
 import logoBg from "../../assets/new_logo.png";
 import park1 from "../../assets/park1.png"; // Gameplay & Features background
@@ -10,11 +10,13 @@ import virusImg from "../../assets/learn-virus.png"; // floating virus decoratio
 import hivLogo from "../../assets/real_HIV_logo.png"; // floating HIV logo
 import PublicFooter from "../../components/public/PublicFooter";
 
-// ---- PLACEHOLDER IMAGES: replace with your 6 real location screenshots later ----
-import screen1 from "../../assets/game1.png";
-import screen2 from "../../assets/game2.png";
-import screen3 from "../../assets/game3.png";
-
+// ---- 6 location screenshots ----
+import screen1 from "../../assets/S6.png";
+import screen2 from "../../assets/H3.jpg";
+import screen3 from "../../assets/P16.jpg";
+import screen4 from "../../assets/C1.jpg";
+import screen5 from "../../assets/N1.jpg";
+import screen6 from "../../assets/M1.png";
 /*
   HIVe PALETTE
   #481706 dark maroon brown   #5F2609 deep reddish brown
@@ -26,10 +28,16 @@ import screen3 from "../../assets/game3.png";
   #EFD5A8 sand   #EFE5AA butter   #F9F8C3 pale lemon   #D7EDAB soft lime
 
   FONTS: Lilita One -> headings (f-head)   Fredoka -> body (f-body)
+
+  HERO VIDEO: the 1st section plays web_landingvid.mp4 on a loop.
+  It is ALWAYS muted (no music on this page, there is no music button here).
 */
 
 const FONT_IMPORT =
   "@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&display=swap');";
+
+/* seconds each location stays on screen before the carousel moves on */
+const AUTOPLAY_SECONDS = 6;
 
 const PAGE_CSS = `
 .f-head{font-family:'Lilita One','Fredoka',cursive;letter-spacing:.02em}
@@ -48,12 +56,12 @@ const PAGE_CSS = `
 @keyframes hive-rise { from{opacity:0;transform:translateY(30px)} to{opacity:1;transform:none} }
 @keyframes hive-pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.18)} }
 @keyframes hive-shine { 0%{background-position:0% 50%} 100%{background-position:200% 50%} }
-@keyframes hive-slide { from{opacity:0;transform:translateX(40px) scale(.96)} to{opacity:1;transform:none} }
-@keyframes hive-pop { from{opacity:0;transform:scale(.9) translateY(20px)} to{opacity:1;transform:none} }
-@keyframes hive-fade { from{opacity:0} to{opacity:1} }
 @keyframes hive-bob { 0%,100%{transform:translateY(0) rotate(-2deg)} 50%{transform:translateY(-8px) rotate(2deg)} }
 @keyframes hive-virus { 0%,100%{transform:translate(0,0) rotate(0deg)} 33%{transform:translate(8px,-18px) rotate(9deg)} 66%{transform:translate(-8px,-6px) rotate(-7deg)} }
 @keyframes hive-drift { 0%,100%{transform:translate(0,0)} 50%{transform:translate(6px,-10px)} }
+@keyframes hive-progress { from{transform:scaleX(0)} to{transform:scaleX(1)} }
+@keyframes hive-tag-in { from{opacity:0;transform:translateX(-18px) scale(.9)} to{opacity:1;transform:none} }
+@keyframes hive-num-in { from{opacity:0;transform:translateY(16px) scale(.85)} to{opacity:1;transform:none} }
 
 .hive-float{animation:hive-float 5s ease-in-out infinite}
 .hive-badge{animation:hive-float 4s ease-in-out infinite}
@@ -62,12 +70,25 @@ const PAGE_CSS = `
 .hive-rise{animation:hive-rise .8s both cubic-bezier(.22,1,.36,1)}
 .hive-pulse{animation:hive-pulse 2.4s ease-in-out infinite}
 .hive-shine{background-size:200% 100%;animation:hive-shine 6s linear infinite}
-.hive-slide{animation:hive-slide .55s both cubic-bezier(.22,1,.36,1)}
-.hive-pop{animation:hive-pop .4s both cubic-bezier(.34,1.56,.64,1)}
-.hive-fade{animation:hive-fade .3s both ease}
 .hive-bob{animation:hive-bob 3.5s ease-in-out infinite}
 .hive-drift{animation:hive-drift 6s ease-in-out infinite}
 .hive-virus{animation:hive-virus 8s ease-in-out infinite}
+.hive-tag-in{animation:hive-tag-in .5s both cubic-bezier(.34,1.56,.64,1)}
+.hive-num-in{animation:hive-num-in .55s both cubic-bezier(.22,1,.36,1)}
+
+/* autoplay progress bar. When it finishes, the carousel moves to the next location.
+   (CSS-driven: no setInterval, so nothing can leak or drift after deploy.) */
+.hive-progress{transform-origin:left center;animation:hive-progress ${AUTOPLAY_SECONDS}s linear forwards}
+.hive-progress.is-paused{animation-play-state:paused}
+
+/* slow zoom on the active location image */
+.ov-img{transition:opacity .8s ease,transform 6.5s ease-out}
+.ov-img.is-off{opacity:0;transform:scale(1.12)}
+.ov-img.is-on{opacity:1;transform:scale(1)}
+
+/* hide the scrollbar helper */
+.no-scrollbar{scrollbar-width:none}
+.no-scrollbar::-webkit-scrollbar{display:none}
 
 .hex-bg{
   background-color:#EFAD32;
@@ -84,7 +105,9 @@ const PAGE_CSS = `
 @media (prefers-reduced-motion: reduce){
   .reveal{opacity:1;transform:none;transition:none}
   .hive-float,.hive-badge,.hive-wave,.hive-sway,.hive-rise,.hive-pulse,
-  .hive-shine,.hive-slide,.hive-pop,.hive-fade,.hive-bob,.hive-drift,.hive-virus{animation:none}
+  .hive-shine,.hive-bob,.hive-drift,.hive-virus,.hive-tag-in,.hive-num-in,.hive-progress{animation:none}
+  .ov-img{transition:opacity .2s ease}
+  .ov-img.is-off,.ov-img.is-on{transform:none}
 }
 `;
 
@@ -93,7 +116,8 @@ const POP =
 const POP_SOFT =
   "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-[1.03] active:scale-[0.98]";
 
-const ITCH_URL = "https://itch.io"; // TODO: replace with your game's itch.io page
+/* Official itch.io page of the game */
+const ITCH_URL = "https://hivedevdynamos.itch.io/hive-chain-of-choices";
 
 const highlights = [
   {
@@ -138,55 +162,55 @@ const features = [
   },
 ];
 
-/* 6 GAME LOCATIONS — TODO: replace names, summaries and images with the real ones */
+/* 6 GAME LOCATIONS */
 const locations = [
   {
-    name: "Town Plaza",
+    name: "HIVe School",
     tag: "Location 1",
     img: screen1,
-    short: "The heart of the neighborhood where every story begins.",
+    short: "A bustling school of crowded boards, hidden notes, and quiet corners at day's end.",
     summary:
-      "The town plaza is where you meet friends, allies and strangers. Conversations here introduce the story, and the choices you make set the tone for the rest of your journey.",
+      "A busy school building in the afternoon, from a noisy hallway to the locker area, a bulletin board corner, and a quiet bench near the exit. Health posters hang beside anonymous handwritten notes, and a crowd of classmates gathers around the board. By the end of the day the building is nearly empty, and one student sits alone on the corner bench.",
   },
   {
-    name: "Community Clinic",
+    name: "HIVe House",
     tag: "Location 2",
     img: screen2,
-    short: "Learn about testing, prevention, and care.",
+    short: "Quiet rooms where muted screens and hidden clues tell the real story.",
     summary:
-      "Visit the clinic to learn how testing, prevention and treatment work. Your decisions here shape your health outcomes and unlock supportive guidance.",
+      "A family house in the evening, with a living room, kitchen, bathroom, and bedroom. A TV plays the news, and the mother mutes it whenever HIV comes up. Six objects in the rooms show what the family already believes: an old magazine with an outdated article, a box of gloves with a sticky note, a barangay health pamphlet hidden under a mattress, a phone showing a neighborhood Facebook thread, the TV remote, and a text message on a phone.",
   },
   {
-    name: "School Grounds",
+    name: "HIVe Park",
     tag: "Location 3",
     img: screen3,
-    short: "Face peer pressure and everyday social moments.",
+    short: "Crowded benches and a fading walkway where casual stories twist into spreading rumors.",
     summary:
-      "Classmates, group hangouts and social pressure test how you communicate, set boundaries and think about consent in real situations.",
+      "A park near the school in the late afternoon, with an entrance, central benches, and a covered walkway. Friends trade stories and rumors in loud, informal groups. The rumor spreads from person to person like a web, and each retelling changes it. The covered walkway grows quieter and emptier as the light fades.",
   },
   {
-    name: "Night Street",
+    name: "HIVe Clinic",
     tag: "Location 4",
-    img: screen1,
-    short: "Where the easy choice isn't always the safe one.",
+    img: screen4,
+    short: "A calm, confidential space for honest answers, free testing, and real support.",
     summary:
-      "After dark, riskier situations appear. Every dialogue option matters, and the AI tracks the patterns behind your decisions.",
+      "A clean, calm clinic with a reception and waiting area, a consultation room, and a small counseling corner with low chairs. A nurse at the desk and a doctor offer free, confidential testing and clear answers about how HIV spreads, how testing works, and treatment. The people waiting seated don’t make eye contact, and the room feels quiet on purpose.",
   },
   {
-    name: "Neighborhood Park",
+    name: "HIVe Night Club",
     tag: "Location 5",
-    img: screen2,
-    short: "Quiet moments, honest talks, and trust-building.",
+    img: screen5,
+    short: "Loud music, flashing lights, and split-second choices where peer pressure runs high",
     summary:
-      "A calmer place to talk with the people you care about. Open conversations here strengthen relationships and change how later events unfold.",
+      "A dimly lit club with an entrance and bar counter, a main floor, and a back booth. The music is loud, and the space is full of drinks and social offers from people in the crowd. As closing time nears, the crowd thins and the back booth becomes quiet.",
   },
   {
-    name: "Your Home",
+    name: "HIVe Motel",
     tag: "Location 6",
-    img: screen3,
-    short: "Reflect on your path and discover your ending.",
+    img: screen6,
+    short: "Quiet rooms and intimate moments where safety and trust matter most.",
     summary:
-      "Home is where the story comes together. Review your choices, see your personalized AI risk insights, and discover which ending you earned.",
+      "A cheap motel with a corridor, a single room, and a doorway. The room has a bed, a closed door, and low lighting, with the feel of a private place away from school, family, and the hospital. Someone is already waiting inside.",
   },
 ];
 
@@ -208,14 +232,6 @@ const virusSpots = [
   { pos: "right-[2%] top-[76%]", size: "w-10 sm:w-16", delay: "2.8s", dur: "11s", o: 0.9 },
   { pos: "left-[16%] top-[88%] hidden md:block", size: "w-8 sm:w-12", delay: "3.2s", dur: "9s", o: 0.65 },
   { pos: "right-[18%] top-[4%] hidden md:block", size: "w-8 sm:w-10", delay: "1.5s", dur: "10s", o: 0.65 },
-];
-
-const platformLinks = [
-  { to: "/", label: "Home" },
-  { to: "/public-community", label: "Community" },
-  { to: "/play", label: "Play Game" },
-  { to: "/learn", label: "Learn HIV" },
-  { to: "/clinics", label: "Clinic Directory" },
 ];
 
 /* ---------- helpers ---------- */
@@ -246,23 +262,6 @@ function Reveal({ children, className = "", variant = "up", delay = 0 }) {
       {children}
     </div>
   );
-}
-
-/* how many carousel squares fit: 1 phone / 2 tablet / 3 desktop */
-function useVisibleCount() {
-  const calc = () => {
-    if (typeof window === "undefined") return 3;
-    if (window.innerWidth < 640) return 1;
-    if (window.innerWidth < 1024) return 2;
-    return 3;
-  };
-  const [count, setCount] = useState(calc);
-  useEffect(() => {
-    const onResize = () => setCount(calc());
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-  return count;
 }
 
 /* floating virus images (+ optional floating HIV logo), purely decorative */
@@ -330,7 +329,7 @@ const ItchButton = () => (
   <a
     href={ITCH_URL}
     target="_blank"
-    rel="noreferrer"
+    rel="noopener noreferrer"
     className="group inline-flex items-center gap-3 rounded-2xl border-2 border-[#FA5C5C] bg-[#481706] px-4 py-3 text-white shadow-[0_8px_0_#2a0d04,0_12px_20px_rgba(0,0,0,0.25)] transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-1 hover:scale-[1.03] hover:bg-[#5F2609] active:translate-y-1 active:shadow-none sm:gap-4 sm:px-6 sm:py-4"
   >
     <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FA5C5C] transition-transform duration-300 group-hover:rotate-6 group-hover:scale-110 sm:h-14 sm:w-14">
@@ -344,7 +343,7 @@ const ItchButton = () => (
       <span className="text-[10px] font-medium text-white/65 sm:text-[11px]">Click to explore the game</span>
     </span>
     <div className="ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 transition-all duration-300 group-hover:translate-x-1 group-hover:bg-[#FA5C5C]">
-      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M7 17 17 7M7 7h10v10" />
       </svg>
     </div>
@@ -433,112 +432,340 @@ const PhoneShowcase = () => {
   );
 };
 
-/* ---------- LOCATION MODAL ---------- */
-const LocationModal = ({ loc, onClose }) => {
-  useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [onClose]);
+/* ================================================================ */
+/* GAME OVERVIEW: featured location stage + thumbnail selector      */
+/*   - big image crossfades with a slow zoom                        */
+/*   - text panels share ONE grid cell, so the height never jumps   */
+/*   - autoplay is a CSS progress bar (no timers to leak)           */
+/*   - swipe (touch), arrow keys, arrow buttons and thumbnails      */
+/*   - pauses on hover / focus                                      */
+/* ================================================================ */
+const GameOverview = () => {
+  const total = locations.length;
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const touchStartX = useRef(null);
+
+  const next = useCallback(() => setIndex((i) => (i + 1) % total), [total]);
+  const prev = useCallback(() => setIndex((i) => (i - 1 + total) % total), [total]);
+
+  const handleKey = (event) => {
+    if (event.key === "ArrowLeft") prev();
+    if (event.key === "ArrowRight") next();
+  };
+
+  const handleTouchStart = (event) => {
+    touchStartX.current = event.touches?.[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (event) => {
+    if (touchStartX.current == null) return;
+
+    const endX = event.changedTouches?.[0]?.clientX ?? touchStartX.current;
+    const distance = endX - touchStartX.current;
+
+    touchStartX.current = null;
+
+    if (Math.abs(distance) < 50) return;
+
+    if (distance < 0) next();
+    else prev();
+  };
+
+  const active = locations[index];
+  const pad = (n) => String(n).padStart(2, "0");
 
   return (
-    <div
-      className="hive-fade fixed inset-0 z-50 flex items-center justify-center bg-[#2a0d04]/80 p-3 backdrop-blur-sm sm:p-6"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={loc.name}
+    <section
+      id="game-overview"
+      className="relative overflow-hidden bg-cover bg-center px-4 py-14 sm:px-6 sm:py-16 lg:px-12"
+      style={{ backgroundImage: `url(${overviewBackground})` }}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="hive-pop relative max-h-[92vh] w-full max-w-[880px] overflow-y-auto rounded-[26px] border-4 border-white bg-[#FFF8E6] shadow-[0_12px_0_rgba(0,0,0,0.3)]"
-      >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className={`absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full border-2 border-white bg-[#B2200F] text-xl font-bold text-white shadow-lg ${POP}`}
-        >
-          ×
-        </button>
-        <div className="grid md:grid-cols-2">
-          <img src={loc.img} alt={loc.name} className="aspect-square w-full object-cover md:h-full" />
-          <div className="flex flex-col justify-center p-6 sm:p-8">
-            <span className="f-head w-fit rounded-full bg-[#EFAD32] px-4 py-1 text-sm uppercase text-[#481706]">
-              {loc.tag}
+      <div className="absolute inset-0 bg-[#481706]/70 backdrop-blur-[3px]" />
+      <FloatingDecor logo="left-[3%] top-[6%] hidden xl:block" />
+
+      <div className="relative z-10 mx-auto max-w-[1200px]">
+        {/* HEADER */}
+        <div className="text-center">
+          <Reveal variant="zoom">
+            <span className="f-head inline-block rounded-2xl border-4 border-[#F7CA60] bg-[#B2200F] px-6 py-2 text-[22px] uppercase tracking-[0.1em] text-[#F7CA60] shadow-[0_8px_0_rgba(0,0,0,0.35)] sm:px-8 sm:py-2.5 sm:text-[30px]">
+              Game Overview
             </span>
-            <h3 className="f-head mt-3 text-[30px] uppercase leading-none text-[#B2200F] sm:text-[38px]">
-              {loc.name}
-            </h3>
-            <div className="mt-3 h-1.5 w-16 rounded-full bg-gradient-to-r from-[#EFAD32] to-[#B2200F]" />
-            <p className="mt-4 text-[16px] font-medium leading-relaxed text-[#5F2609] sm:text-[17px]">
-              {loc.summary}
+          </Reveal>
+
+          <Reveal delay={100}>
+            <p className="mx-auto mt-4 max-w-[640px] text-[15px] font-medium text-[#EFD8A5] sm:text-[17px]">
+              Explore the 6 locations of HIVe. Tap any place to see what
+              happens there.
             </p>
-            <a
-              href={ITCH_URL}
-              target="_blank"
-              rel="noreferrer"
-              className={`f-head mt-6 inline-flex w-fit items-center gap-2 rounded-full border-2 border-white bg-[#481706] px-6 py-2.5 text-lg text-[#F7CA60] shadow-[0_5px_0_#2a0d04] ${POP}`}
-            >
-              Play this location <ArrowIcon />
-            </a>
-          </div>
+          </Reveal>
         </div>
+
+        {/* STAGE */}
+        <Reveal className="mt-8 sm:mt-10">
+          <div
+            role="group"
+            aria-roledescription="carousel"
+            aria-label="Game locations"
+            tabIndex={0}
+            onKeyDown={handleKey}
+            onMouseEnter={() => setPaused(true)}
+            onMouseLeave={() => setPaused(false)}
+            onFocus={() => setPaused(true)}
+            onBlur={() => setPaused(false)}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+            className="rounded-[28px] outline-none focus-visible:ring-4 focus-visible:ring-[#F7CA60]/70"
+          >
+            <div className="grid overflow-hidden rounded-[28px] border-4 border-white bg-[#FFF8E6] shadow-[0_10px_0_rgba(0,0,0,0.35)] lg:grid-cols-[1.1fr_0.9fr]">
+              {/* ---- IMAGE SIDE ---- */}
+              <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#5F2609] sm:aspect-[16/10] lg:aspect-auto lg:min-h-[440px]">
+                {locations.map((loc, i) => (
+                  <img
+                    key={loc.name}
+                    src={loc.img}
+                    alt={i === index ? loc.name : ""}
+                    aria-hidden={i !== index}
+                    loading={i === 0 ? "eager" : "lazy"}
+                    draggable={false}
+                    className={`ov-img absolute inset-0 h-full w-full object-cover ${
+                      i === index ? "is-on z-10" : "is-off z-0"
+                    }`}
+                  />
+                ))}
+
+                {/* soft gradient so the chips are always readable */}
+                <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-[#481706]/70 via-transparent to-[#481706]/25" />
+
+                {/* tag chip (re-animates every time the location changes) */}
+                <span
+                  key={`tag-${index}`}
+                  className="hive-tag-in f-head absolute left-3 top-3 z-30 rounded-full border-2 border-white bg-[#B2200F] px-4 py-1 text-sm text-[#F7CA60] shadow-lg sm:left-5 sm:top-5 sm:text-base"
+                >
+                  {active.tag}
+                </span>
+
+                {/* big counter */}
+                <span
+                  key={`num-${index}`}
+                  className="hive-num-in f-head pointer-events-none absolute bottom-2 right-4 z-30 text-[56px] leading-none text-white/90 drop-shadow-[0_4px_0_rgba(72,23,6,0.55)] sm:bottom-3 sm:right-6 sm:text-[84px]"
+                  aria-hidden="true"
+                >
+                  {pad(index + 1)}
+                  <span className="text-[24px] text-[#F7CA60] sm:text-[34px]">/{pad(total)}</span>
+                </span>
+
+                {/* arrows over the image */}
+                <button
+                  type="button"
+                  onClick={prev}
+                  aria-label="Previous location"
+                  className={`absolute left-2 top-1/2 z-30 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-[#F7CA60] text-[#B2200F] shadow-[0_4px_0_rgba(0,0,0,0.3)] hover:bg-[#EFAD32] sm:left-4 sm:h-12 sm:w-12 ${POP}`}
+                >
+                  <ArrowIcon dir="left" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={next}
+                  aria-label="Next location"
+                  className={`absolute right-2 top-1/2 z-30 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-[#F7CA60] text-[#B2200F] shadow-[0_4px_0_rgba(0,0,0,0.3)] hover:bg-[#EFAD32] sm:right-4 sm:h-12 sm:w-12 ${POP}`}
+                >
+                  <ArrowIcon />
+                </button>
+              </div>
+
+              {/* ---- TEXT SIDE ---- */}
+              <div className="flex flex-col justify-center p-5 text-left sm:p-8 lg:p-10">
+                {/* All panels sit in the same grid cell: the box keeps the height of the tallest one. */}
+                <div className="grid" aria-live="polite">
+                  {locations.map((loc, i) => {
+                    const isActive = i === index;
+
+                    return (
+                      <div
+                        key={loc.name}
+                        aria-hidden={!isActive}
+                        className={`col-start-1 row-start-1 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          isActive
+                            ? "translate-y-0 opacity-100"
+                            : "pointer-events-none translate-y-4 opacity-0"
+                        }`}
+                      >
+                        <h3 className="f-head text-[30px] uppercase leading-none text-[#B2200F] sm:text-[38px] lg:text-[42px]">
+                          {loc.name}
+                        </h3>
+
+                        <div className="mt-3 h-1.5 w-16 rounded-full bg-gradient-to-r from-[#EFAD32] to-[#B2200F]" />
+
+                        <p className="mt-4 rounded-xl border-l-4 border-[#CA571F] bg-[#F7CA60]/35 px-3 py-2 text-[15px] font-semibold italic leading-snug text-[#481706] sm:text-[16px]">
+                          {loc.short}
+                        </p>
+
+                        <p className="mt-4 text-[15px] font-medium leading-relaxed text-[#5F2609] sm:text-[16px]">
+                          {loc.summary}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-6 flex flex-wrap items-center gap-3">
+                  <a
+                    href={ITCH_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`f-head inline-flex items-center gap-2 rounded-full border-2 border-white bg-[#481706] px-6 py-2.5 text-lg text-[#F7CA60] shadow-[0_5px_0_#2a0d04] ${POP}`}
+                  >
+                    Play this location <ArrowIcon />
+                  </a>
+
+                  <span className="text-[13px] font-semibold text-[#5F2609]/70">
+                    {pad(index + 1)} of {pad(total)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* ---- THUMBNAIL SELECTOR (with the autoplay progress bar on the active one) ---- */}
+            <div className="mt-5 grid grid-cols-3 gap-2 sm:mt-6 sm:grid-cols-6 sm:gap-3">
+              {locations.map((loc, i) => {
+                const isActive = i === index;
+
+                return (
+                  <button
+                    key={loc.name}
+                    type="button"
+                    onClick={() => setIndex(i)}
+                    aria-label={`Show ${loc.name}`}
+                    aria-current={isActive}
+                    className={`group relative overflow-hidden rounded-2xl border-4 bg-[#5F2609] text-left transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+                      isActive
+                        ? "-translate-y-1 border-[#F7CA60] shadow-[0_8px_0_rgba(0,0,0,0.35)]"
+                        : "border-white/70 opacity-75 hover:-translate-y-0.5 hover:opacity-100"
+                    }`}
+                  >
+                    <img
+                      src={loc.img}
+                      alt=""
+                      loading="lazy"
+                      draggable={false}
+                      className="aspect-square w-full object-cover transition-transform duration-500 group-hover:scale-110"
+                    />
+
+                    <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#2a0d04]/90 to-transparent px-2 pb-2.5 pt-6">
+                      <span className="f-head block truncate text-[11px] uppercase leading-tight text-white sm:text-[13px]">
+                        {loc.name.replace(/^HIVe\s+/, "")}
+                      </span>
+                    </span>
+
+                    {isActive && (
+                      <span className="absolute inset-x-0 bottom-0 h-1.5 bg-black/40">
+                        <span
+                          key={`progress-${index}`}
+                          onAnimationEnd={next}
+                          className={`hive-progress block h-full w-full bg-[#F7CA60] ${
+                            paused ? "is-paused" : ""
+                          }`}
+                        />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </Reveal>
+
+        <Reveal variant="zoom">
+          <div className="mx-auto mt-8 max-w-[760px] rounded-2xl border-4 border-dashed border-[#EFAD32] bg-[#EFD8A5] px-5 py-4 text-center text-[15px] font-semibold italic leading-relaxed text-[#481706] shadow-[0_8px_0_rgba(0,0,0,0.3)] sm:text-[17px]">
+            HIVe presents real-life scenarios that may challenge your
+            decision-making. Your choices will influence outcomes and
+            generate personalized insights.
+          </div>
+        </Reveal>
       </div>
-    </div>
+    </section>
   );
 };
 
 /* ---------- PAGE ---------- */
 const PublicPlayGame = () => {
-  const [start, setStart] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [selected, setSelected] = useState(null);
-
-  const visible = useVisibleCount();
-  const total = locations.length;
-  const prev = useCallback(() => setStart((i) => (i - 1 + total) % total), [total]);
-  const next = useCallback(() => setStart((i) => (i + 1) % total), [total]);
-  const closeModal = useCallback(() => setSelected(null), []);
-
-  const shown = Array.from({ length: visible }, (_, k) => locations[(start + k) % total]);
+  // 1st section: background video. ALWAYS muted, no music on this page.
+  const heroRef = useRef(null);
+  const videoRef = useRef(null);
 
   useEffect(() => {
     document.title = "Play Game | HIVe";
   }, []);
 
-  // Auto-play, paused on hover/focus or while the modal is open
+  // React does not always set the muted attribute on a video, so we set it here.
+  // This also keeps the video playing in browsers that block autoplay with sound.
   useEffect(() => {
-    if (paused || selected) return undefined;
-    const reduced =
-      typeof window !== "undefined" &&
-      window.matchMedia &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) return undefined;
-    const timer = setInterval(next, 5000);
-    return () => clearInterval(timer);
-  }, [paused, selected, next]);
+    const video = videoRef.current;
+    if (!video) return;
 
-  const handleCarouselKey = (e) => {
-    if (e.key === "ArrowLeft") prev();
-    if (e.key === "ArrowRight") next();
-  };
+    video.muted = true;
+    video.defaultMuted = true;
+    video.volume = 0;
+    video.play().catch(() => {});
+  }, []);
+
+  // Pause the video when the hero is off screen (saves battery / data), resume when back.
+  useEffect(() => {
+    const hero = heroRef.current;
+    const video = videoRef.current;
+    if (!hero || !video || typeof IntersectionObserver === "undefined") {
+      return undefined;
+    }
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          video.muted = true;
+          video.play().catch(() => {});
+        } else {
+          video.pause();
+        }
+      },
+      { threshold: 0.1 }
+    );
+    io.observe(hero);
+
+    return () => io.disconnect();
+  }, []);
 
   return (
     <main className="f-body w-full max-w-full overflow-x-clip bg-[#EFD8A5] text-[#481706]">
       <style>{FONT_IMPORT}</style>
       <style>{PAGE_CSS}</style>
 
-      {/* ============ HERO ============ */}
+      {/* ============ HERO (background VIDEO, muted, loops, no music) ============ */}
       <section
+        ref={heroRef}
         className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-cover bg-center bg-no-repeat"
         style={{ backgroundImage: `url(${heroBackground})` }}
       >
+        {/* background video: muted, loops forever. The image above is the fallback
+            if the video cannot load, and the poster while it loads. */}
+        <video
+          ref={videoRef}
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+          src={heroVideo}
+          poster={heroBackground}
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="auto"
+          aria-hidden="true"
+          onEnded={(event) => {
+            const video = event.currentTarget;
+            video.currentTime = 0;
+            video.play().catch(() => {});
+          }}
+        />
+
         <div className="absolute inset-0 bg-gradient-to-b from-[#481706]/25 via-transparent to-[#EFD8A5]" />
         <div className="hive-drift pointer-events-none absolute -left-24 top-1/4 h-72 w-72 rounded-full bg-[#F7CA60]/40 blur-3xl" />
         <div className="hive-drift pointer-events-none absolute -right-24 bottom-1/4 h-80 w-80 rounded-full bg-[#CA571F]/30 blur-3xl" style={{ animationDelay: "2s" }} />
@@ -725,122 +952,8 @@ const PublicPlayGame = () => {
 
       <Divider />
 
-      {/* ============ GAME OVERVIEW — 6 LOCATIONS CAROUSEL ============ */}
-      <section
-        id="game-overview"
-        className="relative overflow-hidden bg-cover bg-center px-4 py-16 sm:px-6 lg:px-12"
-        style={{ backgroundImage: `url(${overviewBackground})` }}
-      >
-        <div className="absolute inset-0 bg-[#481706]/65 backdrop-blur-[3px]" />
-        <FloatingDecor logo="left-[3%] top-[6%] hidden xl:block" />
-
-        <div className="relative z-10 mx-auto max-w-[1300px] text-center">
-          <Reveal variant="zoom">
-            <span className="f-head inline-block rounded-2xl border-4 border-[#F7CA60] bg-[#B2200F] px-8 py-2.5 text-[22px] uppercase tracking-[0.1em] text-[#F7CA60] shadow-[0_8px_0_rgba(0,0,0,0.35)] sm:text-[30px]">
-              Game Overview
-            </span>
-          </Reveal>
-
-          <Reveal delay={100}>
-            <p className="mx-auto mt-4 max-w-[640px] text-[15px] font-medium text-[#EFD8A5] sm:text-[17px]">
-              Explore the 6 locations of HIVe. Tap any place to see what
-              happens there.
-            </p>
-          </Reveal>
-
-          <Reveal>
-            <div
-              className="mt-10 flex items-center justify-center gap-2 sm:gap-4"
-              onMouseEnter={() => setPaused(true)}
-              onMouseLeave={() => setPaused(false)}
-              onFocus={() => setPaused(true)}
-              onBlur={() => setPaused(false)}
-              onKeyDown={handleCarouselKey}
-              role="group"
-              aria-roledescription="carousel"
-              aria-label="Game locations"
-            >
-              <button
-                type="button"
-                onClick={prev}
-                aria-label="Previous location"
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-white bg-[#F7CA60] text-[#B2200F] shadow-[0_5px_0_rgba(0,0,0,0.3)] hover:bg-[#EFAD32] sm:h-14 sm:w-14 ${POP}`}
-              >
-                <ArrowIcon dir="left" />
-              </button>
-
-              <div
-                className="grid min-w-0 flex-1 gap-4 sm:gap-5"
-                style={{ gridTemplateColumns: `repeat(${visible}, minmax(0, 1fr))` }}
-              >
-                {shown.map((loc, k) => (
-                  <article
-                    key={`${loc.name}-${start}-${k}`}
-                    style={{ animationDelay: `${k * 90}ms` }}
-                    className={`hive-slide group flex flex-col overflow-hidden rounded-[22px] border-4 border-white bg-[#FFF8E6] text-left shadow-[0_8px_0_rgba(0,0,0,0.3)] hover:-translate-y-1 ${POP_SOFT}`}
-                  >
-                    {/* SQUARE image */}
-                    <div className="relative aspect-square w-full overflow-hidden bg-[#5F2609]">
-                      <img
-                        src={loc.img}
-                        alt={loc.name}
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
-                      />
-                      <span className="f-head absolute left-3 top-3 rounded-full border-2 border-white bg-[#B2200F] px-3 py-0.5 text-sm text-[#F7CA60] shadow">
-                        {loc.tag}
-                      </span>
-                    </div>
-                    <div className="flex flex-1 flex-col p-4">
-                      <h3 className="f-head text-[22px] uppercase leading-tight text-[#B2200F]">{loc.name}</h3>
-                      <p className="mt-1 flex-1 text-[14px] font-medium leading-snug text-[#5F2609]">{loc.short}</p>
-                      <button
-                        type="button"
-                        onClick={() => setSelected(loc)}
-                        className={`f-head mt-3 inline-flex items-center justify-center gap-2 rounded-full border-2 border-white bg-gradient-to-r from-[#CA571F] to-[#B2200F] px-5 py-2 text-base text-white shadow-[0_4px_0_#481706] ${POP}`}
-                      >
-                        View more <ArrowIcon />
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={next}
-                aria-label="Next location"
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-white bg-[#F7CA60] text-[#B2200F] shadow-[0_5px_0_rgba(0,0,0,0.3)] hover:bg-[#EFAD32] sm:h-14 sm:w-14 ${POP}`}
-              >
-                <ArrowIcon />
-              </button>
-            </div>
-
-            {/* dots */}
-            <div className="mt-6 flex items-center justify-center gap-2">
-              {locations.map((l, i) => (
-                <button
-                  key={l.name}
-                  type="button"
-                  onClick={() => setStart(i)}
-                  aria-label={`Go to ${l.name}`}
-                  aria-current={i === start}
-                  className={`h-2.5 rounded-full transition-all duration-300 ${
-                    i === start ? "w-8 bg-[#F7CA60]" : "w-2.5 bg-[#F7CA60]/40 hover:bg-[#F7CA60]/80"
-                  }`}
-                />
-              ))}
-            </div>
-          </Reveal>
-
-          <Reveal variant="zoom">
-            <div className="mx-auto mt-8 max-w-[760px] rounded-2xl border-4 border-dashed border-[#EFAD32] bg-[#EFD8A5] px-5 py-4 text-[15px] font-semibold italic leading-relaxed text-[#481706] shadow-[0_8px_0_rgba(0,0,0,0.3)] sm:text-[17px]">
-              HIVe presents real-life scenarios that may challenge your
-              decision-making. Your choices will influence outcomes and
-              generate personalized insights.
-            </div>
-          </Reveal>
-        </div>
-      </section>
+      {/* ============ GAME OVERVIEW: 6 LOCATIONS ============ */}
+      <GameOverview />
 
       <Divider />
 
@@ -918,9 +1031,6 @@ const PublicPlayGame = () => {
           </Reveal>
         </div>
       </section>
-
-      {/* LOCATION MODAL */}
-      {selected && <LocationModal loc={selected} onClose={closeModal} />}
 
       {/* ================= FOOTER ================= */}
       <PublicFooter />

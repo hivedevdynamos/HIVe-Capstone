@@ -56,12 +56,14 @@ const emptyScheduleForm = {
 
 // Backend endpoints used for editing services and managing schedules.
 // Change these if your Django URLs are named differently.
-const serviceDetailUrl = (serviceId) =>
-  `${API_BASE_URL}/public_hive/clinic-services/${serviceId}/`;
-const scheduleListUrl = (serviceId) =>
-  `${API_BASE_URL}/public_hive/clinic-services/${serviceId}/schedules/`;
-const scheduleDetailUrl = (scheduleId) =>
-  `${API_BASE_URL}/public_hive/service-schedules/${scheduleId}/`;
+const serviceDetailUrl = (serviceId, clinicId) =>
+  `${API_BASE_URL}/public_hive/clinic-services/${serviceId}/?clinic_id=${encodeURIComponent(clinicId)}`;
+
+const scheduleListUrl = (serviceId, clinicId) =>
+  `${API_BASE_URL}/public_hive/clinic-services/${serviceId}/schedules/?clinic_id=${encodeURIComponent(clinicId)}`;
+
+const scheduleDetailUrl = (scheduleId, clinicId) =>
+  `${API_BASE_URL}/public_hive/service-schedules/${scheduleId}/?clinic_id=${encodeURIComponent(clinicId)}`;
 
 function getServiceId(service) {
   return service?.id ?? service?.service_id;
@@ -188,8 +190,8 @@ const CalendarIcon = () => (
 function ClinicServices() {
   // Clinic registration state
   const [form, setForm] = useState(emptyForm);
-  const [proofFile, setProofFile] = useState(null);
-  const [proofPreviewUrl, setProofPreviewUrl] = useState("");
+  const [proofFiles, setProofFiles] = useState([]);
+
   const [formError, setFormError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -486,12 +488,6 @@ function ClinicServices() {
     document.head.appendChild(link);
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl);
-    };
-  }, [proofPreviewUrl]);
-
   // ---------------------------------------------------------
   // Clinic records
   // ---------------------------------------------------------
@@ -567,36 +563,41 @@ function ClinicServices() {
     setSuccessMessage("");
   };
 
-  const handleProofChange = (event) => {
+  const handleProofChange = (event, index) => {
     const file = event.target.files?.[0];
 
     setFormError("");
     setSuccessMessage("");
 
-    if (!file) {
-      setProofFile(null);
-      setProofPreviewUrl("");
-      return;
-    }
+    if (!file) return;
 
-    const problem = validateProofFile(file, MAX_CLINIC_FILE_SIZE, "proof file");
+    const problem = validateProofFile(
+      file,
+      MAX_CLINIC_FILE_SIZE,
+      `document ${index + 1}`
+    );
+
     if (problem) {
       setFormError(problem);
       event.target.value = "";
-      setProofFile(null);
-      setProofPreviewUrl("");
       return;
     }
 
-    setProofFile(file);
-    setProofPreviewUrl(file.type.startsWith("image/") ? URL.createObjectURL(file) : "");
+    setProofFiles((current) => {
+      const next = [...current];
+      next[index] = file;
+      return next;
+    });
   };
 
-  const removeProof = () => {
-    setProofFile(null);
-    setProofPreviewUrl("");
+  const removeProof = (index) => {
+    setProofFiles((current) => {
+      const next = [...current];
+      next[index] = null;
+      return next;
+    });
 
-    const input = document.getElementById("proof_document");
+    const input = document.getElementById(`proof_document_${index + 1}`);
     if (input) input.value = "";
 
     setFormError("");
@@ -605,13 +606,14 @@ function ClinicServices() {
 
   const clearForm = () => {
     setForm(emptyForm);
-    setProofFile(null);
-    setProofPreviewUrl("");
+    setProofFiles([]);
     setFormError("");
     setSuccessMessage("");
 
-    const input = document.getElementById("proof_document");
-    if (input) input.value = "";
+    [1, 2, 3].forEach((number) => {
+      const input = document.getElementById(`proof_document_${number}`);
+      if (input) input.value = "";
+    });
   };
 
   const handleSubmit = async (event) => {
@@ -632,18 +634,34 @@ function ClinicServices() {
       return;
     }
 
-    if (!proofFile) {
-      setFormError("Please upload a required clinic proof document or photo.");
-      document.getElementById("proof_document")?.focus();
+    const selectedProofFiles = proofFiles.filter(Boolean);
+
+    if (selectedProofFiles.length < 2) {
+      setFormError("Please upload at least 2 clinic verification documents.");
+
+      const missingIndex = proofFiles.findIndex((file) => !file);
+      const inputNumber = missingIndex === -1 ? 1 : missingIndex + 1;
+
+      document.getElementById(`proof_document_${inputNumber}`)?.focus();
+
+      return;
+    }
+
+    if (selectedProofFiles.length > 3) {
+      setFormError("You can upload a maximum of 3 documents.");
       return;
     }
 
     const formData = new FormData();
+
     formData.append("clinic_name", form.clinic_name.trim());
     formData.append("clinic_desc", form.clinic_desc.trim());
     formData.append("clinic_address", form.clinic_address.trim());
     formData.append("clinic_contact_info", form.clinic_contact_info.trim());
-    formData.append("proof_document", proofFile);
+
+    selectedProofFiles.forEach((file) => {
+      formData.append("proof_documents", file);
+    });
 
     setIsSubmitting(true);
 
@@ -651,7 +669,9 @@ function ClinicServices() {
       const response = await fetch(`${API_BASE_URL}/public_hive/add-clinic/`, {
         method: "POST",
         credentials: "include",
-        headers: { "X-CSRFToken": getCookie("csrftoken") || "" },
+        headers: {
+          "X-CSRFToken": getCookie("csrftoken") || "",
+        },
         body: formData,
       });
 
@@ -665,8 +685,12 @@ function ClinicServices() {
               "Your session may have expired or you are not authorized. Please sign in again."
           );
         }
+
         throw new Error(
-          getErrorMessage(result, "Unable to submit your clinic information. Please try again.")
+          getErrorMessage(
+            result,
+            "Unable to submit your clinic information. Please try again."
+          )
         );
       }
 
@@ -676,34 +700,42 @@ function ClinicServices() {
       );
 
       setForm(emptyForm);
-      setProofFile(null);
-      setProofPreviewUrl("");
+      setProofFiles([]);
       setShowAddClinicModal(false);
 
-      const input = document.getElementById("proof_document");
-      if (input) input.value = "";
+      [1, 2, 3].forEach((number) => {
+        const input = document.getElementById(`proof_document_${number}`);
+        if (input) input.value = "";
+      });
 
       await fetchClinics();
     } catch (error) {
-      setFormError(error.message || "Unable to connect to the server. Please try again.");
+      setFormError(
+        error.message || "Unable to connect to the server. Please try again."
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // ---------------------------------------------------------
-  // Clinic service handlers
-  // ---------------------------------------------------------
-  const fetchClinicServices = useCallback(async () => {
+  const fetchClinicServices = useCallback(async (clinicId) => {
+    if (!clinicId) {
+      setServiceError("Please select a clinic first.");
+      return;
+    }
+
     setIsLoadingServices(true);
     setServiceError("");
 
     try {
-      const response = await fetch(`${API_BASE_URL}/public_hive/clinic-services/`, {
-        method: "GET",
-        credentials: "include",
-        headers: { Accept: "application/json" },
-      });
+      const response = await fetch(
+        `${API_BASE_URL}/public_hive/clinic-services/?clinic_id=${encodeURIComponent(clinicId)}`,
+        {
+          method: "GET",
+          credentials: "include",
+          headers: { Accept: "application/json" },
+        }
+      );
 
       const result = await response.json().catch(() => ({}));
 
@@ -711,6 +743,7 @@ function ClinicServices() {
         if (response.status === 401) {
           throw new Error("You are not authenticated. Please sign in again.");
         }
+
         if (response.status === 403) {
           throw new Error(
             result.detail ||
@@ -718,6 +751,7 @@ function ClinicServices() {
               "Your clinic must be active and authorized to manage services."
           );
         }
+
         throw new Error(
           getErrorMessage(
             result,
@@ -726,7 +760,9 @@ function ClinicServices() {
         );
       }
 
-      setClinicServices(Array.isArray(result.services) ? result.services : []);
+      setClinicServices(
+        Array.isArray(result.services) ? result.services : []
+      );
     } catch (error) {
       setServiceError(error.message || "Unable to load clinic services.");
     } finally {
@@ -752,7 +788,7 @@ function ClinicServices() {
     setExpandedServiceId(null);
     setSchedulesByService({});
 
-    await fetchClinicServices();
+    await fetchClinicServices(clinic.clinic_id);
   };
 
   const closeServiceModal = () => {
@@ -847,6 +883,13 @@ function ClinicServices() {
     formData.append("description", serviceForm.description.trim());
     serviceDocuments.forEach((file) => formData.append("documents", file));
 
+    if (!serviceClinic?.clinic_id) {
+      setServiceError("Please select a clinic first.");
+      return;
+    }
+
+    formData.append("clinic_id", serviceClinic.clinic_id);
+
     setIsSavingService(true);
 
     try {
@@ -896,7 +939,7 @@ function ClinicServices() {
       resetServiceForm();
       setShowAddServiceForm(false);
 
-      await fetchClinicServices();
+      await fetchClinicServices(serviceClinic.clinic_id);
     } catch (error) {
       setServiceError(error.message || "Unable to submit the service. Please try again.");
     } finally {
@@ -911,14 +954,22 @@ function ClinicServices() {
     const serviceId = getServiceId(service);
     if (serviceId === undefined || serviceId === null) return;
 
+    if (!serviceClinic?.clinic_id) {
+      setServiceError("Please select a clinic first.");
+      return;
+    }
+
     setLoadingScheduleFor(serviceId);
 
     try {
-      const response = await fetch(scheduleListUrl(serviceId), {
-        method: "GET",
-        credentials: "include",
-        headers: { Accept: "application/json" },
-      });
+      const response = await fetch(
+        scheduleListUrl(serviceId, serviceClinic.clinic_id),
+        {
+          method: "GET",
+          credentials: "include",
+          headers: { Accept: "application/json" },
+        }
+      );
 
       const result = await response.json().catch(() => ({}));
 
@@ -938,7 +989,7 @@ function ClinicServices() {
     } finally {
       setLoadingScheduleFor(null);
     }
-  }, []);
+  }, [serviceClinic]);
 
   const toggleServiceDetails = (rowId, service) => {
     if (expandedServiceId === rowId) {
@@ -1003,6 +1054,10 @@ function ClinicServices() {
     const { service, schedule } = scheduleModal;
     const isEdit = Boolean(schedule);
 
+    if (!serviceClinic?.clinic_id) {
+      setScheduleFormError("Please select a clinic first.");
+      return;
+    }
     setScheduleFormError("");
 
     if (scheduleForm.days.length === 0) {
@@ -1080,7 +1135,7 @@ function ClinicServices() {
     try {
       if (isEdit) {
         const result = await send(
-          scheduleDetailUrl(getScheduleId(schedule)),
+          scheduleDetailUrl(getScheduleId(schedule), serviceClinic.clinic_id),
           "PATCH",
           scheduleForm.days[0]
         );
@@ -1099,7 +1154,11 @@ function ClinicServices() {
 
       for (const day of scheduleForm.days) {
         try {
-          await send(scheduleListUrl(getServiceId(service)), "POST", day);
+          await send(
+            scheduleListUrl(getServiceId(service), serviceClinic.clinic_id),
+            "POST",
+            day
+          );
           savedCount += 1;
         } catch (error) {
           failedDays.push(day);
@@ -1160,57 +1219,66 @@ function ClinicServices() {
 
     setEditServiceError("");
 
-    if (
-      !editServiceForm.title.trim() ||
-      !editServiceForm.category.trim() ||
-      !editServiceForm.description.trim()
-    ) {
-      setEditServiceError("Please complete all required service fields.");
+    // Only the service name and description are editable.
+    if (!editServiceForm.title.trim() || !editServiceForm.description.trim()) {
+      setEditServiceError("Please provide a service name and description.");
       return;
     }
 
+    if (!serviceClinic?.clinic_id) {
+      setEditServiceError("Please select a clinic first.");
+      return;
+    }
+
+    // Do not include category in the edit request.
     const payload = {
       title: editServiceForm.title.trim(),
-      category: editServiceForm.category.trim(),
       description: editServiceForm.description.trim(),
     };
 
     setIsSavingServiceEdit(true);
 
     try {
-      const response = await fetch(serviceDetailUrl(getServiceId(editingService)), {
-        method: "PATCH",
-        credentials: "include",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          "X-CSRFToken": getCookie("csrftoken") || "",
-        },
-        body: JSON.stringify(payload),
-      });
+      const response = await fetch(
+        serviceDetailUrl(getServiceId(editingService), serviceClinic.clinic_id),
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCookie("csrftoken") || "",
+          },
+          body: JSON.stringify(payload),
+        }
+      );
 
       const result = await response.json().catch(() => ({}));
 
       if (!response.ok || result.success === false) {
         throw new Error(
-          getErrorMessage(result, "Unable to update the service. Please try again.")
+          getErrorMessage(
+            result,
+            "Unable to submit the service edit request. Please try again."
+          )
         );
       }
 
-      const merged = { ...payload, ...(result.service || {}) };
-      const editedId = getServiceId(editingService);
-
-      setClinicServices((previous) =>
-        previous.map((item) =>
-          getServiceId(item) === editedId ? { ...item, ...merged } : item
-        )
-      );
+      // IMPORTANT:
+      // Do not update clinicServices here.
+      // The existing service remains unchanged until Admin approval.
 
       setServiceError("");
-      setServiceSuccess(result.message || "Service updated successfully.");
+      setServiceSuccess(
+        result.message ||
+          "Service edit request submitted. It will be applied after administrator approval."
+      );
+
       setEditingService(null);
     } catch (error) {
-      setEditServiceError(error.message || "Unable to update the service.");
+      setEditServiceError(
+        error.message || "Unable to submit the service edit request."
+      );
     } finally {
       setIsSavingServiceEdit(false);
     }
@@ -1296,235 +1364,230 @@ function ClinicServices() {
       <main className="mx-auto w-full max-w-[1600px] px-4 py-8 sm:px-6 lg:px-8">
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
           <div className="min-w-0">
-        {successMessage && !showAddClinicModal && (
-          <div
-            role="status"
-            className="mb-6 rounded-xl border border-green-200 bg-green-50 px-4 py-4 text-sm leading-relaxed text-green-800"
-          >
-            <p className="font-semibold">Clinic submitted successfully!</p>
-            <p className="mt-1">{successMessage}</p>
-          </div>
-        )}
-
-        {/* Clinics panel */}
-        <section className="overflow-hidden rounded-2xl border border-[#E0E0E0] bg-white shadow-sm">
-          {/* Title + toolbar (Search, Add Clinic) */}
-          <div className="flex flex-col gap-4 p-5 sm:p-7 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <h2 className="text-xl font-bold tracking-tight text-[#1A1A1A]">Clinics</h2>
-              <p className="mt-1 text-sm text-gray-500">
-                View and search clinic registrations in the database.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="relative block w-full min-w-0 sm:w-72">
-                <span className="sr-only">Search clinics</span>
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="17"
-                  height="17"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400"
-                >
-                  <circle cx="11" cy="11" r="8" />
-                  <path d="m21 21-4.35-4.35" />
-                </svg>
-                <input
-                  type="search"
-                  value={searchTerm}
-                  onChange={(event) => setSearchTerm(event.target.value)}
-                  placeholder="Search clinics..."
-                  className="w-full rounded-full border border-[#E0E0E0] bg-[#FFF5F3] py-2.5 pl-10 pr-4 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#B22222] focus:bg-white focus:ring-2 focus:ring-[#FF3D3D]/20"
-                />
-              </label>
-
-              <button
-                type="button"
-                onClick={openAddClinicModal}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-110 focus:outline-none focus:ring-4 focus:ring-[#FF3D3D]/30"
+            {successMessage && !showAddClinicModal && (
+              <div
+                role="status"
+                className="mb-6 rounded-xl border border-green-200 bg-green-50 px-4 py-4 text-sm leading-relaxed text-green-800"
               >
-                <span className="text-lg leading-none">+</span>
-                Add Clinic
-              </button>
-            </div>
-          </div>
+                <p className="font-semibold">Clinic submitted successfully!</p>
+                <p className="mt-1">{successMessage}</p>
+              </div>
+            )}
 
-          {/* Summary bar */}
-          <div className="border-y border-[#E0E0E0] bg-[#FFF5F3] px-5 py-5 sm:px-7">
-            <div className="mx-auto flex max-w-3xl items-center justify-center gap-6 rounded-xl border border-[#E0E0E0] bg-white px-4 py-4 sm:gap-12">
-              <div className="text-center">
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#1A1A1A]/60">
-                  Total HIV Clinics
-                </p>
-                <p className="mt-1 text-2xl font-bold text-[#B22222]">
-                  {isLoadingClinics ? "—" : clinics.length}
-                </p>
+            {/* Clinics panel */}
+            <section className="overflow-hidden rounded-2xl border border-[#E0E0E0] bg-white shadow-sm">
+              {/*
+                ONE ROW toolbar:
+                [ Total HIV Clinics | Records Displaying ]      [ Search ] [ + Add Clinic ]
+                (the "Clinics" title and its description were removed)
+              */}
+              <div className="flex flex-col gap-4 border-b border-[#E0E0E0] bg-[#FFF5F3] p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+                {/* Counters */}
+                <div className="flex w-full items-center justify-center gap-5 rounded-xl border border-[#E0E0E0] bg-white px-4 py-2.5 sm:gap-8 lg:w-auto lg:justify-start lg:px-6">
+                  <div className="text-center">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#1A1A1A]/60">
+                      Total HIV Clinics
+                    </p>
+                    <p className="mt-0.5 text-xl font-bold leading-none text-[#B22222]">
+                      {isLoadingClinics ? "—" : clinics.length}
+                    </p>
+                  </div>
+
+                  <div className="h-10 w-px bg-[#E0E0E0]" aria-hidden="true" />
+
+                  <div className="text-center">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#1A1A1A]/60">
+                      Records Displaying
+                    </p>
+                    <p className="mt-0.5 text-xl font-bold leading-none text-[#B22222]">
+                      {isLoadingClinics ? "…" : `${filteredClinics.length} of ${clinics.length}`}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Search + Add Clinic */}
+                <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center lg:w-auto">
+                  <label className="relative block w-full min-w-0 sm:flex-1 lg:w-72 lg:flex-none">
+                    <span className="sr-only">Search clinics</span>
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="17"
+                      height="17"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400"
+                    >
+                      <circle cx="11" cy="11" r="8" />
+                      <path d="m21 21-4.35-4.35" />
+                    </svg>
+                    <input
+                      type="search"
+                      value={searchTerm}
+                      onChange={(event) => setSearchTerm(event.target.value)}
+                      placeholder="Search clinics..."
+                      className="h-11 w-full rounded-full border border-[#E0E0E0] bg-white py-2.5 pl-10 pr-4 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#B22222] focus:ring-2 focus:ring-[#FF3D3D]/20"
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={openAddClinicModal}
+                    className="inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-5 text-sm font-semibold text-white shadow-sm transition hover:brightness-110 focus:outline-none focus:ring-4 focus:ring-[#FF3D3D]/30"
+                  >
+                    <span className="text-lg leading-none">+</span>
+                    Add Clinic
+                  </button>
+                </div>
               </div>
 
-              <div className="h-12 w-px bg-[#E0E0E0]" aria-hidden="true" />
+              {clinicListError && (
+                <div role="alert" className="m-5 rounded-xl border border-red-200 bg-red-50 p-4 sm:m-7">
+                  <p className="font-semibold text-red-800">Unable to load clinics</p>
+                  <p className="mt-1 text-sm leading-relaxed text-red-700">{clinicListError}</p>
+                  <button
+                    type="button"
+                    onClick={fetchClinics}
+                    className="mt-3 rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                  >
+                    Try Again
+                  </button>
+                </div>
+              )}
 
-              <div className="text-center">
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#1A1A1A]/60">
-                  Records Displaying
-                </p>
-                <p className="mt-1 text-2xl font-bold text-[#B22222]">
-                  {isLoadingClinics ? "…" : `${filteredClinics.length} of ${clinics.length}`}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {clinicListError && (
-            <div role="alert" className="m-5 rounded-xl border border-red-200 bg-red-50 p-4 sm:m-7">
-              <p className="font-semibold text-red-800">Unable to load clinics</p>
-              <p className="mt-1 text-sm leading-relaxed text-red-700">{clinicListError}</p>
-              <button
-                type="button"
-                onClick={fetchClinics}
-                className="mt-3 rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800"
-              >
-                Try Again
-              </button>
-            </div>
-          )}
-
-          {/* ================= CLINIC TABLE ================= */}
-          <div className="w-full overflow-x-auto">
-              <table className="w-full min-w-[950px] border-collapse text-left">
-                <thead>
-                  <tr className="bg-[#1A1A1A]">
-                    {["ID", "Clinic", "Type", "Address", "Created Date", "Status", "Actions"].map(
-                      (heading) => (
-                        <th
-                          key={heading}
-                          className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-white"
-                        >
-                          {heading}
-                        </th>
-                      )
-                    )}
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-[#E0E0E0]">
-                  {isLoadingClinics && (
-                    <tr>
-                      <td colSpan={7} className="px-5 py-16 text-center">
-                        <div className="flex flex-col items-center gap-3">
-                          <div className="h-9 w-9 animate-spin rounded-full border-4 border-[#E0E0E0] border-t-[#FF3D3D]" />
-                          <p className="text-sm text-gray-500">Loading clinic records...</p>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-
-                  {!isLoadingClinics &&
-                    !clinicListError &&
-                    filteredClinics.map((clinic) => (
-                      <tr
-                        key={clinic.clinic_id}
-                        className="transition-colors even:bg-[#FFF5F3] hover:bg-[#FFE4E1]/60"
-                      >
-                        <td className="whitespace-nowrap px-5 py-5 text-sm font-semibold text-gray-500">
-                          #{clinic.clinic_id}
-                        </td>
-                        <td className="px-5 py-5">
-                          <p className="min-w-[160px] break-words font-semibold text-[#1A1A1A]">
-                            {clinic.clinic_name || "Unnamed Clinic"}
-                          </p>
-                        </td>
-                        <td className="px-5 py-5">
-                          {getClinicState(clinic) === "active" ? (
-                            <span className="inline-flex whitespace-nowrap rounded-full border border-[#FF3D3D] bg-white px-3 py-1.5 text-xs font-semibold text-[#B22222]">
-                              Registered Clinic
-                            </span>
-                          ) : getClinicState(clinic) === "pending" ? (
-                            <span className="inline-flex whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
-                              Pending Registration
-                            </span>
-                          ) : (
-                            <span className="inline-flex whitespace-nowrap rounded-full border border-[#E0E0E0] bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-500">
-                              Not Registered
-                            </span>
-                          )}
-                        </td>
-                        <td className="max-w-[260px] px-5 py-5 text-sm leading-relaxed text-gray-600">
-                          <p className="break-words">
-                            {clinic.clinic_address || "No address provided"}
-                          </p>
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-5 text-sm text-gray-600">
-                          {formatDate(clinic.clinic_created_at)}
-                        </td>
-                        <td className="px-5 py-5">
-                          <span
-                            className={`inline-flex whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold capitalize ${getStatusStyle(
-                              clinic.clinic_status
-                            )}`}
+              {/* ================= CLINIC TABLE ================= */}
+              <div className="w-full overflow-x-auto">
+                <table className="w-full min-w-[950px] border-collapse text-left">
+                  <thead>
+                    <tr className="bg-[#1A1A1A]">
+                      {["ID", "Clinic", "Type", "Address", "Created Date", "Status", "Actions"].map(
+                        (heading) => (
+                          <th
+                            key={heading}
+                            className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-white"
                           >
-                            {clinic.clinic_status || "pending"}
-                          </span>
-                        </td>
-                        <td className="px-5 py-5">
-                          <div className="flex flex-nowrap items-center gap-2 whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedClinic(clinic)}
-                              className="min-w-[96px] rounded-full border-2 border-[#1A1A1A] bg-white px-4 py-1.5 text-sm font-semibold text-[#1A1A1A] transition hover:bg-[#1A1A1A] hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3D3D]/30"
-                              aria-label={`View details for ${clinic.clinic_name}`}
-                            >
-                              View
-                            </button>
+                            {heading}
+                          </th>
+                        )
+                      )}
+                    </tr>
+                  </thead>
 
-                            {isActive(clinic) ? (
-                              <button
-                                type="button"
-                                onClick={() => openServiceModal(clinic)}
-                                className="min-w-[132px] rounded-full border-2 border-transparent bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3D3D]/30"
-                                aria-label={`View services for ${clinic.clinic_name}`}
-                              >
-                                View Services
-                              </button>
-                            ) : getClinicState(clinic) === "pending" ? (
-                              <span
-                                className="min-w-[132px] cursor-not-allowed rounded-full border-2 border-transparent bg-[#E0E0E0] px-4 py-1.5 text-center text-sm font-medium text-[#1A1A1A]/60"
-                                title="The clinic must be approved before services can be managed."
-                              >
-                                Awaiting Approval
-                              </span>
-                            ) : null}
+                  <tbody className="divide-y divide-[#E0E0E0]">
+                    {isLoadingClinics && (
+                      <tr>
+                        <td colSpan={7} className="px-5 py-16 text-center">
+                          <div className="flex flex-col items-center gap-3">
+                            <div className="h-9 w-9 animate-spin rounded-full border-4 border-[#E0E0E0] border-t-[#FF3D3D]" />
+                            <p className="text-sm text-gray-500">Loading clinic records...</p>
                           </div>
                         </td>
                       </tr>
-                    ))}
+                    )}
 
-                  {!isLoadingClinics && !clinicListError && filteredClinics.length === 0 && (
-                    <tr>
-                      <td colSpan={7}>
-                        <EmptyClinics searchTerm={searchTerm} onClear={() => setSearchTerm("")} />
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    {!isLoadingClinics &&
+                      !clinicListError &&
+                      filteredClinics.map((clinic) => (
+                        <tr
+                          key={clinic.clinic_id}
+                          className="transition-colors even:bg-[#FFF5F3] hover:bg-[#FFE4E1]/60"
+                        >
+                          <td className="whitespace-nowrap px-5 py-5 text-sm font-semibold text-gray-500">
+                            #{clinic.clinic_id}
+                          </td>
+                          <td className="px-5 py-5">
+                            <p className="min-w-[160px] break-words font-semibold text-[#1A1A1A]">
+                              {clinic.clinic_name || "Unnamed Clinic"}
+                            </p>
+                          </td>
+                          <td className="px-5 py-5">
+                            {getClinicState(clinic) === "active" ? (
+                              <span className="inline-flex whitespace-nowrap rounded-full border border-[#FF3D3D] bg-white px-3 py-1.5 text-xs font-semibold text-[#B22222]">
+                                Registered Clinic
+                              </span>
+                            ) : getClinicState(clinic) === "pending" ? (
+                              <span className="inline-flex whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
+                                Pending Registration
+                              </span>
+                            ) : (
+                              <span className="inline-flex whitespace-nowrap rounded-full border border-[#E0E0E0] bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-500">
+                                Not Registered
+                              </span>
+                            )}
+                          </td>
+                          <td className="max-w-[260px] px-5 py-5 text-sm leading-relaxed text-gray-600">
+                            <p className="break-words">
+                              {clinic.clinic_address || "No address provided"}
+                            </p>
+                          </td>
+                          <td className="whitespace-nowrap px-5 py-5 text-sm text-gray-600">
+                            {formatDate(clinic.clinic_created_at)}
+                          </td>
+                          <td className="px-5 py-5">
+                            <span
+                              className={`inline-flex whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold capitalize ${getStatusStyle(
+                                clinic.clinic_status
+                              )}`}
+                            >
+                              {clinic.clinic_status || "pending"}
+                            </span>
+                          </td>
+                          <td className="px-5 py-5">
+                            <div className="flex flex-nowrap items-center gap-2 whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedClinic(clinic)}
+                                className="min-w-[96px] rounded-full border-2 border-[#1A1A1A] bg-white px-4 py-1.5 text-sm font-semibold text-[#1A1A1A] transition hover:bg-[#1A1A1A] hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3D3D]/30"
+                                aria-label={`View details for ${clinic.clinic_name}`}
+                              >
+                                View
+                              </button>
 
-          <div className="flex flex-col gap-2 border-t border-[#E0E0E0] bg-[#FFF5F3] px-5 py-4 text-xs text-gray-500 sm:flex-row sm:items-center sm:justify-between sm:px-7">
-            <p>
-              Showing {isLoadingClinics ? "—" : filteredClinics.length}{" "}
-              {filteredClinics.length === 1 ? "clinic" : "clinics"}
-            </p>
-            <p>HIVe Clinic Records</p>
-          </div>
-        </section>
+                              {isActive(clinic) ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openServiceModal(clinic)}
+                                  className="min-w-[132px] rounded-full border-2 border-transparent bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3D3D]/30"
+                                  aria-label={`View services for ${clinic.clinic_name}`}
+                                >
+                                  View Services
+                                </button>
+                              ) : getClinicState(clinic) === "pending" ? (
+                                <span
+                                  className="min-w-[132px] cursor-not-allowed rounded-full border-2 border-transparent bg-[#E0E0E0] px-4 py-1.5 text-center text-sm font-medium text-[#1A1A1A]/60"
+                                  title="The clinic must be approved before services can be managed."
+                                >
+                                  Awaiting Approval
+                                </span>
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
 
+                    {!isLoadingClinics && !clinicListError && filteredClinics.length === 0 && (
+                      <tr>
+                        <td colSpan={7}>
+                          <EmptyClinics searchTerm={searchTerm} onClear={() => setSearchTerm("")} />
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex flex-col gap-2 border-t border-[#E0E0E0] bg-[#FFF5F3] px-5 py-4 text-xs text-gray-500 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+                <p>
+                  Showing {isLoadingClinics ? "—" : filteredClinics.length}{" "}
+                  {filteredClinics.length === 1 ? "clinic" : "clinics"}
+                </p>
+                <p>HIVe Clinic Records</p>
+              </div>
+            </section>
           </div>
 
           {/* How it works: a side guide, not part of the table */}
@@ -2220,19 +2283,18 @@ function ClinicServices() {
                 </div>
 
                 <div>
-                  <label htmlFor="edit_service_category" className="mb-2 block text-sm font-semibold text-gray-700">
-                    Service Category <span className="text-red-600">*</span>
+                  <label
+                    htmlFor="edit_service_category"
+                    className="mb-2 block text-sm font-semibold text-gray-700"
+                  >
+                    Service Category
                   </label>
+
                   <select
                     id="edit_service_category"
                     value={editServiceForm.category}
-                    onChange={(event) => {
-                      setEditServiceForm((previous) => ({ ...previous, category: event.target.value }));
-                      setEditServiceError("");
-                    }}
-                    required
-                    disabled={isSavingServiceEdit}
-                    className={inputClass}
+                    disabled
+                    className={`${inputClass} cursor-not-allowed bg-gray-100 text-gray-500`}
                   >
                     {serviceCategories.map((category) => (
                       <option key={category.value} value={category.value}>
@@ -2240,6 +2302,10 @@ function ClinicServices() {
                       </option>
                     ))}
                   </select>
+
+                  <p className="mt-1 text-xs text-gray-500">
+                    Service category cannot be changed after submission.
+                  </p>
                 </div>
 
                 <div>
@@ -2999,90 +3065,145 @@ function ClinicServices() {
                 </div>
 
                 <div className="border-t border-[#E0E0E0] pt-5 md:col-span-2">
-                  <div className="mb-3">
+                  <div className="mb-4">
                     <h3 className="text-lg font-bold text-[#1A1A1A]">
-                      Clinic Verification Document <span className="text-red-600">*</span>
+                      Clinic Verification Documents{" "}
+                      <span className="text-red-600">*</span>
                     </h3>
+
                     <p className="mt-1 text-sm leading-relaxed text-gray-500">
-                      Upload a clear photo, scanned image, or PDF of an official document that
-                      supports your clinic registration.
+                      Upload at least 2 official documents that support your clinic
+                      registration. You may upload up to 3 documents.
+                    </p>
+
+                    <p className="mt-2 text-xs font-semibold text-[#B22222]">
+                      Required: Documents 1 and 2 · Optional: Document 3
+                    </p>
+
+                    <p className="mt-1 text-xs text-gray-500">
+                      {proofFiles.filter(Boolean).length} of 3 documents selected
                     </p>
                   </div>
 
-                  <label
-                    htmlFor="proof_document"
-                    className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#FF3D3D]/50 bg-[#FFF5F3] px-5 py-7 text-center transition ${
-                      isSubmitting
-                        ? "cursor-not-allowed opacity-60"
-                        : "cursor-pointer hover:border-[#B22222] hover:bg-[#FFE4E1]"
-                    }`}
-                  >
-                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-[#B22222] shadow-sm">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M12 16V4" />
-                        <path d="m7 9 5-5 5 5" />
-                        <path d="M20 16.5v2A1.5 1.5 0 0 1 18.5 20h-13A1.5 1.5 0 0 1 4 18.5v-2" />
-                      </svg>
-                    </div>
+                  <div className="grid grid-cols-1 gap-4">
+                    {[0, 1, 2].map((index) => {
+                      const file = proofFiles[index] || null;
+                      const documentNumber = index + 1;
+                      const isRequired = index < 2;
 
-                    <span className="mt-4 text-base font-semibold text-gray-800">
-                      {proofFile ? "Choose a different file" : "Upload proof document"}
-                    </span>
-                    <span className="mt-2 text-sm text-gray-500">Click to browse files on your device</span>
-                    <span className="mt-2 text-xs text-gray-400">JPG, PNG, WEBP, or PDF · Maximum 10 MB</span>
-
-                    <input
-                      id="proof_document"
-                      name="proof_document"
-                      type="file"
-                      accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
-                      onChange={handleProofChange}
-                      required={!proofFile}
-                      disabled={isSubmitting}
-                      className="sr-only"
-                    />
-                  </label>
-
-                  {proofFile && (
-                    <div className="mt-4 overflow-hidden rounded-xl border border-[#E0E0E0] bg-white">
-                      {proofPreviewUrl && (
-                        <div className="flex max-h-60 justify-center overflow-hidden bg-gray-50 p-3">
-                          <img
-                            src={proofPreviewUrl}
-                            alt="Preview of the uploaded clinic proof"
-                            className="max-h-52 max-w-full rounded-lg object-contain"
-                          />
-                        </div>
-                      )}
-
-                      <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#FFE4E1] text-sm font-bold text-[#B22222]">
-                            {proofFile.type === "application/pdf" ? "PDF" : "IMG"}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="break-all text-sm font-semibold text-gray-800">{proofFile.name}</p>
-                            <p className="mt-1 text-xs text-gray-500">
-                              {(proofFile.size / (1024 * 1024)).toFixed(2)} MB
-                            </p>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={removeProof}
-                          disabled={isSubmitting}
-                          className="shrink-0 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                      return (
+                        <div
+                          key={documentNumber}
+                          className="rounded-2xl border border-[#E0E0E0] bg-white p-4"
                         >
-                          Remove file
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                          <div className="mb-3 flex items-center justify-between gap-3">
+                            <div>
+                              <p className="text-sm font-bold text-gray-800">
+                                Document {documentNumber}
+                                {isRequired && (
+                                  <span className="ml-1 text-red-600">*</span>
+                                )}
+                              </p>
+
+                              <p className="mt-1 text-xs text-gray-500">
+                                {isRequired ? "Required document" : "Optional document"}
+                              </p>
+                            </div>
+
+                            {file && (
+                              <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-700">
+                                Selected
+                              </span>
+                            )}
+                          </div>
+
+                          {!file ? (
+                            <label
+                              htmlFor={`proof_document_${documentNumber}`}
+                              className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#FF3D3D]/50 bg-[#FFF5F3] px-4 py-6 text-center transition ${
+                                isSubmitting
+                                  ? "cursor-not-allowed opacity-60"
+                                  : "hover:border-[#B22222] hover:bg-[#FFE4E1]"
+                              }`}
+                            >
+                              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-[#B22222] shadow-sm">
+                                <svg
+                                  xmlns="http://www.w3.org/2000/svg"
+                                  width="25"
+                                  height="25"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1.8"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  aria-hidden="true"
+                                >
+                                  <path d="M12 16V4" />
+                                  <path d="m7 9 5-5 5 5" />
+                                  <path d="M20 16.5v2A1.5 1.5 0 0 1 18.5 20h-13A1.5 1.5 0 0 1 4 18.5v-2" />
+                                </svg>
+                              </div>
+
+                              <span className="mt-3 text-sm font-semibold text-gray-800">
+                                Upload Document {documentNumber}
+                              </span>
+
+                              <span className="mt-1 text-xs text-gray-500">
+                                Click to browse files
+                              </span>
+
+                              <span className="mt-2 text-xs text-gray-400">
+                                JPG, PNG, WEBP, or PDF · Maximum 10 MB
+                              </span>
+
+                              <input
+                                id={`proof_document_${documentNumber}`}
+                                name="proof_documents"
+                                type="file"
+                                accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+                                onChange={(event) => handleProofChange(event, index)}
+                                disabled={isSubmitting}
+                                className="sr-only"
+                              />
+                            </label>
+                          ) : (
+                            <div className="flex flex-col gap-3 rounded-xl border border-green-200 bg-green-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+                              <div className="flex min-w-0 items-center gap-3">
+                                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white text-sm font-bold text-[#B22222]">
+                                  {file.type === "application/pdf" ? "PDF" : "IMG"}
+                                </div>
+
+                                <div className="min-w-0">
+                                  <p className="break-all text-sm font-semibold text-gray-800">
+                                    {file.name}
+                                  </p>
+
+                                  <p className="mt-1 text-xs text-gray-500">
+                                    {(file.size / (1024 * 1024)).toFixed(2)} MB
+                                  </p>
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => removeProof(index)}
+                                disabled={isSubmitting}
+                                className="shrink-0 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                              >
+                                Remove file
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
 
                   <p className="mt-3 text-xs leading-relaxed text-gray-500">
-                    Your document will be used for clinic verification. Please do not upload
-                    unrelated personal documents.
+                    Your documents will be reviewed by the administrator for clinic
+                    verification. Please upload official documents relevant to your
+                    clinic registration.
                   </p>
                 </div>
 

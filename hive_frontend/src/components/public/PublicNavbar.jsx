@@ -27,12 +27,30 @@ html,body{max-width:100%;overflow-x:hidden}
 @media (min-width:1024px){
   .nav-logo-block{clip-path:polygon(0 0,100% 0,calc(100% - 28px) 100%,0 100%)}
 }
+
+/* music button: soft ring while the music is playing */
+@keyframes nav-music-ring{
+  0%{box-shadow:0 0 0 0 rgba(226,141,38,.65)}
+  70%,100%{box-shadow:0 0 0 10px rgba(226,141,38,0)}
+}
+.nav-music-on{animation:nav-music-ring 2s ease-out infinite}
+
+/* little sound bars next to the speaker while the music plays */
+@keyframes nav-bar{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+.nav-bar{transform-origin:50% 100%;animation:nav-bar .9s ease-in-out infinite}
+
+@media (prefers-reduced-motion:reduce){
+  .nav-music-on,.nav-bar{animation:none}
+}
 `;
 
 /* Shared font so other components can match the navbar */
 export const NAV_FONT = {
   fontFamily: "'Fredoka', system-ui, sans-serif",
 };
+
+/* Official itch.io page of the game (used by the Download Now button) */
+const ITCH_URL = "https://hivedevdynamos.itch.io/hive-chain-of-choices";
 
 const POP =
   "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-110 active:scale-95";
@@ -45,6 +63,40 @@ const navItems = [
   ["Clinic Directory", "/clinics"],
 ];
 
+/* speaker icons for the landing page music button */
+const MusicOnIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="h-5 w-5 sm:h-6 sm:w-6"
+    aria-hidden="true"
+  >
+    <path d="M11 5 6 9H2v6h4l5 4V5z" />
+    <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+    <path d="M18.5 5.5a9 9 0 0 1 0 13" />
+  </svg>
+);
+
+const MusicOffIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="h-5 w-5 sm:h-6 sm:w-6"
+    aria-hidden="true"
+  >
+    <path d="M11 5 6 9H2v6h4l5 4V5z" />
+    <path d="m22 9-6 6M16 9l6 6" />
+  </svg>
+);
+
 function PublicNavbar() {
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [loginModalError, setLoginModalError] = useState("");
@@ -53,7 +105,14 @@ function PublicNavbar() {
     useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
+  // Landing page music: the video lives in PublicHome (it starts the music by
+  // default), the button lives here. They talk to each other with window events.
+  const [isMusicOn, setIsMusicOn] = useState(false);
+
   const location = useLocation();
+
+  // The music button only exists on the landing page (Home).
+  const isHome = location.pathname === "/";
 
   /* Close the mobile menu when the route changes */
   useEffect(() => {
@@ -78,6 +137,26 @@ function PublicNavbar() {
       window.removeEventListener("resize", onResize);
     };
   }, []);
+
+  /* Keep the music icon in sync with the landing page video */
+  useEffect(() => {
+    const onMusicState = (event) => {
+      setIsMusicOn(Boolean(event.detail?.on));
+    };
+
+    window.addEventListener("hive:hero-music-state", onMusicState);
+
+    // ask the landing page (if it is already open) how the music is right now
+    window.dispatchEvent(new Event("hive:hero-music-request"));
+
+    return () => {
+      window.removeEventListener("hive:hero-music-state", onMusicState);
+    };
+  }, [isHome]);
+
+  const toggleMusic = () => {
+    window.dispatchEvent(new Event("hive:hero-music-toggle"));
+  };
 
   /* Handle OAuth errors and automatic login modal opening */
   useEffect(() => {
@@ -187,8 +266,45 @@ function PublicNavbar() {
 
           {/* Action buttons: always has a gap from the logo, never overflows */}
           <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1.5 pr-2.5 min-[400px]:gap-2 min-[400px]:pr-3 sm:gap-3 sm:pr-6 lg:ml-0 lg:pr-5 xl:pr-8">
+            {/* Landing page music on / off (Home only) */}
+            {isHome && (
+              <button
+                type="button"
+                data-hive-music-toggle="true"
+                onClick={toggleMusic}
+                aria-label={
+                  isMusicOn ? "Turn landing page music off" : "Turn landing page music on"
+                }
+                aria-pressed={isMusicOn}
+                title={isMusicOn ? "Music on (click to turn off)" : "Music off (click to turn on)"}
+                className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 shadow-[0_4px_12px_rgba(0,0,0,0.35)] min-[400px]:h-10 min-[400px]:w-10 sm:h-12 sm:w-12 ${POP} hover:scale-105 ${
+                  isMusicOn
+                    ? "nav-music-on border-[#E28D26] bg-gradient-to-b from-[#E28D26] to-[#B2200F] text-white"
+                    : "border-white/40 bg-[#5F2609]/80 text-[#EFD8A5] hover:border-[#E28D26] hover:text-white"
+                }`}
+              >
+                {isMusicOn ? <MusicOnIcon /> : <MusicOffIcon />}
+
+                {/* animated sound bars (only while the music plays) */}
+                {isMusicOn && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -right-1 -top-1 flex h-3.5 items-end gap-[2px] rounded-full bg-[#481706] px-1 py-[3px] sm:h-4"
+                  >
+                    {[0, 1, 2].map((bar) => (
+                      <span
+                        key={bar}
+                        className="nav-bar block h-full w-[2px] rounded-full bg-[#F7CA60]"
+                        style={{ animationDelay: `${bar * 150}ms` }}
+                      />
+                    ))}
+                  </span>
+                )}
+              </button>
+            )}
+
             <a
-              href="https://itch.io/"
+              href={ITCH_URL}
               target="_blank"
               rel="noopener noreferrer"
               className={`f-head inline-flex items-center justify-center whitespace-nowrap rounded-full border-2 border-[#E60002] bg-[#7a0a0a]/50 px-2.5 py-1.5 text-[10px] uppercase tracking-wide text-white shadow-[0_4px_12px_rgba(0,0,0,0.35)] hover:bg-[#E60002] min-[400px]:px-3 min-[400px]:text-xs sm:px-6 sm:py-2.5 sm:text-base xl:px-9 xl:py-3 xl:text-xl ${POP} hover:scale-105`}

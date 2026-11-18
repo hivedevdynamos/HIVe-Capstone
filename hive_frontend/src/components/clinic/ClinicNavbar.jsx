@@ -1,10 +1,12 @@
 import {
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useCallback,
 } from "react";
+import { createPortal } from "react-dom";
 import { NavLink, useNavigate } from "react-router-dom";
 import axios from "axios";
 
@@ -25,6 +27,16 @@ import logo from "../../assets/new_logo.png";
 const FOCUS =
   "focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FF3D3D]/30";
 
+// Endpoint that returns the FULL notification history.
+// If your backend uses a different URL, change it here. When this endpoint
+// is missing or fails, "View all" falls back to the notifications that the
+// bell already loaded, so the panel still works.
+const ALL_NOTIFICATIONS_URL = `${API_BASE}/notif_activity/admin/notifications/`;
+
+// How many notifications show at first in "View all", and how many more
+// each "Show more" adds.
+const ALL_PAGE_SIZE = 20;
+
 function ClinicNavbar() {
   const { user, logout } = useContext(UserContext);
   const navigate = useNavigate();
@@ -40,6 +52,15 @@ function ClinicNavbar() {
   const [notificationError, setNotificationError] = useState("");
   const [markingNotificationId, setMarkingNotificationId] = useState(null);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
+
+  // "View all notifications" panel states
+  const [isAllOpen, setIsAllOpen] = useState(false);
+  const [allNotifications, setAllNotifications] = useState([]);
+  const [isLoadingAll, setIsLoadingAll] = useState(false);
+  const [allError, setAllError] = useState("");
+  const [allTab, setAllTab] = useState("all");
+  const [allSearch, setAllSearch] = useState("");
+  const [allVisible, setAllVisible] = useState(ALL_PAGE_SIZE);
 
   const profileMenuRef = useRef(null);
   const notificationRef = useRef(null);
@@ -118,6 +139,88 @@ function ClinicNavbar() {
   }, [user, fetchNotifications]);
 
   // ==========================================
+  // FETCH ALL NOTIFICATIONS (VIEW ALL PANEL)
+  // ==========================================
+
+  const fetchAllNotifications = useCallback(async () => {
+    setIsLoadingAll(true);
+    setAllError("");
+
+    try {
+      const response = await axios.get(ALL_NOTIFICATIONS_URL, {
+        withCredentials: true,
+      });
+
+      const body = response.data;
+      const list =
+        body?.data?.notifications ??
+        body?.notifications ??
+        body?.data?.results ??
+        body?.results ??
+        (Array.isArray(body?.data) ? body.data : null) ??
+        (Array.isArray(body) ? body : null);
+
+      if (!Array.isArray(list)) {
+        throw new Error("Unexpected notification list format.");
+      }
+
+      setAllNotifications(list);
+    } catch (error) {
+      console.error(
+        "Failed to fetch the full notification list, using the bell list instead:",
+        error
+      );
+
+      // Fall back to what the bell already has.
+      setAllNotifications(notifications);
+    } finally {
+      setIsLoadingAll(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const openAllNotifications = () => {
+    setIsNotificationOpen(false);
+    setIsMenuOpen(false);
+    setAllTab("all");
+    setAllSearch("");
+    setAllVisible(ALL_PAGE_SIZE);
+    setAllError("");
+    setAllNotifications(notifications);
+    setIsAllOpen(true);
+    fetchAllNotifications();
+  };
+
+  const closeAllNotifications = () => {
+    setIsAllOpen(false);
+    setAllError("");
+  };
+
+  // Escape closes the "View all" panel.
+  useEffect(() => {
+    if (!isAllOpen) return undefined;
+
+    const handleEscape = (event) => {
+      if (event.key === "Escape") closeAllNotifications();
+    };
+
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [isAllOpen]);
+
+  // Page does not scroll behind the open panel.
+  useEffect(() => {
+    if (!isAllOpen) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isAllOpen]);
+
+  // ==========================================
   // CLICK OUTSIDE TO CLOSE DROPDOWNS
   // ==========================================
 
@@ -148,6 +251,7 @@ function ClinicNavbar() {
   // ==========================================
   // CLICK NOTIFICATION:
   // MARK AS READ AND NAVIGATE
+  // (used by both the dropdown and the View all panel)
   // ==========================================
 
   const handleNotificationClick = async (notification) => {
@@ -169,9 +273,11 @@ function ClinicNavbar() {
         notification
       );
 
-      setNotificationError(
-        "This notification does not have a valid clinic destination."
-      );
+      const message =
+        "This notification does not have a valid clinic destination.";
+
+      setNotificationError(message);
+      setAllError(message);
 
       return;
     }
@@ -179,7 +285,9 @@ function ClinicNavbar() {
     // Already-read notifications should still navigate.
     if (notification.notif_is_read) {
       setIsNotificationOpen(false);
+      setIsAllOpen(false);
       setNotificationError("");
+      setAllError("");
       navigate(destination);
       return;
     }
@@ -187,6 +295,7 @@ function ClinicNavbar() {
     try {
       setMarkingNotificationId(notification.notif_id);
       setNotificationError("");
+      setAllError("");
 
       await axios.patch(
         `${API_BASE}/notif_activity/admin/notifications/${notification.notif_id}/read/`,
@@ -199,24 +308,27 @@ function ClinicNavbar() {
         }
       );
 
-      // Update the notification locally after successful marking.
-      setNotifications((previousNotifications) =>
-        previousNotifications.map((item) =>
+      const markRead = (list) =>
+        list.map((item) =>
           item.notif_id === notification.notif_id
             ? {
                 ...item,
                 notif_is_read: true,
               }
             : item
-        )
-      );
+        );
+
+      // Update the notification locally after successful marking.
+      setNotifications(markRead);
+      setAllNotifications(markRead);
 
       setUnreadCount((previousCount) =>
         Math.max(0, previousCount - 1)
       );
 
-      // Close the dropdown and navigate to the destination.
+      // Close the dropdown / panel and navigate to the destination.
       setIsNotificationOpen(false);
+      setIsAllOpen(false);
       navigate(destination);
     } catch (error) {
       console.error(
@@ -224,9 +336,11 @@ function ClinicNavbar() {
         error
       );
 
-      setNotificationError(
-        "Unable to mark notification as read. Please try again."
-      );
+      const message =
+        "Unable to mark notification as read. Please try again.";
+
+      setNotificationError(message);
+      setAllError(message);
     } finally {
       setMarkingNotificationId(null);
     }
@@ -244,6 +358,7 @@ function ClinicNavbar() {
     try {
       setIsMarkingAll(true);
       setNotificationError("");
+      setAllError("");
 
       await axios.patch(
         `${API_BASE}/notif_activity/admin/notifications/read-all/`,
@@ -256,6 +371,10 @@ function ClinicNavbar() {
         }
       );
 
+      setAllNotifications((list) =>
+        list.map((item) => ({ ...item, notif_is_read: true }))
+      );
+
       await fetchNotifications();
     } catch (error) {
       console.error(
@@ -263,9 +382,11 @@ function ClinicNavbar() {
         error
       );
 
-      setNotificationError(
-        "Unable to mark all notifications as read. Please try again."
-      );
+      const message =
+        "Unable to mark all notifications as read. Please try again.";
+
+      setNotificationError(message);
+      setAllError(message);
     } finally {
       setIsMarkingAll(false);
     }
@@ -291,6 +412,35 @@ function ClinicNavbar() {
       minute: "2-digit",
     });
   };
+
+  // ==========================================
+  // VIEW ALL: SEARCH, TAB FILTER AND PAGING
+  // ==========================================
+
+  const allUnreadCount = useMemo(
+    () => allNotifications.filter((item) => !item.notif_is_read).length,
+    [allNotifications]
+  );
+
+  const filteredAll = useMemo(() => {
+    const query = allSearch.trim().toLowerCase();
+
+    return allNotifications.filter((item) => {
+      if (allTab === "unread" && item.notif_is_read) return false;
+      if (allTab === "read" && !item.notif_is_read) return false;
+
+      if (!query) return true;
+
+      const haystack = [item.notif_message, item.notif_actor_name]
+        .map((value) => String(value ?? ""))
+        .join(" ")
+        .toLowerCase();
+
+      return haystack.includes(query);
+    });
+  }, [allNotifications, allTab, allSearch]);
+
+  const visibleAll = filteredAll.slice(0, allVisible);
 
   // ==========================================
   // LOGOUT
@@ -339,6 +489,16 @@ function ClinicNavbar() {
     FOCUS;
 
   const displayName = user?.clinic_name || user?.email || "Clinic Name";
+
+  const tabs = [
+    { value: "all", label: "All", count: allNotifications.length },
+    { value: "unread", label: "Unread", count: allUnreadCount },
+    {
+      value: "read",
+      label: "Read",
+      count: allNotifications.length - allUnreadCount,
+    },
+  ];
 
   return (
     <header
@@ -436,7 +596,7 @@ function ClinicNavbar() {
                 Mobile: fixed panel that always fits the screen.
                 sm and up: dropdown anchored under the bell. */}
             {isNotificationOpen && (
-              <div className="fixed inset-x-3 top-[4.75rem] z-50 flex max-h-[min(420px,calc(100vh-6rem))] flex-col overflow-hidden rounded-2xl border border-[#E0E0E0] bg-white shadow-[0_16px_40px_rgba(26,26,26,0.18)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-3 sm:w-[360px]">
+              <div className="fixed inset-x-3 top-[4.75rem] z-50 flex max-h-[min(460px,calc(100vh-6rem))] flex-col overflow-hidden rounded-2xl border border-[#E0E0E0] bg-white shadow-[0_16px_40px_rgba(26,26,26,0.18)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-3 sm:w-[360px]">
                 {/* HEADER: title, unread count, mark all, close */}
                 <div className="flex items-center justify-between gap-3 bg-gradient-to-r from-[#1A1A1A] to-[#B22222] px-4 py-2.5 text-white">
                   <div className="min-w-0">
@@ -585,6 +745,17 @@ function ClinicNavbar() {
                       </div>
                     </button>
                   ))}
+                </div>
+
+                {/* FOOTER: VIEW ALL NOTIFICATIONS */}
+                <div className="border-t border-[#E0E0E0] bg-[#FFF5F3] px-3 py-2">
+                  <button
+                    type="button"
+                    onClick={openAllNotifications}
+                    className={`w-full rounded-full px-4 py-2 text-center text-sm font-semibold text-[#B22222] transition hover:bg-[#FFE4E1] ${FOCUS}`}
+                  >
+                    View all notifications
+                  </button>
                 </div>
               </div>
             )}
@@ -753,6 +924,263 @@ function ClinicNavbar() {
             </button>
           </nav>
         </div>
+      )}
+
+      {/* ================= VIEW ALL NOTIFICATIONS ================= */}
+      {isAllOpen && createPortal(
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#1A1A1A]/60 p-3 backdrop-blur-sm sm:p-6"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeAllNotifications();
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="all-notifications-title"
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+          >
+            {/* HEADER */}
+            <div className="flex items-start justify-between gap-4 bg-gradient-to-r from-[#1A1A1A] to-[#B22222] px-5 py-4 sm:px-6">
+              <div className="min-w-0">
+                <h2
+                  id="all-notifications-title"
+                  className="text-lg font-bold tracking-tight text-white sm:text-xl"
+                >
+                  All notifications
+                </h2>
+                <p className="mt-0.5 text-sm text-white/80">
+                  {allUnreadCount} unread · {allNotifications.length} total
+                </p>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1">
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleMarkAllAsRead}
+                    disabled={isMarkingAll}
+                    className="rounded-full px-3 py-1.5 text-xs font-semibold text-white/90 underline-offset-2 transition hover:bg-white/15 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isMarkingAll ? "Marking..." : "Mark all read"}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={closeAllNotifications}
+                  aria-label="Close all notifications"
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-2xl leading-none text-white transition hover:bg-white/15 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/40"
+                >
+                  &times;
+                </button>
+              </div>
+            </div>
+
+            {/* SEARCH AND TABS */}
+            <div className="border-b border-[#E0E0E0] bg-[#FFF5F3] px-5 py-4 sm:px-6">
+              <div className="relative">
+                <label htmlFor="all-notif-search" className="sr-only">
+                  Search notifications
+                </label>
+                <svg
+                  viewBox="0 0 24 24"
+                  className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#1A1A1A]/50"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </svg>
+                <input
+                  id="all-notif-search"
+                  type="search"
+                  value={allSearch}
+                  onChange={(event) => {
+                    setAllSearch(event.target.value);
+                    setAllVisible(ALL_PAGE_SIZE);
+                  }}
+                  placeholder="Search notifications"
+                  autoComplete="off"
+                  className={`w-full rounded-full border border-[#E0E0E0] bg-white py-2.5 pl-11 pr-10 text-sm text-[#1A1A1A] placeholder:text-[#1A1A1A]/45 transition hover:border-[#FF3D3D] ${FOCUS}`}
+                />
+                {allSearch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAllSearch("");
+                      setAllVisible(ALL_PAGE_SIZE);
+                    }}
+                    aria-label="Clear search"
+                    className={`absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-lg leading-none text-[#1A1A1A]/60 transition hover:bg-[#FFE4E1] hover:text-[#B22222] ${FOCUS}`}
+                  >
+                    &times;
+                  </button>
+                )}
+              </div>
+
+              <div
+                className="mt-3 flex flex-wrap gap-2"
+                role="group"
+                aria-label="Filter notifications"
+              >
+                {tabs.map((tab) => {
+                  const active = allTab === tab.value;
+
+                  return (
+                    <button
+                      key={tab.value}
+                      type="button"
+                      onClick={() => {
+                        setAllTab(tab.value);
+                        setAllVisible(ALL_PAGE_SIZE);
+                      }}
+                      aria-pressed={active}
+                      className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-semibold transition ${FOCUS} ${
+                        active
+                          ? "border-[#B22222] bg-[#B22222] text-white shadow-sm"
+                          : "border-[#E0E0E0] bg-white text-[#1A1A1A] hover:border-[#FF3D3D] hover:bg-[#FFE4E1]"
+                      }`}
+                    >
+                      {tab.label}
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                          active
+                            ? "bg-white/20 text-white"
+                            : "bg-[#FFE4E1] text-[#B22222]"
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* LIST */}
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              {allError && (
+                <div
+                  role="alert"
+                  className="m-4 rounded-xl border border-[#B22222]/30 bg-[#FFE4E1] p-3 text-center text-sm font-semibold text-[#B22222]"
+                >
+                  {allError}
+                </div>
+              )}
+
+              {isLoadingAll && allNotifications.length === 0 && (
+                <div className="p-10 text-center">
+                  <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-[#E0E0E0] border-t-[#B22222]" />
+                  <p className="mt-3 text-sm text-[#1A1A1A]/70">
+                    Loading notifications...
+                  </p>
+                </div>
+              )}
+
+              {!isLoadingAll && filteredAll.length === 0 && (
+                <div className="px-6 py-12 text-center">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#FFE4E1] text-[#B22222]">
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="h-6 w-6"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M18 8a6 6 0 00-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+                      <path d="M10 21h4" />
+                    </svg>
+                  </div>
+                  <p className="mt-3 text-sm font-semibold text-[#1A1A1A]">
+                    {allNotifications.length === 0
+                      ? "No notifications yet"
+                      : "No notifications match"}
+                  </p>
+                  <p className="mt-1 text-xs text-[#1A1A1A]/60">
+                    {allNotifications.length === 0
+                      ? "Your clinic notifications will appear here."
+                      : "Try a different search word or tab."}
+                  </p>
+                </div>
+              )}
+
+              {visibleAll.map((notification) => (
+                <button
+                  key={notification.notif_id}
+                  type="button"
+                  onClick={() => handleNotificationClick(notification)}
+                  disabled={markingNotificationId === notification.notif_id}
+                  title={notification.notif_message}
+                  className={[
+                    "flex w-full items-start gap-3 border-b border-[#E0E0E0] px-5 py-3.5 text-left transition hover:bg-[#FFE4E1]/60 focus:outline-none focus-visible:bg-[#FFE4E1] disabled:opacity-60 sm:px-6",
+                    notification.notif_is_read ? "bg-white" : "bg-[#FFF5F3]",
+                  ].join(" ")}
+                >
+                  <span
+                    className={[
+                      "mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full",
+                      notification.notif_is_read
+                        ? "bg-transparent"
+                        : "bg-[#FF3D3D]",
+                    ].join(" ")}
+                    aria-hidden="true"
+                  />
+
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={[
+                        "break-words text-sm leading-snug text-[#1A1A1A]",
+                        notification.notif_is_read
+                          ? "font-normal"
+                          : "font-semibold",
+                      ].join(" ")}
+                    >
+                      {notification.notif_message}
+                    </p>
+
+                    <p className="mt-1 truncate text-xs text-[#1A1A1A]/55">
+                      {notification.notif_actor_name || "System"}
+                      {formatNotificationDate(notification.notif_created_at)
+                        ? ` · ${formatNotificationDate(
+                            notification.notif_created_at
+                          )}`
+                        : ""}
+                      {markingNotificationId === notification.notif_id
+                        ? " · Updating..."
+                        : ""}
+                    </p>
+                  </div>
+                </button>
+              ))}
+
+              {filteredAll.length > allVisible && (
+                <div className="flex flex-col items-center gap-2 px-5 py-5">
+                  <p className="text-xs text-[#1A1A1A]/60">
+                    Showing {visibleAll.length} of {filteredAll.length}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAllVisible((count) => count + ALL_PAGE_SIZE)
+                    }
+                    className={`rounded-full border-2 border-[#B22222] bg-white px-6 py-2 text-sm font-semibold text-[#B22222] transition hover:bg-[#B22222] hover:text-white ${FOCUS}`}
+                  >
+                    Show more
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+        </div>,
+        document.body
       )}
     </header>
   );

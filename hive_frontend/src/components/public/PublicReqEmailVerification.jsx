@@ -4,6 +4,41 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 
+/*
+  HIVe PALETTE
+  #481706 dark maroon brown   #5F2609 deep reddish brown
+  #B2200F crimson red         #CA571F burnt orange
+  #E28D26 amber orange        #EFAD32 golden yellow
+  #F7CA60 soft pastel yellow  #EFD8A5 light cream
+
+  GAME FONTS: Lilita One -> headings (f-head), Fredoka -> body (f-body)
+*/
+
+const FONT_IMPORT =
+  "@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&display=swap');";
+
+const PAGE_CSS = `
+.f-head{font-family:'Lilita One','Fredoka',cursive;letter-spacing:.02em}
+.f-body{font-family:'Fredoka',system-ui,sans-serif}
+@keyframes hive-pop{from{opacity:0;transform:scale(.92) translateY(16px)}to{opacity:1;transform:none}}
+.hive-pop{animation:hive-pop .35s both cubic-bezier(.34,1.56,.64,1)}
+@keyframes hive-fade{from{opacity:0}to{opacity:1}}
+.hive-fade{animation:hive-fade .25s both ease}
+@media (prefers-reduced-motion:reduce){.hive-pop,.hive-fade{animation:none}}
+`;
+
+const POP =
+  "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] [@media(hover:hover)]:hover:scale-105 active:scale-95";
+
+const FIELD_WRAP =
+  "flex h-12 items-center gap-3 rounded-2xl border-2 border-[#E28D26]/40 bg-white px-4 text-[#481706] transition focus-within:border-[#B2200F] focus-within:ring-4 focus-within:ring-[#E28D26]/20";
+
+const INPUT =
+  "w-full min-w-0 bg-transparent text-base font-medium text-[#481706] outline-none placeholder:text-[#5F2609]/45";
+
+const BTN =
+  "f-head w-full rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-6 py-3 text-lg uppercase tracking-wide text-white shadow-[0_5px_0_rgba(72,23,6,0.4)] disabled:cursor-not-allowed disabled:opacity-60";
+
 function PublicReqEmailVerification() {
   useEffect(() => {
     document.title = "Request Email Verification | HIVe";
@@ -72,6 +107,7 @@ function PublicReqEmailVerification() {
     },
     onSettled: () => {
       setIsResending(false);
+      setLoading(false);
     },
   });
 
@@ -85,73 +121,80 @@ function PublicReqEmailVerification() {
     resendMutation.mutate();
   };
 
+  const busy = loading || isResending;
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-6 backdrop-blur-sm"
-      onClick={() => {}}
-    >
+    <div className="f-body hive-fade fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#2D1005]/80 px-4 py-6 backdrop-blur-sm">
+      <style>{FONT_IMPORT}</style>
+      <style>{PAGE_CSS}</style>
+
       <div
-        className="relative w-full max-w-[420px] overflow-hidden rounded-[30px] border border-[#ff7f86] bg-[#fffafa] px-6 py-6 shadow-[0_24px_60px_rgba(229,36,36,0.16)]"
-        style={{ fontFamily: "Poppins, sans-serif" }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="verify-title"
+        className="hive-pop relative my-auto w-full max-w-[440px] overflow-hidden rounded-[28px] border-4 border-white bg-[#FFF9EE] shadow-[0_14px_0_rgba(72,23,6,0.4)]"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="pointer-events-none absolute left-4 right-4 md:left-6 md:right-6 top-4 h-1 bg-[#ff6f7d]" />
-        <div className="pointer-events-none absolute left-4 right-4 md:left-6 md:right-6 bottom-4 h-1 bg-[#ff6f7d]" />
+        {/* HEADER */}
+        <div className="bg-gradient-to-r from-[#481706] via-[#5F2609] to-[#B2200F] px-6 pb-5 pt-5 text-white">
+          <span className="f-head inline-flex rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-4 py-1 text-xs uppercase tracking-wide text-[#481706] sm:text-sm">
+            Email verification
+          </span>
 
-        <div className="px-1 pt-8 text-center">
-          <h2 className="text-[2rem] font-semibold leading-none text-[#AE2A3B] md:text-[2.35rem]">
+          <h2
+            id="verify-title"
+            className="f-head mt-3 text-3xl leading-tight text-[#FFF3E2] sm:text-4xl"
+          >
             Request Verification
           </h2>
-          <p className="mt-1 text-[0.9rem] font-semibold text-[#444040]">
-            Let's verify your email address
+
+          <p className="mt-1 text-sm font-medium text-[#EFD8A5]">
+            Let's verify your email address.
           </p>
         </div>
 
-        <form className="mt-6 px-1">
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="block text-[0.8rem] font-semibold text-[#AE2A3B]">
-                Email
-              </label>
-              <div className="flex h-11 items-center gap-3 rounded-[22px] border border-[#C44646] bg-[#FFEDF2] px-4 text-[#6F5D5F] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]">
-                <input
-                  type="email"
-                  placeholder="hive@example.com"
-                  className="w-full bg-transparent text-[0.85rem] font-semibold text-[#6F5D5F] outline-none placeholder:text-[#6F5D5F] placeholder:opacity-100"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setError("");
-                  }}
-                />
-              </div>
+        {/* BODY */}
+        <form onSubmit={handleSubmit} noValidate className="p-6">
+          <label className="block">
+            <span className="f-head mb-1 block text-lg text-[#481706]">
+              Email
+            </span>
+            <div className={FIELD_WRAP}>
+              <input
+                type="email"
+                placeholder="hive@example.com"
+                autoComplete="email"
+                className={INPUT}
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setError("");
+                }}
+              />
             </div>
-          </div>
+          </label>
 
           {/* Error Message */}
           {error && (
-            <div className="mt-4 text-red-600 text-sm text-center p-3 rounded-lg">
+            <p
+              role="alert"
+              className="mt-4 rounded-2xl border-2 border-[#B2200F]/40 bg-white px-4 py-3 text-center text-sm font-semibold text-[#B2200F]"
+            >
               {error}
-            </div>
+            </p>
           )}
 
           {/* Success Message */}
           {successMessage && (
             <div
-              className="mt-4 text-green-700 text-sm text-center p-3 rounded-lg"
+              className="mt-4 rounded-2xl bg-[#d9f5e3] px-4 py-3 text-center text-sm font-semibold text-[#1b7f46]"
               role="status"
               aria-live="polite"
             >
-              {successMessage}
-            </div>
-          )}
-
-          {/* Resend Verification Info */}
-          {successMessage && (
-            <div className="mt-4 text-center text-sm font-semibold text-[#6F5D5F]">
-              <p>Verification email has been sent!</p>
+              <p>{successMessage}</p>
+              <p className="mt-1">Verification email has been sent!</p>
               {resendCooldown > 0 && (
-                <p className="mt-2 text-[#AE2A3B]">
+                <p className="mt-1 text-[#B2200F]">
                   Wait {resendCooldown}s before resending
                 </p>
               )}
@@ -160,18 +203,17 @@ function PublicReqEmailVerification() {
 
           <button
             type="submit"
-            disabled={loading || isResending}
-            onClick={handleSubmit}
-            className="mt-6 w-full rounded-full bg-[#FF667A] py-2.5 text-[0.9rem] font-semibold uppercase tracking-wide text-white shadow-[0_10px_0_rgba(0,0,0,0.15),0_12px_28px_rgba(255,91,112,0.35)] transition-transform hover:-translate-y-0.5 disabled:opacity-70 disabled:cursor-not-allowed"
+            disabled={busy || resendCooldown > 0}
+            className={`${BTN} mt-5 ${POP}`}
           >
-            {loading || isResending ? "Sending..." : "Request Verification"}
+            {busy ? "Sending..." : "Request Verification"}
           </button>
 
-          <p className="pb-1 pt-4 text-center text-sm font-semibold text-[#6F5D5F]">
+          <p className="pb-1 pt-4 text-center text-sm font-semibold text-[#5F2609]">
             Already verified?{" "}
             <a
               href="/"
-              className="font-semibold text-[#6F5D5F] hover:text-[#AE2A3B] hover:underline"
+              className="font-bold text-[#B2200F] hover:underline"
             >
               Go back
             </a>

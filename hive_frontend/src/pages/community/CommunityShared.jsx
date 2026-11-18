@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 
 import learnBg from "../../assets/learn-bg.png";
 import learnVirus from "../../assets/learn-virus.png";
-import logoBg from "../../assets/new_logo.png";
+import PublicFooter from "../../components/public/PublicFooter";
 
 /*
   HIVe PALETTE
@@ -26,7 +25,8 @@ export const COMMUNITY_ROUTES = {
   account: "/community/account",
 };
 
-/* Footer "Platform" links: same order as the community navbar. */
+/* Kept only so other files that import it do not break.
+   The footer no longer uses it: PublicFooter has its own Platform list. */
 export const communityPlatformLinks = [
   { to: COMMUNITY_ROUTES.feed, label: "Community" },
   { to: COMMUNITY_ROUTES.home, label: "Home" },
@@ -258,142 +258,42 @@ export function HeroBanner({ pill, title, subtitle, pills = [], overlap = false 
   );
 }
 
-export function HiveFooter({ platformLinks = communityPlatformLinks }) {
-  return (
-    <footer className="f-body relative w-full bg-gradient-to-r from-[#2a0d04] via-[#3a1205] to-[#481706] text-white">
-      <div className="h-1.5 w-full bg-gradient-to-r from-[#EFAD32] via-[#E28D26] to-[#E60002]" />
-
-      <div className="mx-auto w-full max-w-[1600px] px-6 py-12 sm:px-8 lg:px-12">
-        <div className="grid grid-cols-1 gap-12 lg:grid-cols-4">
-          <div className="space-y-6">
-            <div
-              className="flex h-16 w-[190px] items-center bg-gradient-to-r from-[#EFAD32] to-[#E28D26] pl-4"
-              style={{ clipPath: "polygon(0 0, 100% 0, 84% 100%, 0 100%)" }}
-            >
-              <img src={logoBg} alt="HIVe" className="h-14 w-auto object-contain" />
-            </div>
-
-            <p className="max-w-[340px] text-base leading-relaxed text-white/80">
-              An HIV awareness and behavioral analytics platform powered by a mobile game and AI
-              promoting education without stigma.
-            </p>
-
-            <div>
-              <label
-                htmlFor="footer-feedback"
-                className="f-head mb-2 block text-lg tracking-wide text-[#E28D26]"
-              >
-                Send your feedback here
-              </label>
-              <div className="flex items-center gap-3">
-                <input
-                  id="footer-feedback"
-                  placeholder="feedback modal"
-                  className="w-full rounded-full border border-[#E28D26]/40 bg-[#2a0d04]/70 px-4 py-3 text-sm text-white placeholder:text-white/50 focus:border-[#E28D26] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  aria-label="Send feedback"
-                  className={`h-10 w-10 shrink-0 rounded-full border-2 border-[#E60002] bg-[#7a0a0a]/50 shadow-md hover:bg-[#E60002] ${POP} hover:scale-110`}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="lg:col-span-3">
-            <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
-              <div>
-                <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">Platform</h4>
-                <ul className="space-y-2 text-base font-medium text-white">
-                  {platformLinks.map((l) => (
-                    <li key={`${l.to}-${l.label}`}>
-                      <Link
-                        to={l.to}
-                        className="inline-block transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                      >
-                        {l.label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div>
-                <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">Resources</h4>
-                <ul className="space-y-2 text-base font-medium text-white/80">
-                  {["FAQ", "Data Transparency", "Accessibility"].map((t) => (
-                    <li
-                      key={t}
-                      className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                    >
-                      {t}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div>
-                <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">Legal</h4>
-                <ul className="space-y-2 text-base font-medium text-white/80">
-                  {["Privacy Policy", "Terms of Service", "Contact"].map((t) => (
-                    <li
-                      key={t}
-                      className="cursor-pointer transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]"
-                    >
-                      {t}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="border-t border-[#E28D26]/30 bg-[#1a0803] py-4">
-        <div className="mx-auto w-full max-w-[1600px] px-6 text-sm text-white/60 sm:px-8 lg:px-12">
-          © 2026 HIVe. All rights reserved.
-        </div>
-      </div>
-    </footer>
-  );
+/*
+  The old community-only footer is gone. HiveFooter is now just an alias
+  for PublicFooter, so any file that still imports HiveFooter gets the
+  same footer as the rest of the site.
+*/
+export function HiveFooter() {
+  return <PublicFooter />;
 }
 
+/*
+  Kept so old imports do not break. It renders nothing, because
+  PublicFooter already includes its own Back to Top button.
+*/
 export function BackToTop() {
-  const [showTop, setShowTop] = useState(false);
-
-  useEffect(() => {
-    const onScroll = () => setShowTop(window.scrollY > 500);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  return (
-    <button
-      type="button"
-      aria-label="Back to top"
-      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-      className={`f-head fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full border-4 border-[#F7CA60] bg-gradient-to-br from-[#F7CA60] to-[#EFAD32] text-3xl text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.4)] sm:bottom-8 sm:right-8 sm:h-16 sm:w-16 sm:text-4xl ${POP} ${
-        showTop ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-6 opacity-0"
-      }`}
-    >
-      ↑
-    </button>
-  );
+  return null;
 }
 
-/* Wraps a community page: fonts, animation CSS, footer, back-to-top. */
+/*
+  Wraps a community page: fonts, animation CSS and the shared footer.
+
+  SCROLLBAR FIX: this wrapper used `overflow-x-hidden`. In CSS, hiding
+  overflow on one axis turns the element into a scroll container, which
+  drew a SECOND scrollbar next to the browser's. `overflow-x-clip` hides
+  the sideways overflow (from the slide-in animations) WITHOUT creating
+  a scroll container, so only the normal page scrollbar remains.
+*/
 export function CommunityPageShell({ children }) {
   return (
-    <div className="f-body m-0 flex min-h-screen w-full flex-col overflow-x-hidden bg-[#EFD8A5] p-0 text-[#481706]">
+    <div className="f-body m-0 flex min-h-screen w-full flex-col overflow-x-clip bg-[#EFD8A5] p-0 text-[#481706]">
       <style>{FONT_IMPORT}</style>
       <style>{PAGE_CSS}</style>
 
       <main className="m-0 flex w-full flex-1 flex-col p-0">{children}</main>
 
-      <HiveFooter />
-      <BackToTop />
+      {/* Same footer as every other page (includes Back to Top) */}
+      <PublicFooter />
     </div>
   );
 }
