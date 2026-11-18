@@ -5,7 +5,7 @@ import axios from "axios";
 /*
   Shared footer (same one used on the public pages).
 */
-import PublicFooter from "../../components/Public/PublicFooter";
+import PublicFooter from "../../components/public/PublicFooter";
 
 import hivLogo from "../../assets/real_HIV_logo.png";
 import virusImg from "../../assets/learn-virus.png";
