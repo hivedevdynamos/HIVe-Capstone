@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import logoBg from "../../assets/new_logo.png";
 
+//----------------------------------------------------------------
+
 const FONT_IMPORT =
   "@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&display=swap');";
 
