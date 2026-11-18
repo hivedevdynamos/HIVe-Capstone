@@ -155,8 +155,8 @@ function Icon({ name, className = "h-5 w-5" }) {
 /* ================================================================ */
 
 const navigationItems = [
-  { to: "/community", label: "Community", icon: "community", end: true },
   { to: "/community/home", label: "Home", icon: "home" },
+  { to: "/community", label: "Community", icon: "community", end: true },
   { to: "/community/learn-hiv", label: "Learn HIV", icon: "learn" },
   { to: "/community/clinics", label: "Clinic Directory", icon: "clinic" },
   { to: "/community/profile", label: "Profile", icon: "profile" },
@@ -237,7 +237,7 @@ function saveWelcome(key, value) {
   try {
     window.localStorage.setItem(
       WELCOME_STORAGE_PREFIX + key,
-      JSON.stringify(value)
+      JSON.stringify(value),
     );
   } catch {
     /* storage unavailable: ignore */
@@ -479,8 +479,8 @@ function AllNotificationsModal({
                 {filter === "unread"
                   ? "No unread notifications"
                   : error
-                  ? "Notifications unavailable"
-                  : "No notifications yet"}
+                    ? "Notifications unavailable"
+                    : "No notifications yet"}
               </p>
 
               <p className="mt-1 text-sm text-[#050505]/70">
@@ -495,7 +495,9 @@ function AllNotificationsModal({
           {remaining > 0 && (
             <button
               type="button"
-              onClick={() => setVisibleCount((count) => count + MODAL_PAGE_SIZE)}
+              onClick={() =>
+                setVisibleCount((count) => count + MODAL_PAGE_SIZE)
+              }
               className={`f-head rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-5 py-2 text-sm text-white shadow-[0_3px_0_rgba(72,23,6,0.35)] ${POP_SOFT}`}
             >
               Show more ({remaining} left)
@@ -512,7 +514,7 @@ function AllNotificationsModal({
         </div>
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }
 
@@ -613,7 +615,7 @@ function CommunityNavbar() {
   /* If the backend already sends its own welcome, don't add ours. */
   const serverHasWelcome = useMemo(
     () => notifications.some((item) => /welcome/i.test(item.type || "")),
-    [notifications]
+    [notifications],
   );
 
   const showLocalWelcome = Boolean(welcomeNotification) && !serverHasWelcome;
@@ -647,14 +649,14 @@ function CommunityNavbar() {
           headers: {
             Accept: "application/json",
           },
-        }
+        },
       );
 
       if (!response.ok) {
         const errorText = await response.text();
 
         throw new Error(
-          `Failed to load notifications (${response.status}): ${errorText}`
+          `Failed to load notifications (${response.status}): ${errorText}`,
         );
       }
 
@@ -672,7 +674,7 @@ function CommunityNavbar() {
           type: notification.notif_type,
           link: notification.notif_link,
           clinicLink: notification.clinic_notif_link,
-        }))
+        })),
       );
 
       setUnreadCount(result?.data?.unread_count ?? 0);
@@ -791,12 +793,12 @@ function CommunityNavbar() {
 
   const closeAllNotifications = useCallback(
     () => setIsAllNotificationsOpen(false),
-    []
+    [],
   );
 
   const markNotificationAsRead = async (notificationId) => {
     const notification = allNotifications.find(
-      (item) => item.id === notificationId
+      (item) => item.id === notificationId,
     );
 
     if (!notification || notification.read) {
@@ -822,14 +824,14 @@ function CommunityNavbar() {
             Accept: "application/json",
             "X-CSRFToken": getCookie("csrftoken"),
           },
-        }
+        },
       );
 
       if (!response.ok) {
         const errorText = await response.text();
 
         throw new Error(
-          `Failed to mark notification as read (${response.status}): ${errorText}`
+          `Failed to mark notification as read (${response.status}): ${errorText}`,
         );
       }
 
@@ -838,7 +840,7 @@ function CommunityNavbar() {
       console.error("Failed to mark notification as read:", error);
 
       setNotificationError(
-        "Could not mark this notification as read. Please try again."
+        "Could not mark this notification as read. Please try again.",
       );
     } finally {
       setUpdatingNotificationId(null);
@@ -899,14 +901,14 @@ function CommunityNavbar() {
             Accept: "application/json",
             "X-CSRFToken": getCookie("csrftoken"),
           },
-        }
+        },
       );
 
       if (!response.ok) {
         const errorText = await response.text();
 
         throw new Error(
-          `Failed to mark all notifications as read (${response.status}): ${errorText}`
+          `Failed to mark all notifications as read (${response.status}): ${errorText}`,
         );
       }
 
@@ -915,7 +917,7 @@ function CommunityNavbar() {
       console.error("Failed to mark all notifications as read:", error);
 
       setNotificationError(
-        "Could not mark all notifications as read. Please try again."
+        "Could not mark all notifications as read. Please try again.",
       );
     } finally {
       setIsMarkingAllRead(false);
@@ -942,7 +944,7 @@ function CommunityNavbar() {
 
   const previewNotifications = allNotifications.slice(
     0,
-    DROPDOWN_PREVIEW_COUNT
+    DROPDOWN_PREVIEW_COUNT,
   );
 
   /* ================================================================ */
@@ -963,7 +965,6 @@ function CommunityNavbar() {
         {/* ========================================================== */}
 
         <div className="relative flex h-16 w-full items-center gap-2 bg-gradient-to-r from-[#2A0D04] via-[#3A1205] to-[#481706] shadow-[0_6px_20px_rgba(0,0,0,0.45)] sm:h-20 sm:gap-4 xl:h-24">
-
           {/*
             GOLD SLANTED LOGO BLOCK
             The block now sizes itself to the logo (no fixed width), with
@@ -1011,7 +1012,6 @@ function CommunityNavbar() {
           {/* RIGHT SIDE ACTIONS */}
 
           <div className="ml-auto flex shrink-0 items-center gap-2 px-3 sm:gap-3 sm:px-5 lg:ml-0 lg:gap-2 lg:px-3 xl:gap-3 xl:px-5">
-
             {/* NOTIFICATION BELL */}
 
             <div className="relative" ref={notificationRef}>
@@ -1243,10 +1243,7 @@ function CommunityNavbar() {
               aria-controls="mobile-navigation"
               className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/30 bg-[#5F2609]/80 text-white shadow-sm transition hover:bg-[#8F1717] sm:h-11 sm:w-11 lg:hidden ${POP} ${focusRing}`}
             >
-              <Icon
-                name={isMenuOpen ? "close" : "menu"}
-                className="h-5 w-5"
-              />
+              <Icon name={isMenuOpen ? "close" : "menu"} className="h-5 w-5" />
             </button>
           </div>
         </div>
