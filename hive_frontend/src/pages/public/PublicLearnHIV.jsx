@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import learnBg from "../../assets/learn-bg.png";
 import learnVirus from "../../assets/learn-virus.png";
-import logoBg from "../../assets/new_logo.png";
 
 // ---- PLACEHOLDER IMAGES: replace these files in /assets later ----
 import postImg1 from "../../assets/game3.png";
@@ -1165,6 +1164,12 @@ function PublicLearnHIV({
 
   const closeModal = useCallback(() => setModalTab(null), []);
 
+  // The "html.embed ..." CSS rules only apply when <html> has the embed class.
+  useEffect(() => {
+    document.documentElement.classList.toggle("embed", isEmbed);
+    return () => document.documentElement.classList.remove("embed");
+  }, [isEmbed]);
+
   useEffect(() => {
     document.title = "Learn HIV | HIVe";
 
@@ -1472,6 +1477,23 @@ function PublicLearnHIV({
                       );
                     }
 
+                    // pill with a pop-up (FAQ, HIV Information) -> opens the modal
+                    if (pill.modal) {
+                      return (
+                        <button
+                          key={pill.label}
+                          type="button"
+                          onClick={() => setModalTab(pill.modal)}
+                          aria-haspopup="dialog"
+                          className={`${pillClass} cursor-pointer`}
+                        >
+                          <span className="inline-block skew-x-12">
+                            {pill.label}
+                          </span>
+                        </button>
+                      );
+                    }
+
                     return (
                       <span key={pill.label} className={pillClass}>
                         <span className="inline-block skew-x-12">
@@ -1484,34 +1506,9 @@ function PublicLearnHIV({
               </div>
             </section>
 
-                // pill with a pop-up (FAQ, HIV Information) -> opens the modal
-                if (pill.modal) {
-                  return (
-                    <button
-                      key={pill.label}
-                      type="button"
-                      onClick={() => setModalTab(pill.modal)}
-                      aria-haspopup="dialog"
-                      className={`${pillClass} cursor-pointer`}
-                    >
-                      <span className="inline-block skew-x-12">
-                        {pill.label}
-                      </span>
-                    </button>
-                  );
-                }
-
-                return (
-                  <span key={pill.label} className={pillClass}>
-                    <span className="inline-block skew-x-12">{pill.label}</span>
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        <Divider />
+            <Divider />
+          </>
+        )}
 
         {/* ================= CONTENT ================= */}
         <div className="w-full max-w-full overflow-x-clip bg-gradient-to-b from-[#EFD8A5] via-[#F7CA60]/40 to-[#EFD8A5]">
@@ -1684,7 +1681,7 @@ function PublicLearnHIV({
         </div>
       </main>
 
-      <PublicFooter platformLinks={platformLinks} />
+      {!isEmbed && <PublicFooter platformLinks={platformLinks} />}
 
       {/* ================= FAQ / HIV INFORMATION POP-UP ================= */}
       {modalTab && (
