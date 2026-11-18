@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import logoBg from "../../assets/new_logo.png";
+
+//----------------------------------------------------------------
 
 const FONT_IMPORT =
   "@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&display=swap');";
@@ -8,12 +10,60 @@ const FONT_IMPORT =
 const FOOTER_CSS = `
 .f-head{font-family:'Lilita One','Fredoka',cursive;letter-spacing:.02em}
 .f-body{font-family:'Fredoka',system-ui,sans-serif}
-html,body{max-width:100%;overflow-x:hidden}
 @keyframes hive-pop{from{opacity:0;transform:scale(.92) translateY(16px)}to{opacity:1;transform:none}}
 .hive-pop{animation:hive-pop .35s both cubic-bezier(.34,1.56,.64,1)}
 @keyframes hive-page{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
 .hive-page{animation:hive-page .28s both ease-out}
-@media (prefers-reduced-motion:reduce){.hive-pop,.hive-page{animation:none}}
+
+/* ---------- FOOTER ANIMATIONS ---------- */
+
+/* scroll reveal: slides up when the footer comes into view */
+.f-reveal{opacity:0;transform:translateY(38px);transition:opacity .75s ease,transform .75s cubic-bezier(.22,1,.36,1)}
+.f-reveal.is-in{opacity:1;transform:none}
+
+/* moving gradient bar on top of the footer */
+@keyframes foot-bar{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+.foot-bar{background-size:200% 100%;animation:foot-bar 5s linear infinite}
+
+/* slow glowing blobs in the footer background */
+@keyframes foot-glow{0%,100%{opacity:.35;transform:scale(1) translateY(0)}50%{opacity:.65;transform:scale(1.12) translateY(-12px)}}
+.foot-glow{animation:foot-glow 6s ease-in-out infinite}
+
+/* logo badge floats gently and shines */
+@keyframes foot-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+.foot-float{animation:foot-float 4s ease-in-out infinite}
+@keyframes foot-shine{0%,60%{left:-70%}100%{left:130%}}
+.foot-shine{position:relative;overflow:hidden}
+.foot-shine::after{content:"";position:absolute;top:0;left:-70%;width:40%;height:100%;pointer-events:none;
+  background:linear-gradient(120deg,transparent,rgba(255,255,255,.6),transparent);
+  transform:skewX(-20deg);animation:foot-shine 3.8s ease-in-out infinite}
+
+/* little pulsing dot before each column title */
+@keyframes foot-ping{0%{transform:scale(1);opacity:.7}80%,100%{transform:scale(2.5);opacity:0}}
+.foot-ping{animation:foot-ping 2s cubic-bezier(0,0,.2,1) infinite}
+
+/* links: underline grows from the left on hover */
+.foot-link{position:relative}
+.foot-link::after{content:"";position:absolute;left:0;bottom:-2px;height:2px;width:100%;
+  background:linear-gradient(90deg,#EFAD32,#E60002);transform:scaleX(0);transform-origin:left;
+  transition:transform .35s cubic-bezier(.22,1,.36,1)}
+.foot-link:hover::after,.foot-link:focus-visible::after{transform:scaleX(1)}
+
+/* back to top: soft bounce + pulsing ring while visible */
+@keyframes foot-bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.foot-bounce{animation:foot-bounce 1.8s ease-in-out infinite}
+@keyframes foot-ring{
+  0%,100%{box-shadow:0 5px 0 rgba(72,23,6,.4),0 0 0 0 rgba(239,173,50,.65)}
+  60%{box-shadow:0 5px 0 rgba(72,23,6,.4),0 0 0 14px rgba(239,173,50,0)}
+}
+.foot-ring{animation:foot-ring 2.4s ease-out infinite}
+
+@media (prefers-reduced-motion:reduce){
+  .hive-pop,.hive-page,.foot-bar,.foot-glow,.foot-float,.foot-ping,.foot-bounce,.foot-ring{animation:none}
+  .f-reveal{opacity:1;transform:none;transition:none}
+  .foot-shine::after{animation:none;display:none}
+  .foot-link::after{transition:none}
+}
 `;
 
 const POP =
@@ -27,7 +77,12 @@ const CONTACT_COMPOSE_URL = `https://mail.google.com/mail/?view=cm&fs=1&to=${enc
   CONTACT_EMAIL
 )}&su=${encodeURIComponent("HIVe inquiry")}`;
 
-const defaultPlatformLinks = [
+/*
+  PLATFORM LINKS
+  One single list used on EVERY page (Community pages included), so the
+  Platform column is always the same. Pages can no longer override it.
+*/
+const PLATFORM_LINKS = [
   { to: "/", label: "Home" },
   { to: "/public-community", label: "Community" },
   { to: "/play", label: "Play Game" },
@@ -401,10 +456,7 @@ function LegalLine({ line }) {
   if (EMAIL_RE.test(line.trim())) {
     return (
       <p className="text-sm font-semibold text-[#5F2609] sm:text-base">
-        <EmailLink
-          email={line.trim()}
-          linkClass="text-[#B2200F]"
-        />
+        <EmailLink email={line.trim()} linkClass="text-[#B2200F]" />
       </p>
     );
   }
@@ -543,10 +595,59 @@ function LegalModal({ docKey, onClose }) {
 }
 
 /* ------------------------------------------------------------------ */
+/* FooterReveal: slides up / fades in when scrolled into view          */
+/* ------------------------------------------------------------------ */
+
+function FooterReveal({ children, className = "", delay = 0 }) {
+  const ref = useRef(null);
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setShown(true);
+      return undefined;
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => setShown(entry.isIntersecting),
+      { threshold: 0.12 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      className={`f-reveal ${shown ? "is-in" : ""} ${className}`}
+      style={{ transitionDelay: shown ? `${delay}ms` : "0ms" }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/* column title with a pulsing dot */
+function ColumnTitle({ children }) {
+  return (
+    <h4 className="f-head mb-3 flex items-center gap-2 text-xl uppercase tracking-wide text-[#E28D26]">
+      <span className="relative flex h-2.5 w-2.5">
+        <span className="foot-ping absolute inline-flex h-full w-full rounded-full bg-[#EFAD32]" />
+        <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#EFAD32]" />
+      </span>
+      {children}
+    </h4>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* FOOTER (+ pop-ups + back to top)                                   */
 /* ------------------------------------------------------------------ */
 
-function PublicFooter({ platformLinks = defaultPlatformLinks }) {
+// NOTE: no `platformLinks` prop any more. Any page that still passes one
+// (for example CommunityPageShell) is ignored, so the Platform column is
+// identical everywhere.
+function PublicFooter() {
   const [openDoc, setOpenDoc] = useState(null);
   const [showTop, setShowTop] = useState(false);
   const location = useLocation();
@@ -567,7 +668,8 @@ function PublicFooter({ platformLinks = defaultPlatformLinks }) {
                     so the new page opens at its first section
   */
   const handlePlatformClick = (event, to) => {
-    const samePage = location.pathname.replace(/\/+$/, "") === to.replace(/\/+$/, "");
+    const samePage =
+      location.pathname.replace(/\/+$/, "") === to.replace(/\/+$/, "");
 
     if (samePage) {
       event.preventDefault();
@@ -579,7 +681,7 @@ function PublicFooter({ platformLinks = defaultPlatformLinks }) {
   };
 
   const linkBtn =
-    "inline-block text-left transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]";
+    "foot-link inline-block text-left transition-all duration-300 hover:translate-x-2 hover:text-[#E28D26]";
 
   const docButton = (key, label) => (
     <li key={key}>
@@ -595,36 +697,50 @@ function PublicFooter({ platformLinks = defaultPlatformLinks }) {
       <style>{FOOTER_CSS}</style>
 
       <footer className="f-body relative w-full max-w-full overflow-x-clip bg-gradient-to-r from-[#2a0d04] via-[#3a1205] to-[#481706] text-white">
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#EFAD32] via-[#E28D26] to-[#E60002]" />
+        {/* moving gradient bar */}
+        <div
+          className="foot-bar h-1.5 w-full bg-gradient-to-r from-[#EFAD32] via-[#E28D26] to-[#E60002]"
+          style={{
+            backgroundImage:
+              "linear-gradient(90deg,#EFAD32,#E28D26,#E60002,#E28D26,#EFAD32)",
+          }}
+        />
 
-        <div className="mx-auto w-full max-w-[1600px] px-5 py-10 sm:px-8 lg:px-12 lg:py-12">
+        {/* glowing background blobs */}
+        <div className="foot-glow pointer-events-none absolute -left-20 top-10 h-64 w-64 rounded-full bg-[#CA571F]/40 blur-3xl" />
+        <div
+          className="foot-glow pointer-events-none absolute -right-20 bottom-10 h-72 w-72 rounded-full bg-[#B2200F]/35 blur-3xl"
+          style={{ animationDelay: "2s" }}
+        />
+
+        <div className="relative z-10 mx-auto w-full max-w-[1600px] px-5 py-10 sm:px-8 lg:px-12 lg:py-12">
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-4 lg:gap-12">
-            <div className="space-y-5">
-              <div
-                className="flex h-16 w-[190px] items-center bg-gradient-to-r from-[#EFAD32] to-[#E28D26] pl-4"
-                style={{ clipPath: "polygon(0 0, 100% 0, 84% 100%, 0 100%)" }}
-              >
-                <img
-                  src={logoBg}
-                  alt="HIVe"
-                  className="h-14 w-auto object-contain"
-                />
+            <FooterReveal className="space-y-5">
+              <div className="foot-float w-[190px]">
+                <div
+                  className="foot-shine flex h-16 w-[190px] items-center bg-gradient-to-r from-[#EFAD32] to-[#E28D26] pl-4"
+                  style={{ clipPath: "polygon(0 0, 100% 0, 84% 100%, 0 100%)" }}
+                >
+                  <img
+                    src={logoBg}
+                    alt="HIVe"
+                    className="h-14 w-auto object-contain"
+                  />
+                </div>
               </div>
 
               <p className="max-w-[340px] text-base leading-relaxed text-white/80">
                 An HIV awareness and behavioral analytics platform powered by a
                 mobile game and AI promoting education without stigma.
               </p>
-            </div>
+            </FooterReveal>
 
             <div className="lg:col-span-3">
               <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
-                <div>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">
-                    Platform
-                  </h4>
+                <FooterReveal delay={120}>
+                  <ColumnTitle>Platform</ColumnTitle>
                   <ul className="space-y-2 text-base font-medium text-white">
-                    {platformLinks.map((l) => (
+                    {PLATFORM_LINKS.map((l) => (
                       <li key={`${l.to}-${l.label}`}>
                         <Link
                           to={l.to}
@@ -636,23 +752,19 @@ function PublicFooter({ platformLinks = defaultPlatformLinks }) {
                       </li>
                     ))}
                   </ul>
-                </div>
+                </FooterReveal>
 
-                <div>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">
-                    Resources
-                  </h4>
+                <FooterReveal delay={240}>
+                  <ColumnTitle>Resources</ColumnTitle>
                   <ul className="space-y-2 text-base font-medium text-white/80">
                     {docButton("faq", "FAQ")}
                     {docButton("transparency", "Data Transparency")}
                     {docButton("accessibility", "Accessibility")}
                   </ul>
-                </div>
+                </FooterReveal>
 
-                <div>
-                  <h4 className="f-head mb-3 text-xl uppercase tracking-wide text-[#E28D26]">
-                    Legal
-                  </h4>
+                <FooterReveal delay={360}>
+                  <ColumnTitle>Legal</ColumnTitle>
                   <ul className="space-y-2 text-base font-medium text-white/80">
                     {docButton("privacy", "Privacy Policy")}
                     {docButton("terms", "Terms of Service")}
@@ -675,16 +787,18 @@ function PublicFooter({ platformLinks = defaultPlatformLinks }) {
                       </span>
                     </li>
                   </ul>
-                </div>
+                </FooterReveal>
               </div>
             </div>
           </div>
         </div>
 
-        <div className="border-t border-[#E28D26]/30 bg-[#1a0803] py-4">
-          <div className="mx-auto w-full max-w-[1600px] px-5 text-sm text-white/60 sm:px-8 lg:px-12">
-            © 2026 HIVe. All rights reserved.
-          </div>
+        <div className="relative z-10 border-t border-[#E28D26]/30 bg-[#1a0803] py-4">
+          <FooterReveal delay={450}>
+            <div className="mx-auto w-full max-w-[1600px] px-5 text-sm text-white/60 sm:px-8 lg:px-12">
+              © 2026 HIVe. All rights reserved.
+            </div>
+          </FooterReveal>
         </div>
       </footer>
 
@@ -697,14 +811,14 @@ function PublicFooter({ platformLinks = defaultPlatformLinks }) {
         onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
         className={`f-head fixed bottom-4 left-4 z-40 flex h-12 w-12 items-center justify-center rounded-full border-4 border-[#F7CA60] bg-gradient-to-br from-[#F7CA60] to-[#EFAD32] text-2xl text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.4)] sm:bottom-8 sm:left-8 sm:h-16 sm:w-16 sm:text-4xl ${POP} ${
           showTop
-            ? "translate-y-0 opacity-100"
+            ? "foot-ring translate-y-0 opacity-100"
             : "pointer-events-none translate-y-6 opacity-0"
         }`}
       >
-        ↑
+        <span className={showTop ? "foot-bounce block" : "block"}>↑</span>
       </button>
     </>
   );
 }
 
-export default PublicFooter;  
+export default PublicFooter;

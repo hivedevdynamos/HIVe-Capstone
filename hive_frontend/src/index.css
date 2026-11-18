@@ -193,10 +193,12 @@
 
   body {
     @apply bg-background text-foreground;
+    overflow-x: visible !important;
   }
 
   html {
     @apply font-sans;
+    overflow-x: clip;
   }
 }
 

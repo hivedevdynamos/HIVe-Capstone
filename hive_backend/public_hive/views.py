@@ -93,23 +93,15 @@ def home(request):
 def add_clinic(request):
     """Submit a new clinic registration for administrator review."""
 
-    clinic_name = str(
-        request.data.get("clinic_name", "")
-    ).strip()
-
-    clinic_desc = str(
-        request.data.get("clinic_desc", "")
-    ).strip()
-
-    clinic_address = str(
-        request.data.get("clinic_address", "")
-    ).strip()
-
+    clinic_name = str(request.data.get("clinic_name", "")).strip()
+    clinic_desc = str(request.data.get("clinic_desc", "")).strip()
+    clinic_address = str(request.data.get("clinic_address", "")).strip()
     clinic_contact_info = str(
         request.data.get("clinic_contact_info", "")
     ).strip()
 
-    proof_file = request.FILES.get("proof_document")
+    # Registration accepts 2 required documents and 1 optional document.
+    proof_files = request.FILES.getlist("proof_documents")
 
     if not all([
         clinic_name,
@@ -143,21 +135,40 @@ def add_clinic(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    if proof_file:
-        allowed_extensions = {
-            ".jpg", ".jpeg", ".png", ".webp", ".pdf",
-        }
+    if len(proof_files) < 2:
+        return Response(
+            {
+                "success": False,
+                "message": "Please upload at least 2 clinic verification documents.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
-        allowed_content_types = {
-            "image/jpeg",
-            "image/png",
-            "image/webp",
-            "application/pdf",
-        }
+    if len(proof_files) > 3:
+        return Response(
+            {
+                "success": False,
+                "message": "You can upload a maximum of 3 clinic verification documents.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
-        extension = os.path.splitext(
-            proof_file.name
-        )[1].lower()
+    allowed_extensions = {
+        ".jpg", ".jpeg", ".png", ".webp", ".pdf",
+    }
+
+    allowed_content_types = {
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "application/pdf",
+    }
+
+    max_file_size = 10 * 1024 * 1024
+
+    # Validate every document before uploading anything.
+    for index, proof_file in enumerate(proof_files, start=1):
+        extension = os.path.splitext(proof_file.name)[1].lower()
 
         content_type = (
             getattr(proof_file, "content_type", None)
@@ -172,16 +183,20 @@ def add_clinic(request):
             return Response(
                 {
                     "success": False,
-                    "message": "Upload a JPG, PNG, WEBP, or PDF file.",
+                    "message": (
+                        f"Document {index}: Upload a JPG, PNG, WEBP, or PDF file."
+                    ),
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if proof_file.size > 10 * 1024 * 1024:
+        if proof_file.size > max_file_size:
             return Response(
                 {
                     "success": False,
-                    "message": "The proof document must not exceed 10 MB.",
+                    "message": (
+                        f"Document {index} must not exceed 10 MB."
+                    ),
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
@@ -197,33 +212,51 @@ def add_clinic(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    uploaded_bucket = None
-    uploaded_path = None
     supabase = None
+    uploaded_files = []
 
     try:
-        if proof_file:
-            supabase = create_client(
-                settings.SUPABASE_URL,
-                settings.SUPABASE_SERVICE_ROLE_KEY,
-            )
+        supabase = create_client(
+            settings.SUPABASE_URL,
+            settings.SUPABASE_SERVICE_ROLE_KEY,
+        )
 
         with transaction.atomic():
-            proof = None
+            saved_proofs = []
 
-            if proof_file:
+            # Upload and create one Proof record for each document.
+            for proof_file in proof_files:
                 uploaded_bucket, uploaded_path = _upload_proof_file(
                     supabase,
                     user_profile,
                     proof_file,
                 )
 
+                # Track immediately so failed database operations can
+                # clean up every successfully uploaded storage object.
+                uploaded_files.append(
+                    (uploaded_bucket, uploaded_path)
+                )
+
                 proof = Proof.objects.create(
                     proof_name=proof_file.name,
-                    proof_document=f"{uploaded_bucket}/{uploaded_path}",
+                    proof_document=(
+                        f"{uploaded_bucket}/{uploaded_path}"
+                    ),
                     proof_is_signup=False,
                     up_id=user_profile,
                 )
+
+                saved_proofs.append(proof)
+
+            # The first proof remains in the existing proof_id field.
+            primary_proof = saved_proofs[0]
+
+            # Store the additional Proof IDs in the existing JSONField.
+            additional_proof_ids = [
+                proof.proof_id
+                for proof in saved_proofs[1:]
+            ]
 
             clinic = Clinic.objects.create(
                 clinic_name=clinic_name,
@@ -233,9 +266,13 @@ def add_clinic(request):
                 user_profile=user_profile,
             )
 
+            # One registration request for all submitted documents.
             ClinicUpdates.objects.create(
                 clinic_id=clinic,
-                proof_id=proof,
+                proof_id=primary_proof,
+                proposed_data={
+                    "additional_proof_ids": additional_proof_ids,
+                },
                 update_desc=(
                     "Initial clinic registration submission: "
                     f"{clinic.clinic_name}."
@@ -243,13 +280,18 @@ def add_clinic(request):
             )
 
     except Exception as error:
-        if uploaded_bucket and uploaded_path and supabase:
-            try:
-                supabase.storage.from_(uploaded_bucket).remove(
-                    [uploaded_path]
-                )
-            except Exception as cleanup_error:
-                print("Clinic proof cleanup failed:", cleanup_error)
+        # Remove every file uploaded during this failed submission.
+        if supabase:
+            for uploaded_bucket, uploaded_path in uploaded_files:
+                try:
+                    supabase.storage.from_(
+                        uploaded_bucket
+                    ).remove([uploaded_path])
+                except Exception as cleanup_error:
+                    print(
+                        "Clinic proof cleanup failed:",
+                        cleanup_error,
+                    )
 
         print("Clinic submission failed:", error)
 
@@ -264,6 +306,7 @@ def add_clinic(request):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
+    # Keep the existing administrator notification behavior.
     try:
         admins = get_all_admins()
 
@@ -308,11 +351,15 @@ def add_clinic(request):
                 "clinic_created_at": (
                     clinic.clinic_created_at.isoformat()
                 ),
-                "proof_name": proof.proof_name if proof else None,
+                "proof_name": primary_proof.proof_name,
+                "proof_names": [
+                    proof.proof_name for proof in saved_proofs
+                ],
             },
         },
         status=status.HTTP_201_CREATED,
     )
+
 
 
 # =========================================================
@@ -435,15 +482,24 @@ def book_appointment(request):
             "user_profile",
             "user_profile__user_id",
         ).get(clinic_id=clinic_id)
-    except Clinic.DoesNotExist:
+    except (Clinic.DoesNotExist, ValueError, TypeError):
         return Response(
             {"success": False, "message": "Clinic not found."},
             status=status.HTTP_404_NOT_FOUND,
         )
 
+    if clinic.clinic_status != "active":
+        return Response(
+            {
+                "success": False,
+                "message": "This clinic is not currently available for appointments.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     try:
         service = ClinicService.objects.get(pk=service_id)
-    except ClinicService.DoesNotExist:
+    except (ClinicService.DoesNotExist, ValueError, TypeError):
         return Response(
             {"success": False, "message": "Service not found."},
             status=status.HTTP_404_NOT_FOUND,
@@ -467,7 +523,9 @@ def book_appointment(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    if service.clinic != clinic.user_profile.user_id:
+    # Verify that the service belongs to this exact Clinic record,
+    # not merely to the same clinic account.
+    if not clinic_owns_service(clinic, service):
         return Response(
             {
                 "success": False,
@@ -481,11 +539,14 @@ def book_appointment(request):
         or (getattr(request.user, "email", "") or "").strip()
     )
 
+    # Save the exact selected clinic and service.
     appointment = ClinicAppointment.objects.create(
         patient_name=patient_name,
         appointment_date=appointment_date,
         appointment_time=appointment_time,
         service=service.title,
+        clinic=clinic,
+        clinic_service=service,
         status=ClinicAppointment.STATUS_SCHEDULED,
     )
 
@@ -538,8 +599,6 @@ def book_appointment(request):
         },
         status=status.HTTP_201_CREATED,
     )
-
-
 
 
 @api_view(["POST"])
@@ -621,7 +680,7 @@ def community_book_appointment(request):
             clinic_id=clinic_id,
             clinic_status="active",
         )
-    except Clinic.DoesNotExist:
+    except (Clinic.DoesNotExist, ValueError, TypeError):
         return Response(
             {
                 "success": False,
@@ -632,7 +691,7 @@ def community_book_appointment(request):
 
     try:
         service = ClinicService.objects.get(pk=service_id)
-    except ClinicService.DoesNotExist:
+    except (ClinicService.DoesNotExist, ValueError, TypeError):
         return Response(
             {
                 "success": False,
@@ -659,7 +718,8 @@ def community_book_appointment(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    if service.clinic != clinic.user_profile.user_id:
+    # Verify that the service belongs to this exact Clinic record.
+    if not clinic_owns_service(clinic, service):
         return Response(
             {
                 "success": False,
@@ -727,6 +787,8 @@ def community_book_appointment(request):
         },
         status=status.HTTP_201_CREATED,
     )
+
+
 
 
 @api_view(["GET"])
@@ -1251,6 +1313,52 @@ def community_posts(request):
     )
 
 
+# =========================================================
+# CLINIC-SPECIFIC SERVICE OWNERSHIP
+# =========================================================
+
+def get_clinic_service_queryset(clinic):
+    """
+    Return only services mapped to this exact Clinic record.
+
+    ClinicService.clinic remains linked to the Django User.
+    ClinicUpdates identifies which Clinic owns each service.
+    """
+    service_ids = ClinicUpdates.objects.filter(
+        clinic_id=clinic,
+        request_type="service",
+    ).values_list("service_id", flat=True)
+
+    return (
+        ClinicService.objects
+        .filter(
+            pk__in=service_ids,
+            clinic=clinic.user_profile.user_id,
+        )
+        .distinct()
+    )
+
+
+def clinic_owns_service(clinic, service):
+    """
+    Verify that a service belongs to the selected Clinic record
+    and its associated Django User account.
+    """
+    if not clinic or not clinic.user_profile:
+        return False
+
+    if not clinic.user_profile.user_id:
+        return False
+
+    if service.clinic_id != clinic.user_profile.user_id_id:
+        return False
+
+    return ClinicUpdates.objects.filter(
+        clinic_id=clinic,
+        request_type="service",
+        service_id=service.pk,
+    ).exists()
+
 
 # =========================================================
 # CLINIC SERVICES
@@ -1260,11 +1368,15 @@ def community_posts(request):
 @permission_classes([IsAuthenticated])
 def clinic_services(request):
     """
-    Retrieve or submit services belonging to the authenticated clinic.
-    Every new service also creates a pending ClinicUpdates request
-    for the existing Admin Changes tab.
+    Retrieve or submit services belonging to one selected Clinic record.
+
+    ClinicService remains linked to the authenticated Django User.
+    ClinicUpdates maps each service to its specific Clinic record.
     """
 
+    # ---------------------------------------------------------
+    # 1. Get the authenticated account's UserProfile.
+    # ---------------------------------------------------------
     try:
         user_profile = request.user.userprofile
     except UserProfile.DoesNotExist:
@@ -1276,28 +1388,53 @@ def clinic_services(request):
             status=status.HTTP_403_FORBIDDEN,
         )
 
-    clinic = Clinic.objects.filter(
-        user_profile=user_profile,
-        clinic_status="active",
-    ).first()
+    # ---------------------------------------------------------
+    # 2. Require an explicitly selected clinic.
+    # ---------------------------------------------------------
+    if request.method == "GET":
+        clinic_id = request.query_params.get("clinic_id")
+    else:
+        clinic_id = request.data.get("clinic_id")
 
-    if clinic is None:
+    if not clinic_id:
+        return Response(
+            {
+                "success": False,
+                "message": "Please select a clinic first.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # ---------------------------------------------------------
+    # 3. Verify that this clinic belongs to the logged-in
+    #    account and is active.
+    # ---------------------------------------------------------
+    try:
+        clinic = Clinic.objects.get(
+            pk=clinic_id,
+            user_profile=user_profile,
+            clinic_status="active",
+        )
+    except (Clinic.DoesNotExist, ValueError, TypeError):
         return Response(
             {
                 "success": False,
                 "message": (
-                    "Only approved clinics can manage clinic services."
+                    "The selected clinic was not found, does not "
+                    "belong to your account, or is not active."
                 ),
             },
             status=status.HTTP_403_FORBIDDEN,
         )
 
-    # GET: Retrieve this clinic's existing services.
+    # ---------------------------------------------------------
+    # GET: Retrieve only services belonging to this clinic.
+    # ---------------------------------------------------------
     if request.method == "GET":
         services = (
-            ClinicService.objects
-            .filter(clinic=request.user)
+            get_clinic_service_queryset(clinic)
             .prefetch_related("documents")
+            .order_by("-created_at")
         )
 
         serializer = ClinicServiceSerializer(
@@ -1314,8 +1451,14 @@ def clinic_services(request):
             status=status.HTTP_200_OK,
         )
 
+    # ---------------------------------------------------------
     # POST: Validate the submitted service.
+    # ---------------------------------------------------------
     payload = request.data.copy()
+
+    # clinic_id is used for ownership validation above.
+    # It is not a ClinicServiceCreateSerializer field.
+    payload.pop("clinic_id", None)
 
     if hasattr(payload, "setlist"):
         payload.setlist(
@@ -1343,7 +1486,10 @@ def clinic_services(request):
 
         with transaction.atomic():
 
-            # Create the actual service only once.
+            # -------------------------------------------------
+            # Create the service under the authenticated User.
+            # This preserves the existing database relationship.
+            # -------------------------------------------------
             service = ClinicService.objects.create(
                 clinic=request.user,
                 title=validated_data["title"],
@@ -1352,7 +1498,9 @@ def clinic_services(request):
                 status=ClinicService.STATUS_PENDING,
             )
 
+            # -------------------------------------------------
             # Upload supporting documents to Supabase Storage.
+            # -------------------------------------------------
             for uploaded_file in files:
                 original_name = uploaded_file.name
 
@@ -1404,13 +1552,11 @@ def clinic_services(request):
                     original_name=original_name,
                 )
 
-            # IMPORTANT:
-            # Create the request that appears in the EXISTING
-            # Admin Clinic > Changes tab.
-            #
-            # This references the existing service.
-            # It does NOT create another ClinicService.
-
+            # -------------------------------------------------
+            # Map this service to the exact selected Clinic.
+            # This is what separates services between clinics
+            # sharing the same account.
+            # -------------------------------------------------
             ClinicUpdates.objects.create(
                 clinic_id=clinic,
                 update_desc=(
@@ -1448,7 +1594,9 @@ def clinic_services(request):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
-    # Notify administrators after the database transaction succeeds.
+    # ---------------------------------------------------------
+    # Notify administrators after the database transaction.
+    # ---------------------------------------------------------
     try:
         admins = get_all_admins()
 
@@ -1479,6 +1627,9 @@ def clinic_services(request):
             admin_error,
         )
 
+    # ---------------------------------------------------------
+    # Return the successfully submitted service.
+    # ---------------------------------------------------------
     return Response(
         {
             "success": True,
@@ -1493,7 +1644,7 @@ def clinic_services(request):
         },
         status=status.HTTP_201_CREATED,
     )
-    
+
 
 
 # =========================================================
@@ -1984,7 +2135,7 @@ def _clinic_update_data(update):
     service_details = None
 
     # Retrieve the existing service linked to this request.
-    if update.request_type == "service" and update.service_id:
+    if update.request_type in {"service", "service_edit"} and update.service_id:
         try:
             clinic_user = update.clinic_id.user_profile.user_id
 
@@ -2009,6 +2160,55 @@ def _clinic_update_data(update):
         except (AttributeError, UserProfile.DoesNotExist):
             service_details = None
 
+    # Convert a Proof record into response data.
+    def serialize_proof(proof_record):
+        return {
+            "proof_id": proof_record.proof_id,
+            "proof_name": proof_record.proof_name,
+            "proof_document": (
+                str(proof_record.proof_document)
+                if proof_record.proof_document else None
+            ),
+            "proof_created_at": (
+                proof_record.proof_created_at.isoformat()
+                if proof_record.proof_created_at else None
+            ),
+        }
+
+    # Keep the primary proof document first.
+    proof_documents = []
+
+    if proof:
+        proof_documents.append(serialize_proof(proof))
+
+    proposed_data = update.proposed_data or {}
+
+    additional_proof_ids = proposed_data.get(
+        "additional_proof_ids",
+        [],
+    )
+
+    # Retrieve additional documents belonging to this clinic account.
+    if additional_proof_ids:
+        additional_proofs = Proof.objects.filter(
+            proof_id__in=additional_proof_ids,
+            up_id=update.clinic_id.user_profile,
+        )
+
+        additional_proofs_by_id = {
+            item.proof_id: item
+            for item in additional_proofs
+        }
+
+        # Preserve the order in which the documents were submitted.
+        for proof_id in additional_proof_ids:
+            additional_proof = additional_proofs_by_id.get(proof_id)
+
+            if additional_proof:
+                proof_documents.append(
+                    serialize_proof(additional_proof)
+                )
+
     return {
         "update_id": update.update_id,
         "clinic_id": update.clinic_id_id,
@@ -2028,17 +2228,25 @@ def _clinic_update_data(update):
         ),
 
         "request_type": update.request_type,
-        "proposed_data": update.proposed_data or {},
+        "proposed_data": proposed_data,
         "service_id": update.service_id,
         "service_details": service_details,
 
         "reviewed_by": reviewed_by_name,
 
+        # Preserve the existing single-document response fields.
         "proof_id": proof.proof_id if proof else None,
         "proof_name": proof.proof_name if proof else None,
         "proof_document": (
             str(proof.proof_document) if proof else None
         ),
+        "proof_created_at": (
+            proof.proof_created_at.isoformat()
+            if proof and proof.proof_created_at else None
+        ),
+
+        # New field containing all attached documents.
+        "proof_documents": proof_documents,
     }
     
 # =========================================================
@@ -3016,12 +3224,17 @@ def official_posts(request):
 
 @api_view(["GET", "PATCH"])
 @permission_classes([IsAuthenticated])
+
 def clinic_service_detail(request, service_id):
     """
-    Retrieve or update a clinic's own service.
-    A clinic cannot edit another clinic's service.
+    Retrieve a service or submit a service edit request
+    for administrator approval.
+
+    Only the service name and description may be changed.
+    The service category and current approval status remain unchanged.
     """
 
+    # 1. Get the authenticated account's UserProfile.
     try:
         user_profile = request.user.userprofile
     except UserProfile.DoesNotExist:
@@ -3033,26 +3246,44 @@ def clinic_service_detail(request, service_id):
             status=status.HTTP_403_FORBIDDEN,
         )
 
-    active_clinic = Clinic.objects.filter(
-        user_profile=user_profile,
-        clinic_status="active",
-    ).exists()
+    # 2. Require an explicitly selected clinic.
+    clinic_id = request.query_params.get("clinic_id")
 
-    if not active_clinic:
+    if not clinic_id:
         return Response(
             {
                 "success": False,
-                "message": "Only approved clinics can manage clinic services.",
+                "message": "Please select a clinic first.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # 3. Verify clinic ownership and active status.
+    try:
+        clinic = Clinic.objects.get(
+            pk=clinic_id,
+            user_profile=user_profile,
+            clinic_status="active",
+        )
+    except (Clinic.DoesNotExist, ValueError, TypeError):
+        return Response(
+            {
+                "success": False,
+                "message": (
+                    "The selected clinic was not found, does not "
+                    "belong to your account, or is not active."
+                ),
             },
             status=status.HTTP_403_FORBIDDEN,
         )
 
+    # 4. Retrieve the service and verify its exact clinic mapping.
     try:
         service = ClinicService.objects.get(
             pk=service_id,
             clinic=request.user,
         )
-    except ClinicService.DoesNotExist:
+    except (ClinicService.DoesNotExist, ValueError, TypeError):
         return Response(
             {
                 "success": False,
@@ -3061,6 +3292,16 @@ def clinic_service_detail(request, service_id):
             status=status.HTTP_404_NOT_FOUND,
         )
 
+    if not clinic_owns_service(clinic, service):
+        return Response(
+            {
+                "success": False,
+                "message": "This service does not belong to the selected clinic.",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    # 5. GET: Return the selected clinic's service.
     if request.method == "GET":
         serializer = ClinicServiceSerializer(
             service,
@@ -3075,17 +3316,21 @@ def clinic_service_detail(request, service_id):
             status=status.HTTP_200_OK,
         )
 
-    title = str(request.data.get("title", service.title)).strip()
-    category = str(request.data.get("category", service.category)).strip()
+    # 6. PATCH: Validate the proposed service name and description.
+    # Category is intentionally not accepted for editing.
+    title = str(
+        request.data.get("title", service.title)
+    ).strip()
+
     description = str(
         request.data.get("description", service.description)
     ).strip()
 
-    if not title or not category or not description:
+    if not title or not description:
         return Response(
             {
                 "success": False,
-                "message": "Service name, category, and description are required.",
+                "message": "Service name and description are required.",
             },
             status=status.HTTP_400_BAD_REQUEST,
         )
@@ -3108,18 +3353,65 @@ def clinic_service_detail(request, service_id):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    service.title = title
-    service.category = category
-    service.description = description
-    service.save(
-        update_fields=[
-            "title",
-            "category",
-            "description",
-            "updated_at",
-        ]
-    )
+    # 7. Check whether the submitted values actually changed.
+    if (
+        title == service.title
+        and description == service.description
+    ):
+        return Response(
+            {
+                "success": False,
+                "message": "No changes were detected in the service name or description.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
+    # 8. Prevent multiple pending edit requests for the same service
+    # under the same clinic.
+    existing_request = ClinicUpdates.objects.filter(
+        clinic_id=clinic,
+        service_id=service.pk,
+        request_type="service_edit",
+        update_status="pending",
+    ).first()
+
+    if existing_request:
+        return Response(
+            {
+                "success": False,
+                "message": (
+                    "This service already has a pending edit request. "
+                    "Please wait for the administrator to review it."
+                ),
+                "update_id": existing_request.update_id,
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # 9. Store the original and proposed values.
+    proposed_data = {
+        "title": {
+            "old": service.title,
+            "new": title,
+        },
+        "description": {
+            "old": service.description,
+            "new": description,
+        },
+    }
+
+    # 10. Create a pending Admin Changes request.
+    with transaction.atomic():
+        update_request = ClinicUpdates.objects.create(
+            clinic_id=clinic,
+            service_id=service.pk,
+            request_type="service_edit",
+            update_status="pending",
+            update_desc=f"Service edit request: {service.title}",
+            proposed_data=proposed_data,
+        )
+
+    # 11. Return the existing service without changing it.
     serializer = ClinicServiceSerializer(
         service,
         context={"request": request},
@@ -3128,11 +3420,17 @@ def clinic_service_detail(request, service_id):
     return Response(
         {
             "success": True,
-            "message": "Clinic service updated successfully.",
+            "message": (
+                "Service edit request submitted successfully. "
+                "The changes will only take effect after administrator approval."
+            ),
+            "update_id": update_request.update_id,
             "service": serializer.data,
         },
-        status=status.HTTP_200_OK,
+        status=status.HTTP_201_CREATED,
     )
+
+
 
 
 # =========================================================
@@ -3188,12 +3486,16 @@ def serialize_schedule(schedule):
     }
 
 
+
 def get_owned_active_clinic_service(request, service_id):
     """
     Returns (service, error_response).
-    A clinic can only manage schedules belonging to its own service.
+
+    A clinic can only manage schedules belonging to its
+    selected active Clinic record.
     """
 
+    # 1. Get the authenticated account's UserProfile.
     try:
         user_profile = request.user.userprofile
     except UserProfile.DoesNotExist:
@@ -3205,26 +3507,44 @@ def get_owned_active_clinic_service(request, service_id):
             status=status.HTTP_403_FORBIDDEN,
         )
 
-    active_clinic = Clinic.objects.filter(
-        user_profile=user_profile,
-        clinic_status="active",
-    ).exists()
+    # 2. Require the selected clinic ID.
+    clinic_id = request.query_params.get("clinic_id")
 
-    if not active_clinic:
+    if not clinic_id:
         return None, Response(
             {
                 "success": False,
-                "message": "Only approved clinics can manage clinic schedules.",
+                "message": "Please select a clinic first.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # 3. Verify clinic ownership and active status.
+    try:
+        clinic = Clinic.objects.get(
+            pk=clinic_id,
+            user_profile=user_profile,
+            clinic_status="active",
+        )
+    except (Clinic.DoesNotExist, ValueError, TypeError):
+        return None, Response(
+            {
+                "success": False,
+                "message": (
+                    "The selected clinic was not found, does not "
+                    "belong to your account, or is not active."
+                ),
             },
             status=status.HTTP_403_FORBIDDEN,
         )
 
+    # 4. Retrieve the service under the authenticated account.
     try:
         service = ClinicService.objects.get(
             pk=service_id,
             clinic=request.user,
         )
-    except ClinicService.DoesNotExist:
+    except (ClinicService.DoesNotExist, ValueError, TypeError):
         return None, Response(
             {
                 "success": False,
@@ -3233,7 +3553,20 @@ def get_owned_active_clinic_service(request, service_id):
             status=status.HTTP_404_NOT_FOUND,
         )
 
+    # 5. Verify that this exact clinic owns this service.
+    if not clinic_owns_service(clinic, service):
+        return None, Response(
+            {
+                "success": False,
+                "message": (
+                    "This service does not belong to the selected clinic."
+                ),
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
     return service, None
+
 
 
 def validate_schedule_payload(data, existing=None):
@@ -3441,13 +3774,16 @@ def clinic_service_schedules(request, service_id):
 # CLINIC SERVICE SCHEDULE DETAIL
 # =========================================================
 
+
 @api_view(["PATCH"])
 @permission_classes([IsAuthenticated])
 def clinic_service_schedule_detail(request, schedule_id):
     """
-    Update a schedule that belongs to the authenticated clinic.
+    Update a schedule belonging to a service mapped to
+    the selected active Clinic record.
     """
 
+    # 1. Get the authenticated account's UserProfile.
     try:
         user_profile = request.user.userprofile
     except UserProfile.DoesNotExist:
@@ -3459,20 +3795,39 @@ def clinic_service_schedule_detail(request, schedule_id):
             status=status.HTTP_403_FORBIDDEN,
         )
 
-    active_clinic = Clinic.objects.filter(
-        user_profile=user_profile,
-        clinic_status="active",
-    ).exists()
+    # 2. Require the selected clinic ID.
+    clinic_id = request.query_params.get("clinic_id")
 
-    if not active_clinic:
+    if not clinic_id:
         return Response(
             {
                 "success": False,
-                "message": "Only approved clinics can manage clinic schedules.",
+                "message": "Please select a clinic first.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # 3. Verify that the selected clinic belongs to this account
+    #    and is active.
+    try:
+        clinic = Clinic.objects.get(
+            pk=clinic_id,
+            user_profile=user_profile,
+            clinic_status="active",
+        )
+    except (Clinic.DoesNotExist, ValueError, TypeError):
+        return Response(
+            {
+                "success": False,
+                "message": (
+                    "The selected clinic was not found, does not "
+                    "belong to your account, or is not active."
+                ),
             },
             status=status.HTTP_403_FORBIDDEN,
         )
 
+    # 4. Retrieve the schedule under the authenticated account.
     try:
         schedule = Schedule.objects.select_related(
             "service",
@@ -3480,7 +3835,7 @@ def clinic_service_schedule_detail(request, schedule_id):
             pk=schedule_id,
             service__clinic=request.user,
         )
-    except Schedule.DoesNotExist:
+    except (Schedule.DoesNotExist, ValueError, TypeError):
         return Response(
             {
                 "success": False,
@@ -3489,6 +3844,20 @@ def clinic_service_schedule_detail(request, schedule_id):
             status=status.HTTP_404_NOT_FOUND,
         )
 
+    # 5. Verify that the schedule's service belongs to
+    #    this exact selected clinic.
+    if not clinic_owns_service(clinic, schedule.service):
+        return Response(
+            {
+                "success": False,
+                "message": (
+                    "This schedule does not belong to the selected clinic."
+                ),
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    # 6. Validate the submitted schedule information.
     payload, validation_error = validate_schedule_payload(
         request.data,
         existing=schedule,
@@ -3503,6 +3872,7 @@ def clinic_service_schedule_detail(request, schedule_id):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
+    # 7. Update the schedule.
     try:
         schedule.sched_day_of_week = payload["sched_day_of_week"]
         schedule.sched_start_time = payload["sched_start_time"]
@@ -3532,6 +3902,7 @@ def clinic_service_schedule_detail(request, schedule_id):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
+    # 8. Return the updated schedule.
     return Response(
         {
             "success": True,
@@ -3540,7 +3911,7 @@ def clinic_service_schedule_detail(request, schedule_id):
         },
         status=status.HTTP_200_OK,
     )
-    
+
     
 # =========================================================
 # PUBLIC BOOKING OPTIONS
@@ -3587,9 +3958,16 @@ def public_booking_options(request):
             continue
 
         # Retrieve only approved services belonging to this clinic.
+        clinic_service_ids = ClinicUpdates.objects.filter(
+            clinic_id=clinic,
+            request_type="service",
+        ).values_list("service_id", flat=True)
+
+        # Retrieve only approved services mapped to this clinic.
         services = (
             ClinicService.objects
             .filter(
+                pk__in=clinic_service_ids,
                 clinic=clinic_user,
                 status=ClinicService.STATUS_APPROVED,
             )

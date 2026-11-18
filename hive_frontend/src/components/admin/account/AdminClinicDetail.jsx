@@ -31,12 +31,12 @@ const UPDATES_PAGE_SIZE = 5;
 const PROOFS_PAGE_SIZE  = 5;
 
 // ─── Clinic Change Modal ──────────────────────────────────────────────────────
-// ─── Clinic Change Modal ──────────────────────────────────────────────────────
 
 const REQUEST_TYPE_LABEL = {
     general: "General Clinic Update",
     profile: "Clinic Profile Change",
     service: "New Clinic Service",
+    service_edit: "Clinic Service Edit Request",
 };
 
 const PROFILE_FIELD_LABELS = {
@@ -97,36 +97,6 @@ function InfoBlock({ label, children }) {
     );
 }
 
-function ProofPreview({ url }) {
-    const [failed, setFailed] = useState(false);
-    const path = url.split("?")[0].toLowerCase();
-    const isPdf = path.endsWith(".pdf");
-    const isImage = /\.(jpg|jpeg|png|gif|webp)$/.test(path);
-
-    if (failed || (!isPdf && !isImage)) {
-        return (
-            <p className="text-xs text-ink-muted">
-                A preview isn't available for this file. Use "Open in new tab" to view it.
-            </p>
-        );
-    }
-
-    return (
-        <div className="rounded-lg border border-line bg-[#faf6f6] p-2 flex justify-center">
-            {isPdf ? (
-                <embed src={url} type="application/pdf" className="w-full h-[45vh] sm:h-[420px] rounded" />
-            ) : (
-                <img
-                    src={url}
-                    alt="Attached proof"
-                    onError={() => setFailed(true)}
-                    className="max-w-full max-h-[45vh] sm:max-h-[420px] rounded object-contain"
-                />
-            )}
-        </div>
-    );
-}
-
 function ClinicChangeModal({
     isOpen,
     onClose,
@@ -160,11 +130,21 @@ function ClinicChangeModal({
     const formatValue = (value) =>
         value === null || value === undefined || value === "" ? "Not provided" : String(value);
 
-    const proofHref = update.proof_document
-        ? (update.proof_document.startsWith("http")
-            ? update.proof_document
-            : `${import.meta.env.VITE_SUPABASE_STORAGE_URL}/${update.proof_document}`)
-        : null;
+    const getProofHref = (doc) =>
+        !doc ? null
+        : doc.startsWith("http") ? doc
+        : `${import.meta.env.VITE_SUPABASE_STORAGE_URL}/${doc}`;
+
+    const proofList = update.proof_documents?.length
+        ? update.proof_documents
+        : update.proof_name
+        ? [{
+            proof_id: update.proof_id,
+            proof_name: update.proof_name,
+            proof_document: update.proof_document,
+            proof_created_at: update.proof_created_at,
+        }]
+        : [];
 
     return (
         <div
@@ -260,37 +240,137 @@ function ClinicChangeModal({
                         </div>
                     )}
 
-                    {update.proof_name && (
-                        <div className="rounded-xl border border-[#dae8dd] bg-[#e8f3eb]/50 p-4 space-y-3">
-                            <div className="flex items-start gap-3">
-                                <FileText className="w-5 h-5 text-[#2d5016] shrink-0 mt-0.5" />
-                                <div className="min-w-0">
-                                    <p className="text-[11px] font-bold text-[#2d5016] uppercase tracking-widest">
-                                        Attached Proof
+                    {/* Clinic service edit request */}
+                    {requestType === "service_edit" && (
+                        <div className="space-y-3">
+                            <div className="border-t border-[#dae8dd] pt-3">
+                                <h3 className="text-sm font-semibold text-[#2d5016]">
+                                    Proposed Service Changes
+                                </h3>
+
+                                <p className="text-xs text-[#777] mt-1">
+                                    Compare the existing service information with
+                                    the changes submitted by the clinic.
+                                </p>
+                            </div>
+
+                            {/* Service Name */}
+                            <div className="bg-[#f9faf9] border border-[#dae8dd] rounded-lg p-3 space-y-3">
+                                <p className={DS.infoLabel}>Service Name</p>
+
+                                <div>
+                                    <p className="text-xs text-[#888]">
+                                        Original Name
                                     </p>
-                                    <p className="text-sm font-semibold text-ink truncate mt-0.5">{update.proof_name}</p>
-                                    {update.proof_created_at && (
-                                        <p className="text-xs text-ink-muted mt-0.5">
-                                            Uploaded {formatDate(update.proof_created_at)}
-                                        </p>
-                                    )}
+                                    <p className="text-sm text-[#333] mt-1 break-words">
+                                        {formatValue(proposedData.title?.old)}
+                                    </p>
+                                </div>
+
+                                <div className="border-t border-[#dae8dd] pt-2">
+                                    <p className="text-xs font-semibold text-[#2d5016]">
+                                        Proposed Name
+                                    </p>
+                                    <p className="text-sm font-semibold text-[#333] mt-1 break-words">
+                                        {formatValue(proposedData.title?.new)}
+                                    </p>
                                 </div>
                             </div>
 
-                            {proofHref && (
-                                <>
-                                    <ProofPreview key={proofHref} url={proofHref} />
-                                    <a
-                                        href={proofHref}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="text-xs font-semibold text-[#2d5016] hover:underline
-                                            underline-offset-4 inline-block"
-                                    >
-                                        Open in new tab ↗
-                                    </a>
-                                </>
-                            )}
+                            {/* Service Description */}
+                            <div className="bg-[#f9faf9] border border-[#dae8dd] rounded-lg p-3 space-y-3">
+                                <p className={DS.infoLabel}>
+                                    Service Description
+                                </p>
+
+                                <div>
+                                    <p className="text-xs text-[#888]">
+                                        Original Description
+                                    </p>
+                                    <p className="text-sm text-[#333] mt-1 leading-relaxed whitespace-pre-wrap break-words">
+                                        {formatValue(proposedData.description?.old)}
+                                    </p>
+                                </div>
+
+                                <div className="border-t border-[#dae8dd] pt-2">
+                                    <p className="text-xs font-semibold text-[#2d5016]">
+                                        Proposed Description
+                                    </p>
+                                    <p className="text-sm text-[#333] mt-1 leading-relaxed whitespace-pre-wrap break-words">
+                                        {formatValue(proposedData.description?.new)}
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* Unchangeable Service Category */}
+                            <div className="bg-[#f9faf9] border border-[#dae8dd] rounded-lg p-3">
+                                <p className={DS.infoLabel}>
+                                    Service Category
+                                </p>
+                                <p className="text-sm text-[#333] mt-1 capitalize">
+                                    {formatValue(service?.category)}
+                                </p>
+                                <p className="text-xs text-[#888] mt-1">
+                                    Category cannot be changed through this request.
+                                </p>
+                            </div>
+
+                            {/* Current Service Status */}
+                            <div className="bg-[#f9faf9] border border-[#dae8dd] rounded-lg p-3">
+                                <p className={DS.infoLabel}>
+                                    Current Service Status
+                                </p>
+                                <p className="text-sm text-[#333] mt-1 capitalize">
+                                    {formatValue(service?.status)}
+                                </p>
+                                <p className="text-xs text-[#888] mt-1">
+                                    The service status will remain unchanged.
+                                </p>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Attached verification documents */}
+                    {proofList.length > 0 && (
+                        <div className="rounded-xl border border-[#dae8dd] bg-[#e8f3eb]/50 p-4 space-y-3">
+                            <p className="text-[11px] font-bold text-[#2d5016] uppercase tracking-widest">
+                                Attached Verification Documents
+                            </p>
+
+                            <div className="space-y-3">
+                                {proofList.map((proof, index) => {
+                                    const href = getProofHref(proof.proof_document);
+                                    return (
+                                        <div key={proof.proof_id || index} className="flex items-start gap-3">
+                                            <FileText className="w-5 h-5 text-[#2d5016] shrink-0 mt-0.5" />
+                                            <div className="min-w-0">
+                                                <p className="text-xs font-semibold text-ink-muted">
+                                                    Document {index + 1}
+                                                </p>
+                                                <p className="text-sm font-semibold text-ink break-all">
+                                                    {proof.proof_name}
+                                                </p>
+                                                {proof.proof_created_at && (
+                                                    <p className="text-xs text-ink-muted mt-0.5">
+                                                        Uploaded {formatDate(proof.proof_created_at)}
+                                                    </p>
+                                                )}
+                                                {href && (
+                                                    <a
+                                                        href={href}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="text-xs font-semibold text-[#2d5016] hover:underline
+                                                            underline-offset-4 mt-1 inline-block"
+                                                    >
+                                                        View document ↗
+                                                    </a>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
                         </div>
                     )}
 
@@ -837,10 +917,12 @@ function AdminClinicDetail({ clinicId, initialTab = "overview", onBack }) {
                                             <span className={`shrink-0 ${UPDATE_STATUS_BADGE.pending}`}>Pending</span>
                                         </div>
 
-                                        {update.proof_name && (
+                                        {(update.proof_documents?.length || (update.proof_name ? 1 : 0)) > 0 && (
                                             <div className="flex items-center gap-2 text-xs text-ink-muted">
                                                 <FileText className="w-3.5 h-3.5 text-[#2d5016] shrink-0" />
-                                                <span className="truncate">{update.proof_name}</span>
+                                                <span>
+                                                    {update.proof_documents?.length || 1} verification document(s) attached
+                                                </span>
                                             </div>
                                         )}
 

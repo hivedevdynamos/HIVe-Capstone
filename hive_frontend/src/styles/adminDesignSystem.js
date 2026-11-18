@@ -63,7 +63,7 @@ export const TEXT = {
     breadcrumbLink: 'text-sm font-semibold text-[#8A1B1B] hover:underline transition',
     breadcrumbSep:  'text-sm text-[#ccc]',
     breadcrumbCurrent: 'text-sm text-[#666]',
-    placeholder:    'placeholder-[#999]',
+    placeholder:    'placeholder-[#999]',   
 };
 
 // ─── COMPONENT CLASS STRINGS (DS) ─────────────────────────────────────────────

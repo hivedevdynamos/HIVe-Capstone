@@ -1,9 +1,8 @@
-import { Link } from "react-router-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import dohPublicService from "../../services/public/dohPublicService.js";
 import submissionService from "../../services/admin/submissionService.js";
-import communityHero from "../../assets/pub-com 1st.png";
+import communityHero from "../../assets/P16.jpg";
 import logoBg from "../../assets/new_logo.png";
 
 import PostDetailModal from "../../components/community/PostDetailModal";
@@ -21,6 +20,9 @@ import RequestDataModal from "../../components/community/RequestDataModal";
 
   PAGE LAYOUT
   1st section (hero):  [ Prevention Note | DOH Data ]  then a bar: [ logo | big search + Request Data | Join Community (public) / New Post (community) ]
+                       Community with an account: the cards start right under the navbar.
+                       Public community: extra top space is added (PUBLIC_TOP_SPACE) so
+                       the cards are no longer hidden behind the navbar.
   2nd section:         Community posts (own scroll box) (+ New Post button under the feed)
   Last:                Footer
 */
@@ -94,6 +96,40 @@ const POP_SOFT =
   "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-[1.02] active:scale-[0.99]";
 const LIFT =
   "transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-1 active:translate-y-0";
+
+/*
+  Top space of the first section.
+  - Community with an account keeps the tight spacing (cards right under the navbar).
+  - Public community moves everything DOWN so the navbar no longer covers the
+    Prevention Note and DOH cards. If it is still too high or too low, change
+    the numbers in PUBLIC_TOP_SPACE only (pt-28 = 7rem, pt-32 = 8rem, pt-36 = 9rem).
+*/
+const MEMBER_TOP_SPACE = "pt-10";
+const PUBLIC_TOP_SPACE = "pt-28 sm:pt-32 lg:pt-36";
+
+/*
+  HIDDEN POSTS
+  Posts listed here never show on this page (feed, search, comments).
+  - Add a post's database id to HIDDEN_POST_IDS to hide that exact post.
+  - Add a post's title (lowercase) to HIDDEN_POST_TITLES to hide it by title.
+  NOTE: this only hides the post in the website. To remove it for good,
+  delete the post in the database / admin moderation page too.
+*/
+const HIDDEN_POST_IDS = [];
+
+const HIDDEN_POST_TITLES = ["death to all hiv patient"];
+
+const isHiddenPost = (post) => {
+  if (!post) return false;
+
+  if (HIDDEN_POST_IDS.includes(post.id)) return true;
+
+  const title = String(post.title || "")
+    .trim()
+    .toLowerCase();
+
+  return HIDDEN_POST_TITLES.includes(title);
+};
 
 /* Tells us when an element enters / leaves the screen. */
 function useInView(threshold = 0.15) {
@@ -197,26 +233,33 @@ const categoryStyles = {
 
 const filterOptions = ["All", ...postCategories];
 
+/* News cards: each one links to the real GMA News Online article.
+   The image is the article's own thumbnail (emoji + gradient is the fallback
+   if the image cannot be loaded). */
 const newsItems = [
   {
     id: 1,
     emoji: "🧪",
     gradient: "from-[#F7CA60] to-[#E28D26]",
+    image:
+      "https://images.gmanews.tv/webpics/2025/12/somethai-thumb_(4)_2025_12_09_14_05_26.jpg",
     title: "DOH - HIV is an 'evolving' PH epidemic",
     date: "Dec 9, 2025",
     snippet:
       "DOH: HIV is an 'evolving' PH epidemic ... Make this your preferred source to get more updates from this publisher on Google. ... The Department of ...",
-    to: "/learn",
+    url: "https://www.gmanetwork.com/news/lifestyle/healthandwellness/968923/doh-hiv-is-an-evolving-ph-epidemic/story/",
   },
   {
     id: 2,
     emoji: "📰",
     gradient: "from-[#CA571F] to-[#B2200F]",
+    image:
+      "https://images.gmanews.tv/webpics/2018/05/Stop_HIV_ribbon_2018_05_25_02_35_43.JPG",
     title: "4 important things you need to know about HIV",
     date: "Nov 6, 2019",
     snippet:
       "1. You can't get HIV just anywhere, especially from a dentist. Contrary to popular belief, you can't get HIV from visiting a dentist, who treats patients ...",
-    to: "/learn",
+    url: "https://www.gmanetwork.com/news/lifestyle/healthandwellness/714397/4-important-things-you-need-to-know-about-hiv/story/",
   },
 ];
 
@@ -416,6 +459,42 @@ const UserAvatar = ({ size = "h-10 w-10", icon = "h-6 w-6" }) => (
 const Divider = () => (
   <div className="h-2.5 w-full bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
 );
+
+/* ================================================================ */
+/* NEWS THUMBNAIL                                                   */
+/*   Shows the article image and opens the article in a new tab.    */
+/*   Falls back to the emoji + gradient if the image fails to load. */
+/* ================================================================ */
+
+function NewsThumb({ item }) {
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <a
+      href={item.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Read article: ${item.title}`}
+      className={`relative mx-auto flex h-[130px] w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br text-5xl shadow-md ${item.gradient}`}
+    >
+      {failed || !item.image ? (
+        <span className="transition-transform duration-300 group-hover:scale-125 group-hover:rotate-12">
+          {item.emoji}
+        </span>
+      ) : (
+        <img
+          src={item.image}
+          alt={item.title}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          draggable={false}
+          onError={() => setFailed(true)}
+          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+        />
+      )}
+    </a>
+  );
+}
 
 /* ================================================================ */
 /* POST MEDIA                                                       */
@@ -647,7 +726,8 @@ function Community({ isPublic = false }) {
           withCredentials: true,
         });
 
-        setPosts(response.data.posts || []);
+        // hidden posts are removed here, so they never reach the feed
+        setPosts((response.data.posts || []).filter((post) => !isHiddenPost(post)));
         setErrorMessage("");
       } catch (error) {
         console.error("Failed to load community posts:", error);
@@ -1378,12 +1458,16 @@ function Community({ isPublic = false }) {
   /* ================================================================ */
 
   return (
-    <div className="f-body -mt-5 w-full max-w-full overflow-x-clip bg-[#EFD8A5] text-[#481706]">
+    <div
+      className={`f-body w-full max-w-full overflow-x-clip bg-[#EFD8A5] text-[#481706] ${
+        isPublic ? "" : "-mt-5"
+      }`}
+    >
       <style>{FONT_IMPORT}</style>
       <style>{PAGE_CSS}</style>
 
       {/* ================================================================ */}
-      {/* 1ST SECTION: PREVENTION NOTE | CHARACTER | DOH DATA              */}
+      {/* 1ST SECTION: PREVENTION NOTE | DOH DATA | SEARCH BAR             */}
       {/* ================================================================ */}
       <section
         className="relative overflow-hidden"
@@ -1396,18 +1480,22 @@ function Community({ isPublic = false }) {
       >
         <div className="absolute inset-0 bg-gradient-to-b from-[#481706]/55 via-[#481706]/25 to-[#481706]/70" />
 
-        <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-[1760px] flex-col px-4 pb-6 pt-10 sm:px-6 lg:px-8 lg:pb-8">
-          {/* HERO HEADING: hidden on screen (kept for accessibility/SEO).
-              The spacer below keeps the prevention note and the graph in the
-              exact same position, so they never slide under the navbar. */}
+        {/*
+          TOP SPACE:
+          - Community with an account: tight (MEMBER_TOP_SPACE), cards right under the navbar.
+          - Public community: PUBLIC_TOP_SPACE moves the cards down so the navbar
+            does not cover them.
+        */}
+        <div
+          className={`relative z-10 mx-auto flex min-h-screen w-full max-w-[1760px] flex-col px-4 pb-6 sm:px-6 lg:px-8 lg:pb-8 ${
+            isPublic ? PUBLIC_TOP_SPACE : MEMBER_TOP_SPACE
+          }`}
+        >
+          {/* HERO HEADING: hidden on screen (kept for accessibility/SEO). */}
           <h1 className="sr-only">Connect. Learn. Support.</h1>
-          <div
-            aria-hidden="true"
-            className="h-12 shrink-0 sm:h-[84px] lg:h-[100px]"
-          />
 
           {/* 2 COLUMNS */}
-          <div className="mt-8 grid flex-1 grid-cols-1 items-stretch gap-6 lg:mt-10 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-6">
+          <div className="grid flex-1 grid-cols-1 items-stretch gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-6">
             {/* ---------- COLUMN 1: HIV PREVENTION NOTE ---------- */}
             <aside
               className="hive-rise min-w-0"
@@ -1635,70 +1723,139 @@ function Community({ isPublic = false }) {
 
                             {/* bars + age labels (labels are 36px tall = grid's bottom-9) */}
                             <div className="absolute inset-x-0 bottom-0 top-2 flex items-stretch justify-between gap-1 px-1 sm:gap-3 sm:px-2">
-                              {graphBars.map((bar, index) => (
-                                <div
-                                  key={`${bar.label}-${index}`}
-                                  className="group flex h-full min-w-0 flex-1 flex-col items-center"
-                                >
-                                  <div className="flex min-h-0 w-full flex-1 items-end justify-center gap-0.5 sm:gap-1.5">
-                                    {/* bars grow in when the chart is on screen and shrink out when it leaves */}
-                                    <div
-                                      className="w-full max-w-[14px] origin-bottom rounded-t-[4px] transition-all duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:brightness-110 min-[400px]:max-w-[18px] sm:max-w-[34px] lg:max-w-[46px]"
-                                      style={{
-                                        height:
-                                          chartInView && bar.female > 0
-                                            ? `${Math.min(
-                                                100,
-                                                (bar.female / GRAPH_MAX_VALUE) *
-                                                  100
-                                              )}%`
-                                            : "0%",
-                                        minHeight:
-                                          chartInView && bar.female > 0
-                                            ? "3px"
-                                            : "0px",
-                                        transitionDelay: chartInView
-                                          ? `${index * 70}ms`
-                                          : "0ms",
-                                        backgroundColor: FEMALE_COLOR,
-                                      }}
-                                      title={`Female ${bar.label}: ${bar.female.toLocaleString()}`}
-                                      aria-label={`Female ${bar.label}: ${bar.female.toLocaleString()}`}
-                                    />
+                              {graphBars.map((bar, index) => {
+                                const isFirstBar = index === 0;
+                                const isLastBar =
+                                  index === graphBars.length - 1;
 
-                                    <div
-                                      className="w-full max-w-[14px] origin-bottom rounded-t-[4px] transition-all duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:brightness-110 min-[400px]:max-w-[18px] sm:max-w-[34px] lg:max-w-[46px]"
-                                      style={{
-                                        height:
-                                          chartInView && bar.male > 0
-                                            ? `${Math.min(
-                                                100,
-                                                (bar.male / GRAPH_MAX_VALUE) *
-                                                  100
-                                              )}%`
-                                            : "0%",
-                                        minHeight:
-                                          chartInView && bar.male > 0
-                                            ? "3px"
-                                            : "0px",
-                                        transitionDelay: chartInView
-                                          ? `${index * 70 + 60}ms`
-                                          : "0ms",
-                                        backgroundColor: MALE_COLOR,
-                                      }}
-                                      title={`Male ${bar.label}: ${bar.male.toLocaleString()}`}
-                                      aria-label={`Male ${bar.label}: ${bar.male.toLocaleString()}`}
-                                    />
-                                  </div>
+                                /* keep the tooltip inside the card on the first / last column */
+                                const tooltipPosition = isFirstBar
+                                  ? "left-0"
+                                  : isLastBar
+                                    ? "right-0"
+                                    : "left-1/2 -translate-x-1/2";
 
-                                  <span
-                                    className="flex h-9 w-full shrink-0 items-center justify-center break-words text-center text-[9px] font-semibold leading-tight text-[#555] sm:text-[11px] lg:text-xs"
-                                    title={bar.label}
+                                const barTotal =
+                                  bar.total || bar.female + bar.male;
+
+                                return (
+                                  <div
+                                    key={`${bar.label}-${index}`}
+                                    tabIndex={0}
+                                    aria-label={`${bar.label}: Female ${bar.female.toLocaleString()}, Male ${bar.male.toLocaleString()}`}
+                                    className="group relative flex h-full min-w-0 flex-1 cursor-pointer flex-col items-center rounded-lg outline-none transition-colors duration-200 hover:bg-[#F7CA60]/30 focus-visible:bg-[#F7CA60]/30"
                                   >
-                                    {bar.label}
-                                  </span>
-                                </div>
-                              ))}
+                                    {/* HOVER HIGHLIGHT: shows the Female + Male numbers */}
+                                    <div
+                                      role="tooltip"
+                                      className={`pointer-events-none absolute top-1 z-30 w-max min-w-[128px] rounded-xl border-2 border-[#F7CA60] bg-[#481706] px-3 py-2 text-left opacity-0 shadow-[0_8px_20px_rgba(0,0,0,0.35)] transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 ${tooltipPosition}`}
+                                    >
+                                      <p className="f-head text-xs tracking-wide text-[#F7CA60] sm:text-sm">
+                                        {bar.label}
+                                      </p>
+
+                                      <div className="mt-1.5 space-y-1 text-[11px] font-semibold text-white sm:text-xs">
+                                        <div className="flex items-center justify-between gap-4">
+                                          <span className="inline-flex items-center gap-1.5">
+                                            <span
+                                              className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                                              style={{
+                                                backgroundColor: FEMALE_COLOR,
+                                              }}
+                                            />
+                                            Female
+                                          </span>
+                                          <span className="tabular-nums">
+                                            {bar.female.toLocaleString()}
+                                          </span>
+                                        </div>
+
+                                        <div className="flex items-center justify-between gap-4">
+                                          <span className="inline-flex items-center gap-1.5">
+                                            <span
+                                              className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                                              style={{
+                                                backgroundColor: MALE_COLOR,
+                                              }}
+                                            />
+                                            Male
+                                          </span>
+                                          <span className="tabular-nums">
+                                            {bar.male.toLocaleString()}
+                                          </span>
+                                        </div>
+
+                                        <div className="flex items-center justify-between gap-4 border-t border-white/25 pt-1 text-[#F7CA60]">
+                                          <span>Total</span>
+                                          <span className="tabular-nums">
+                                            {barTotal.toLocaleString()}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex min-h-0 w-full flex-1 items-end justify-center gap-0.5 sm:gap-1.5">
+                                      {/* bars grow in when the chart is on screen and shrink out when it leaves */}
+                                      <div
+                                        className="w-full max-w-[14px] origin-bottom rounded-t-[4px] transition-all duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:brightness-110 group-hover:shadow-[0_0_0_2px_rgba(72,23,6,0.35)] group-focus-visible:brightness-110 min-[400px]:max-w-[18px] sm:max-w-[34px] lg:max-w-[46px]"
+                                        style={{
+                                          height:
+                                            chartInView && bar.female > 0
+                                              ? `${Math.min(
+                                                  100,
+                                                  (bar.female /
+                                                    GRAPH_MAX_VALUE) *
+                                                    100
+                                                )}%`
+                                              : "0%",
+                                          minHeight:
+                                            chartInView && bar.female > 0
+                                              ? "3px"
+                                              : "0px",
+                                          transitionDelay: chartInView
+                                            ? `${index * 70}ms`
+                                            : "0ms",
+                                          backgroundColor: FEMALE_COLOR,
+                                        }}
+                                        title={`Female ${bar.label}: ${bar.female.toLocaleString()}`}
+                                        aria-label={`Female ${bar.label}: ${bar.female.toLocaleString()}`}
+                                      />
+
+                                      <div
+                                        className="w-full max-w-[14px] origin-bottom rounded-t-[4px] transition-all duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:brightness-110 group-hover:shadow-[0_0_0_2px_rgba(72,23,6,0.35)] group-focus-visible:brightness-110 min-[400px]:max-w-[18px] sm:max-w-[34px] lg:max-w-[46px]"
+                                        style={{
+                                          height:
+                                            chartInView && bar.male > 0
+                                              ? `${Math.min(
+                                                  100,
+                                                  (bar.male /
+                                                    GRAPH_MAX_VALUE) *
+                                                    100
+                                                )}%`
+                                              : "0%",
+                                          minHeight:
+                                            chartInView && bar.male > 0
+                                              ? "3px"
+                                              : "0px",
+                                          transitionDelay: chartInView
+                                            ? `${index * 70 + 60}ms`
+                                            : "0ms",
+                                          backgroundColor: MALE_COLOR,
+                                        }}
+                                        title={`Male ${bar.label}: ${bar.male.toLocaleString()}`}
+                                        aria-label={`Male ${bar.label}: ${bar.male.toLocaleString()}`}
+                                      />
+                                    </div>
+
+                                    <span
+                                      className="flex h-9 w-full shrink-0 items-center justify-center break-words text-center text-[9px] font-semibold leading-tight text-[#555] transition-colors duration-200 group-hover:text-[#B2200F] sm:text-[11px] lg:text-xs"
+                                      title={bar.label}
+                                    >
+                                      {bar.label}
+                                    </span>
+                                  </div>
+                                );
+                              })}
                             </div>
                           </div>
                         </div>
@@ -1846,7 +2003,7 @@ function Community({ isPublic = false }) {
                         }
                         className={`f-head relative h-12 w-full shrink-0 overflow-hidden rounded-full border-2 border-white bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-8 text-base xl:h-16 xl:text-lg uppercase tracking-wide text-white shadow-[0_5px_0_#481706] hive-shine sm:w-auto ${POP}`}
                       >
-                        Join Community
+                        Join The Community 
                       </button>
                     ) : (
                       <button
@@ -2473,21 +2630,13 @@ function Community({ isPublic = false }) {
               </div>
             </Reveal>
 
-            {/* News cards */}
+            {/* News cards: image + Learn More open the GMA article in a new tab */}
             {newsItems.map((item, i) => (
               <Reveal key={item.id} variant="right" delay={160 + i * 100}>
                 <div
                   className={`group overflow-hidden rounded-2xl border-4 border-white bg-white p-4 text-center shadow-[0_8px_0_rgba(72,23,6,0.2)] hover:-rotate-1 ${POP_SOFT}`}
                 >
-                  <div
-                    className={`mx-auto flex h-[130px] w-full items-center justify-center rounded-xl bg-gradient-to-br text-5xl shadow-md ${item.gradient}`}
-                    role="img"
-                    aria-label="News thumbnail"
-                  >
-                    <span className="transition-transform duration-300 group-hover:scale-125 group-hover:rotate-12">
-                      {item.emoji}
-                    </span>
-                  </div>
+                  <NewsThumb item={item} />
 
                   <h4 className="f-head mt-4 text-lg leading-tight text-[#481706]">
                     {item.title}
@@ -2498,8 +2647,10 @@ function Community({ isPublic = false }) {
                     {item.snippet}
                   </p>
 
-                  <Link
-                    to={item.to}
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className={`f-head mx-auto mt-4 inline-flex items-center gap-2 rounded-xl border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-8 py-2 text-base uppercase tracking-wide text-white shadow-[0_4px_0_rgba(72,23,6,0.4)] ${POP}`}
                   >
                     Learn More
@@ -2509,7 +2660,7 @@ function Community({ isPublic = false }) {
                     >
                       →
                     </span>
-                  </Link>
+                  </a>
                 </div>
               </Reveal>
             ))}

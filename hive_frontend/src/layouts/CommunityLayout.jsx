@@ -33,7 +33,7 @@ function CommunityLayout() {
         <CommunityNavbar />
       </div>
 
-      <main className="w-full m-0 flex-1 overflow-y-auto bg-transparent p-0">
+      <main className="w-full m-0 bg-transparent p-0">
         <Outlet />
       </main>
     </div>

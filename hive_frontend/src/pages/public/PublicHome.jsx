@@ -4,22 +4,23 @@ import axios from "axios";
 import submissionService from "../../services/admin/submissionService.js";
 import logoBg from "../../assets/new_logo.png";
 import newChar from "../../assets/new_char.png";
-import upperImage from "../../assets/game.png";
-import clinicImage from "../../assets/house_overview1.png"; // 3rd section collage
-import schoolImage from "../../assets/house.png"; // 3rd section collage
-import fourthSectionBg from "../../assets/park2.png"; // 4th section background
-import sixthSectionBg from "../../assets/6th_new.jpg";
+import upperImage from "../../assets/upper_image.jpg";
+import clinicImage from "../../assets/S3.jpg"; // 3rd section collage
+import schoolImage from "../../assets/overview1.jpg"; // 3rd section collage
+import fourthSectionBg from "../../assets/N2.jpg"; // 4th section background
+import sixthSectionBg from "../../assets/overview2.jpg"; // 6th section background
 import gameplayIcon from "../../assets/3d game.png";
 import assessmentIcon from "../../assets/AI assessment.png";
 import scenarioIcon from "../../assets/scenario.png";
 import playerIcon from "../../assets/player.png";
 
 /* NEW assets */
-import houseOverview from "../../assets/house_overview1.png"; // 1st section background
+import houseOverview from "../../assets/house_overview1.png"; // 1st section video poster (shown while the video loads)
+import heroVideo from "../../assets/web_landingvid.mp4"; // 1st section background video (30s, loops, has music)
 import hivLogo from "../../assets/real_HIV_logo.png"; // floating HIV logo
 import virusImg from "../../assets/learn-virus.png"; // floating virus
-import house2 from "../../assets/house2.png"; // 3rd section background
-import hiNew from "../../assets/group_phone.png"; // 4th section character
+import house2 from "../../assets/H1.jpg"; // 3rd section background
+import hiNew from "../../assets/group_image.png"; // 4th section character
 import groupPhone from "../../assets/hi_new.png"; // 4th section character
 import PublicFooter from "../../components/public/PublicFooter";
 /*
@@ -31,6 +32,17 @@ import PublicFooter from "../../components/public/PublicFooter";
 
   GAME FONTS (same as the navbar)
   Lilita One -> headings (class f-head)   Fredoka -> body (class f-body)
+
+  LESS YELLOW: the hero, 2nd, 3rd and 5th sections now use white / soft cream
+  overlays instead of yellow ones. The golden card in the 6th section is kept
+  on purpose (it is the brand card).
+
+  LANDING PAGE MUSIC: the on / off button lives in the NAVBAR (PublicNavbar.jsx).
+  DEFAULT = MUSIC ON. This page owns all of the music logic. The navbar button
+  only talks to this page with these window events:
+    hive:hero-music-toggle   navbar -> page   (turn music on / off)
+    hive:hero-music-request  navbar -> page   (tell me the current state)
+    hive:hero-music-state    page -> navbar   ({ detail: { on: true | false } })
 */
 
 const FONT_IMPORT =
@@ -135,7 +147,6 @@ const HEX_BG = `url("data:image/svg+xml,%3Csvg width='28' height='49' viewBox='0
 /* ================================================================ */
 /* COMMUNITY POSTS (4th section) - real data from the database      */
 /* ================================================================ */
-
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
 const COMMUNITY_POSTS_URL = `${API_BASE}/public_hive/community-posts/`;
 
@@ -383,6 +394,7 @@ const iconProps = {
 const resources = [
   {
     title: "HIV FACTS",
+    to: "/learn",
     body: "Accurate, easy-to-understand information about HIV prevention, transmission, and common myths.",
     icon: (
       <svg {...iconProps}>
@@ -402,6 +414,7 @@ const resources = [
   },
   {
     title: "TRANSPARENCY",
+    to: "/public-community",
     body: "View data, reports, and insights on HIV awareness, built on openness and trust.",
     icon: (
       <svg {...iconProps}>
@@ -632,7 +645,8 @@ const Divider = () => (
   <div className="h-2.5 w-full bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
 );
 
-const ITCH_URL = "https://itch.io"; // TODO: replace with your game's itch.io page
+/* itch.io page for HIVe: Chain of Choices (Get it on itch.io / Play Now buttons) */
+const ITCH_URL = "https://hivedevdynamos.itch.io/hive-chain-of-choices";
 
 /* "GET IT ON itch.io" badge */
 const ItchButton = () => (
@@ -653,6 +667,9 @@ const ItchButton = () => (
 );
 
 const openLogin = () => window.dispatchEvent(new Event("hive:open-public-login"));
+
+/* after a link, the next page always opens on its FIRST section */
+const goTop = () => window.scrollTo({ top: 0, left: 0, behavior: "instant" });
 
 /* small send icon for the feedback form */
 const SendIcon = () => (
@@ -688,14 +705,30 @@ function StarRow({ value = 0, size = "text-base" }) {
   );
 }
 
+/* If the visitor turns the music OFF with the navbar button, we remember it
+   while they browse (going to another page and coming back keeps it off).
+   It resets when the page is refreshed. */
+let musicTurnedOffByVisitor = false;
+
 function PublicHome() {
+
+  // 1st section: background video (30s, loops forever, has music).
+  // DEFAULT = MUSIC ON. On load we try to play the video WITH sound.
+  // Browsers can block sound until the visitor interacts with the page, so if
+  // that happens the video keeps playing muted and the music starts on the
+  // visitor's first click / tap / key press. If the visitor turns the music off
+  // with the navbar button, the page never turns it on by itself again.
+  const heroRef = useRef(null);
+  const videoRef = useRef(null);
+  const [videoMuted, setVideoMuted] = useState(true);
+  const heroVisibleRef = useRef(true);
 
   // 4th section: real community posts from the database.
   const [communityPosts, setCommunityPosts] = useState([]);
   const [isLoadingPosts, setIsLoadingPosts] = useState(true);
   const [postsError, setPostsError] = useState("");
 
-  // 6th section: game feedback (same service as the Community page).
+  // 6th section: game feedback (visitors can send feedback, no account needed).
   const [feedbackText, setFeedbackText] = useState("");
   const [feedbackItems, setFeedbackItems] = useState([]);
   const [feedbackLoading, setFeedbackLoading] = useState(true);
@@ -707,6 +740,160 @@ function PublicHome() {
 
   useEffect(() => {
     document.title = "Home | HIVe";
+  }, []);
+
+  // Keep the video element in sync with the muted state.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = videoMuted;
+  }, [videoMuted]);
+
+  // Tell the navbar music button whether the music is on or off.
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("hive:hero-music-state", {
+        detail: { on: !videoMuted },
+      })
+    );
+  }, [videoMuted]);
+
+  // Try to play the video WITH sound. Returns true if the music is now playing.
+  // If the browser blocks it, the video goes back to playing muted (so the
+  // picture never freezes) and we return false.
+  const startMusic = async () => {
+    const video = videoRef.current;
+    if (!video) return false;
+
+    try {
+      video.muted = false;
+      await video.play();
+      setVideoMuted(false);
+      return true;
+    } catch (error) {
+      video.muted = true;
+      video.play().catch(() => {});
+      setVideoMuted(true);
+      return false;
+    }
+  };
+
+  // Always call the latest version from effects and events.
+  const startMusicRef = useRef(startMusic);
+  startMusicRef.current = startMusic;
+
+  // DEFAULT = MUSIC ON.
+  // 1) try to start the music right away
+  // 2) if the browser blocked it, start it on the first click / tap / key press
+  useEffect(() => {
+    if (musicTurnedOffByVisitor) return undefined;
+
+    let cancelled = false;
+    const events = ["pointerdown", "keydown", "touchstart"];
+
+    const stopListening = () => {
+      events.forEach((name) => window.removeEventListener(name, onInteract));
+    };
+
+    function onInteract(event) {
+      // the navbar music button handles itself (it is the visitor's own choice)
+      if (event?.target?.closest?.("[data-hive-music-toggle]")) return;
+
+      if (musicTurnedOffByVisitor) {
+        stopListening();
+        return;
+      }
+
+      if (!heroVisibleRef.current) return;
+
+      startMusicRef.current().then((ok) => {
+        if (ok) stopListening();
+      });
+    }
+
+    startMusicRef.current().then((ok) => {
+      if (cancelled || ok) return;
+
+      events.forEach((name) =>
+        window.addEventListener(name, onInteract, { passive: true })
+      );
+    });
+
+    return () => {
+      cancelled = true;
+      stopListening();
+    };
+  }, []);
+
+  // Pause the video (and its music) when the hero is off screen, resume when back.
+  useEffect(() => {
+    const hero = heroRef.current;
+    const video = videoRef.current;
+    if (!hero || !video || typeof IntersectionObserver === "undefined") {
+      return undefined;
+    }
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        heroVisibleRef.current = entry.isIntersecting;
+        if (entry.isIntersecting) {
+          video.play().catch(() => {});
+        } else {
+          video.pause();
+        }
+      },
+      { threshold: 0.1 }
+    );
+    io.observe(hero);
+
+    return () => io.disconnect();
+  }, []);
+
+  // Music on / off (called by the navbar button).
+  const toggleVideoSound = async () => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    if (video.muted) {
+      // visitor turned the music ON
+      musicTurnedOffByVisitor = false;
+      await startMusicRef.current();
+    } else {
+      // visitor turned the music OFF: never auto-start it again
+      musicTurnedOffByVisitor = true;
+      video.muted = true;
+      setVideoMuted(true);
+    }
+  };
+
+  // Always call the latest version of the toggle from the navbar event.
+  const toggleRef = useRef(toggleVideoSound);
+  toggleRef.current = toggleVideoSound;
+
+  // Listen to the navbar music button.
+  useEffect(() => {
+    const onToggle = () => toggleRef.current();
+
+    const onRequest = () => {
+      window.dispatchEvent(
+        new CustomEvent("hive:hero-music-state", {
+          detail: { on: videoRef.current ? !videoRef.current.muted : false },
+        })
+      );
+    };
+
+    window.addEventListener("hive:hero-music-toggle", onToggle);
+    window.addEventListener("hive:hero-music-request", onRequest);
+
+    return () => {
+      window.removeEventListener("hive:hero-music-toggle", onToggle);
+      window.removeEventListener("hive:hero-music-request", onRequest);
+
+      // leaving the landing page: the music is off
+      window.dispatchEvent(
+        new CustomEvent("hive:hero-music-state", { detail: { on: false } })
+      );
+    };
   }, []);
 
   // Load the latest community posts (same endpoint as the Community page).
@@ -761,7 +948,6 @@ function PublicHome() {
   const loadFeedback = async () => {
     try {
       setFeedbackLoading(true);
-      setFeedbackError("");
 
       const response = await submissionService.getPublicFeedback();
 
@@ -786,10 +972,13 @@ function PublicHome() {
     loadFeedback();
   }, []);
 
+  // Any visitor can send feedback (no login needed).
   const submitFeedback = async () => {
     const message = feedbackText.trim();
 
-    if (!message || selectedRating < 1 || feedbackSubmitting) {
+    if (feedbackSubmitting) return;
+
+    if (!message || selectedRating < 1) {
       setFeedbackSuccess("");
       setFeedbackError("Please enter feedback and select a star rating.");
       return;
@@ -808,15 +997,32 @@ function PublicHome() {
       setFeedbackText("");
       setSelectedRating(0);
       setHoverRating(0);
-      await loadFeedback();
       setFeedbackSuccess("Thank you! Your feedback was sent.");
-    } catch (error) {
-      console.error("Unable to submit game feedback:", error);
 
-      setFeedbackError(
-        error.response?.data?.error ||
-          "Unable to submit feedback. Please try again."
-      );
+      await loadFeedback();
+    } catch (error) {
+      const status = error.response?.status;
+      const data = error.response?.data;
+
+      // the real reason stays in the browser console for the developer
+      console.error("Unable to submit game feedback:", status, data || error.message);
+
+      const serverMessage =
+        data?.error || data?.detail || data?.message || data?.non_field_errors?.[0];
+
+      if (!error.response) {
+        setFeedbackError(
+          "Unable to reach the server. Please check your connection and try again."
+        );
+      } else if (status === 401 || status === 403) {
+        setFeedbackError(
+          "We couldn't send your feedback right now. Please try again later."
+        );
+      } else if (typeof serverMessage === "string") {
+        setFeedbackError(serverMessage);
+      } else {
+        setFeedbackError("Unable to submit feedback. Please try again.");
+      }
     } finally {
       setFeedbackSubmitting(false);
     }
@@ -827,16 +1033,37 @@ function PublicHome() {
       <style>{FONT_IMPORT}</style>
       <style>{PAGE_CSS}</style>
 
-      {/* ================= 1st / HERO (light, house_overview1.png) ================= */}
+      {/* ================= 1st / HERO (light overlays over web_landingvid.mp4) ================= */}
       <div
-        className="relative flex min-h-screen w-full items-start overflow-hidden bg-cover bg-center bg-no-repeat lg:items-center"
-        style={{ backgroundImage: `url(${houseOverview})` }}
+        ref={heroRef}
+        className="relative flex min-h-screen w-full items-start overflow-hidden lg:items-center"
       >
-        {/* light overlays: bright and airy, only enough tint to keep text readable */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#FFF8E6]/85 via-[#FFF3C4]/40 to-transparent" />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/25 via-transparent to-[#EFD8A5]/30" />
-        <div className="hive-glow pointer-events-none absolute -left-24 top-10 h-80 w-80 rounded-full bg-[#F7CA60]/50 blur-3xl" />
-        <div className="hive-glow pointer-events-none absolute -right-20 bottom-24 h-80 w-80 rounded-full bg-white/50 blur-3xl" />
+        {/* background video: 30s, LOOPS forever. The music button is in the navbar.
+            `loop` does the looping, and onEnded is a safety net that restarts the
+            video if a browser ever stops it at the end. */}
+        <video
+          ref={videoRef}
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+          src={heroVideo}
+          poster={houseOverview}
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="auto"
+          aria-hidden="true"
+          onEnded={(event) => {
+            const video = event.currentTarget;
+            video.currentTime = 0;
+            video.play().catch(() => {});
+          }}
+        />
+
+        {/* LESS YELLOW: neutral white overlays (only enough tint to keep the text readable) */}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/70 via-white/25 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/10 via-transparent to-[#481706]/10" />
+        <div className="hive-glow pointer-events-none absolute -left-24 top-10 h-80 w-80 rounded-full bg-white/35 blur-3xl" />
+        <div className="hive-glow pointer-events-none absolute -right-20 bottom-24 h-80 w-80 rounded-full bg-white/30 blur-3xl" />
 
         {/* floating HIV logo + viruses (big + lots of little ones) */}
         <FloatField items={heroFloat} />
@@ -883,7 +1110,7 @@ function PublicHome() {
                 className={`btn-shine hive-ring group flex items-center gap-3 rounded-full border-4 border-white bg-gradient-to-b from-[#E28D26] via-[#CA571F] to-[#B2200F] px-9 py-4 ${POP}`}
               >
                 <span className="f-head text-lg uppercase tracking-wide text-white sm:text-xl">
-                  Join Community
+                  Join The Community
                 </span>
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-sm text-[#B2200F] transition-transform duration-300 group-hover:translate-x-1.5">
                   ▶
@@ -907,11 +1134,11 @@ function PublicHome() {
 
       <Divider />
 
-      {/* ================= 2nd SECTION (glass, no characters) ================= */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#FFF3C4] via-[#F7CA60]/60 to-[#EFAD32]/50 py-14 sm:py-20 lg:py-24">
+      {/* ================= 2nd SECTION (glass, no characters, soft cream instead of yellow) ================= */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#FFFAF3] via-[#F8E8D8] to-[#EFCFB0]/70 py-14 sm:py-20 lg:py-24">
         {/* color blobs: they show through the glass */}
-        <div className="hive-glow pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-[#CA571F]/35 blur-3xl" />
-        <div className="hive-glow pointer-events-none absolute -right-24 bottom-10 h-80 w-80 rounded-full bg-[#B2200F]/25 blur-3xl" />
+        <div className="hive-glow pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-[#CA571F]/25 blur-3xl" />
+        <div className="hive-glow pointer-events-none absolute -right-24 bottom-10 h-80 w-80 rounded-full bg-[#B2200F]/20 blur-3xl" />
         <div className="pointer-events-none absolute left-1/3 top-1/2 h-64 w-64 rounded-full bg-white/60 blur-3xl" />
 
         <FloatField items={playFloat} />
@@ -1003,8 +1230,8 @@ function PublicHome() {
         className="relative overflow-hidden bg-cover bg-center bg-no-repeat py-14 sm:py-20 lg:py-24"
         style={{ backgroundImage: `url(${house2})` }}
       >
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FFF8E6]/70 via-[#FFF3C4]/45 to-[#EFD8A5]/70" />
-        <div className="hive-glow pointer-events-none absolute -left-20 top-20 h-72 w-72 rounded-full bg-[#F7CA60]/50 blur-3xl" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/60 via-white/25 to-[#F3E3D3]/55" />
+        <div className="hive-glow pointer-events-none absolute -left-20 top-20 h-72 w-72 rounded-full bg-white/40 blur-3xl" />
 
         <FloatField items={aboutFloat} />
 
@@ -1109,15 +1336,18 @@ function PublicHome() {
               </div>
 
               <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row sm:gap-6">
-                <button
-                  type="button"
-                  className={`btn-shine f-head w-full rounded-full border-2 border-white bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-10 py-3 text-xl text-white shadow-lg sm:w-auto ${POP}`}
+                <a
+                  href={ITCH_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`btn-shine f-head w-full rounded-full border-2 border-white bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-10 py-3 text-center text-xl text-white shadow-lg sm:w-auto ${POP}`}
                 >
                   PLAY NOW!
-                </button>
+                </a>
 
                 <Link
                   to="/play"
+                  onClick={goTop}
                   className={`btn-shine f-head w-full rounded-full border-2 border-white bg-gradient-to-b from-[#B2200F] to-[#481706] px-8 py-3 text-center text-lg text-white shadow-lg sm:w-auto sm:text-xl ${POP}`}
                 >
                   LEARN MORE ABOUT THE GAME
@@ -1130,9 +1360,12 @@ function PublicHome() {
 
       <Divider />
 
-      {/* ================= 4th SECTION (hi_new + group_phone, REAL community posts) ================= */}
+      {/* ================= 4th SECTION (hi_new + group_phone, REAL community posts) =================
+          MOBILE / TABLET: the characters stand at the bottom of the section, BEHIND the
+          history posts and buttons (the posts are slightly see-through so they show).
+          DESKTOP (lg+): unchanged. */}
       <section
-        className="relative overflow-hidden pt-12 sm:pt-14 lg:py-14"
+        className="relative overflow-hidden pb-14 pt-12 sm:pb-20 sm:pt-14 lg:py-14"
         style={{
           backgroundImage: `url(${fourthSectionBg})`,
           backgroundSize: "cover",
@@ -1140,9 +1373,27 @@ function PublicHome() {
           backgroundRepeat: "no-repeat",
         }}
       >
-        <div className="absolute inset-0 bg-gradient-to-br from-[#481706]/55 via-[#B2200F]/25 to-[#EFAD32]/30" />
+        <div className="absolute inset-0 bg-gradient-to-br from-[#481706]/55 via-[#B2200F]/25 to-[#CA571F]/25" />
 
         <FloatField items={communityFloat} />
+
+        {/* mobile / tablet characters: behind the posts, standing on the bottom edge */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] flex items-end justify-center lg:hidden"
+        >
+          <img
+            src={groupPhone}
+            alt=""
+            className="hive-sway -mr-8 block h-[300px] w-auto max-w-[48%] object-contain object-bottom drop-shadow-xl sm:-mr-10 sm:h-[420px]"
+            style={{ animationDelay: "0.8s" }}
+          />
+          <img
+            src={hiNew}
+            alt=""
+            className="hive-sway block h-[390px] w-auto max-w-[52%] object-contain object-bottom drop-shadow-xl sm:h-[540px]"
+          />
+        </div>
 
         {/* desktop characters: both stand on the bottom edge of the section */}
         <div className="pointer-events-none absolute inset-y-0 right-0 z-0 hidden w-[52%] items-end justify-end lg:flex xl:w-[56%]">
@@ -1205,7 +1456,7 @@ function PublicHome() {
                       >
                         <Link to="/public-community" className="block">
                           <article
-                            className={`relative w-full rounded-[18px] border-2 border-[#481706] bg-gradient-to-br ${style.tone} px-5 py-4 shadow-[0_6px_0_rgba(72,23,6,0.55)] sm:px-6 ${POP_SOFT}`}
+                            className={`relative w-full rounded-[18px] border-2 border-[#481706] bg-gradient-to-br ${style.tone} px-5 py-4 shadow-[0_6px_0_rgba(72,23,6,0.55)] max-lg:opacity-[0.88] sm:px-6 ${POP_SOFT}`}
                           >
                             <div
                               className={`absolute -left-3 top-1/2 h-8 w-8 -translate-y-1/2 rounded-full border-2 border-[#481706] sm:-left-5 sm:h-10 sm:w-10 ${style.accent}`}
@@ -1252,7 +1503,7 @@ function PublicHome() {
                   onClick={openLogin}
                   className={`btn-shine hive-ring f-head rounded-full border-2 border-[#F7CA60] bg-gradient-to-b from-[#CA571F] via-[#B2200F] to-[#5F2609] px-10 py-4 text-xl text-white sm:px-16 sm:text-2xl ${POP}`}
                 >
-                  JOIN COMMUNITY ▶
+                  JOIN THE COMMUNITY ▶
                 </button>
 
                 <Link
@@ -1265,27 +1516,12 @@ function PublicHome() {
             </div>
           </div>
         </div>
-
-        {/* mobile / tablet characters: touch the bottom edge */}
-        <div className="pointer-events-none relative z-10 mt-6 flex items-end justify-center lg:hidden">
-          <img
-            src={groupPhone}
-            alt="Community phone"
-            className="hive-sway -mr-6 block h-[210px] w-auto max-w-[48%] object-contain object-bottom drop-shadow-xl sm:h-[300px]"
-            style={{ animationDelay: "0.8s" }}
-          />
-          <img
-            src={hiNew}
-            alt="Community character"
-            className="hive-sway block h-[270px] w-auto max-w-[52%] object-contain object-bottom drop-shadow-xl sm:h-[380px]"
-          />
-        </div>
       </section>
 
       <Divider />
 
       {/* ================= 5th SECTION (compact) ================= */}
-      <section className="relative w-full overflow-hidden bg-gradient-to-b from-[#EFD8A5] to-[#F7CA60]/70 py-8 sm:py-10">
+      <section className="relative w-full overflow-hidden bg-gradient-to-b from-[#F6EADB] to-[#EFD8A5]/80 py-8 sm:py-10">
         <FloatField items={resourceFloat} />
 
         <div className="relative z-10 mx-auto w-full max-w-[1100px] px-3 sm:px-5 lg:px-8">
@@ -1329,12 +1565,22 @@ function PublicHome() {
                         {item.body}
                       </p>
 
-                      <button
-                        type="button"
-                        className={`btn-shine f-head mt-3 self-start rounded-[10px] bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-5 py-1.5 text-base text-white shadow-[0_3px_0_rgba(72,23,6,0.35)] ${POP}`}
-                      >
-                        EXPLORE ➊
-                      </button>
+                      {item.to ? (
+                        <Link
+                          to={item.to}
+                          onClick={goTop}
+                          className={`btn-shine f-head mt-3 self-start rounded-[10px] bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-5 py-1.5 text-base text-white shadow-[0_3px_0_rgba(72,23,6,0.35)] ${POP}`}
+                        >
+                          EXPLORE ➊
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          className={`btn-shine f-head mt-3 self-start rounded-[10px] bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-5 py-1.5 text-base text-white shadow-[0_3px_0_rgba(72,23,6,0.35)] ${POP}`}
+                        >
+                          EXPLORE ➊
+                        </button>
+                      )}
                     </article>
                   </Reveal>
                 ))}
@@ -1481,6 +1727,7 @@ function PublicHome() {
           </Reveal>
 
           {/* ---------- RIGHT: PLAYER FEEDBACK (history + form) ----------
+              Any visitor can send feedback, no account needed.
               xl: h-0 + min-h-full makes this card match the golden card's height
               (it never makes the row taller); the list scrolls inside it. */}
           <Reveal variant="right" delay={120} className="h-full xl:h-0 xl:min-h-full">
@@ -1541,7 +1788,7 @@ function PublicHome() {
                 ))}
               </div>
 
-              {/* GIVE FEEDBACK */}
+              {/* GIVE FEEDBACK (open to every visitor) */}
               <div className="mt-5 rounded-2xl bg-white px-4 py-4 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="f-head text-lg text-[#B2200F]">
@@ -1576,14 +1823,22 @@ function PublicHome() {
                   </div>
                 </div>
 
+                <p className="mt-1 text-[11px] font-medium text-[#5F2609]/70">
+                  No account needed. Everyone can leave anonymous feedback.
+                </p>
+
                 <div className="mt-3 flex items-center gap-2">
                   <input
                     type="text"
                     value={feedbackText}
-                    onChange={(event) => setFeedbackText(event.target.value)}
+                    onChange={(event) => {
+                      setFeedbackText(event.target.value);
+                      if (feedbackError) setFeedbackError("");
+                    }}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") submitFeedback();
                     }}
+                    maxLength={500}
                     placeholder="Send feedback about the game..."
                     aria-label="Send game feedback"
                     className="h-11 min-w-0 flex-1 rounded-full border border-[#EFAD32] bg-[#FFF8E6] px-4 text-sm text-[#481706] outline-none transition placeholder:text-[#5F2609]/50 focus:border-[#B2200F] focus:ring-2 focus:ring-[#F7CA60]"
@@ -1600,7 +1855,11 @@ function PublicHome() {
                     aria-label="Send feedback"
                     className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#CA571F] to-[#B2200F] text-white shadow-md transition hover:scale-110 active:scale-90 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:scale-100"
                   >
-                    <SendIcon />
+                    {feedbackSubmitting ? (
+                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                    ) : (
+                      <SendIcon />
+                    )}
                   </button>
                 </div>
 

@@ -241,6 +241,7 @@ class ClinicUpdates(models.Model):
         ('general', 'General Update'),
         ('profile', 'Clinic Profile Change'),
         ('service', 'New Clinic Service'),
+        ('service_edit', 'Clinic Service Edit'),
     ]
 
     update_id = models.AutoField(primary_key=True)
@@ -309,8 +310,9 @@ class ClinicUpdates(models.Model):
         verbose_name_plural = 'Clinic Updates'
         ordering = ['-update_created_at']
 
+    
     def approve(self):
-        """Approve a clinic registration, profile change, or service."""
+        """Approve a clinic registration, profile change, new service, or service edit."""
 
         if self.request_type == 'profile':
             allowed_fields = {
@@ -320,7 +322,7 @@ class ClinicUpdates(models.Model):
                 'clinic_desc',
             }
 
-            for field, value in self.proposed_data.items():
+            for field, value in (self.proposed_data or {}).items():
                 if field in allowed_fields:
                     setattr(self.clinic_id, field, value or None)
 
@@ -334,12 +336,90 @@ class ClinicUpdates(models.Model):
                 'ClinicService'
             )
 
-            ClinicService.objects.filter(
+            clinic = self.clinic_id
+            user_profile = clinic.user_profile if clinic else None
+            clinic_user = (
+                user_profile.user_id
+                if user_profile else None
+            )
+
+            if clinic_user:
+                ClinicService.objects.filter(
+                    pk=self.service_id,
+                    clinic=clinic_user
+                ).update(
+                    status='approved',
+                    rejection_reason=''
+                )
+
+        elif self.request_type == 'service_edit':
+            from django.apps import apps
+
+            ClinicService = apps.get_model(
+                'public_hive',
+                'ClinicService'
+            )
+
+            clinic = self.clinic_id
+            user_profile = clinic.user_profile if clinic else None
+            clinic_user = (
+                user_profile.user_id
+                if user_profile else None
+            )
+
+            if not clinic_user or not self.service_id:
+                raise ValueError(
+                    "The clinic or service associated with this edit request is invalid."
+                )
+
+            # Confirm that this service belongs to the selected clinic,
+            # not merely to another clinic under the same account.
+            has_clinic_mapping = ClinicUpdates.objects.filter(
+                clinic_id=clinic,
+                request_type='service',
+                service_id=self.service_id,
+            ).exists()
+
+            if not has_clinic_mapping:
+                raise ValueError(
+                    "This service is not associated with the requesting clinic."
+                )
+
+            service = ClinicService.objects.filter(
                 pk=self.service_id,
-                clinic=self.clinic_id.user_profile.user_id
-            ).update(
-                status='approved',
-                rejection_reason=''
+                clinic=clinic_user
+            ).first()
+
+            if not service:
+                raise ValueError(
+                    "The service associated with this edit request was not found."
+                )
+
+            proposed_data = self.proposed_data or {}
+
+            title_change = proposed_data.get('title', {})
+            description_change = proposed_data.get('description', {})
+
+            new_title = title_change.get('new')
+            new_description = description_change.get('new')
+
+            if not isinstance(new_title, str) or not new_title.strip():
+                raise ValueError("The proposed service name is invalid.")
+
+            if not isinstance(new_description, str) or not new_description.strip():
+                raise ValueError("The proposed service description is invalid.")
+
+            # Only update the service name and description.
+            # Category and service approval status remain unchanged.
+            service.title = new_title.strip()
+            service.description = new_description.strip()
+
+            service.save(
+                update_fields=[
+                    'title',
+                    'description',
+                    'updated_at',
+                ]
             )
 
         self.update_status = 'approved'
@@ -349,9 +429,9 @@ class ClinicUpdates(models.Model):
         # Preserve existing first-registration approval behavior.
         if self.clinic_id.clinic_status == 'pending':
             self.clinic_id.approve()
-
+            
     def reject(self):
-        """Reject a clinic registration, profile change, or service."""
+        """Reject a clinic registration, profile change, new service, or service edit."""
 
         if self.request_type == 'service' and self.service_id:
             from django.apps import apps
@@ -361,12 +441,23 @@ class ClinicUpdates(models.Model):
                 'ClinicService'
             )
 
-            ClinicService.objects.filter(
-                pk=self.service_id,
-                clinic=self.clinic_id.user_profile.user_id
-            ).update(
-                status='rejected'
+            clinic = self.clinic_id
+            user_profile = clinic.user_profile if clinic else None
+            clinic_user = (
+                user_profile.user_id
+                if user_profile else None
             )
+
+            if clinic_user:
+                ClinicService.objects.filter(
+                    pk=self.service_id,
+                    clinic=clinic_user
+                ).update(
+                    status='rejected'
+                )
+
+        # A rejected service_edit request must not modify
+        # the existing service's name, description, category, or status.
 
         self.update_status = 'rejected'
         self.update_reviewed_at = timezone.now()
