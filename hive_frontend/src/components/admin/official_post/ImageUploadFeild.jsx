@@ -92,11 +92,11 @@ function ImageUploadField({
     return (
         <div className="space-y-2">
             <div className="flex items-center gap-2">
-                <label className="block text-xs font-bold text-[#8A1B1B] uppercase tracking-wide">
+                <label className="block text-xs font-semibold text-brand">
                     {label}
                 </label>
-                <span className="text-[10px] font-semibold text-[#8A1B1B] bg-[#F8D7D7] border border-[#EAD8D8] px-2 py-0.5 rounded-full">
-                    OPTIONAL
+                <span className="text-[10px] font-semibold text-brand bg-tint border border-line px-2 py-0.5 rounded-full">
+                    Optional
                 </span>
             </div>
 
@@ -109,20 +109,20 @@ function ImageUploadField({
             />
 
             {value ? (
-                /* Small thumbnail on the left, buttons on the right */
-                <div className="flex items-center gap-4 rounded-lg border border-[#EAD8D8] bg-[#FFF9F9] p-3">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-xl border border-line bg-surface/60 p-3">
                     <img
                         src={value}
                         alt="Post preview"
-                        className="h-24 w-24 flex-shrink-0 rounded-md border border-[#EAD8D8] bg-white object-cover"
+                        className="h-40 w-full sm:h-24 sm:w-24 shrink-0 rounded-lg border border-line bg-white object-cover"
                     />
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                         <button
                             type="button"
                             onClick={openPicker}
                             disabled={disabled || processing}
-                            className="flex items-center gap-2 rounded-full bg-[#F26B6B] px-4 py-1.5 text-xs font-bold text-white transition hover:bg-[#E25555] disabled:opacity-50"
+                            className="h-9 px-4 rounded-full bg-[#FF6B6B] hover:bg-[#ff5252] text-white text-xs
+                                font-bold transition inline-flex items-center justify-center gap-2 disabled:opacity-50"
                         >
                             <RefreshCw className="w-3.5 h-3.5" />
                             {processing ? "Processing..." : "Change Image"}
@@ -135,7 +135,9 @@ function ImageUploadField({
                                 onChange(null);
                             }}
                             disabled={disabled || processing}
-                            className="flex items-center gap-2 rounded-full border border-[#dc3545] bg-white px-4 py-1.5 text-xs font-bold text-[#dc3545] transition hover:bg-[#dc3545] hover:text-white disabled:opacity-50"
+                            className="h-9 px-4 rounded-full border border-red-500 bg-white text-red-600 text-xs
+                                font-bold transition inline-flex items-center justify-center gap-2
+                                hover:bg-red-600 hover:text-white disabled:opacity-50"
                         >
                             <Trash2 className="w-3.5 h-3.5" />
                             Remove
@@ -147,13 +149,15 @@ function ImageUploadField({
                     type="button"
                     onClick={openPicker}
                     disabled={disabled || processing}
-                    className="w-full flex flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-[#d9baba] hover:border-[#8A1B1B] bg-[#FFF9F9] px-4 py-5 text-[#a05a5a] hover:text-[#8A1B1B] transition disabled:opacity-50"
+                    className="w-full flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed
+                        border-[#d9baba] hover:border-brand bg-surface/60 px-4 py-6 text-ink-muted
+                        hover:text-brand transition disabled:opacity-50"
                 >
                     <ImagePlus className="w-6 h-6" />
                     <span className="text-sm font-semibold">
                         {processing ? "Processing image..." : "Add Image"}
                     </span>
-                    <span className="text-xs text-[#999]">
+                    <span className="text-xs text-ink-faint text-center">
                         JPG, PNG or WEBP — you can skip this if the post doesn't need one.
                     </span>
                 </button>

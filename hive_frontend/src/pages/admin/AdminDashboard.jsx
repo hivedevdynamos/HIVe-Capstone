@@ -4,82 +4,196 @@ import { useQuery } from "@tanstack/react-query";
 import {
     Download, MapPin, Database, Users,
     Gamepad2, MessageSquare, Star, FileText,
-    TrendingUp, TrendingDown, Minus,
+    TrendingUp, TrendingDown, Minus, CalendarDays,
 } from "lucide-react";
 import ActivityFeed from "../../components/admin/activity/ActivityFeed.jsx";
 import AllNotifications from "../../components/admin/notifications/AllNotifications.jsx";
 import AllActivities from "../../components/admin/activity/AllActivities.jsx";
+import Breadcrumb from "../../components/admin/shared/Breadcrumb.jsx";
 import dashboardService from "../../services/admin/dashboardService.js";
-import { CalendarDays } from "lucide-react";
 
 // ── Trend Indicator ────────────────────────────────────────────────────────
 
-function TrendBadge({ percentChange }) {
+// Wording when there is no percent change to show. The backend returns
+// percent_change = null whenever last month's matching period had 0 items,
+// so say that instead of implying the app has no history at all.
+// basis "start": running totals compared with the start of the month.
+// basis "last":  this month compared with the same period last month.
+function noTrendText(current, previous, basis = "last") {
+    if (previous === 0 && current > 0) {
+        return basis === "start"
+            ? { short: "None at start of month", long: "None at start of month" }
+            : { short: "None last month", long: "None in same period last month" };
+    }
+    if (previous === 0 && current === 0) {
+        return basis === "start"
+            ? { short: "No data yet", long: "No data yet" }
+            : { short: "No activity yet", long: "No activity yet" };
+    }
+    return { short: "No previous data", long: "No previous data" };
+}
+
+function TrendBadge({
+    percentChange,
+    current,    // optional: this month's count (engagement tiles)
+    previous,   // optional: same period last month's count
+    basis = "last",
+    label = "vs same period last month",
+    shortLabel = "vs last month",   // shown on phones
+    size = "text-xs",
+}) {
+    const text = (
+        <>
+            <span className="sm:hidden">{shortLabel}</span>
+            <span className="hidden sm:inline">{label}</span>
+        </>
+    );
+
     if (percentChange === null || percentChange === undefined) {
-        return <span className="text-xs text-[#bbb]">No previous data</span>;
+        const t = noTrendText(current, previous, basis);
+        return (
+            <span className={`${size} text-[#bbb]`}>
+                <span className="sm:hidden">{t.short}</span>
+                <span className="hidden sm:inline">{t.long}</span>
+            </span>
+        );
     }
     if (percentChange === 0) {
         return (
-            <span className="flex items-center gap-1 text-xs text-[#888]">
-                <Minus className="w-3 h-3" />
-                0% vs last month
+            <span className={`${size} text-[#888]`}>
+                No change {text}
             </span>
         );
     }
     const isUp = percentChange > 0;
     return (
-        <span className={`flex items-center gap-1 text-xs font-semibold
+        <span className={`flex items-center gap-1 ${size} font-semibold
             ${isUp ? "text-[#317C40]" : "text-[#8A1B1B]"}`}>
             {isUp
-                ? <TrendingUp className="w-3 h-3" />
-                : <TrendingDown className="w-3 h-3" />
+                ? <TrendingUp className="w-3 h-3 flex-shrink-0" />
+                : <TrendingDown className="w-3 h-3 flex-shrink-0" />
             }
-            {Math.abs(percentChange)}% vs last month
+            {Math.abs(percentChange)}% {text}
         </span>
     );
 }
 
 // ── Stat Card ──────────────────────────────────────────────────────────────
 
-function StatCard({ label, value, percentChange, icon: Icon, iconBg, iconColor, pending = false }) {
+function StatCard({ label, value, percentChange, previousValue, trendLabel, icon: Icon, iconBg, iconColor, pending = false }) {
     return (
-        <div className="bg-white rounded-2xl border border-[#ead8d8] shadow-sm px-5 py-5 flex flex-col gap-3">
-            <div className="flex items-start justify-between">
-                <p className="text-xs text-[#999] font-medium uppercase tracking-wide leading-tight max-w-[70%]">
+        <div className="bg-white rounded-2xl border border-[#ead8d8] shadow-sm px-3.5 py-3.5 sm:px-5 sm:py-5 flex flex-col gap-1.5 sm:gap-3">
+            <div className="flex items-start justify-between gap-2">
+                <p className="text-xs text-[#666] sm:text-[#777] font-medium sm:font-bold normal-case sm:uppercase tracking-normal sm:tracking-wide leading-tight max-w-[70%]">
                     {label}
                 </p>
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${iconBg}`}>
-                    <Icon className={`w-5 h-5 ${iconColor}`} />
+                <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center flex-shrink-0 ${iconBg}`}>
+                    <Icon className={`w-4 h-4 sm:w-5 sm:h-5 ${iconColor}`} />
                 </div>
             </div>
-            <p className={`text-3xl font-extrabold ${pending ? "text-[#ccc]" : "text-[#8A1B1B]"}`}>
+            <p className={`text-xl sm:text-3xl font-extrabold leading-tight ${pending ? "text-[#ccc]" : "text-[#8A1B1B]"}`}>
                 {pending ? "—" : (value?.toLocaleString() ?? "0")}
             </p>
             {pending
                 ? <span className="text-xs text-[#bbb]">Data pending integration</span>
-                : <TrendBadge percentChange={percentChange} />
+                : <TrendBadge
+                    percentChange={percentChange}
+                    current={value}
+                    previous={previousValue}
+                    basis={trendLabel ? "start" : "last"}
+                    label={trendLabel}
+                    shortLabel={trendLabel || "vs same period last month"}
+                />
             }
         </div>
     );
 }
 
 // ── Engagement Item ────────────────────────────────────────────────────────
+// Phones: compact horizontal tile.  sm+: stacked tile with a trend pill.
 
-function EngagementItem({ label, value, percentChange, icon: Icon, iconBg, iconColor, pending = false }) {
+function TrendPill({ percentChange }) {
+    if (percentChange === null || percentChange === undefined) return null;
+    if (percentChange === 0) {
+        return (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#f1f1f1] px-2.5 py-1 text-xs font-semibold text-[#777]">
+                <Minus className="w-3 h-3" /> 0%
+            </span>
+        );
+    }
+    const isUp = percentChange > 0;
     return (
-        <div className="flex flex-col items-center gap-2 text-center">
-            <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${iconBg}`}>
-                <Icon className={`w-6 h-6 ${iconColor}`} />
+        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold
+            ${isUp ? "bg-[#e8f5e9] text-[#317C40]" : "bg-[#fdecec] text-[#8A1B1B]"}`}>
+            {isUp ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+            {Math.abs(percentChange)}%
+        </span>
+    );
+}
+
+function EngagementItem({
+    label, value, percentChange, previousValue, icon: Icon, iconBg, iconColor,
+    pending = false, wide = false, footer = null,
+}) {
+    const hasTrend = percentChange !== null && percentChange !== undefined;
+    const noTrend = noTrendText(value, previousValue);
+
+    return (
+        <>
+            {/* Phones */}
+            <div className="sm:hidden flex items-center gap-3 rounded-xl border border-[#ede9fe] bg-[#faf8ff] p-3">
+                <div className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 ${iconBg}`}>
+                    <Icon className={`w-5 h-5 ${iconColor}`} />
+                </div>
+
+                <div className="min-w-0">
+                    <p className="text-xs text-[#666] font-medium leading-tight">{label}</p>
+                    <p className={`text-xl font-extrabold leading-tight ${pending ? "text-[#ccc]" : "text-[#333]"}`}>
+                        {pending ? "—" : (value?.toLocaleString() ?? "0")}
+                    </p>
+                    {pending
+                        ? <span className="text-xs text-[#bbb]">—</span>
+                        : <TrendBadge
+                            percentChange={percentChange}
+                            current={value}
+                            previous={previousValue}
+                            shortLabel="vs same period last month"
+                        />
+                    }
+                    {!pending && footer && (
+                        <div className="mt-1 text-[11px] text-[#777] leading-snug">{footer}</div>
+                    )}
+                </div>
             </div>
-            <p className="text-xs text-[#666] font-medium leading-tight">{label}</p>
-            <p className={`text-lg font-extrabold ${pending ? "text-[#ccc]" : "text-[#333]"}`}>
-                {pending ? "—" : (value?.toLocaleString() ?? "0")}
-            </p>
-            {pending
-                ? <span className="text-xs text-[#bbb]">—</span>
-                : <TrendBadge percentChange={percentChange} />
-            }
-        </div>
+
+            {/* sm and up */}
+            <div
+                className={`hidden sm:flex flex-col justify-between gap-3 rounded-xl border border-[#ede9fe] bg-[#faf8ff] p-4
+                    transition-colors hover:border-[#d8ccf7] ${wide ? "sm:col-span-2" : ""}`}
+            >
+                <div className="flex items-center gap-2.5">
+                    <div className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${iconBg}`}>
+                        <Icon className={`w-[18px] h-[18px] ${iconColor}`} />
+                    </div>
+                    <p className="text-sm font-medium text-[#555]">{label}</p>
+                </div>
+
+                <p className={`text-3xl font-extrabold leading-none ${pending ? "text-[#ccc]" : "text-[#333]"}`}>
+                    {pending ? "—" : (value?.toLocaleString() ?? "0")}
+                </p>
+
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-h-[26px]">
+                    {!pending && hasTrend && <TrendPill percentChange={percentChange} />}
+                    <span className="text-xs text-[#aaa]">
+                        {pending ? "—" : hasTrend ? "vs same period last month" : noTrend.long}
+                    </span>
+                </div>
+
+                {!pending && footer && (
+                    <div className="border-t border-[#ede9fe] pt-2.5 text-xs text-[#666]">{footer}</div>
+                )}
+            </div>
+        </>
     );
 }
 
@@ -105,57 +219,55 @@ function AdminDashboard() {
         retry: 1,
     });
 
-    const stats    = statsRes?.data || null;
-    const cards    = stats?.stat_cards || {};
-    const engagement = stats?.engagement || {};
+    const stats        = statsRes?.data || null;
+    const cards        = stats?.stat_cards || {};
+    const engagement   = stats?.engagement || {};
     const appointments = stats?.appointments || {};
 
     // ── Sub-views ──────────────────────────────────────────────────────────
 
     if (subView === "notifications") {
-        return (
-            <div className="h-full bg-[#FFF9F9]">
-                <div className="px-4 md:px-6 pt-4 pb-2 flex items-center gap-3">
-                    <button
-                        onClick={() => setSubView(null)}
-                        className="text-sm text-[#8A1B1B] hover:underline font-semibold transition"
-                    >
-                        ← Back to Dashboard
-                    </button>
-                    <span className="text-[#ccc]">/</span>
-                    <span className="text-sm text-[#666]">All Notifications</span>
+    return (
+        <div className="h-full bg-[#FFF9F9]">
+            <div className="px-4 md:px-8 pt-4 pb-2">
+                <div className="max-w-7xl mx-auto">
+                    <Breadcrumb
+                        crumbs={[
+                            { label: "Dashboard", onClick: () => setSubView(null) },
+                            { label: "All Notifications" },
+                        ]}
+                    />
                 </div>
-                <AllNotifications />
             </div>
-        );
-    }
-
+            <AllNotifications />
+        </div>
+    );
+}
     if (subView === "activities") {
         return (
             <div className="h-full bg-[#FFF9F9]">
-                <div className="px-4 md:px-6 pt-4 pb-2 flex items-center gap-3">
-                    <button
-                        onClick={() => setSubView(null)}
-                        className="text-sm text-[#8A1B1B] hover:underline font-semibold transition"
-                    >
-                        ← Back to Dashboard
-                    </button>
-                    <span className="text-[#ccc]">/</span>
-                    <span className="text-sm text-[#666]">All Activities</span>
+                <div className="px-4 md:px-8 pt-4 pb-2">
+                    <div className="max-w-7xl mx-auto">
+                        <Breadcrumb
+                            crumbs={[
+                                { label: "Dashboard", onClick: () => setSubView(null) },
+                                { label: "All Activities" },
+                            ]}
+                        />
+                    </div>
                 </div>
                 <AllActivities />
             </div>
         );
     }
-
     // ── Dashboard Home ─────────────────────────────────────────────────────
 
     return (
         <div className="h-full bg-[#FFF9F9] p-4 md:p-6">
-            <div className="max-w-7xl mx-auto space-y-6">
+            <div className="max-w-7xl mx-auto space-y-6 pb-8 md:pb-10">
 
                 {/* Stat Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                     <StatCard
                         label="Total Game Downloads"
                         icon={Download}
@@ -170,6 +282,7 @@ function AdminDashboard() {
                         iconColor="text-[#0284c7]"
                         value={cards.total_active_clinics?.current}
                         percentChange={cards.total_active_clinics?.percent_change}
+                        previousValue={cards.total_active_clinics?.last_month}
                         pending={statsLoading || !stats}
                     />
                     <StatCard
@@ -179,6 +292,7 @@ function AdminDashboard() {
                         iconColor="text-[#d97706]"
                         value={cards.total_doh_datasets?.current}
                         percentChange={cards.total_doh_datasets?.percent_change}
+                        previousValue={cards.total_doh_datasets?.last_month}
                         pending={statsLoading || !stats}
                     />
                     <StatCard
@@ -188,6 +302,7 @@ function AdminDashboard() {
                         iconColor="text-[#16a34a]"
                         value={cards.total_community_users?.current}
                         percentChange={cards.total_community_users?.percent_change}
+                        previousValue={cards.total_community_users?.last_month}
                         pending={statsLoading || !stats}
                     />
                 </div>
@@ -196,145 +311,144 @@ function AdminDashboard() {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
                     {/* Appointments Overview */}
-                    <div className="bg-white rounded-2xl border border-[#ead8d8] shadow-sm px-5 py-6">
-                        <div className="flex items-center justify-between mb-5">
-                            <h3 className="font-bold text-[#333]">
-                                Appointments Overview
-                            </h3>
+                    <div className="relative">
+                        <div className="bg-white rounded-2xl border border-[#ead8d8] shadow-sm flex flex-col max-h-[600px] lg:max-h-none lg:absolute lg:inset-0">
 
-                            <span className="text-xs bg-[#e8f5e9] text-[#2e7d32] px-3 py-1 rounded-full font-semibold">
-                                Live Data
-                            </span>
-                        </div>
-
-                        {statsLoading ? (
-                            <div className="flex items-center justify-center py-10">
-                                <p className="text-sm text-gray-400">
-                                    Loading appointment statistics...
-                                </p>
+                            {/* Pinned header */}
+                            <div className="flex items-center justify-between px-5 pt-6 pb-4 flex-shrink-0">
+                                <h3 className="font-bold text-[#333]">Appointments Overview</h3>
+                                <span className="text-xs bg-[#e8f5e9] text-[#2e7d32] px-3 py-1 rounded-full font-semibold">
+                                    Live Data
+                                </span>
                             </div>
-                        ) : !stats ? (
-                            <div className="text-center py-10">
-                                <p className="text-sm text-red-500">
-                                    Unable to load appointment statistics.
-                                </p>
-                            </div>
-                        ) : (
-                            <div className="space-y-5">
 
-                                {/* Total Appointments */}
-                                <div className="rounded-xl bg-[#fff7ed] border border-[#fed7aa] p-4">
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <p className="text-sm text-[#9a3412] font-medium">
-                                                Total Appointments
-                                            </p>
-                                            <p className="text-3xl font-bold text-[#9a3412] mt-1">
-                                                {appointments.total ?? 0}
-                                            </p>
-                                        </div>
-
-                                        <div className="w-12 h-12 rounded-xl bg-white flex items-center justify-center">
-                                            <CalendarDays className="w-6 h-6 text-[#ea580c]" />
-                                        </div>
-                                    </div>
-
-                                    <p className="text-xs text-[#9a3412] mt-2">
-                                        {appointments.this_month ?? 0} created this month
-                                    </p>
-                                </div>
-
-                                {/* Appointment Status */}
-                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                    <div className="rounded-xl bg-blue-50 p-3">
-                                        <p className="text-xs text-blue-600 font-medium">
-                                            Scheduled
-                                        </p>
-                                        <p className="text-2xl font-bold text-blue-700 mt-1">
-                                            {appointments.scheduled ?? 0}
+                            {/* Scrollable body */}
+                            <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-6">
+                                {statsLoading ? (
+                                    <div className="flex items-center justify-center py-10">
+                                        <p className="text-sm text-gray-400">
+                                            Loading appointment statistics...
                                         </p>
                                     </div>
-
-                                    <div className="rounded-xl bg-green-50 p-3">
-                                        <p className="text-xs text-green-600 font-medium">
-                                            Completed
-                                        </p>
-                                        <p className="text-2xl font-bold text-green-700 mt-1">
-                                            {appointments.completed ?? 0}
+                                ) : !stats ? (
+                                    <div className="text-center py-10">
+                                        <p className="text-sm text-red-500">
+                                            Unable to load appointment statistics.
                                         </p>
                                     </div>
+                                ) : (
+                                    <div className="space-y-5">
 
-                                    <div className="rounded-xl bg-red-50 p-3">
-                                        <p className="text-xs text-red-600 font-medium">
-                                            Cancelled
-                                        </p>
-                                        <p className="text-2xl font-bold text-red-700 mt-1">
-                                            {appointments.cancelled ?? 0}
-                                        </p>
-                                    </div>
-
-                                    <div className="rounded-xl bg-amber-50 p-3">
-                                        <p className="text-xs text-amber-600 font-medium">
-                                            No Show
-                                        </p>
-                                        <p className="text-2xl font-bold text-amber-700 mt-1">
-                                            {appointments.no_show ?? 0}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                {/* Clinic Breakdown */}
-                                <div>
-                                    <div className="flex items-center justify-between mb-3">
-                                        <h4 className="text-sm font-bold text-[#444]">
-                                            Appointments by Clinic
-                                        </h4>
-
-                                        <span className="text-xs text-gray-400">
-                                            {appointments.clinic_breakdown?.length ?? 0} groups
-                                        </span>
-                                    </div>
-
-                                    {appointments.clinic_breakdown?.length > 0 ? (
-                                        <div className="space-y-3 max-h-52 overflow-y-auto pr-1">
-                                            {appointments.clinic_breakdown.map((clinic, index) => (
-                                                <div
-                                                    key={clinic.clinic_id ?? `unassigned-${index}`}
-                                                    className="border border-gray-100 rounded-xl p-3"
-                                                >
-                                                    <div className="flex items-center justify-between gap-3 mb-2">
-                                                        <p className="text-sm font-semibold text-[#444]">
-                                                            {clinic.clinic_name}
-                                                        </p>
-
-                                                        <span className="text-sm font-bold text-[#9a3412]">
-                                                            {clinic.total}
-                                                        </span>
-                                                    </div>
-
-                                                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
-                                                        <span>Scheduled: {clinic.scheduled}</span>
-                                                        <span>Completed: {clinic.completed}</span>
-                                                        <span>Cancelled: {clinic.cancelled}</span>
-                                                        <span>No Show: {clinic.no_show}</span>
-                                                    </div>
+                                        {/* Total Appointments */}
+                                        <div className="rounded-xl bg-[#fff7ed] border border-[#fed7aa] p-4">
+                                            <div className="flex items-center justify-between">
+                                                <div>
+                                                    <p className="text-sm text-[#9a3412] font-medium">
+                                                        Total Appointments
+                                                    </p>
+                                                    <p className="text-3xl font-bold text-[#9a3412] mt-1">
+                                                        {appointments.total ?? 0}
+                                                    </p>
                                                 </div>
-                                            ))}
+
+                                                <div className="w-12 h-12 rounded-xl bg-white flex items-center justify-center">
+                                                    <CalendarDays className="w-6 h-6 text-[#ea580c]" />
+                                                </div>
+                                            </div>
+
+                                            <p className="text-xs text-[#9a3412] mt-2">
+                                                {appointments.this_month ?? 0} created this month
+                                            </p>
                                         </div>
-                                    ) : (
-                                        <p className="text-sm text-gray-400 text-center py-5">
-                                            No appointment records available yet.
-                                        </p>
-                                    )}
-                                </div>
+
+                                        {/* Appointment Status */}
+                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                            <div className="rounded-xl bg-blue-50 p-3">
+                                                <p className="text-xs text-blue-600 font-medium">Scheduled</p>
+                                                <p className="text-2xl font-bold text-blue-700 mt-1">
+                                                    {appointments.scheduled ?? 0}
+                                                </p>
+                                            </div>
+
+                                            <div className="rounded-xl bg-green-50 p-3">
+                                                <p className="text-xs text-green-600 font-medium">Completed</p>
+                                                <p className="text-2xl font-bold text-green-700 mt-1">
+                                                    {appointments.completed ?? 0}
+                                                </p>
+                                            </div>
+
+                                            <div className="rounded-xl bg-red-50 p-3">
+                                                <p className="text-xs text-red-600 font-medium">Cancelled</p>
+                                                <p className="text-2xl font-bold text-red-700 mt-1">
+                                                    {appointments.cancelled ?? 0}
+                                                </p>
+                                            </div>
+
+                                            <div className="rounded-xl bg-amber-50 p-3">
+                                                <p className="text-xs text-amber-600 font-medium">No Show</p>
+                                                <p className="text-2xl font-bold text-amber-700 mt-1">
+                                                    {appointments.no_show ?? 0}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        {/* Clinic Breakdown */}
+                                        <div>
+                                            <div className="flex items-center justify-between mb-3">
+                                                <h4 className="text-sm font-bold text-[#444]">
+                                                    Appointments by Clinic
+                                                </h4>
+                                                <span className="text-xs text-gray-400">
+                                                    {appointments.clinic_breakdown?.length ?? 0} groups
+                                                </span>
+                                            </div>
+
+                                            {appointments.clinic_breakdown?.length > 0 ? (
+                                                <div className="space-y-3">
+                                                    {appointments.clinic_breakdown.map((clinic, index) => (
+                                                        <div
+                                                            key={clinic.clinic_id ?? `unassigned-${index}`}
+                                                            className="border border-gray-100 rounded-xl p-3"
+                                                        >
+                                                            <div className="flex items-center justify-between gap-3 mb-2">
+                                                                <p className="text-sm font-semibold text-[#444]">
+                                                                    {clinic.clinic_name}
+                                                                </p>
+                                                                <span className="text-sm font-bold text-[#9a3412]">
+                                                                    {clinic.total}
+                                                                </span>
+                                                            </div>
+
+                                                            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500">
+                                                                <span>Scheduled: {clinic.scheduled}</span>
+                                                                <span>Completed: {clinic.completed}</span>
+                                                                <span>Cancelled: {clinic.cancelled}</span>
+                                                                <span>No Show: {clinic.no_show}</span>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <p className="text-sm text-gray-400 text-center py-5">
+                                                    No appointment records available yet.
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
-                        )}
+                        </div>
                     </div>
 
                     {/* Engagement Overview */}
                     <div className="bg-white rounded-2xl border border-[#ead8d8] shadow-sm px-5 py-6">
-                        <h3 className="font-bold text-[#333] mb-5">Engagement Overview</h3>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
+                        <div className="flex flex-wrap items-center gap-2 mb-5">
+                            <h3 className="font-bold text-[#333]">Engagement Overview</h3>
+                            <span className="rounded-full bg-[#ede9fe] px-2.5 py-0.5 text-[11px] font-semibold text-[#6d28d9]">
+                                This month
+                            </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <EngagementItem
                                 label="Game Sessions"
                                 icon={Gamepad2}
@@ -342,6 +456,7 @@ function AdminDashboard() {
                                 iconColor="text-[#7c3aed]"
                                 value={engagement.game_sessions?.current}
                                 percentChange={engagement.game_sessions?.percent_change}
+                                previousValue={engagement.game_sessions?.last_month}
                                 pending={statsLoading || !stats}
                             />
                             <EngagementItem
@@ -351,6 +466,7 @@ function AdminDashboard() {
                                 iconColor="text-[#7c3aed]"
                                 value={engagement.community_posts?.current}
                                 percentChange={engagement.community_posts?.percent_change}
+                                previousValue={engagement.community_posts?.last_month}
                                 pending={statsLoading || !stats}
                             />
                             <EngagementItem
@@ -360,6 +476,7 @@ function AdminDashboard() {
                                 iconColor="text-[#7c3aed]"
                                 value={engagement.comments?.current}
                                 percentChange={engagement.comments?.percent_change}
+                                previousValue={engagement.comments?.last_month}
                                 pending={statsLoading || !stats}
                             />
                             <EngagementItem
@@ -369,7 +486,23 @@ function AdminDashboard() {
                                 iconColor="text-[#7c3aed]"
                                 value={engagement.feedback_count?.current}
                                 percentChange={engagement.feedback_count?.percent_change}
+                                previousValue={engagement.feedback_count?.last_month}
                                 pending={statsLoading || !stats}
+                                footer={
+                                    <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                                        <span>
+                                            All time:{" "}
+                                            <b className="text-[#333]">{engagement.feedback_count?.all_time_total ?? 0}</b> total ·{" "}
+                                            <b className="text-[#333]">{engagement.feedback_count?.all_time_pending ?? 0}</b> pending
+                                        </span>
+                                        {engagement.feedback_count?.avg_rating != null && (
+                                            <span className="inline-flex items-center gap-1">
+                                                <Star className="w-3 h-3 fill-[#F59E0B] text-[#F59E0B]" />
+                                                <b className="text-[#333]">{engagement.feedback_count.avg_rating}</b> avg
+                                            </span>
+                                        )}
+                                    </span>
+                                }
                             />
                             <EngagementItem
                                 label="Data Request"
@@ -378,7 +511,16 @@ function AdminDashboard() {
                                 iconColor="text-[#7c3aed]"
                                 value={engagement.data_request_count?.current}
                                 percentChange={engagement.data_request_count?.percent_change}
+                                previousValue={engagement.data_request_count?.last_month}
                                 pending={statsLoading || !stats}
+                                wide
+                                footer={
+                                    <span>
+                                        All time:{" "}
+                                        <b className="text-[#333]">{engagement.data_request_count?.all_time_total ?? 0}</b> total ·{" "}
+                                        <b className="text-[#333]">{engagement.data_request_count?.all_time_pending ?? 0}</b> pending
+                                    </span>
+                                }
                             />
                         </div>
                     </div>

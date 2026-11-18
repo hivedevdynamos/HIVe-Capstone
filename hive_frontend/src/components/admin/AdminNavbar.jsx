@@ -1,132 +1,123 @@
-import React, { useContext } from "react";
-import { useLocation } from "react-router-dom";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { LogOut, Menu, Settings } from "lucide-react";
 import UserContext from "../../UserContext.jsx";
 import userIcon from "../../assets/user.png";
 import NotificationBell from "./notifications/NotificationBell.jsx";
+import { getPageMeta, ADMIN_SETTINGS } from "./adminNav.js";
+import useDismiss from "./useDismiss.js";
+import useAdminLogout from "./useAdminLogout.js";
 
-function AdminNavbar({ onOpenSidebar }) {
-  const { user } = useContext(UserContext);
-  const location = useLocation();
+const FOCUS =
+	"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40";
 
-  const path = location.pathname || "/admin/dashboard";
+function AdminNavbar({ onOpenSidebar, isSidebarOpen = false }) {
+	const { user } = useContext(UserContext);
+	const { pathname } = useLocation();
+	const { title, subtitle } = getPageMeta(pathname);
 
-  const routeMap = {
-    "/admin/dashboard": {
-      title: "Admin Dashboard",
-      subtitle: "Monitor system activity and notifications",
-    },
-    "/admin/analytics": {
-      title: "Player Analytics",
-      subtitle: "Explore behavioral risk assessments and session insights",
-    },
-    "/admin/data": {
-      title: "Public Data",
-      subtitle: "Manage DOH HIV/AIDS case datasets",
-    },
-    "/admin/reports": {
-      title: "Reports",
-      subtitle: "View and export aggregated behavioral risk reports",
-    },
-    "/admin/submission": {
-      title: "Submissions",
-      subtitle: "Review data requests and user feedback",
-    },
-    "/admin/post": {
-      title: "Official Posts",
-      subtitle: "Publish and manage health advisories and announcements",
-    },
-    "/admin/invite": {
-      title: "Add Admin Account",
-      subtitle: "Invite and register new administrator accounts",
-    },
-    "/admin/settings": {
-      title: "Settings",
-      subtitle: "Configure app and account preferences",
-    },
-    "/admin/accounts/clinic": {
-      title: "Accounts",
-      subtitle: "Manage clinic account registrations and approvals",
-    },
-    "/admin/accounts/community": {
-      title: "Accounts",
-      subtitle: "Manage community user accounts and access",
-    },
-  };
+	const [menuOpen, setMenuOpen] = useState(false);
+	const menuRef = useRef(null);
+	const closeMenu = useCallback(() => setMenuOpen(false), []);
+	useDismiss(menuOpen, closeMenu, menuRef);
+	useEffect(() => closeMenu(), [pathname, closeMenu]);
 
-  let title = "Admin Dashboard";
-  let subtitle = "Monitor system activity and notifications";
+	const { logout, pending } = useAdminLogout();
 
-  // exact match first
-  if (routeMap[path]) {
-    title = routeMap[path].title;
-    subtitle = routeMap[path].subtitle;
-  } else if (path.startsWith("/admin/accounts")) {
-    title = "Accounts";
-    subtitle = path.includes("clinic")
-      ? "Manage clinic account registrations and approvals"
-      : "Manage community user accounts and access";
-  } else {
-    // try partial matches
-    for (const key of Object.keys(routeMap)) {
-      if (path.startsWith(key)) {
-        title = routeMap[key].title;
-        subtitle = routeMap[key].subtitle;
-        break;
-      }
-    }
-  }
+	const roleLabel =
+		Array.isArray(user?.roles) && user.roles.length
+			? String(user.roles[0])
+			: user?.is_superuser
+				? "Superuser"
+				: "";
 
-  return (
-    <header
-      className="sticky top-0 z-30 w-full border-b border-[#ead8d8] bg-[#FFF9F9]/95 px-4 py-3 text-[#8A1B1B] backdrop-blur md:px-6 md:py-4"
-      style={{ fontFamily: "Poppins, sans-serif" }}
-    >
-      <div className="mx-auto flex max-w-full items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <button
-            type="button"
-            onClick={onOpenSidebar}
-            aria-label="Open sidebar"
-            className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#ead8d8] bg-[#F7DCDC] text-[#8A1B1B] shadow-sm transition hover:bg-[#f3d3d3] lg:hidden"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="h-5 w-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="M4 7h16" strokeLinecap="round" />
-              <path d="M4 12h16" strokeLinecap="round" />
-              <path d="M4 17h16" strokeLinecap="round" />
-            </svg>
-          </button>
+	return (
+		// `sticky top-0` keeps the bar pinned whichever element ends up scrolling,
+		// and it is also the anchor for the notification panel on phones.
+		<header className="sticky top-0 z-30 w-full border-b border-line bg-surface px-4 py-3 text-brand md:px-6 md:py-4">
+			<div className="mx-auto flex max-w-full items-center justify-between gap-3">
+				<div className="flex min-w-0 items-center gap-3">
+					<button
+						type="button"
+						onClick={onOpenSidebar}
+						aria-label="Open sidebar"
+						aria-controls="admin-sidebar"
+						aria-expanded={isSidebarOpen}
+						className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-brand transition hover:bg-tint active:scale-95 lg:hidden ${FOCUS}`}
+					>
+						<Menu className="h-[17px] w-[17px]" strokeWidth={2.25} aria-hidden="true" />
+					</button>
 
-          <div className="min-w-0">
-            <h2 className="truncate text-lg font-extrabold md:text-3xl">
-              {title}
-            </h2>
-            <p className="mt-1 hidden text-sm text-[#8A1B1B]/80 sm:block">
-              {subtitle}
-            </p>
-          </div>
-        </div>
+					<div className="min-w-0">
+						<h1 className="truncate text-lg font-extrabold md:text-3xl">{title}</h1>
+						<p className="mt-1 hidden truncate text-sm text-brand/80 sm:block">{subtitle}</p>
+					</div>
+				</div>
 
-        <div className="flex items-center gap-3 md:gap-4">
-          <NotificationBell />
-          <span className="hidden sm:inline text-sm">{user?.email}</span>
+				<div className="flex items-center gap-3 md:gap-4">
+					<NotificationBell />
 
-          <div className="h-10 w-10 overflow-hidden rounded-full bg-[#8A1B1B] flex items-center justify-center">
-            <img
-              src={user?.profile_img || userIcon}
-              alt="User profile"
-              className="w-full h-full object-cover"
-            />
-          </div>
-        </div>
-      </div>
-    </header>
-  );
+					<div className="relative" ref={menuRef}>
+						<button
+							type="button"
+							onClick={() => setMenuOpen((o) => !o)}
+							aria-label="Account menu"
+							aria-haspopup="menu"
+							aria-expanded={menuOpen}
+							className={`group flex items-center gap-2 rounded-full ${FOCUS}`}
+						>
+							<span
+								title={user?.email}
+								className="hidden max-w-[140px] truncate text-sm sm:inline md:max-w-[200px] lg:max-w-[300px]"
+							>
+								{user?.email}
+							</span>
+							<span className="flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center overflow-hidden rounded-full bg-brand shadow-sm ring-2 ring-brand/20 transition group-hover:ring-brand/40">
+								<img
+									src={user?.profile_img || userIcon}
+									alt=""
+									className="h-full w-full object-cover"
+								/>
+							</span>
+						</button>
+
+						{menuOpen && (
+							<div
+								role="menu"
+								className="absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-xl border border-line bg-white shadow-xl"
+							>
+								<div className="border-b border-line px-4 py-3">
+									<p className="truncate text-sm font-semibold text-ink">{user?.email}</p>
+									{roleLabel && (
+										<p className="mt-0.5 text-xs capitalize text-ink-muted">{roleLabel}</p>
+									)}
+								</div>
+
+								<Link
+									to={ADMIN_SETTINGS.to}
+									role="menuitem"
+									className={`flex items-center gap-3 px-4 py-3 text-sm text-ink transition hover:bg-surface ${FOCUS}`}
+								>
+									<Settings className="h-4 w-4 text-brand" aria-hidden="true" />
+									Settings
+								</Link>
+								<button
+									type="button"
+									role="menuitem"
+									onClick={logout}
+									disabled={pending}
+									className={`flex w-full items-center gap-3 border-t border-line px-4 py-3 text-left text-sm text-ink transition hover:bg-surface disabled:opacity-60 ${FOCUS}`}
+								>
+									<LogOut className="h-4 w-4 text-brand" aria-hidden="true" />
+									{pending ? "Logging out…" : "Logout"}
+								</button>
+							</div>
+						)}
+					</div>
+				</div>
+			</div>
+		</header>
+	);
 }
 
 export default AdminNavbar;

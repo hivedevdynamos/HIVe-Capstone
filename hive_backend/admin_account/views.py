@@ -11,13 +11,14 @@ from rest_framework import status
 from django.contrib.auth.models import User, Group
 from auth_system.models import UserProfile, Clinic, ClinicUpdates, Proof
 from allauth.account.models import EmailAddress
-from public_hive.models import ClinicService
+from public_hive.models import ClinicService, ClinicServiceDocument
 from .serializers import UserProfileSerializer, ClinicSerializer, ClinicUpdatesSerializer, ProofSerializer, AdminClinicServiceSerializer
 from notif_activity.services import log_activity_and_notify, log_activity, create_notification
 from notif_activity.models import Notification, ActivityLog
 from django.conf import settings
 from django.core.paginator import Paginator
 from django.core.mail import send_mail
+from submission.appeal_utils import complete_pending_appeals, send_account_reenabled_email
 
 # Group IDs (consistent with auth_group table)
 ADMIN_GROUP_ID = 1
@@ -457,12 +458,37 @@ def enable_user(request, user_id):
             obj=user_profile,
         )
 
+        # ── Close any pending appeal for this account and email the user ──────
+        appeals_completed = 0
+        try:
+            appeals = complete_pending_appeals(user_profile, actor)
+            appeals_completed = len(appeals)
+
+            for appeal in appeals:
+                log_activity_and_notify(
+                    action      = ActivityLog.Action.UPDATE,
+                    object_repr = f"Account Appeal #{appeal.appeal_id}",
+                    notif_type  = Notification.NotifType.SUBMISSION_UPDATED,
+                    recipients  = get_all_admins(),
+                    message     = f"Account Appeal #{appeal.appeal_id} was completed because the account was re-enabled.",
+                    actor       = actor,
+                    obj         = appeal,
+                    details     = {"via": "account_enabled"},
+                )
+
+            if appeals:
+                send_account_reenabled_email(user.email)
+        except Exception as error:
+            # The account is already enabled; this must not turn into a 500
+            print(f"Appeal sync after enabling user failed: {error}")
+
         serializer = UserProfileSerializer(user)
         
         return Response(
             {
                 'data': serializer.data,
                 'message': f'{user_type.capitalize()} user {user.username} has been enabled.',
+                'appeals_completed': appeals_completed,
                 'success': True
             },
             status=status.HTTP_200_OK
@@ -975,12 +1001,27 @@ def get_clinic_proofs(request, clinic_id):
     except Clinic.DoesNotExist:
         return Response({'error': 'Clinic not found.'}, status=404)
 
-    proof_ids = (
+    # Proofs attached directly to this clinic's update requests
+    proof_ids = set(
         clinic.updates
         .filter(proof_id__isnull=False)
         .values_list('proof_id', flat=True)
-        .distinct()
     )
+
+    # Proofs uploaded for this clinic's services. Service requests have no
+    # proof_id of their own, so look them up through the service's documents.
+    service_ids = (
+        clinic.updates
+        .filter(request_type='service', service_id__isnull=False)
+        .values_list('service_id', flat=True)
+    )
+    service_proof_ids = (
+        ClinicServiceDocument.objects
+        .filter(service_id__in=service_ids, proof__isnull=False)
+        .values_list('proof_id', flat=True)
+    )
+    proof_ids.update(service_proof_ids)
+
     proofs = Proof.objects.filter(pk__in=proof_ids).order_by('-proof_created_at')
 
     page_size = int(request.query_params.get('page_size', 10))
@@ -1075,6 +1116,43 @@ def get_clinic_services(request, clinic_id):
         ).data,
     })
 
+# @api_view(['GET'])
+# @permission_classes([IsAdminUser])
+# def get_clinic_services(request, clinic_id):
+#     try:
+#         clinic = Clinic.objects.get(pk=clinic_id)
+#     except Clinic.DoesNotExist:
+#         return Response({'error': 'Clinic not found.'}, status=404)
+
+#     # Only services requested through THIS clinic
+#     service_ids = (
+#         clinic.updates
+#         .filter(request_type='service', service_id__isnull=False)
+#         .values_list('service_id', flat=True)
+#     )
+
+#     status_filter = request.query_params.get('status')
+#     if status_filter not in ('pending', 'approved', 'rejected'):
+#         status_filter = ClinicService.STATUS_APPROVED   # same default as before
+
+#     services = (
+#         ClinicService.objects
+#         .filter(pk__in=service_ids, status=status_filter)
+#         .order_by('-created_at')
+#     )
+
+#     page_size = int(request.query_params.get('page_size', 10))
+#     page_num  = int(request.query_params.get('page', 1))
+#     paginator = Paginator(services, page_size)
+#     page      = paginator.get_page(page_num)
+
+#     return Response({
+#         'count':        paginator.count,
+#         'total_pages':  paginator.num_pages,
+#         'current_page': page_num,
+#         'page_size':    page_size,
+#         'results':      AdminClinicServiceSerializer(page.object_list, many=True).data,
+#     })
 
 
 # @api_view(['POST'])

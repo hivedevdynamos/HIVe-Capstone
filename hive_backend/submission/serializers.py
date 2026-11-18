@@ -1,6 +1,5 @@
 from rest_framework import serializers
-from .models import DataRequestType, DataRequest, Feedback, FlaggedContent
-
+from .models import DataRequestType, DataRequest, Feedback, FlaggedContent, AccountAppeal
 
 class DataRequestTypeSerializer(serializers.ModelSerializer):
     class Meta:
@@ -77,4 +76,28 @@ class FlaggedContentSerializer(serializers.ModelSerializer):
             "flag_created_at",
             "flag_completed_at",
             "flag_responded_by",
+        ]
+
+
+class AccountAppealSerializer(serializers.ModelSerializer):
+    appeal_responded_by = serializers.SerializerMethodField()
+    appeal_account_status = serializers.SerializerMethodField()
+
+    def get_appeal_responded_by(self, obj):
+        return str(obj.appeal_responded_by) if obj.appeal_responded_by else None
+
+    def get_appeal_account_status(self, obj):
+        return obj.user.user_status if obj.user else None
+
+    class Meta:
+        model  = AccountAppeal
+        fields = [
+            "appeal_id",
+            "appeal_email",
+            "appeal_message",
+            "appeal_status",
+            "appeal_created_at",
+            "appeal_completed_at",
+            "appeal_responded_by",
+            "appeal_account_status",
         ]

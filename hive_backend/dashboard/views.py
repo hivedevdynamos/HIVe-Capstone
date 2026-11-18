@@ -1,9 +1,9 @@
-
 from datetime import date, datetime
+from django.utils import timezone
 import calendar
 
 from django.utils.timezone import make_aware
-from django.db.models import Count, Q
+from django.db.models import Avg, Count, Q
 
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
@@ -13,7 +13,7 @@ from admin_account.views import IsAdminUser
 from auth_system.models import UserProfile, Clinic
 from doh_data.models import CasesProvince, CasesAgeGroup
 from risk_pipeline.models import Session
-from submission.models import DataRequest, Feedback
+from submission.models import DataRequest, Feedback, AccountAppeal
 from public_hive.models import (
     ClinicAppointment,
     CommunityPost,
@@ -21,10 +21,11 @@ from public_hive.models import (
 )
 
 
-def get_month_range(year, month):
-    start = make_aware(datetime(year, month, 1))
+def get_month_range(year, month, through_day=None):
     last_day = calendar.monthrange(year, month)[1]
-    end = make_aware(datetime(year, month, last_day, 23, 59, 59))
+    end_day = min(through_day or last_day, last_day)
+    start = make_aware(datetime(year, month, 1))
+    end = make_aware(datetime(year, month, end_day, 23, 59, 59))
     return start, end
 
 
@@ -60,7 +61,7 @@ def get_dashboard_stats(request):
     and aggregated clinic appointment overview.
     """
     try:
-        today = date.today()
+        today = timezone.localdate()
         curr_year, curr_month = today.year, today.month
 
         if curr_month == 1:
@@ -68,8 +69,8 @@ def get_dashboard_stats(request):
         else:
             prev_year, prev_month = curr_year, curr_month - 1
 
-        curr_start, curr_end = get_month_range(curr_year, curr_month)
-        prev_start, prev_end = get_month_range(prev_year, prev_month)
+        curr_start, curr_end = get_month_range(curr_year, curr_month, today.day)
+        prev_start, prev_end = get_month_range(prev_year, prev_month, today.day)
 
         # =====================================================
         # STAT CARDS
@@ -79,9 +80,11 @@ def get_dashboard_stats(request):
             clinic_status='active'
         ).count()
 
+        # Totals are compared with the same day last month (prev_end), so the
+        # trend means the same thing as the other cards.
         prev_clinics = Clinic.objects.filter(
             clinic_status='active',
-            clinic_created_at__lt=curr_start,
+            clinic_created_at__lte=prev_end,
         ).count()
 
         curr_doh = (
@@ -92,23 +95,26 @@ def get_dashboard_stats(request):
         prev_doh = (
             CasesProvince.objects.filter(
                 case_prov_status='active',
-                case_prov_created_at__lt=curr_start,
+                case_prov_created_at__lte=prev_end,
             ).count() +
             CasesAgeGroup.objects.filter(
                 case_ag_status='active',
-                case_ag_created_at__lt=curr_start,
+                case_ag_created_at__lte=prev_end,
             ).count()
         )
 
         curr_community = UserProfile.objects.filter(
             user_id__groups__id=2,
             user_status='active',
+            user_id__date_joined__gte=curr_start,
+            user_id__date_joined__lte=curr_end,
         ).count()
 
         prev_community = UserProfile.objects.filter(
             user_id__groups__id=2,
             user_status='active',
-            user_id__date_joined__lt=curr_start,
+            user_id__date_joined__gte=prev_start,
+            user_id__date_joined__lte=prev_end,
         ).count()
 
         # =====================================================
@@ -118,7 +124,7 @@ def get_dashboard_stats(request):
         curr_sessions = Session.objects.filter(
             sess_started_at__gte=curr_start,
             sess_started_at__lte=curr_end,
-            sess_is_synthetic=True,
+            sess_is_synthetic=False,
         ).count()
 
         prev_sessions = Session.objects.filter(
@@ -178,6 +184,19 @@ def get_dashboard_stats(request):
             req_created_at__gte=prev_start,
             req_created_at__lte=prev_end,
         ).count()
+
+        # All-time figures, so the dashboard can be reconciled with the
+        # Submissions page (whose tab cards are all-time totals).
+        fd_all = Feedback.objects.aggregate(
+            total=Count('pk'),
+            pending=Count('pk', filter=Q(fd_status='pending')),
+            avg_rating=Avg('fd_rating'),
+            rated_count=Count('fd_rating'),
+        )
+        req_all = DataRequest.objects.aggregate(
+            total=Count('pk'),
+            pending=Count('pk', filter=Q(req_status='pending')),
+        )
 
         # =====================================================
         # APPOINTMENTS OVERVIEW
@@ -279,14 +298,21 @@ def get_dashboard_stats(request):
                             curr_sessions,
                             prev_sessions,
                         ),
-                        'feedback_count': build_stat(
-                            curr_feedback,
-                            prev_feedback,
-                        ),
-                        'data_request_count': build_stat(
-                            curr_requests,
-                            prev_requests,
-                        ),
+                        'feedback_count': {
+                            **build_stat(curr_feedback, prev_feedback),
+                            'all_time_total': fd_all['total'],
+                            'all_time_pending': fd_all['pending'],
+                            'avg_rating': (
+                                round(fd_all['avg_rating'], 1)
+                                if fd_all['avg_rating'] is not None else None
+                            ),
+                            'rated_count': fd_all['rated_count'],
+                        },
+                        'data_request_count': {
+                            **build_stat(curr_requests, prev_requests),
+                            'all_time_total': req_all['total'],
+                            'all_time_pending': req_all['pending'],
+                        },
                     },
                     'appointments': {
                         'total': appointment_totals['total'],

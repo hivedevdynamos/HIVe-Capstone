@@ -47,8 +47,9 @@ class Notification(models.Model):
         DATA_REQUEST            = 'data_request', 'New Data Request Received'
         FEEDBACK_SUBMITTED      = 'feedback_submitted', 'New Feedback Submitted'
         SUBMISSION_UPDATED      = 'submission_updated', 'Submission Updated'
+        APPEAL_SUBMITTED        = 'appeal_submitted', 'New Account Appeal Submitted'
 
-            # Official Posts
+        # Official Posts
         OFFICIAL_POST_UPDATED = 'official_post_updated', 'Official Post Updated'
 
         # Community Notifications

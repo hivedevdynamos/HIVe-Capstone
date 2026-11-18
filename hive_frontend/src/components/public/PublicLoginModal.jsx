@@ -4,6 +4,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
 import { useMutation } from "@tanstack/react-query";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
+import DisabledAccountNotice from "../admin/auth/DisabledAccountNotice.jsx";
 
 import emailIcon from "../../assets/email.png";
 import passwordIcon from "../../assets/password.png";
@@ -43,9 +44,13 @@ const MODAL_CSS = `
 .hive-shake{animation:hive-shake .45s both ease-in-out}
 @keyframes hive-spin{to{transform:rotate(360deg)}}
 .hive-spin{animation:hive-spin .8s linear infinite}
+@keyframes hive-bounce{0%,80%,100%{transform:translateY(0) scale(.8);opacity:.5}40%{transform:translateY(-6px) scale(1.1);opacity:1}}
+.hive-bounce{animation:hive-bounce 1s ease-in-out infinite}
+@keyframes hive-sweep{0%{transform:translateX(-100%)}100%{transform:translateX(200%)}}
+.hive-sweep{animation:hive-sweep 1.4s ease-in-out infinite}
 
 @media (prefers-reduced-motion:reduce){
-  .hive-pop,.hive-fade,.hive-rise,.hive-float,.hive-pulse,.hive-shine,.hive-shake,.hive-spin{animation:none}
+  .hive-pop,.hive-fade,.hive-rise,.hive-float,.hive-pulse,.hive-shine,.hive-shake,.hive-spin,.hive-bounce,.hive-sweep{animation:none}
 }
 `;
 
@@ -60,6 +65,10 @@ const FIELD_INPUT =
   "min-w-0 flex-1 bg-transparent text-base font-medium text-[#481706] outline-none placeholder:text-[#5F2609]/45";
 
 const LABEL = "f-head mb-1 block pl-2 text-lg text-[#481706]";
+
+// Safety net: if the popup never reports back (e.g. user closed it manually),
+// the Google button is re-enabled after this long.
+const GOOGLE_TIMEOUT_MS = 3 * 60 * 1000;
 
 function PublicLoginModal({
   open,
@@ -79,11 +88,28 @@ function PublicLoginModal({
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
+  const [disabledEmail, setDisabledEmail] = useState("");
+  const [appealOpen, setAppealOpen] = useState(false);
 
   const googlePopupRef = useRef(null);
   const googleChannelRef = useRef(null);
+  const googlePollRef = useRef(null); // holds the safety timeout id
+  const googleRedirectRef = useRef(false); // true while a mobile full-page redirect is in progress
 
+  // Stops the safety timeout and turns the loading state off
+  const stopGoogleLoading = () => {
+    if (googlePollRef.current) {
+      clearTimeout(googlePollRef.current);
+      googlePollRef.current = null;
+    }
+    googlePopupRef.current = null;
+    googleRedirectRef.current = false;
+    sessionStorage.removeItem("googleOAuthPopup");
+    setGoogleLoading(false);
+  };
+  
   // GOOGLE OAUTH MESSAGE LISTENER
   useEffect(() => {
     const handleGoogleOAuthMessage = (event, fromPopupWindow = true) => {
@@ -96,20 +122,21 @@ function PublicLoginModal({
       }
 
       if (event.data?.type === "google-oauth-error") {
-        googlePopupRef.current = null;
-        sessionStorage.removeItem("googleOAuthPopup");
+        stopGoogleLoading();
+
+        if (event.data.code === "account_disabled") {
+          setError("");
+          setDisabledEmail(event.data.email || "");
+          return;
+        }
 
         setError(
-          event.data.message ||
-            "Google login was not completed successfully."
+          event.data.message || "Google login was not completed successfully.",
         );
         return;
       }
 
-      if (
-        event.data?.type !== "google-oauth-success" ||
-        !event.data.user
-      ) {
+      if (event.data?.type !== "google-oauth-success" || !event.data.user) {
         return;
       }
 
@@ -119,22 +146,20 @@ function PublicLoginModal({
         Boolean(loggedInUser?.is_superuser) ||
         (Array.isArray(loggedInUser?.roles)
           ? loggedInUser.roles.some((role) =>
-              String(role).toLowerCase().includes("community")
+              String(role).toLowerCase().includes("community"),
             )
           : false);
 
       if (!isCommunity) {
-        googlePopupRef.current = null;
-        sessionStorage.removeItem("googleOAuthPopup");
+        stopGoogleLoading();
 
         setError(
-          "This account is not authorized to access the Community Portal."
+          "This account is not authorized to access the Community Portal.",
         );
         return;
       }
 
-      googlePopupRef.current = null;
-      sessionStorage.removeItem("googleOAuthPopup");
+      stopGoogleLoading();
 
       setUser?.(loggedInUser);
       onClose?.();
@@ -147,7 +172,7 @@ function PublicLoginModal({
     googleChannelRef.current = googleChannel;
 
     googleChannel.addEventListener("message", (event) =>
-      handleGoogleOAuthMessage(event, false)
+      handleGoogleOAuthMessage(event, false),
     );
 
     return () => {
@@ -156,6 +181,95 @@ function PublicLoginModal({
       googleChannelRef.current = null;
     };
   }, [navigate, onClose, setUser]);
+
+  // CLEAN UP THE SAFETY TIMEOUT ON UNMOUNT
+  useEffect(() => {
+    return () => {
+      if (googlePollRef.current) {
+        clearTimeout(googlePollRef.current);
+        googlePollRef.current = null;
+      }
+    };
+  }, []);
+
+  // STOP LOADING WHEN THE GOOGLE POPUP IS CLOSED
+  // popup.closed is `true` the whole time the popup is on accounts.google.com
+  // (COOP), so it can't tell "closed" from "minimized" by itself. The
+  // difference is how focus comes back to this window:
+  //  - popup CLOSED   -> the browser hands focus back with no input from the user
+  //  - popup MINIMIZED -> the user has to click this window to get back to it
+  // So: if this window regains focus and no click/keypress happens around it,
+  // the popup was closed. A click means the user just came back to the page,
+  // so the button stays disabled.
+  useEffect(() => {
+    if (!googleLoading || !googlePopupRef.current) return undefined;
+
+    let lastInputAt = 0;
+    let focusTimer = null;
+
+    const onInput = () => {
+      lastInputAt = Date.now();
+    };
+
+    const onFocus = () => {
+      const focusedAt = Date.now();
+      clearTimeout(focusTimer);
+
+      focusTimer = setTimeout(() => {
+        const userClicked = lastInputAt >= focusedAt - 300;
+
+        if (!userClicked && googlePopupRef.current?.closed) {
+          stopGoogleLoading();
+        }
+      }, 400);
+    };
+
+    const onBlur = () => clearTimeout(focusTimer);
+
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("pointerdown", onInput, true);
+    window.addEventListener("keydown", onInput, true);
+
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("pointerdown", onInput, true);
+      window.removeEventListener("keydown", onInput, true);
+    };
+  }, [googleLoading]);
+
+  // RESET GOOGLE LOADING WHEN USER SWIPES/GOES BACK (mobile redirect flow)
+  // On mobile we leave the page via window.location.assign(). Going back
+  // restores the page from the browser's back/forward cache, with
+  // googleLoading still true, so we have to reset it ourselves.
+  useEffect(() => {
+    const handlePageShow = (event) => {
+      // event.persisted === true means the page came back from bfcache
+      if (event.persisted) {
+        googleRedirectRef.current = false;
+        setGoogleLoading(false);
+      }
+    };
+
+    const handleVisibility = () => {
+      // Fallback for browsers that don't fire pageshow reliably:
+      // if we return to the page while a redirect was in progress, reset.
+      if (document.visibilityState === "visible" && googleRedirectRef.current) {
+        googleRedirectRef.current = false;
+        setGoogleLoading(false);
+      }
+    };
+
+    window.addEventListener("pageshow", handlePageShow);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      window.removeEventListener("pageshow", handlePageShow);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, []);
 
   // LOGIN MUTATION
   const mutation = useMutation({
@@ -179,7 +293,7 @@ function PublicLoginModal({
             "X-CSRFToken": getCookie("csrftoken"),
           },
           withCredentials: true,
-        }
+        },
       );
 
       return res;
@@ -193,39 +307,39 @@ function PublicLoginModal({
           Boolean(loggedInUser?.is_superuser) ||
           (Array.isArray(loggedInUser?.roles)
             ? loggedInUser.roles.some((role) =>
-                String(role).toLowerCase().includes("community")
+                String(role).toLowerCase().includes("community"),
               )
             : false);
 
         const isAdmin = Array.isArray(loggedInUser?.roles)
           ? loggedInUser.roles.some((role) =>
-              String(role).toLowerCase().includes("admin")
+              String(role).toLowerCase().includes("admin"),
             )
           : false;
 
         const isClinic = Array.isArray(loggedInUser?.roles)
           ? loggedInUser.roles.some((role) =>
-              String(role).toLowerCase().includes("clinic")
+              String(role).toLowerCase().includes("clinic"),
             )
           : false;
 
         if (isAdmin) {
           setError(
-            "This account is registered as an Admin account. Please use the Admin Portal to sign in."
+            "This account is registered as an Admin account. Please use the Admin Portal to sign in.",
           );
           return;
         }
 
         if (isClinic) {
           setError(
-            "This account is registered as a Clinic account. Please use the Clinic Portal to sign in."
+            "This account is registered as a Clinic account. Please use the Clinic Portal to sign in.",
           );
           return;
         }
 
         if (!isCommunity) {
           setError(
-            "This account is not authorized to access the Community Portal."
+            "This account is not authorized to access the Community Portal.",
           );
           return;
         }
@@ -234,25 +348,25 @@ function PublicLoginModal({
         onClose?.();
         navigate("/community/home");
       } else {
-        setError(
-          res?.data?.message || "Unexpected response from server."
-        );
+        setError(res?.data?.message || "Unexpected response from server.");
       }
     },
 
     onError: (err) => {
+      if (err.response?.data?.code === "account_disabled") {
+        setDisabledEmail(err.response.data.email || email);
+        return;
+      }
       if (err.response) {
         const data = err.response.data;
 
         setError(
-          data.message || "Login failed. Please check your credentials."
+          data.message || "Login failed. Please check your credentials.",
         );
       } else if (err.request && !err.response) {
         setError("Please check your internet connection.");
       } else {
-        setError(
-          err.message || "Server error. Please try again."
-        );
+        setError(err.message || "Server error. Please try again.");
       }
     },
 
@@ -265,6 +379,7 @@ function PublicLoginModal({
   const handleLogin = (e) => {
     e.preventDefault();
     setError("");
+    setDisabledEmail("");
 
     if (!email.trim()) {
       setError("Email is required.");
@@ -287,6 +402,11 @@ function PublicLoginModal({
 
   // OAUTH ERROR
   useEffect(() => {
+    if (location.state?.code === "account_disabled") {
+      setDisabledEmail(location.state.email || "");
+      return;
+    }
+
     if (initialError) {
       setError(initialError);
       return;
@@ -299,7 +419,10 @@ function PublicLoginModal({
 
   // GOOGLE LOGIN
   const handleGoogleLogin = () => {
+    if (googleLoading) return;
+
     setError("");
+    setDisabledEmail("");
     googlePopupRef.current = null;
 
     const userAgent = navigator.userAgent || "";
@@ -311,9 +434,13 @@ function PublicLoginModal({
     if (isMobileDevice) {
       sessionStorage.removeItem("googleOAuthPopup");
 
-      window.location.assign(
-        `${API_BASE}/auth_system/google/login/`
-      );
+      // Full-page redirect: keep the button loading until the page leaves.
+      // If the user swipes back, the pageshow / visibilitychange listeners
+      // reset the loading state.
+      setGoogleLoading(true);
+      googleRedirectRef.current = true;
+
+      window.location.assign(`${API_BASE}/auth_system/google/login/`);
       return;
     }
 
@@ -322,34 +449,43 @@ function PublicLoginModal({
     const popupWidth = 500;
     const popupHeight = 600;
 
-    const left =
-      window.screenX + (window.outerWidth - popupWidth) / 2;
+    const left = window.screenX + (window.outerWidth - popupWidth) / 2;
 
-    const top =
-      window.screenY + (window.outerHeight - popupHeight) / 2;
+    const top = window.screenY + (window.outerHeight - popupHeight) / 2;
 
     const popup = window.open(
       `${API_BASE}/auth_system/google/login/`,
       "google-oauth",
       `width=${popupWidth},height=${popupHeight},left=${Math.max(
         0,
-        left
+        left,
       )},top=${Math.max(
         0,
-        top
-      )},menubar=no,toolbar=no,location=yes,status=no,resizable=yes,scrollbars=yes`
+        top,
+      )},menubar=no,toolbar=no,location=yes,status=no,resizable=yes,scrollbars=yes`,
     );
 
     if (!popup) {
       sessionStorage.removeItem("googleOAuthPopup");
 
       setError(
-        "Unable to open Google sign-in. Please allow pop-ups and try again."
+        "Unable to open Google sign-in. Please allow pop-ups and try again.",
       );
       return;
     }
 
     googlePopupRef.current = popup;
+    setGoogleLoading(true);
+
+    // Don't try to detect the popup closing: Google's COOP makes popup.closed
+    // unreliable (and a minimized popup looks closed). Stay disabled until the
+    // callback reports back, the user cancels, or this safety timeout fires.
+    if (googlePollRef.current) clearTimeout(googlePollRef.current);
+
+    googlePollRef.current = setTimeout(() => {
+      stopGoogleLoading();
+      setError("Google sign-in timed out. Please try again.");
+    }, GOOGLE_TIMEOUT_MS);
   };
 
   // RESET FIELDS WHEN MODAL CLOSES
@@ -360,6 +496,9 @@ function PublicLoginModal({
       setRememberMe(false);
       setShowPassword(false);
       setError("");
+      setDisabledEmail("");
+      setAppealOpen(false);
+      stopGoogleLoading();
     }
   }, [open]);
 
@@ -371,7 +510,7 @@ function PublicLoginModal({
     document.body.style.overflow = "hidden";
 
     const onKeyDown = (event) => {
-      if (event.key === "Escape") onClose?.();
+      if (event.key === "Escape" && !appealOpen) onClose?.();
     };
 
     document.addEventListener("keydown", onKeyDown);
@@ -380,7 +519,7 @@ function PublicLoginModal({
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, onClose]);
+  }, [open, onClose, appealOpen]);
 
   if (!open) return null;
 
@@ -489,6 +628,7 @@ function PublicLoginModal({
                     onChange={(e) => {
                       setEmail(e.target.value);
                       setError("");
+                      setDisabledEmail("");
                     }}
                   />
                 </div>
@@ -518,6 +658,7 @@ function PublicLoginModal({
                     onChange={(e) => {
                       setPassword(e.target.value);
                       setError("");
+                      setDisabledEmail("");
                     }}
                   />
 
@@ -586,6 +727,14 @@ function PublicLoginModal({
               </button>
             </div>
 
+            {disabledEmail && (
+              <DisabledAccountNotice
+                email={disabledEmail}
+                onOpenChange={setAppealOpen}
+                className="hive-shake mt-4 rounded-2xl border-2 border-[#B2200F]/40 bg-white px-4 py-3 text-sm font-semibold text-[#B2200F] shadow-[0_4px_0_rgba(178,32,15,0.15)]"
+              />
+            )}
+
             {/* ERROR MESSAGE (shakes whenever the message changes) */}
             {error && (
               <div
@@ -636,41 +785,67 @@ function PublicLoginModal({
 
             <button
               type="button"
-              className={`f-head flex w-full items-center justify-center gap-3 rounded-full border-2 border-[#481706] bg-white py-2.5 text-lg text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.25)] hover:bg-[#FFF3C4] ${POP}`}
+              disabled={googleLoading}
+              aria-busy={googleLoading}
+              className={`f-head relative flex w-full items-center justify-center gap-3 overflow-hidden rounded-full border-2 border-[#481706] bg-white py-2.5 text-lg text-[#481706] shadow-[0_5px_0_rgba(72,23,6,0.25)] hover:bg-[#FFF3C4] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:scale-100 disabled:hover:bg-white ${POP}`}
               onClick={handleGoogleLogin}
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white shadow">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 533.5 544.3"
-                  className="h-4 w-4"
+              {googleLoading && (
+                <span
+                  className="hive-sweep pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-[#F7CA60]/60 to-transparent"
+                  aria-hidden="true"
+                />
+              )}
+
+              {googleLoading ? (
+                <span
+                  className="relative flex items-center gap-1"
                   aria-hidden="true"
                 >
-                  <path
-                    fill="#4285F4"
-                    d="M533.5 278.4c0-17.6-1.5-35-4.6-51.7H272v98h147.9c-6.4 34.6-25.5 63.9-54.5 83.3v69.2h88c51.6-47.6 81.1-117.6 81.1-198.8z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M272 544.3c73.5 0 135.3-24.3 180.4-66.1l-88-69.2c-24.5 16.5-55.9 26.1-92.4 26.1-71 0-131.2-47.9-152.7-112.3H29.7v70.6C74.6 486.2 166.6 544.3 272 544.3z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M119.3 323.8c-10.4-30.6-10.4-63.8 0-94.4V158.8H29.7c-38.5 76.9-38.5 168.3 0 245.2l89.6-70.2z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M272 107.7c39 0 74 13.4 101.6 39.6l76-76C407.3 24 344.8 0 272 0 166.6 0 74.6 58.1 29.7 144.4l89.6 70.6C140.8 155.6 201 107.7 272 107.7z"
-                  />
-                </svg>
-              </span>
+                  {[0, 1, 2].map((dot) => (
+                    <span
+                      key={dot}
+                      className="hive-bounce h-2.5 w-2.5 rounded-full border border-[#CA571F] bg-gradient-to-b from-[#F7CA60] to-[#EFAD32]"
+                      style={{ animationDelay: `${dot * 150}ms` }}
+                    />
+                  ))}
+                </span>
+              ) : (
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white shadow">
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 533.5 544.3"
+                    className="h-4 w-4"
+                    aria-hidden="true"
+                  >
+                    <path
+                      fill="#4285F4"
+                      d="M533.5 278.4c0-17.6-1.5-35-4.6-51.7H272v98h147.9c-6.4 34.6-25.5 63.9-54.5 83.3v69.2h88c51.6-47.6 81.1-117.6 81.1-198.8z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M272 544.3c73.5 0 135.3-24.3 180.4-66.1l-88-69.2c-24.5 16.5-55.9 26.1-92.4 26.1-71 0-131.2-47.9-152.7-112.3H29.7v70.6C74.6 486.2 166.6 544.3 272 544.3z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M119.3 323.8c-10.4-30.6-10.4-63.8 0-94.4V158.8H29.7c-38.5 76.9-38.5 168.3 0 245.2l89.6-70.2z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M272 107.7c39 0 74 13.4 101.6 39.6l76-76C407.3 24 344.8 0 272 0 166.6 0 74.6 58.1 29.7 144.4l89.6 70.6C140.8 155.6 201 107.7 272 107.7z"
+                    />
+                  </svg>
+                </span>
+              )}
 
-              <span>Sign in with Google</span>
+              <span>
+                {googleLoading ? "Opening Google..." : "Sign in with Google"}
+              </span>
             </button>
 
             {/* SIGN UP LINK */}
             <p className="pt-6 text-center text-base font-semibold text-[#5F2609]">
-              Don’t have an account?{" "}
+              Don't have an account?{" "}
               <button
                 type="button"
                 onClick={onOpenSignup}

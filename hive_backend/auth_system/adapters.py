@@ -21,10 +21,14 @@ class AsyncAccountAdapter(DefaultAccountAdapter):
 
     def respond_user_inactive(self, request, user):
         frontend_url = (settings.FRONTEND_URL or "").rstrip("/")
-
         message = quote("Your account has been disabled. Contact support to re-enable it.")
+        url = f"{frontend_url}/auth/google/callback?error={message}"
 
-        return redirect(f"{frontend_url}/auth/google/callback?error={message}")
+        profile = UserProfile.objects.filter(user_id=user).first()
+        if profile and profile.user_status == "disabled":
+            url += f"&code=account_disabled&email={quote(user.email)}"
+
+        return redirect(url)
 
     def _safe_render(self, template_name, context):
      

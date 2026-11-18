@@ -1,8 +1,8 @@
-import { AlertCircle } from "lucide-react";
-import { DS } from "../../../styles/adminDesignSystem.js";
+import { useEffect } from "react";
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 
 /**
- * Generic confirm modal for destructive actions.
+ * Generic confirm modal for destructive (or reversible) actions.
  * Replaces DisableConfirmModal and DeactivateConfirmModal.
  *
  * Props:
@@ -11,13 +11,30 @@ import { DS } from "../../../styles/adminDesignSystem.js";
  *  onConfirm    — fn
  *  isLoading    — boolean
  *  title        — e.g. "Disable this user?"
- *  description  — e.g. "They will lose access immediately."
+ *  description  — string or string[]  e.g. "They will lose access immediately."
  *  note         — small green note e.g. "You can re-enable at any time."
  *  itemLabel    — e.g. "User"
  *  itemName     — e.g. "Juan Dela Cruz"
  *  confirmLabel — e.g. "Disable"
  *  loadingLabel — e.g. "Disabling..."
+ *  variant      — "danger" (default, red) | "success" (green, e.g. Reactivate / Enable)
  */
+
+const VARIANTS = {
+    danger: {
+        Icon:       AlertCircle,
+        iconWrap:   "bg-[#dc3545]/15",
+        iconColor:  "text-[#dc3545]",
+        confirmBtn: "bg-[#dc3545] hover:bg-[#c82333]",
+    },
+    success: {
+        Icon:       CheckCircle2,
+        iconWrap:   "bg-[#317C40]/25",
+        iconColor:  "text-[#5fbf74]",
+        confirmBtn: "bg-[#317C40] hover:bg-[#265a32]",
+    },
+};
+
 function ConfirmModal({
     isOpen,
     onClose,
@@ -30,20 +47,44 @@ function ConfirmModal({
     itemName,
     confirmLabel = "Confirm",
     loadingLabel = "Processing...",
+    variant = "danger",
 }) {
+    // Close on Esc (not while a request is running)
+    useEffect(() => {
+        if (!isOpen) return;
+        const onKey = (e) => e.key === "Escape" && !isLoading && onClose();
+        document.addEventListener("keydown", onKey);
+        return () => document.removeEventListener("keydown", onKey);
+    }, [isOpen, isLoading, onClose]);
+
     if (!isOpen) return null;
 
-    return (
-        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4">
-            <div className="bg-[#2a2a2a] rounded-xl shadow-2xl max-w-md w-full border border-[#444]">
+    const v = VARIANTS[variant] || VARIANTS.danger;
+    const Icon = v.Icon;
 
+    return (
+        <div
+            className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center
+                bg-black/60 backdrop-blur-sm sm:p-4"
+            onClick={() => !isLoading && onClose()}
+        >
+            <div
+                role="alertdialog"
+                aria-modal="true"
+                aria-label={title}
+                onClick={(e) => e.stopPropagation()}
+                className="bg-[#2a2a2a] w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl
+                    shadow-2xl border border-[#444] overflow-hidden"
+            >
                 {/* Content */}
-                <div className="p-6 space-y-4">
+                <div className="px-6 pt-7 pb-6 space-y-4">
                     <div className="flex justify-center">
-                        <AlertCircle className="w-12 h-12 text-[#dc3545]" />
+                        <span className={`w-14 h-14 rounded-full flex items-center justify-center ${v.iconWrap}`}>
+                            <Icon className={`w-8 h-8 ${v.iconColor}`} />
+                        </span>
                     </div>
 
-                    <h3 className="text-xl font-bold text-center text-white">
+                    <h3 className="text-lg sm:text-xl font-bold text-center text-white leading-snug">
                         {title}
                     </h3>
 
@@ -61,29 +102,36 @@ function ConfirmModal({
                     </div>
 
                     {itemName && (
-                        <div className="bg-[#1a1a1a] rounded-lg px-4 py-3 text-center">
+                        <div className="bg-[#1a1a1a] border border-[#3a3a3a] rounded-xl px-4 py-3 text-center">
                             {itemLabel && (
-                                <p className="text-xs text-[#888] mb-0.5">{itemLabel}</p>
+                                <p className="text-[11px] uppercase tracking-wide text-[#888] mb-0.5">
+                                    {itemLabel}
+                                </p>
                             )}
-                            <p className="text-sm text-white font-semibold">{itemName}</p>
+                            <p className="text-sm text-white font-semibold break-words">{itemName}</p>
                         </div>
                     )}
                 </div>
 
                 {/* Footer */}
-                <div className="bg-[#222] px-6 py-4 border-t border-[#444] flex gap-3 justify-end rounded-b-xl">
+                <div className="bg-[#222] border-t border-[#444] px-6 pt-4
+                    pb-[calc(1rem+env(safe-area-inset-bottom,0px))]
+                    flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
                     <button
                         onClick={onClose}
                         disabled={isLoading}
-                        className="px-4 py-2 rounded-lg border border-[#666] text-sm text-[#b0b0b0] hover:bg-[#333] transition disabled:opacity-50"
+                        className="h-11 sm:h-10 px-5 rounded-lg border border-[#666] text-sm font-semibold
+                            text-[#b0b0b0] hover:bg-[#333] transition disabled:opacity-50"
                     >
                         Cancel
                     </button>
                     <button
                         onClick={onConfirm}
                         disabled={isLoading}
-                        className="px-6 py-2 bg-[#dc3545] text-white text-sm rounded-lg hover:bg-[#c82333] transition disabled:opacity-50 font-semibold"
+                        className={`h-11 sm:h-10 px-6 rounded-lg text-white text-sm font-semibold transition
+                            inline-flex items-center justify-center gap-2 disabled:opacity-60 ${v.confirmBtn}`}
                     >
+                        {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
                         {isLoading ? loadingLabel : confirmLabel}
                     </button>
                 </div>

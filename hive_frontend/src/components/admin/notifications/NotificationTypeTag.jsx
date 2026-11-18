@@ -38,6 +38,7 @@ export const TYPE_GROUP_MAP = {
     feedback_submitted:       "Feedback",
     submission_updated:       "Submission",
     official_post_updated:    "Official Post",
+    appeal_submitted: "Submission",
 
     // System
     ai_processing_completed:  "System",

@@ -1,32 +1,41 @@
-import { useState, useRef, useEffect, useContext } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
-import { CheckCheck } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Bell, CheckCheck } from "lucide-react";
 import { formatDate } from "../../../styles/adminDesignSystem.js";
 import NotificationTypeTag from "./NotificationTypeTag.jsx";
 import notifActivityService from "../../../services/admin/notifActivityService.js";
 import UserContext from "../../../UserContext.jsx";
 import { goToNotif, getActor } from "../../../utils/notifNavigation.js";
+import useDismiss from "../useDismiss.js";
+
+const FOCUS =
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40";
 
 function NotificationBell() {
-    const [open, setOpen]   = useState(false);
-    const dropdownRef       = useRef(null);
-    const navigate          = useNavigate();
-    const queryClient       = useQueryClient();
-    const { user }          = useContext(UserContext);
+    const [open, setOpen] = useState(false);
+    const wrapperRef = useRef(null);
+    const navigate = useNavigate();
+    const { pathname } = useLocation();
+    const queryClient = useQueryClient();
+    const { user } = useContext(UserContext);
 
     // Superuser with no profile cannot mark notifications
-    const isSuperuser = Boolean(user?.is_superuser) &&
-    (!user?.roles || user.roles.length === 0);
+    const isSuperuser =
+        Boolean(user?.is_superuser) && (!user?.roles || user.roles.length === 0);
+
+    const close = useCallback(() => setOpen(false), []);
+    useDismiss(open, close, wrapperRef);
+    useEffect(() => close(), [pathname, close]);
 
     const { data, isLoading } = useQuery({
         queryKey: ["bellNotifications"],
-        queryFn:  notifActivityService.getBellNotifications,
+        queryFn: notifActivityService.getBellNotifications,
         refetchInterval: 30000,
     });
 
     const notifications = data?.data?.notifications || [];
-    const unreadCount   = data?.data?.unread_count  || 0;
+    const unreadCount = data?.data?.unread_count || 0;
 
     const { mutate: markRead } = useMutation({
         mutationFn: notifActivityService.markNotificationRead,
@@ -43,19 +52,16 @@ function NotificationBell() {
                         ...old.data,
                         unread_count: Math.max(0, old.data.unread_count - (wasUnread ? 1 : 0)),
                         notifications: old.data.notifications.map((n) =>
-                            n.notif_id === notifId ? { ...n, notif_is_read: true } : n
+                            n.notif_id === notifId ? { ...n, notif_is_read: true } : n,
                         ),
                     },
                 };
             });
         },
-
-        // Order is stable, so it's safe to refetch and confirm
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["bellNotifications"] });
             queryClient.invalidateQueries({ queryKey: ["allNotifications"] });
         },
-
         onError: () => {
             queryClient.invalidateQueries({ queryKey: ["bellNotifications"] });
         },
@@ -63,72 +69,55 @@ function NotificationBell() {
 
     const { mutate: markAllRead } = useMutation({
         mutationFn: notifActivityService.markAllNotificationsRead,
-        onSuccess:  () => {
-            queryClient.invalidateQueries(["bellNotifications"]);
-            queryClient.invalidateQueries(["allNotifications"]);
+        // React Query v5: invalidateQueries takes an object, not an array
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["bellNotifications"] });
+            queryClient.invalidateQueries({ queryKey: ["allNotifications"] });
         },
     });
 
-    useEffect(() => {
-        function handleClickOutside(e) {
-            if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-                setOpen(false);
-            }
-        }
-        document.addEventListener("mousedown", handleClickOutside);
-        return () => document.removeEventListener("mousedown", handleClickOutside);
-    }, []);
-
     const handleNotifClick = (notif) => {
         goToNotif(navigate, notif, isSuperuser ? null : markRead);
-        if (notif.notif_link) setOpen(false); // close only when we actually navigate
+        if (notif.notif_link) close(); // close only when we actually navigate
     };
 
     return (
-        <div className="relative" ref={dropdownRef}>
-
-            {/* Bell button */}
+        // `sm:relative`: on phones the panel anchors to the header and spans the
+        // viewport; from sm up it anchors to the bell.
+        <div className="sm:relative" ref={wrapperRef}>
             <button
-                aria-label="Notifications"
                 type="button"
+                aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+                aria-haspopup="true"
+                aria-expanded={open}
                 onClick={() => setOpen((prev) => !prev)}
-                className="relative bg-[#F7DCDC] p-2 rounded-lg flex items-center justify-center hover:bg-[#f3d3d3] transition"
+                className={`relative flex h-9 w-9 items-center justify-center rounded-full bg-white/80 shadow-sm ring-1 ring-brand/10 transition hover:bg-white active:scale-95 ${FOCUS}`}
             >
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="h-5 w-5 text-[#8A1B1B]"
-                    fill="none" viewBox="0 0 24 24" stroke="currentColor"
-                >
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                        d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-                    />
-                </svg>
+                <Bell className="h-5 w-5 text-brand" aria-hidden="true" />
                 {unreadCount > 0 && (
-                    <span className="absolute -top-2 -right-2 bg-[#8A1B1B] text-white text-xs rounded-full min-w-[22px] h-[22px] px-1.5 flex items-center justify-center font-semibold leading-none">
+                    <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold leading-none text-white">
                         {unreadCount > 99 ? "99+" : unreadCount}
                     </span>
                 )}
             </button>
 
-            {/* Dropdown */}
             {open && (
-                <div className="absolute right-0 translate-x-50 top-12 z-50 w-108 rounded-xl border border-[#ead8d8] bg-white shadow-xl">
-
+                <div className="absolute inset-x-3 top-full z-50 mt-2 rounded-xl border border-line bg-white shadow-xl sm:inset-x-auto sm:right-0 sm:w-[26rem]">
                     {/* Header */}
-                    <div className="flex items-center justify-between border-b border-[#ead8d8] px-4 py-3">
+                    <div className="flex items-center justify-between border-b border-line px-4 py-3">
                         <div className="flex items-center gap-2">
-                            <h3 className="text-sm font-bold text-[#8A1B1B]">Notifications</h3>
+                            <h2 className="text-sm font-bold text-brand">Notifications</h2>
                             {unreadCount > 0 && (
-                                <span className="bg-[#8A1B1B] text-white text-xs rounded-full px-2 py-0.5 font-semibold">
+                                <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-semibold text-white">
                                     {unreadCount}
                                 </span>
                             )}
                         </div>
-                        {/* Hide mark all for superuser */}
                         {unreadCount > 0 && !isSuperuser && (
                             <button
+                                type="button"
                                 onClick={() => markAllRead()}
-                                className="text-xs text-[#8A1B1B] underline hover:text-[#6d1515] transition"
+                                className={`text-xs text-brand underline transition hover:text-brand-dark ${FOCUS}`}
                             >
                                 Mark all as read
                             </button>
@@ -136,75 +125,65 @@ function NotificationBell() {
                     </div>
 
                     {/* List */}
-                    <div className="max-h-80 overflow-y-auto divide-y divide-[#ead8d8]">
+                    <div className="max-h-[60dvh] divide-y divide-line overflow-y-auto sm:max-h-80">
                         {isLoading ? (
-                            <p className="px-4 py-6 text-center text-sm text-[#999]">
-                                Loading...
-                            </p>
+                            <p className="px-4 py-6 text-center text-sm text-ink-faint">Loading...</p>
                         ) : notifications.length === 0 ? (
-                            <p className="px-4 py-6 text-center text-sm text-[#999]">
-                                No notifications yet.
-                            </p>
+                            <p className="px-4 py-6 text-center text-sm text-ink-faint">No notifications yet.</p>
                         ) : (
                             notifications.map((notif) => {
                                 const actor = getActor(notif);
                                 return (
                                     <div
                                         key={notif.notif_id}
-                                        onClick={() => handleNotifClick(notif)}
-                                        className={`flex items-start gap-3 px-4 py-3 border-l-4 transition
-                                            ${notif.notif_is_read
-                                                ? "bg-white border-transparent opacity-60 hover:bg-[#FFF9F9]"
-                                                : "bg-[#F7DCDC]/60 border-[#8A1B1B] hover:bg-[#F7DCDC]"}
-                                            ${notif.notif_link ? "cursor-pointer" : ""}`}
+                                        className={`flex items-start border-l-4 transition ${notif.notif_is_read
+                                                ? "border-transparent bg-white opacity-60 hover:bg-surface"
+                                                : "border-brand bg-tint/60 hover:bg-tint"
+                                            }`}
                                     >
-                                        {/* Unread dot */}
-                                        <div className="mt-1.5 flex-shrink-0 w-2">
-                                            {!notif.notif_is_read && (
-                                                <span className="h-2 w-2 rounded-full block bg-[#8A1B1B]" />
-                                            )}
-                                        </div>
-
-                                        {/* Content */}
-                                        <div className="flex-1 min-w-0 space-y-1">
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-xs text-[#999] uppercase tracking-wide">
-                                                    Category
-                                                </span>
-                                                <NotificationTypeTag notifType={notif.notif_type} />
-                                            </div>
-
-                                            <p className="text-sm text-[#333] leading-snug">
-                                                {notif.notif_message}
-                                            </p>
-
-                                            <p className="text-xs text-[#999]">
-                                                {actor ? (
-                                                    <>
-                                                        by {actor.role && `${actor.role} `}
-                                                        <span className="font-semibold text-[#666]">
-                                                            {actor.name}
-                                                        </span>
-                                                    </>
-                                                ) : (
-                                                    <span className="italic">System</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleNotifClick(notif)}
+                                            className={`flex min-w-0 flex-1 items-start gap-3 px-4 py-3 text-left ${FOCUS} ${notif.notif_link ? "cursor-pointer" : "cursor-default"
+                                                }`}
+                                        >
+                                            <span className="mt-1.5 w-2 shrink-0">
+                                                {!notif.notif_is_read && (
+                                                    <span className="block h-2 w-2 rounded-full bg-brand" aria-label="Unread" />
                                                 )}
-                                                {" • "}
-                                                {formatDate(notif.notif_created_at, true)}
-                                            </p>
-                                        </div>
+                                            </span>
 
-                                        {/* Hide mark read for superuser */}
+                                            <span className="block min-w-0 flex-1 space-y-1">
+                                                <span className="flex items-center gap-2">
+                                                    <NotificationTypeTag notifType={notif.notif_type} />
+                                                </span>
+                                                <span className="block text-sm leading-snug text-ink">
+                                                    {notif.notif_message}
+                                                </span>
+                                                <span className="block text-xs text-ink-faint">
+                                                    {actor ? (
+                                                        <>
+                                                            by {actor.role && `${actor.role} `}
+                                                            <span className="font-semibold text-ink-muted">{actor.name}</span>
+                                                        </>
+                                                    ) : (
+                                                        <span className="italic">System</span>
+                                                    )}
+                                                    {" • "}
+                                                    {formatDate(notif.notif_created_at, true)}
+                                                </span>
+                                            </span>
+                                        </button>
+
                                         {!isSuperuser && !notif.notif_is_read && (
                                             <button
-                                                onClick={(e) => {
-                                                    e.stopPropagation(); // don't trigger navigation
-                                                    markRead(notif.notif_id);
-                                                }}
-                                                className="flex-shrink-0 rounded-md p-1.5 text-[#8A1B1B] hover:bg-[#F7DCDC] transition"
+                                                type="button"
+                                                onClick={() => markRead(notif.notif_id)}
                                                 title="Mark as read"
+                                                aria-label="Mark as read"
+                                                className={`m-2 shrink-0 rounded-md p-1.5 text-brand transition hover:bg-tint ${FOCUS}`}
                                             >
-                                                <CheckCheck className="h-4 w-4" />
+                                                <CheckCheck className="h-4 w-4" aria-hidden="true" />
                                             </button>
                                         )}
                                     </div>
@@ -214,17 +193,16 @@ function NotificationBell() {
                     </div>
 
                     {/* Footer */}
-                    <div className="border-t border-[#ead8d8] px-4 py-3 text-center">
+                    <div className="border-t border-line px-4 py-3 text-center">
                         <button
+                            type="button"
                             onClick={() => {
-                                setOpen(false);
-                                navigate("/admin/dashboard", {
-                                    state: { view: "notifications" },
-                                });
+                                close();
+                                navigate("/admin/dashboard", { state: { view: "notifications" } });
                             }}
-                            className="text-sm font-semibold text-[#8A1B1B] hover:underline transition"
+                            className={`text-sm font-semibold text-brand transition hover:underline ${FOCUS}`}
                         >
-                            See all notifications →
+                            See all notifications
                         </button>
                     </div>
                 </div>

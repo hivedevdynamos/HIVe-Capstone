@@ -1,381 +1,213 @@
-import { useContext } from "react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import UserContext from "../../UserContext.jsx";
+import { useEffect, useState } from "react";
+import { Link, NavLink, useLocation } from "react-router-dom";
+import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import logo from "../../assets/hive_logo_circle_plain.png";
-import dashboardIcon from "../../assets/dashboard.png";
-import analyticsIcon from "../../assets/player-analytics.png";
-import dataIcon from "../../assets/data.png";
-import reportsIcon from "../../assets/reports.png";
-import accountsIcon from "../../assets/accounts.png";
-import submissionsIcon from "../../assets/submit.png";
-import postsIcon from "../../assets/post.png";
-import invitationIcon from "../../assets/add_admin.png";
-import settingsIcon from "../../assets/settings.png";
-import logoutIcon from "../../assets/logout.png";
+import { ADMIN_NAV, ADMIN_SETTINGS } from "./adminNav.js";
+import useAdminLogout from "./useAdminLogout.js";
 
+const FOCUS =
+	"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40";
+
+// Hover only changes the background (no font-weight change => no text jitter).
+const rowClass = (active, compact) =>
+	[
+		"group relative flex w-full items-center rounded-lg py-3 text-sm transition-colors",
+		compact ? "justify-center px-0" : "gap-3 px-4",
+		active
+			? "bg-white font-semibold shadow-sm before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-r before:bg-brand"
+			: "hover:bg-white/70",
+		FOCUS,
+	].join(" ");
+
+function NavItem({ item, compact, onNavigate }) {
+	const Icon = item.icon;
+	return (
+		<NavLink
+			to={item.to}
+			onClick={onNavigate}
+			title={compact ? item.label : undefined}
+			aria-label={compact ? item.label : undefined}
+			className={({ isActive }) => rowClass(isActive, compact)}
+		>
+			<Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+			{!compact && <span className="truncate">{item.label}</span>}
+		</NavLink>
+	);
+}
+
+function AccountsGroup({ item, compact, onNavigate }) {
+	const { pathname } = useLocation();
+	const active = pathname.startsWith(item.base);
+	const [open, setOpen] = useState(active);
+	const Icon = item.icon;
+
+	// Opening an accounts page from elsewhere (e.g. a notification) expands the group
+	useEffect(() => {
+		if (active) setOpen(true);
+	}, [active]);
+
+	// Collapsed: the icon is a real link, so Accounts stays reachable
+	if (compact) {
+		return (
+			<Link
+				to={item.children[0].to}
+				onClick={onNavigate}
+				title={item.label}
+				aria-label={item.label}
+				aria-current={active ? "page" : undefined}
+				className={rowClass(active, true)}
+			>
+				<Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+			</Link>
+		);
+	}
+
+	return (
+		<div>
+			<button
+				type="button"
+				onClick={() => setOpen((o) => !o)}
+				aria-expanded={open}
+				aria-controls="accounts-submenu"
+				className={`${rowClass(false, false)} ${active ? "font-semibold" : ""}`}
+			>
+				<Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+				<span className="flex-1 truncate text-left">{item.label}</span>
+				<ChevronDown
+					aria-hidden="true"
+					className={`h-4 w-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
+				/>
+			</button>
+
+			{open && (
+				<ul id="accounts-submenu" className="ml-9 mt-1 space-y-1">
+					{item.children.map((child) => (
+						<li key={child.to}>
+							<NavLink
+								to={child.to}
+								onClick={onNavigate}
+								className={({ isActive }) =>
+									[
+										"block rounded-md px-3 py-1.5 text-sm transition-colors",
+										isActive ? "bg-white font-semibold shadow-sm" : "hover:bg-white/70",
+										FOCUS,
+									].join(" ")
+								}
+							>
+								{child.label}
+							</NavLink>
+						</li>
+					))}
+				</ul>
+			)}
+		</div>
+	);
+}
 
 function AdminSidebar({
-  isCollapsed = false,
-  isMobileOpen = false,
-  onToggleCollapse,
-  onCloseMobile = () => {},
+	isCollapsed = false,
+	isMobileOpen = false,
+	onToggleCollapse,
+	onCloseMobile = () => { },
 }) {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { logout } = useContext(UserContext);
+	const { logout, pending } = useAdminLogout();
 
-  const handleLogout = async () => {
-    try {
-      await logout();
-    } catch (err) {
-      console.error("Logout failed:", err);
-    } finally {
-      navigate("/admin", { replace: true, state: { loggedOut: true } });
-    }
-  };
+	// The mobile drawer always shows labels, whatever the desktop collapse state is.
+	const compact = isCollapsed && !isMobileOpen;
+	const ToggleIcon = isCollapsed ? PanelLeftOpen : PanelLeftClose;
 
-  const itemClass = ({ isActive }, base = "") =>
-    [
-      "group flex w-full items-center rounded-lg px-4 py-3 transition-colors",
-      isCollapsed ? "justify-center" : "gap-3",
-      isActive ? "bg-white font-bold shadow-sm" : "hover:bg-white/70",
-      base,
-    ].join(" ");
+	return (
+		<>
+			{isMobileOpen && (
+				<button
+					type="button"
+					aria-label="Close sidebar overlay"
+					tabIndex={-1}
+					onClick={onCloseMobile}
+					className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+				/>
+			)}
 
-  return (
-    <>
-      {isMobileOpen && (
-        <button
-          type="button"
-          aria-label="Close sidebar overlay"
-          onClick={onCloseMobile}
-          className="fixed inset-0 z-40 bg-black/40 lg:hidden"
-        />
-      )}
+			<aside
+				id="admin-sidebar"
+				className={`fixed inset-y-0 left-0 z-50 flex h-dvh shrink-0 flex-col border-r border-line bg-sidebar text-brand transition-[transform,width] duration-300 lg:sticky lg:top-0 lg:translate-x-0 ${isMobileOpen ? "translate-x-0" : "-translate-x-full"
+					} ${compact ? "w-20" : "w-72 lg:w-64"}`}
+			>
+				{/* Brand row */}
+				<div
+					className={`flex items-center px-3 py-4 ${compact ? "justify-center" : "justify-between gap-3"
+						}`}
+				>
+					<div className="flex min-w-0 items-center gap-3">
+						<div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white shadow-sm ring-1 ring-brand/10">
+							<img
+								src={logo}
+								alt="HIVe logo"
+								className="h-7 w-7 scale-150 object-contain"
+							/>
+						</div>
+						{!compact && <p className="truncate text-xl font-semibold">HIVe Admin</p>}
+					</div>
 
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col border-r border-[#ead8d8] bg-[#F0E1E1] text-[#8A1B1B] transition-transform duration-300 lg:sticky lg:translate-x-0 ${
-          isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
-        } ${isCollapsed ? "w-20 lg:w-20" : "w-72 lg:w-64"}`}
-        style={{ fontFamily: "Poppins, sans-serif" }}
-      >
-        <div className="flex items-center justify-between gap-3 px-3 py-4">
-          <div className="flex min-w-0 items-center gap-3 overflow-hidden">
-            {!isCollapsed ? (
-              <>
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white shadow-sm">
-                  <img
-                    src={logo}
-                    alt="HIVe logo"
-                    className="h-7 w-7 object-contain scale-150"
-                  />
-                </div>
-                <h1 className="truncate text-xl font-semibold">HIVe Admin</h1>
-              </>
-            ) : (
-              <div className="h-10 w-10" />
-            )}
-          </div>
+					<button
+						type="button"
+						onClick={onCloseMobile}
+						aria-label="Close sidebar"
+						className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/80 text-brand/80 shadow-sm ring-1 ring-brand/10 transition hover:bg-white hover:text-brand active:scale-95 lg:hidden ${FOCUS}`}
+					>
+						<X className="h-[18px] w-[18px]" strokeWidth={2.25} aria-hidden="true" />
+					</button>
+				</div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onCloseMobile}
-              aria-label="Close sidebar"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#d9c2c2] bg-white text-[#8A1B1B] shadow-sm transition hover:bg-[#fffafa] lg:hidden"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                className="h-5 w-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-              >
-                <path
-                  d="M9 18l6-6-6-6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
+				{/* Navigation */}
+				<div className="flex min-h-0 flex-1 flex-col overflow-y-auto thin-scrollbar">
+				<nav aria-label="Admin navigation" className="flex-1 px-3 pb-4">
+					<ul className="mt-2 space-y-2">
+						{ADMIN_NAV.map((item) => (
+							<li key={item.label}>
+								{item.children ? (
+									<AccountsGroup item={item} compact={compact} onNavigate={onCloseMobile} />
+								) : (
+									<NavItem item={item} compact={compact} onNavigate={onCloseMobile} />
+								)}
+							</li>
+						))}
+					</ul>
+				</nav>
 
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#d9c2c2] bg-white text-[#8A1B1B] shadow-sm transition hover:bg-[#fffafa] lg:flex"
-            >
-              {isCollapsed ? (
-                <svg
-                  viewBox="0 0 24 24"
-                  className="h-5 w-5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                >
-                  <path
-                    d="M15 18l-6-6 6-6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              ) : (
-                <svg
-                  viewBox="0 0 24 24"
-                  className="h-5 w-5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                >
-                  <path
-                    d="M9 18l6-6-6-6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              )}
-            </button>
-          </div>
-        </div>
+				{/* Footer */}
+				<div className="space-y-2 border-t border-line px-3 pt-3 pb-24 lg:pb-3">
+					<button
+						type="button"
+						onClick={onToggleCollapse}
+						aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+						title={compact ? "Expand sidebar" : undefined}
+						className={`hidden w-full items-center rounded-lg py-3 text-sm transition-colors hover:bg-white/70 lg:flex ${compact ? "justify-center px-0" : "gap-3 px-4"
+							} ${FOCUS}`}
+					>
+						<ToggleIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
+						{!compact && <span>Collapse</span>}
+					</button>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <nav className="flex-1 px-3 pb-4">
-            <ul className="mt-4 space-y-2">
-              <li>
-                <NavLink
-                  to="/admin/dashboard"
-                  onClick={onCloseMobile}
-                  className={(state) => itemClass(state)}
-                >
-                  <img
-                    src={dashboardIcon}
-                    alt="Dashboard"
-                    className="h-5 w-5 object-contain"
-                  />
-                  {!isCollapsed && (
-                    <span className="text-sm group-hover:font-bold">
-                      Dashboard
-                    </span>
-                  )}
-                </NavLink>
-              </li>
+					<NavItem item={ADMIN_SETTINGS} compact={compact} onNavigate={onCloseMobile} />
 
-              <li>
-                <NavLink
-                  to="/admin/analytics"
-                  onClick={onCloseMobile}
-                  className={(state) => itemClass(state)}
-                >
-                  <img
-                    src={analyticsIcon}
-                    alt="Player Analytics"
-                    className="h-5 w-5 object-contain"
-                  />
-                  {!isCollapsed && (
-                    <span className="text-sm group-hover:font-bold">
-                      Player Analytics
-                    </span>
-                  )}
-                </NavLink>
-              </li>
-
-              <li>
-                <NavLink
-                  to="/admin/data"
-                  onClick={onCloseMobile}
-                  className={(state) => itemClass(state)}
-                >
-                  <img
-                    src={dataIcon}
-                    alt="Public Data"
-                    className="h-5 w-5 object-contain"
-                  />
-                  {!isCollapsed && (
-                    <span className="text-sm group-hover:font-bold">
-                      Public Data
-                    </span>
-                  )}
-                </NavLink>
-              </li>
-
-              <li>
-                <NavLink
-                  to="/admin/reports"
-                  onClick={onCloseMobile}
-                  className={(state) => itemClass(state)}
-                >
-                  <img
-                    src={reportsIcon}
-                    alt="Reports"
-                    className="h-5 w-5 object-contain"
-                  />
-                  {!isCollapsed && (
-                    <span className="text-sm group-hover:font-bold">
-                      Reports
-                    </span>
-                  )}
-                </NavLink>
-              </li>
-
-              <li>
-                <div
-                  className={`rounded-lg px-4 py-3 transition-colors hover:bg-white/70 ${
-                    isCollapsed ? "px-0" : ""
-                  }`}
-                >
-                  <div
-                    className={`group flex items-center ${
-                      isCollapsed ? "justify-center" : "gap-3"
-                    }`}
-                  >
-                    <img
-                      src={accountsIcon}
-                      alt="Accounts"
-                      className="h-5 w-5 object-contain"
-                    />
-                    {!isCollapsed && (
-                      <span className="text-sm group-hover:font-bold">
-                        Accounts
-                      </span>
-                    )}
-                  </div>
-
-                  {!isCollapsed && (
-                    <ul className="ml-9 mt-2 space-y-1 text-sm text-[#8A1B1B]/90">
-                      <li>
-                        <NavLink
-                          to="/admin/accounts/clinic"
-                          onClick={onCloseMobile}
-                          className={({ isActive }) =>
-                            [
-                              "block py-1",
-                              isActive
-                                ? "font-bold text-[#8A1B1B]"
-                                : "hover:font-bold",
-                            ].join(" ")
-                          }
-                        >
-                          Clinic
-                        </NavLink>
-                      </li>
-                      <li>
-                        <NavLink
-                          to="/admin/accounts/community"
-                          onClick={onCloseMobile}
-                          className={({ isActive }) =>
-                            [
-                              "block py-1",
-                              isActive
-                                ? "font-bold text-[#8A1B1B]"
-                                : "hover:font-bold",
-                            ].join(" ")
-                          }
-                        >
-                          Community
-                        </NavLink>
-                      </li>
-                    </ul>
-                  )}
-                </div>
-              </li>
-
-              <li>
-                <NavLink
-                  to="/admin/submission"
-                  onClick={onCloseMobile}
-                  className={(state) => itemClass(state)}
-                >
-                  <img
-                    src={submissionsIcon}
-                    alt="Submissions"
-                    className="h-5 w-5 object-contain"
-                  />
-                  {!isCollapsed && (
-                    <span className="text-sm group-hover:font-bold">
-                      Submissions
-                    </span>
-                  )}
-                </NavLink>
-              </li>
-
-              <li>
-                <NavLink
-                  to="/admin/post"
-                  onClick={onCloseMobile}
-                  className={(state) => itemClass(state)}
-                >
-                  <img
-                    src={postsIcon}
-                    alt="Official Posts"
-                    className="h-5 w-5 object-contain"
-                  />
-                  {!isCollapsed && (
-                    <span className="text-sm group-hover:font-bold">
-                      Official Posts
-                    </span>
-                  )}
-                </NavLink>
-              </li>
-              <li>
-                <NavLink
-                  to="/admin/invite"
-                  onClick={onCloseMobile}
-                  className={(state) => itemClass(state)}
-                >
-                  <img
-                    src={invitationIcon}
-                    alt="Admin Invitations"
-                    className="h-5 w-5 object-contain"
-                  />
-                  {!isCollapsed && (
-                    <span className="text-sm group-hover:font-bold">
-                      Add Admin Account
-                    </span>
-                  )}
-                </NavLink>
-              </li>
-            </ul>
-          </nav>
-
-          <div className="px-3 pb-4 pt-2">
-            <NavLink
-              to="/admin/settings"
-              onClick={onCloseMobile}
-              className={(state) => itemClass(state)}
-            >
-              <img
-                src={settingsIcon}
-                alt="Settings"
-                className="h-5 w-5 object-contain"
-              />
-              {!isCollapsed && (
-                <span className="text-sm group-hover:font-bold">Settings</span>
-              )}
-            </NavLink>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className={`group mt-3 flex w-full items-center rounded-lg px-4 py-3 transition-colors hover:bg-white/70 ${
-                isCollapsed ? "justify-center" : "gap-3"
-              }`}
-            >
-              <img
-                src={logoutIcon}
-                alt="Logout"
-                className="h-5 w-5 object-contain"
-              />
-              {!isCollapsed && (
-                <span className="text-sm font-semibold group-hover:font-bold">
-                  Logout
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-      </aside>
-    </>
-  );
+					<button
+						type="button"
+						onClick={logout}
+						disabled={pending}
+						title={compact ? "Logout" : undefined}
+						aria-label={compact ? "Logout" : undefined}
+						className={`flex w-full items-center rounded-lg py-3 text-sm transition-colors hover:bg-white/70 disabled:opacity-60 ${compact ? "justify-center px-0" : "gap-3 px-4"
+							} ${FOCUS}`}
+					>
+						<LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
+						{!compact && <span>{pending ? "Logging out…" : "Logout"}</span>}
+					</button>
+				</div>
+				</div>
+			</aside>
+		</>
+	);
 }
 
 export default AdminSidebar;

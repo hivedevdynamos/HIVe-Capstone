@@ -62,7 +62,8 @@ const analyticsReportsService = {
         try {
             const queryParams = new URLSearchParams();
             queryParams.append("thread_id", threadId);
-            if (params.period)    queryParams.append("period",     params.period);
+            if (params.startDate) queryParams.append("start_date", params.startDate);
+            if (params.endDate)   queryParams.append("end_date",   params.endDate);
             if (params.riskLevel) queryParams.append("risk_level", params.riskLevel);
             if (params.ageGroup)  queryParams.append("age_group",  params.ageGroup);
             if (params.sex)       queryParams.append("sex",        params.sex);
@@ -149,6 +150,27 @@ const analyticsReportsService = {
         }
     },
 
+    // Fetches the PDF for an on-screen preview. Returns a Blob and does not
+    // trigger a download. The backend skips the export log for ?preview=1.
+    previewReportPdf: async (reportId) => {
+        try {
+            const response = await axiosClient.get(
+                `${API_ENDPOINTS.REPORT_EXPORT_PDF(reportId)}?preview=1`,
+                { responseType: "blob", timeout: 120000 }
+            );
+            return new Blob([response.data], { type: "application/pdf" });
+        } catch (error) {
+            if (error.response?.data instanceof Blob) {
+                try {
+                    error.response.data = JSON.parse(await error.response.data.text());
+                } catch { /* not JSON, keep the blob */ }
+            }
+            const errorMsg = error.response?.data?.error || error.message;
+            console.error(`Error previewing report PDF ${reportId}:`, errorMsg);
+            throw error;
+        }
+    },
+
     exportReportPdf: async (reportId) => {
         try {
             const response = await axiosClient.get(
@@ -173,6 +195,11 @@ const analyticsReportsService = {
             document.body.removeChild(link);
             window.URL.revokeObjectURL(url);
         } catch (error) {
+            if (error.response?.data instanceof Blob) {
+                try {
+                    error.response.data = JSON.parse(await error.response.data.text());
+                } catch { /* not JSON, keep the blob */ }
+            }
             const errorMsg = error.response?.data?.error || error.message;
             console.error(`Error exporting report PDF ${reportId}:`, errorMsg);
             throw error;

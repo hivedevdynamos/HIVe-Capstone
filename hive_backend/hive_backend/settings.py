@@ -30,6 +30,8 @@ if not SECRET_KEY:
 
 DEBUG = env_bool('DJANGO_DEBUG', False)
 
+GAME_API_KEY = os.environ.get('GAME_API_KEY')
+
 # Frontend (Vercel) URL: scheme included, no trailing slash,
 # e.g. https://hivechainofchoices.app
 FRONTEND_URL = os.environ.get(
@@ -181,6 +183,8 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "anon": "20/min",
         "user": "100/min",
+        "game_ip": "300/min",     # per IP, shared by everyone on one school network
+        "game_token": "30/min",   # per player (sess_token)
     },
     # Behind Render's proxy every request would otherwise share one IP, so all
     # anonymous users would share a single 20/min bucket. Use 2 if you later put

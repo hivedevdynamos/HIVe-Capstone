@@ -1,15 +1,19 @@
+import hmac
+import logging
 import math
 from django.conf import settings
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from datetime import timedelta
-from django.db.models import Q, Sum
+from django.db.models import Count, F, Q, Sum
 from django.contrib.contenttypes.models import ContentType
 from django.utils.dateparse import parse_date
 from rest_framework.decorators import api_view, permission_classes, authentication_classes
 from rest_framework.response import Response
 from rest_framework import status
 
-from admin_account.views import IsAdminUser
+from pydantic import ValidationError as PydanticValidationError
+
 from risk_pipeline.models import MlModel, Assessment, Session
 from .models import Period, Report, AggregatedData, LlmInsight
 from .serializers import (
@@ -20,12 +24,14 @@ from .serializers import (
     ThreadAnalyticsSerializer,
 )
 from .services.aggregation import aggregate_report
-from .services.llm import generate_report_insights
+from .services.llm import generate_report_insights, ReportInsight
 from .pdf_export import generate_report_pdf
 from notif_activity.services import log_activity_and_notify, create_notification
 from notif_activity.models import Notification, ActivityLog
 from admin_account.views import IsAdminUser, get_all_admins
 import calendar
+
+logger = logging.getLogger(__name__)
 
 
 MONTH_NUMBERS = {name.lower(): i for i, name in enumerate(calendar.month_name) if name}
@@ -51,6 +57,18 @@ def _parse_date_param(request, name):
         )
     return value, None
 
+def _report_secret_is_valid(request):
+    """
+    True only when REPORT_GENERATION_SECRET is configured AND the X-Report-Secret
+    header matches it. An unset secret never matches (it used to default to ''
+    and so matched a missing header).
+    """
+    expected = getattr(settings, 'REPORT_GENERATION_SECRET', '')
+    if not expected:
+        return False
+    provided = request.headers.get('X-Report-Secret', '')
+    return hmac.compare_digest(provided.encode(), expected.encode())
+
 def _run_report_generation(request, period_name, report_date_start, report_date_end):
     """
     Internal shared logic for report generation.
@@ -64,11 +82,61 @@ def _run_report_generation(request, period_name, report_date_start, report_date_
             status=status.HTTP_400_BAD_REQUEST
         )
 
-    report = Report.objects.create(
+    # Dates arrive as strings: validate them before touching the database
+    try:
+        start_date = parse_date(str(report_date_start))
+        end_date = parse_date(str(report_date_end))
+    except ValueError:
+        start_date = end_date = None
+
+    if start_date is None or end_date is None:
+        return Response(
+            {'error': 'report_date_start and report_date_end must be valid YYYY-MM-DD dates.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    if start_date > end_date:
+        return Response(
+            {'error': 'report_date_start cannot be later than report_date_end.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # A repeated trigger (e.g. a cron retry) must not crash on the unique constraint
+    existing = Report.objects.filter(
         period=period,
-        report_date_start=report_date_start,
-        report_date_end=report_date_end,
-    )
+        report_date_start=start_date,
+        report_date_end=end_date,
+    ).first()
+    if existing:
+        insight = LlmInsight.objects.filter(report=existing).first()
+        finished = insight is not None and insight.insight_is_success
+        stale = existing.report_created_at < timezone.now() - timedelta(minutes=10)
+
+        if finished or not stale:
+            # Already generated, or another request is still generating it
+            return Response(
+                {
+                    'error': 'A report for this period and date range already exists.',
+                    'report_id': existing.report_id,
+                },
+                status=status.HTTP_409_CONFLICT
+            )
+
+        # An unfinished leftover (e.g. the worker was killed mid-generation):
+        # discard it so this trigger can rebuild the report.
+        existing.delete()
+
+    try:
+        report = Report.objects.create(
+            period=period,
+            report_date_start=start_date,
+            report_date_end=end_date,
+        )
+    except IntegrityError:
+        # Lost a race against a concurrent request for the same report
+        return Response(
+            {'error': 'A report for this period and date range already exists.'},
+            status=status.HTTP_409_CONFLICT
+        )
     report.refresh_from_db()
 
     try:
@@ -81,6 +149,8 @@ def _run_report_generation(request, period_name, report_date_start, report_date_
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        # By design only report generation calls the LLM: if it fails, the exception
+        # below deletes the whole report so the next trigger rebuilds it from scratch.
         llm_insight = generate_report_insights(report)
 
         try:
@@ -96,7 +166,7 @@ def _run_report_generation(request, period_name, report_date_start, report_date_
                     obj=report,
                 )
         except Exception as error:
-            print(f"Report notification failed: {error}")
+            logger.exception("Report notification failed: %s", error)
 
         return Response(
             {
@@ -127,8 +197,7 @@ def _run_report_generation(request, period_name, report_date_start, report_date_
 @authentication_classes([])
 @permission_classes([])
 def generate_report(request):
-    secret = request.headers.get('X-Report-Secret', '')
-    if secret != settings.REPORT_GENERATION_SECRET:
+    if not _report_secret_is_valid(request):
         return Response(
             {'error': 'Invalid or missing report generation secret.'},
             status=status.HTTP_403_FORBIDDEN
@@ -153,8 +222,7 @@ def generate_report(request):
 def generate_report_auto(request):
     from datetime import date, timedelta
 
-    secret = request.headers.get('X-Report-Secret', '')
-    if secret != settings.REPORT_GENERATION_SECRET:
+    if not _report_secret_is_valid(request):
         return Response(
             {'error': 'Invalid or missing report generation secret.'},
             status=status.HTTP_403_FORBIDDEN
@@ -167,7 +235,10 @@ def generate_report_auto(request):
             status=status.HTTP_400_BAD_REQUEST
         )
 
-    today = date.today()
+    # Manila date (settings.TIME_ZONE), NOT the server's UTC date: the cron fires at
+    # 06:00 Asia/Manila on the 1st, which is 22:00 UTC on the last day of the
+    # previous month, so date.today() would report the wrong period.
+    today = timezone.localdate()
 
     try:
         if period_name == 'monthly':
@@ -216,7 +287,9 @@ def get_all_reports(request):
         - page_size:   Results per page (default: 10, max: 100)
     """
     try:
-        reports = Report.objects.select_related('period').order_by('-report_created_at')
+        reports = Report.objects.select_related('period').annotate(
+            agg_thread_count=Count('aggregated_data')
+        ).order_by('-report_created_at')
 
                 # --- Search ---
         # Every word must match the covered dates, a month name shown in the
@@ -369,16 +442,26 @@ def get_threads(request):
     with total session count per thread.
     """
     try:
-        thread_data = AggregatedData.objects.values('thread_id').annotate(
-            total_sessions=Sum('agg_total_session')
-        ).order_by('thread_id')
+        # Monthly, half-yearly and yearly reports overlap, so summing every report
+        # would count the same session several times. Sum within each period type
+        # (reports of one type don't overlap) and keep the largest per thread.
+        rows = AggregatedData.objects.values(
+            'thread_id', 'report__period__period_name'
+        ).annotate(total=Sum('agg_total_session'))
+
+        per_thread = {}
+        for r in rows:
+            tid = r['thread_id']
+            per_thread[tid] = max(per_thread.get(tid, 0), r['total'] or 0)
 
         threads = [
             {
-                'thread_id':      t['thread_id'],
-                'total_sessions': t['total_sessions'],
+                'thread_id':      tid,
+                'total_sessions': total,
             }
-            for t in thread_data
+            for tid, total in sorted(
+                per_thread.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)
+            )
         ]
 
         return Response(
@@ -429,8 +512,12 @@ def get_thread_analytics(request, thread_id):
             agg_qs = agg_qs.filter(report__period__period_name=period_filter)
 
         # --- Date range filter ---
-        date_start = request.query_params.get('date_start', '').strip()
-        date_end   = request.query_params.get('date_end', '').strip()
+        date_start, err = _parse_date_param(request, 'date_start')
+        if err:
+            return err
+        date_end, err = _parse_date_param(request, 'date_end')
+        if err:
+            return err
         if date_start:
             agg_qs = agg_qs.filter(agg_date_start__gte=date_start)
         if date_end:
@@ -451,18 +538,12 @@ def get_thread_analytics(request, thread_id):
                 {'error': f'No analytics found for thread {thread_id}.'},
                 status=status.HTTP_404_NOT_FOUND
             )
-        if date_start and str(agg.agg_date_start) < date_start:
+        if date_start and agg.agg_date_start < date_start:
             return Response(
                 {'error': f'No analytics found for thread {thread_id}.'},
                 status=status.HTTP_404_NOT_FOUND
             )
-        if date_end and str(agg.agg_date_end) > date_end:
-            return Response(
-                {'error': f'No analytics found for thread {thread_id}.'},
-                status=status.HTTP_404_NOT_FOUND
-            )
-
-        if not agg:
+        if date_end and agg.agg_date_end > date_end:
             return Response(
                 {'error': f'No analytics found for thread {thread_id}.'},
                 status=status.HTTP_404_NOT_FOUND
@@ -530,11 +611,12 @@ def get_thread_analytics(request, thread_id):
 @permission_classes([IsAdminUser])
 def get_raw_data(request):
     """
-    Returns paginated raw session + assessment records for a specific thread.
+    Returns paginated raw session + assessment records (all threads, or one specific thread).
 
     Query Parameters:
-        - thread_id:  REQUIRED — filter by thread
-        - period:     monthly / half_yearly / yearly
+        - thread_id:  OPTIONAL — filter by thread (default: all threads)
+        - start_date: Optional start date (YYYY-MM-DD)
+        - end_date:   Optional end date (YYYY-MM-DD)
         - risk_level: low / moderate / high
         - age_group:  <15 / 15-24 / 25-34 / 35-49 / 50+
         - sex:        male / female
@@ -543,56 +625,64 @@ def get_raw_data(request):
         - page_size:  results per page (default: 20, max: 100)
     """
     try:
+        # thread_id is optional: without it the table shows every thread.
         thread_id = request.query_params.get('thread_id', '').strip()
-        if not thread_id:
-            return Response(
-                {'error': 'thread_id is required.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        # if not thread_id:
+        #     return Response(
+        #         {'error': 'thread_id is required.'},
+        #         status=status.HTTP_400_BAD_REQUEST
+        #     )
+        if thread_id:
+            try:
+                thread_id = int(thread_id)
+            except ValueError:
+                return Response(
+                    {'error': 'thread_id must be an integer.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
 
         assessments = Assessment.objects.select_related(
             'sess', 'sess__thread'
         ).filter(
             assess_is_success=True,
             assess_final_risk_level__isnull=False,
-            sess__thread_id=thread_id,
             # sess__sess_is_synthetic=False,
-        ).order_by('-assess_completed_at')
+        ).order_by('-assess_completed_at', '-assess_id')
 
-        # --- Period filter → maps to date range ---
-        period = request.query_params.get('period', '').strip()
-        if period:
-            from datetime import date, timedelta
-            import calendar
-            today = date.today()
-            if period == 'monthly':
-                first_of_this_month = today.replace(day=1)
-                last_month_end = first_of_this_month - timedelta(days=1)
-                start = last_month_end.replace(day=1)
-                end = last_month_end
-            elif period == 'half_yearly':
-                if today.month <= 6:
-                    start = date(today.year - 1, 7, 1)
-                    end = date(today.year - 1, 12, 31)
-                else:
-                    start = date(today.year, 1, 1)
-                    end = date(today.year, 6, 30)
-            elif period == 'yearly':
-                start = date(today.year - 1, 1, 1)
-                end = date(today.year - 1, 12, 31)
-            else:
-                start = end = None
+        if thread_id:
+            assessments = assessments.filter(sess__thread_id=thread_id)
 
-            if start and end:
-                assessments = assessments.filter(
-                    assess_completed_at__date__gte=start,
-                    assess_completed_at__date__lte=end,
-                )
+        # --- Date range filter ---
+        start_date, err = _parse_date_param(request, 'start_date')
+        if err:
+            return err
+
+        end_date, err = _parse_date_param(request, 'end_date')
+        if err:
+            return err
+
+        if start_date and end_date and start_date > end_date:
+            return Response(
+                {'error': 'start_date cannot be later than end_date.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if start_date:
+            assessments = assessments.filter(
+                assess_completed_at__date__gte=start_date
+            )
+
+        if end_date:
+            assessments = assessments.filter(
+                assess_completed_at__date__lte=end_date
+            )
 
         # --- Risk level filter ---
         risk_level = request.query_params.get('risk_level', '').strip()
         if risk_level:
-            assessments = assessments.filter(assess_final_risk_level=risk_level)
+            assessments = assessments.filter(
+                assess_final_risk_level=risk_level
+            )
 
         # --- Sex filter ---
         sex = request.query_params.get('sex', '').strip()
@@ -602,18 +692,21 @@ def get_raw_data(request):
         # --- Location filter ---
         location = request.query_params.get('location', '').strip()
         if location:
-            assessments = assessments.filter(sess__sess_location__icontains=location)
+            assessments = assessments.filter(
+                sess__sess_location__icontains=location
+            )
 
         # --- Age group filter ---
         age_group = request.query_params.get('age_group', '').strip()
         if age_group:
             AGE_GROUP_RANGES = {
-                '<15':   (0,  14),
+                '<15':   (0, 14),
                 '15-24': (15, 24),
                 '25-34': (25, 34),
                 '35-49': (35, 49),
                 '50+':   (50, 999),
             }
+
             if age_group in AGE_GROUP_RANGES:
                 min_age, max_age = AGE_GROUP_RANGES[age_group]
                 assessments = assessments.filter(
@@ -623,8 +716,11 @@ def get_raw_data(request):
 
         # --- Pagination ---
         try:
-            page      = max(1, int(request.query_params.get('page', 1)))
-            page_size = min(100, max(1, int(request.query_params.get('page_size', 20))))
+            page = max(1, int(request.query_params.get('page', 1)))
+            page_size = min(
+                100,
+                max(1, int(request.query_params.get('page_size', 20)))
+            )
         except (ValueError, TypeError):
             return Response(
                 {'error': 'page and page_size must be valid integers.'},
@@ -633,36 +729,37 @@ def get_raw_data(request):
 
         total_count = assessments.count()
         total_pages = math.ceil(total_count / page_size) if total_count > 0 else 1
-        page        = min(page, total_pages)
-        offset      = (page - 1) * page_size
-        paginated   = assessments[offset: offset + page_size]
+        page = min(page, total_pages)
+        offset = (page - 1) * page_size
+        paginated = assessments[offset: offset + page_size]
 
         # --- Serialize ---
         results = []
         for a in paginated:
             results.append({
-                'assess_id':                      a.assess_id,
-                'sess_nickname':                  a.sess.sess_nickname,
-                'sess_age':                       a.sess.sess_age,
-                'sess_sex':                       a.sess.sess_sex,
-                'sess_location':                  a.sess.sess_location,
-                'assess_final_risk_level':         a.assess_final_risk_level,
-                'assess_low_prob':                 a.assess_low_prob,
-                'assess_moderate_prob':            a.assess_moderate_prob,
-                'assess_high_prob':                a.assess_high_prob,
+                'assess_id': a.assess_id,
+                'thread_id': a.sess.thread_id,
+                'sess_nickname': a.sess.sess_nickname,
+                'sess_age': a.sess.sess_age,
+                'sess_sex': a.sess.sess_sex,
+                'sess_location': a.sess.sess_location,
+                'assess_final_risk_level': a.assess_final_risk_level,
+                'assess_low_prob': a.assess_low_prob,
+                'assess_moderate_prob': a.assess_moderate_prob,
+                'assess_high_prob': a.assess_high_prob,
                 'assess_normalized_features_json': a.assess_normalized_features_json,
                 'assess_features_by_location_json': a.assess_features_by_location_json,
-                'assess_completed_at':             a.assess_completed_at,
+                'assess_completed_at': a.assess_completed_at,
             })
 
         return Response(
             {
-                'count':        total_count,
-                'total_pages':  total_pages,
+                'count': total_count,
+                'total_pages': total_pages,
                 'current_page': page,
-                'page_size':    page_size,
-                'results':      results,
-                'success':      True,
+                'page_size': page_size,
+                'results': results,
+                'success': True,
             },
             status=status.HTTP_200_OK
         )
@@ -692,7 +789,9 @@ def get_all_ml_models(request):
         - page_size: Results per page (default: 10, max: 100)
     """
     try:
-        models = MlModel.objects.all().order_by('-ml_model_deployed_at')
+        models = MlModel.objects.all().order_by(
+            F('ml_model_deployed_at').desc(nulls_last=True)
+        )
 
         # --- Search ---
         # Every word must match the version, the data used, or the model name
@@ -816,6 +915,11 @@ def export_report_pdf(request, report_id):
 
     Path Parameters:
         - report_id: ID of the report to export
+
+    Query Parameters:
+        - preview: "1" returns the PDF inline for an on-screen preview.
+                    Previews are NOT logged and do not notify admins; only the
+                    real download (no preview param) is recorded as an export.
     """
     try:
         try:
@@ -843,6 +947,13 @@ def export_report_pdf(request, report_id):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 
+        # Preview: show inline, skip the export log + notification
+        if request.query_params.get('preview') == '1':
+            pdf_response['Content-Disposition'] = pdf_response['Content-Disposition'].replace(
+                'attachment', 'inline', 1
+            )
+            return pdf_response
+
         try:
             log_activity_and_notify(
                 action=ActivityLog.Action.EXPORT,
@@ -854,7 +965,7 @@ def export_report_pdf(request, report_id):
                 obj=report,
             )
         except Exception as error:
-            print(f"Report export log failed: {error}")
+            logger.exception("Report export log failed: %s", error)
 
         return pdf_response
 
@@ -901,6 +1012,30 @@ def edit_insight(request, report_id):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        # A failed insight is ignored by every reader (they check insight_is_success),
+        # so editing it would silently have no effect.
+        if not llm_insight.insight_is_success:
+            return Response(
+                {'error': 'Cannot edit an insight that failed to generate. Regenerate it first.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Must have the same shape as insight_json (the ReportInsight schema),
+        # otherwise thread analytics and the PDF would silently lose the insight.
+        try:
+            edited_json = ReportInsight.model_validate(edited_json).model_dump()
+        except PydanticValidationError as error:
+            return Response(
+                {
+                    'error': 'insight_edited_json does not match the insight format.',
+                    'details': [
+                        f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}"
+                        for e in error.errors()
+                    ],
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         actor = get_actor(request)
 
         llm_insight.insight_edited_json = edited_json
@@ -935,7 +1070,7 @@ def edit_insight(request, report_id):
                     details={'insight_id': llm_insight.insight_id},
                 )
             except Exception as error:
-                print(f"Insight edit log failed: {error}")
+                logger.exception("Insight edit log failed: %s", error)
 
         return Response(
             {
@@ -961,74 +1096,81 @@ def edit_insight(request, report_id):
 # REGENERATE INSIGHT
 # ============================================================================
 
-@api_view(['POST'])
-@permission_classes([IsAdminUser])
-def regenerate_insight(request, report_id):
-    """
-    Deletes the existing LlmInsight for a report and regenerates it
-    using the currently active PromptVersion.
-
-    Use this after creating a new PromptVersion to refresh insights
-    without creating a duplicate Report.
-
-    Path Parameters:
-        - report_id: ID of the report to regenerate insight for
-    """
-    try:
-        try:
-            report = Report.objects.select_related('period').get(report_id=report_id)
-        except Report.DoesNotExist:
-            return Response(
-                {'error': 'Report not found.'},
-                status=status.HTTP_404_NOT_FOUND
-            )
-
-        # Delete existing insight so the guard and cache don't block regeneration
-        LlmInsight.objects.filter(report=report).delete()
-
-        # Refresh to clear the cached reverse relation on the in-memory report object
-        report.refresh_from_db()
-
-        try:
-            llm_insight = generate_report_insights(report)
-        except ValueError as e:
-            return Response(
-                {'error': str(e)},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        except RuntimeError as e:
-            return Response(
-                {'error': str(e)},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
-
-        # actor = get_actor(request)
-        # log_activity_and_notify(
-        #     action=ActivityLog.Action.UPDATE,
-        #     object_repr=f'{report.period.get_period_name_display()} Report ({report.report_date_start} to {report.report_date_end})',
-        #     notif_type=Notification.NotifType.REPORT_GENERATED,
-        #     recipients=get_all_admins(),
-        #     message=f'Insight regenerated for {report.period.get_period_name_display()} report ({report.report_date_start} to {report.report_date_end}).',
-        #     actor=actor,
-        #     obj=report,
-        # )
-
-        return Response(
-            {
-                'data': {
-                    'report_id':      report.report_id,
-                    'insight_id':     llm_insight.insight_id,
-                    'llm_is_success': llm_insight.insight_is_success,
-                    'prompt_id':      llm_insight.prompt_id,
-                },
-                'message': 'Insight regenerated successfully.',
-                'success': True,
-            },
-            status=status.HTTP_200_OK
-        )
-
-    except Exception as e:
-        return Response(
-            {'error': f'An error occurred during insight regeneration: {str(e)}'},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
-        )
+# DISABLED: regenerate_insight is not used. Insights are generated only by report
+# generation (generate-report / generate-report-auto); if the LLM fails the report is
+# deleted and the next trigger rebuilds it. The route is commented out in urls.py too.
+# @api_view(['POST'])
+# @permission_classes([IsAdminUser])
+# def regenerate_insight(request, report_id):
+#     """
+#     Deletes the existing LlmInsight for a report and regenerates it
+#     using the currently active PromptVersion.
+#
+#     Use this after creating a new PromptVersion to refresh insights
+#     without creating a duplicate Report.
+#
+#     Path Parameters:
+#         - report_id: ID of the report to regenerate insight for
+#     """
+#     try:
+#         try:
+#             report = Report.objects.select_related('period').get(report_id=report_id)
+#         except Report.DoesNotExist:
+#             return Response(
+#                 {'error': 'Report not found.'},
+#                 status=status.HTTP_404_NOT_FOUND
+#             )
+#
+#         # Delete existing insight so the guard and cache don't block regeneration.
+#         # The delete and the new generation share one transaction: if generation
+#         # fails, the delete is rolled back and the old insight (including any
+#         # admin edits) survives.
+#         try:
+#             with transaction.atomic():
+#                 LlmInsight.objects.filter(report=report).delete()
+#
+#                 # Refresh to clear the cached reverse relation on the in-memory report object
+#                 report.refresh_from_db()
+#
+#                 llm_insight = generate_report_insights(report)
+#         except ValueError as e:
+#             return Response(
+#                 {'error': str(e)},
+#                 status=status.HTTP_400_BAD_REQUEST
+#             )
+#         except RuntimeError as e:
+#             return Response(
+#                 {'error': str(e)},
+#                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
+#             )
+#
+#         # actor = get_actor(request)
+#         # log_activity_and_notify(
+#         #     action=ActivityLog.Action.UPDATE,
+#         #     object_repr=f'{report.period.get_period_name_display()} Report ({report.report_date_start} to {report.report_date_end})',
+#         #     notif_type=Notification.NotifType.REPORT_GENERATED,
+#         #     recipients=get_all_admins(),
+#         #     message=f'Insight regenerated for {report.period.get_period_name_display()} report ({report.report_date_start} to {report.report_date_end}).',
+#         #     actor=actor,
+#         #     obj=report,
+#         # )
+#
+#         return Response(
+#             {
+#                 'data': {
+#                     'report_id':      report.report_id,
+#                     'insight_id':     llm_insight.insight_id,
+#                     'llm_is_success': llm_insight.insight_is_success,
+#                     'prompt_id':      llm_insight.prompt_id,
+#                 },
+#                 'message': 'Insight regenerated successfully.',
+#                 'success': True,
+#             },
+#             status=status.HTTP_200_OK
+#         )
+#
+#     except Exception as e:
+#         return Response(
+#             {'error': f'An error occurred during insight regeneration: {str(e)}'},
+#             status=status.HTTP_500_INTERNAL_SERVER_ERROR
+#         )

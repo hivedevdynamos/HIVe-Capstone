@@ -162,16 +162,16 @@ def register_clinic(request):
     # Verify reCAPTCHA
     recaptcha_token = request.data.get('recaptcha_token')
     recaptcha_result = verify_recaptcha(recaptcha_token, action='register_clinic')
-    
+
     if not recaptcha_result['success']:
         return Response({
-            "success": False, 
+            "success": False,
             "message": "Verification failed. Please try again."
         }, status=status.HTTP_400_BAD_REQUEST)
-    
+
     if EmailAddress.objects.filter(email__iexact=request.data.get('email')).exists():
         return Response({"success": False, "message": "This email is already taken."}, status=status.HTTP_400_BAD_REQUEST)
-    
+
     if UserProfile.objects.filter(user_contact_no=request.data.get('phone')).exists():
         return Response({"success": False, "message": "This phone number is already taken."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -183,68 +183,69 @@ def register_clinic(request):
     if not user_serializer.is_valid() or not user_profile_serializer.is_valid():
         return Response({"success": False, "message": "Invalid input data. Please check your entries and try again."}, status=status.HTTP_400_BAD_REQUEST)
 
+    # An admin can only review a pending clinic account through its proof.
+    if not proof_files:
+        return Response({"success": False, "message": "Please upload at least one proof document."}, status=status.HTTP_400_BAD_REQUEST)
+
+    MAX_FILE_SIZE = 20 * 1024 * 1024  # 20MB
+    for uploaded_file in proof_files:
+        if uploaded_file.size > MAX_FILE_SIZE:
+            return Response({"success": False, "message": f"{uploaded_file.name} exceeds 20MB limit."}, status=status.HTTP_400_BAD_REQUEST)
+
     user_validated = user_serializer.validated_data
     user_profile_validated = user_profile_serializer.validated_data
 
+    uploaded_paths = []
+    supabase = None
+
     try:
-        uploaded_paths = []
+        supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
+
+        # No try/except inside this block on purpose: if anything fails, the
+        # exception leaves the atomic block and the user, profile and proofs
+        # are rolled back together.
         with transaction.atomic():
-            try:
-                MAX_FILE_SIZE = 20 * 1024 * 1024  # 20MB
+            user = user_serializer.create_user(user_validated)
+            user_profile = user_profile_serializer.clinic_user_profile(user, user_profile_validated)
 
-                for uploaded_file in proof_files:
-                    if uploaded_file.size > MAX_FILE_SIZE:
-                        return Response({"success": False, "message": f"{uploaded_file.name} exceeds 20MB limit."}, status=status.HTTP_400_BAD_REQUEST)
+            for uploaded_file in proof_files:
+                bucket, storage_path = _upload_proof_file(supabase, user_profile, uploaded_file)
+                uploaded_paths.append((bucket, storage_path))
 
-                user = user_serializer.create_user(user_validated)
-                user_profile = user_profile_serializer.clinic_user_profile(user, user_profile_validated)
-                supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
-
-                created_proofs = []
-
-                for uploaded_file in proof_files:
-
-                    bucket, storage_path = _upload_proof_file(supabase, user_profile, uploaded_file)
-                    
-                    uploaded_paths.append((bucket, storage_path))
-
-                    proof = Proof.objects.create(
-                        proof_name=uploaded_file.name,
-                        proof_document=f"{bucket}/{storage_path}",
-                        up_id=user_profile,
-                        proof_is_signup=True,
-                    )
-                    created_proofs.append(proof)
-                
-                if profile_picture:
-                    supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
-                    _upload_profile_picture(supabase, user.userprofile, profile_picture)
-                
-            except Exception as e:
-                for bucket, storage_path in uploaded_paths:
-                    try:
-                        supabase.storage.from_(bucket).remove([storage_path])
-                    except Exception:
-                        pass
-                return Response({"success": False, "message": "An error occurred during clinic registration. Please try again."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-        # Notify all admins about the new clinic registration.
-        try:
-            for admin in get_all_admins():
-                create_notification(
-                    notif_type=Notification.NotifType.CLINIC_REGISTRATION,
-                    recipient=admin,
-                    message=f"New clinic user registered and is pending approval: {str(user_profile)}",
-                    actor=None,  # system-triggered
-                    obj=user_profile,
+                Proof.objects.create(
+                    proof_name=uploaded_file.name,
+                    proof_document=f"{bucket}/{storage_path}",
+                    up_id=user_profile,
+                    proof_is_signup=True,
                 )
-        except Exception as error:
-            print(f"Clinic registration notification failed: {error}")
-    
-        return Response({"success": True, "message": "Thanks for registering your clinic! We’ll send an email once your clinic account has been approved. If you don’t see the email in your inbox, please check your spam folder."}, status=status.HTTP_201_CREATED)
 
-    except Exception as e:
-        return Response({"success": False, "message": "An unexpected error occurred. Please try again later."}, status=status.HTTP_400_BAD_REQUEST)
+            if profile_picture:
+                _upload_profile_picture(supabase, user.userprofile, profile_picture)
+
+    except Exception:
+        # The database work was rolled back; also remove files already uploaded to storage.
+        if supabase is not None:
+            for bucket, storage_path in uploaded_paths:
+                try:
+                    supabase.storage.from_(bucket).remove([storage_path])
+                except Exception:
+                    pass
+        return Response({"success": False, "message": "An error occurred during clinic registration. Please try again."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    # Notify all admins about the new clinic registration.
+    try:
+        for admin in get_all_admins():
+            create_notification(
+                notif_type=Notification.NotifType.CLINIC_REGISTRATION,
+                recipient=admin,
+                message=f"New clinic user registered and is pending approval: {str(user_profile)}",
+                actor=None,  # system-triggered
+                obj=user_profile,
+            )
+    except Exception as error:
+        print(f"Clinic registration notification failed: {error}")
+
+    return Response({"success": True, "message": "Thanks for registering your clinic! We'll send an email once your clinic account has been approved. If you don't see the email in your inbox, please check your spam folder."}, status=status.HTTP_201_CREATED)
 
 def _safe_upload_name(filename):
     suffix = Path(filename).suffix.lower()
@@ -474,7 +475,19 @@ def signin(request):
         user = authenticate(username=email, password=password)
 
         if user is None:
-            return Response({"success": False, "message": "Invalid email or password"}, status=status.HTTP_401_UNAUTHORIZED)
+            # authenticate() also returns None for inactive users, so check for a disabled account
+            candidate = User.objects.filter(email__iexact=email).first()
+            if candidate and not candidate.is_active and candidate.check_password(password):
+                profile = UserProfile.objects.filter(user_id=candidate).first()
+                if profile and profile.user_status == "disabled":
+                    return Response({
+                        "success": False,
+                        "code": "account_disabled",
+                        "email": candidate.email,
+                        "message": "Your account has been disabled by an administrator.",
+                    }, status=status.HTTP_403_FORBIDDEN)
+            return Response({"success": False, "message": "Invalid email or password"},
+                            status=status.HTTP_401_UNAUTHORIZED)
 
         # Check if account is disabled by admin (hard block - applies to everyone)
         if not user.is_active:

@@ -40,7 +40,7 @@ function AdminInvitation() {
       if (err.response) {
         const data = err.response.data;
         setError(
-          data.message || "Login failed. Please check your credentials.",
+          data.message || "Could not send the invitation. Please try again.",
         );
       } else if (err.request && !err.response) {
         setError("Please check your internet connection.");
@@ -61,6 +61,7 @@ function AdminInvitation() {
 
     if (!email) {
       setError("Email is required.");
+      setLoading(false);
       return;
     }
 
@@ -68,17 +69,36 @@ function AdminInvitation() {
   };
 
   return (
-    <div className="h-full px-6 py-8 font-['Poppins'] flex items-center justify-center">
-      <div className="w-full max-w-[460px] rounded-[36px] bg-white px-12 pb-16 pt-12 shadow-[0_16px_40px_rgba(95,38,48,0.08)] border border-[#ead8d8]">
-        <h1 className="mb-3 text-[24px] font-bold tracking-[-0.01em] text-[#8A1B1B]">
-          Admin Invitation
+    <div className="flex min-h-[calc(100dvh-120px)] items-center justify-center px-6 py-8 font-['Poppins']">
+      <div className="w-full max-w-[400px] rounded-[32px] bg-white px-6 sm:px-10 pb-10 pt-10 shadow-[0_16px_40px_rgba(95,38,48,0.08)] border border-[#ead8d8]">
+        <div className="mb-3 flex justify-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#8A1B1B]/15 bg-[#8A1B1B]/10 px-3 py-1 text-xs font-semibold tracking-wide text-[#8A1B1B]">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 3l8 3v6c0 4.5-3.2 8.2-8 9-4.8-.8-8-4.5-8-9V6l8-3z" />
+              <path d="M9 12l2 2 4-4" />
+            </svg>
+            Admin Invitation
+          </span>
+        </div>
+
+        <h1 className="mb-2 text-center text-[22px] font-bold tracking-[-0.01em] text-[#8A1B1B]">
+          Invite a New Admin
         </h1>
 
-        <p className="mb-7 text-sm text-[#6a4a4e]">
+        <p className="mb-6 text-center text-sm text-[#6a4a4e]">
           Enter the email address to send an admin invitation.
         </p>
 
-        <form className="space-y-6" onSubmit={handleSubmit}>
+        <form className="space-y-5" onSubmit={handleSubmit}>
           <div>
             <label
               htmlFor="email"
@@ -117,8 +137,7 @@ function AdminInvitation() {
           <button
             type="submit"
             disabled={loading}
-            onClick={handleSubmit}
-            className="mt-1 h-12 w-full rounded-md bg-[#8A1B1B] text-[18px] font-bold leading-none text-white transition hover:bg-[#771717]"
+            className="mt-1 h-11 w-full rounded-md bg-[#8A1B1B] text-base font-bold leading-none text-white transition hover:bg-[#771717] disabled:opacity-50"
           >
             {loading ? "Inviting..." : "Invite as Admin"}
           </button>

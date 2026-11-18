@@ -51,6 +51,7 @@ NOTIF_LINK_MAP = {
     N.FLAGGED_CONTENT: SUBMISSIONS,
     N.SUBMISSION_UPDATED: SUBMISSIONS,
     N.OFFICIAL_POST_UPDATED: OFFICIAL_POST,
+    N.APPEAL_SUBMITTED: SUBMISSIONS,
 
     # Reports
     N.REPORT_GENERATED: REPORTS,
@@ -109,6 +110,7 @@ DEEP_LINK_TYPES = {
     N.FLAGGED_CONTENT,
     N.SUBMISSION_UPDATED,
     N.OFFICIAL_POST_UPDATED,
+    N.APPEAL_SUBMITTED,
 
     N.DOH_DATA_ADDED,
     N.DOH_DATA_UPDATED,
@@ -133,6 +135,7 @@ SUBMISSION_TABS = {
     "feedback": "feedback",
     "datarequest": "request",
     "flaggedcontent": "flagged",
+    "accountappeal": "appeal",
 }
 
 

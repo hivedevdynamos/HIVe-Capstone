@@ -6,20 +6,28 @@ import numpy as np
 import pandas as pd
 from datetime import date
 from unittest.mock import patch, MagicMock
+from urllib.parse import urlencode
 
 from django.utils import timezone
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 from rest_framework import status
 from django.contrib.auth.models import User
+from django.core.cache import cache
 
 from statsmodels.miscmodels.ordinal_model import OrderedModel as StatsOrderedModel
 from .models import Session, Assessment, PilotData, MlModel
+from gameplay_data.models import GameThread
+from gameplay_data.throttles import GameTokenRateThrottle
 from .views import (
     normalize_variable,
     normalize_behavioral_data,
     compute_weighted_score,
     generate_training_label,
+    NoActiveModelError,
+    load_active_model,
+    predict_risk,
+    rule_based_prediction,
 )
 
 
@@ -718,13 +726,51 @@ class TestPredictSessionAPI(TestCase):
             self.assertIn('feed_reco', item)
             self.assertIn('feed_risk_level', item)
 
+# ============================================================================
+# HELPERS — RUN PIPELINE (game-facing endpoint)
+# run_pipeline is called by the Unity client, not by a logged-in user:
+#   - protected by the X-Game-Key header (HasGameKey), no user authentication
+#   - sess_token / threadId / tone travel in the query string
+#   - body keys are overall_metrics and location_breakdown
+# ============================================================================
+
+RUN_PIPELINE_GAME_KEY = 'test-game-key'
+
+# DRF throttle counters live in the cache. Every test client shares the IP 127.0.0.1,
+# so without isolation the anonymous rate limit trips mid-run and returns 429.
+# An in-memory cache keeps the tests off any real (e.g. Redis) cache.
+TEST_LOCMEM_CACHE = {
+    'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}
+}
+
+# Valid location breakdown (same shape the game sends): location name → 7 variables
+FIXTURE_LOCATION_BREAKDOWN = {
+    "School": FIXTURE_LOW_RISK,
+}
+
+
+def make_run_payload(behavioral_data, location_breakdown=None):
+    """Builds the run_pipeline request body the Unity client sends."""
+    return {
+        "overall_metrics": behavioral_data,
+        "location_breakdown": location_breakdown if location_breakdown is not None else {},
+    }
+
+
+@override_settings(GAME_API_KEY=RUN_PIPELINE_GAME_KEY, CACHES=TEST_LOCMEM_CACHE)
 class TestRunPipelineAPI(TestCase):
 
     def setUp(self):
+        # Reset throttle counters so one test's requests don't count against the next
+        cache.clear()
         self.client = APIClient()
-        self.user = User.objects.create_user(username='testuser', password='testpass')
-        self.client.force_authenticate(user=self.user)
+        # Game-facing endpoint: no user auth, protected by the X-Game-Key header
+        self.client.credentials(HTTP_X_GAME_KEY=RUN_PIPELINE_GAME_KEY)
+
+        self.thread = GameThread.objects.create(thread_name='test-thread')
         self.session = make_session()
+        self.session.thread = self.thread
+        self.session.save()
         self.url = '/risk_pipeline/run-pipeline/'
 
         self.ml_model = MlModel.objects.create(
@@ -756,9 +802,19 @@ class TestRunPipelineAPI(TestCase):
             }
         ]
 
-    def _run(self, fixture):
+    def _url(self, **overrides):
+        """Builds the run_pipeline URL; pass key=None to drop a query param."""
+        params = {
+            'sess_token': self.session.sess_token,
+            'threadId': self.thread.thread_id,
+        }
+        params.update(overrides)
+        params = {k: v for k, v in params.items() if v is not None}
+        return f'{self.url}?{urlencode(params)}'
+
+    def _run(self, fixture, location_breakdown=None, **query):
         """Helper — runs full pipeline with mocked model and feedback."""
-        payload = make_payload(self.session, fixture)
+        payload = make_run_payload(fixture, location_breakdown)
         with patch(
             'risk_pipeline.views.load_active_model',
             return_value=(self.mock_olr_result, self.ml_model)
@@ -766,7 +822,7 @@ class TestRunPipelineAPI(TestCase):
             'risk_pipeline.views.get_rule_feedback',
             return_value=self.mock_feedback
         ):
-            return self.client.post(self.url, payload, format='json')
+            return self.client.post(self._url(**query), payload, format='json')
 
     def test_run_pipeline_returns_201(self):
         response = self._run(FIXTURE_MODERATE_RISK)
@@ -830,19 +886,23 @@ class TestRunPipelineAPI(TestCase):
         self.assertIsNotNone(assessment.ml_model)
         self.assertEqual(assessment.ml_model.ml_model_id, self.ml_model.ml_model_id)
 
+    def test_run_pipeline_with_model_is_not_rulebased(self):
+        response = self._run(FIXTURE_LOW_RISK)
+        assessment = Assessment.objects.get(assess_id=response.data['data']['assess_id'])
+        self.assertFalse(assessment.assess_is_rulebased)
+        self.assertNotIn('model_status', response.data['data'])
+
     def test_run_pipeline_invalid_session_returns_400(self):
-        payload = {
-            'session_id': str(uuid.uuid4()),  # non-existent
-            'behavioral_data': FIXTURE_LOW_RISK,
-        }
-        with patch(
-            'risk_pipeline.views.load_active_model',
-            return_value=(self.mock_olr_result, self.ml_model)
-        ), patch(
-            'risk_pipeline.views.get_rule_feedback',
-            return_value=self.mock_feedback
-        ):
-            response = self.client.post(self.url, payload, format='json')
+        # non-existent sess_token → no active session
+        response = self._run(FIXTURE_LOW_RISK, sess_token=f'unknown-{uuid.uuid4()}')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_run_pipeline_missing_sess_token_returns_400(self):
+        response = self._run(FIXTURE_LOW_RISK, sess_token=None)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_run_pipeline_non_integer_thread_id_returns_400(self):
+        response = self._run(FIXTURE_LOW_RISK, threadId='abc')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_run_pipeline_missing_variable_returns_400(self):
@@ -850,15 +910,7 @@ class TestRunPipelineAPI(TestCase):
             k: v for k, v in FIXTURE_LOW_RISK.items()
             if k != 'substance_use'
         }
-        payload = make_payload(self.session, incomplete_fixture)
-        with patch(
-            'risk_pipeline.views.load_active_model',
-            return_value=(self.mock_olr_result, self.ml_model)
-        ), patch(
-            'risk_pipeline.views.get_rule_feedback',
-            return_value=self.mock_feedback
-        ):
-            response = self.client.post(self.url, payload, format='json')
+        response = self._run(incomplete_fixture)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_run_pipeline_times_chosen_exceeds_total_returns_400(self):
@@ -867,43 +919,48 @@ class TestRunPipelineAPI(TestCase):
             'times_chosen': 15,
             'total_opportunities': 10
         }
-        payload = make_payload(self.session, bad_fixture)
-        with patch(
-            'risk_pipeline.views.load_active_model',
-            return_value=(self.mock_olr_result, self.ml_model)
-        ), patch(
-            'risk_pipeline.views.get_rule_feedback',
-            return_value=self.mock_feedback
-        ):
-            response = self.client.post(self.url, payload, format='json')
+        response = self._run(bad_fixture)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_run_pipeline_unauthenticated_returns_401(self):
-        self.client.force_authenticate(user=None)
-        payload = make_payload(self.session, FIXTURE_LOW_RISK)
-        with patch(
-            'risk_pipeline.views.load_active_model',
-            return_value=(self.mock_olr_result, self.ml_model)
-        ), patch(
-            'risk_pipeline.views.get_rule_feedback',
-            return_value=self.mock_feedback
-        ):
-            response = self.client.post(self.url, payload, format='json')
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+    def test_run_pipeline_invalid_location_breakdown_returns_400(self):
+        bad_breakdown = {
+            "School": {"condom_refusals": {"times_chosen": 5, "total_opportunities": 2}}
+        }
+        response = self._run(FIXTURE_LOW_RISK, location_breakdown=bad_breakdown)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_run_pipeline_invalid_game_key_returns_403(self):
+        # Game-facing endpoint: a wrong or missing X-Game-Key is rejected
+        # (this replaces the old user-auth 401 test)
+        payload = make_run_payload(FIXTURE_LOW_RISK)
+        client = APIClient()  # no X-Game-Key header
+        response = client.post(self._url(), payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+        client.credentials(HTTP_X_GAME_KEY='wrong-key')
+        response = client.post(self._url(), payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_run_pipeline_missing_game_key_setting_fails_closed(self):
+        # GAME_API_KEY unset and DEBUG off → every request is rejected
+        payload = make_run_payload(FIXTURE_LOW_RISK)
+        with override_settings(GAME_API_KEY='', DEBUG=False):
+            response = self.client.post(self._url(), payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_run_pipeline_missing_game_key_setting_allowed_in_debug(self):
+        # GAME_API_KEY unset but DEBUG on → local development is allowed
+        with override_settings(GAME_API_KEY='', DEBUG=True):
+            response = self._run(FIXTURE_LOW_RISK)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
 
     def test_run_pipeline_all_fixtures_complete_successfully(self):
         """All risk level fixtures should complete the full pipeline."""
         for fixture in [FIXTURE_LOW_RISK, FIXTURE_MODERATE_RISK, FIXTURE_HIGH_RISK]:
             session = make_session()
-            payload = make_payload(session, fixture)
-            with patch(
-                'risk_pipeline.views.load_active_model',
-                return_value=(self.mock_olr_result, self.ml_model)
-            ), patch(
-                'risk_pipeline.views.get_rule_feedback',
-                return_value=self.mock_feedback
-            ):
-                response = self.client.post(self.url, payload, format='json')
+            session.thread = self.thread
+            session.save()
+            response = self._run(fixture, sess_token=session.sess_token)
             self.assertEqual(
                 response.status_code, status.HTTP_201_CREATED,
                 msg=f'Pipeline failed for fixture: {fixture}'
@@ -921,3 +978,320 @@ class TestRunPipelineAPI(TestCase):
             self.assertIn('feed_cause', item)
             self.assertIn('feed_reco', item)
             self.assertIn('feed_risk_level', item)
+
+    # ------------------------------------------------------------------
+    # Session handling
+    # ------------------------------------------------------------------
+
+    def test_run_pipeline_closes_session_and_stores_tone(self):
+        response = self._run(FIXTURE_LOW_RISK, tone='Joyful')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.session.refresh_from_db()
+        self.assertFalse(self.session.sess_is_active)
+        self.assertIsNotNone(self.session.sess_ended_at)
+        self.assertEqual(self.session.sess_tone, 'Joyful')
+
+    def test_run_pipeline_validation_error_does_not_close_session(self):
+        # A rejected payload must not burn the player's session
+        bad_fixture = {**FIXTURE_LOW_RISK}
+        bad_fixture['condom_refusals'] = {'times_chosen': 15, 'total_opportunities': 10}
+        response = self._run(bad_fixture)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.session.refresh_from_db()
+        self.assertTrue(self.session.sess_is_active)
+        self.assertFalse(Assessment.objects.filter(sess=self.session).exists())
+
+    def test_run_pipeline_second_call_same_token_returns_400(self):
+        # Session is closed after the first successful run
+        self._run(FIXTURE_LOW_RISK)
+        response = self._run(FIXTURE_LOW_RISK)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_run_pipeline_stores_location_breakdown(self):
+        response = self._run(FIXTURE_LOW_RISK, location_breakdown=FIXTURE_LOCATION_BREAKDOWN)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        assessment = Assessment.objects.get(assess_id=response.data['data']['assess_id'])
+        self.assertEqual(
+            set(assessment.assess_features_by_location_json.keys()), {'School'}
+        )
+
+    def test_run_pipeline_without_location_breakdown_stores_empty(self):
+        payload = {"overall_metrics": FIXTURE_LOW_RISK}  # key omitted entirely
+        with patch(
+            'risk_pipeline.views.load_active_model',
+            return_value=(self.mock_olr_result, self.ml_model)
+        ), patch(
+            'risk_pipeline.views.get_rule_feedback',
+            return_value=self.mock_feedback
+        ):
+            response = self.client.post(self._url(), payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        assessment = Assessment.objects.get(assess_id=response.data['data']['assess_id'])
+        self.assertEqual(assessment.assess_features_by_location_json, {})
+
+    def test_run_pipeline_failure_marks_assessment_unsuccessful(self):
+        payload = make_run_payload(FIXTURE_LOW_RISK)
+        with patch(
+            'risk_pipeline.views.load_active_model',
+            return_value=(self.mock_olr_result, self.ml_model)
+        ), patch(
+            'risk_pipeline.views.get_rule_feedback',
+            side_effect=Exception('boom')
+        ):
+            response = self.client.post(self._url(), payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
+        assessment = Assessment.objects.get(sess=self.session)
+        self.assertFalse(assessment.assess_is_success)
+
+    # ------------------------------------------------------------------
+    # Rule-based fallback — no usable OLR model (pilot period)
+    # ------------------------------------------------------------------
+
+    def _run_without_model(self, fixture):
+        """
+        Runs the pipeline with NO active model and NOTHING mocked:
+        real load_active_model, real get_rule_feedback (no Rule rows in the
+        test DB → generic fallback feedback).
+        """
+        MlModel.objects.update(ml_model_is_active=False)
+        payload = make_run_payload(fixture)
+        return self.client.post(self._url(), payload, format='json')
+
+    def test_run_pipeline_no_active_model_falls_back_to_rule_based(self):
+        # This is the pilot scenario: the first real players get a rule-based label
+        expected = {
+            'low': FIXTURE_LOW_RISK,
+            'moderate': FIXTURE_MODERATE_RISK,
+            'high': FIXTURE_HIGH_RISK,
+        }
+        for expected_level, fixture in expected.items():
+            session = make_session()
+            session.thread = self.thread
+            session.save()
+            MlModel.objects.update(ml_model_is_active=False)
+            response = self.client.post(
+                self._url(sess_token=session.sess_token),
+                make_run_payload(fixture),
+                format='json'
+            )
+            self.assertEqual(
+                response.status_code, status.HTTP_201_CREATED,
+                msg=f'Fallback failed for {expected_level}: {response.data}'
+            )
+            data = response.data['data']
+            self.assertEqual(data['final_risk_level'], expected_level)
+            self.assertEqual(data['model_status'], 'no_active_model')
+
+    def test_run_pipeline_no_active_model_binary_probabilities(self):
+        response = self._run_without_model(FIXTURE_HIGH_RISK)
+        self.assertEqual(
+            response.data['data']['probabilities'],
+            {'low': 0.0, 'moderate': 0.0, 'high': 1.0}
+        )
+
+    def test_run_pipeline_no_active_model_stores_rulebased_assessment(self):
+        response = self._run_without_model(FIXTURE_MODERATE_RISK)
+        assessment = Assessment.objects.get(assess_id=response.data['data']['assess_id'])
+        self.assertTrue(assessment.assess_is_rulebased)
+        self.assertTrue(assessment.assess_is_success)
+        self.assertIsNone(assessment.ml_model)
+        self.assertEqual(assessment.assess_final_risk_level, 'moderate')
+        self.assertIsNotNone(assessment.assess_completed_at)
+
+    def test_run_pipeline_no_active_model_returns_generic_feedback(self):
+        response = self._run_without_model(FIXTURE_LOW_RISK)
+        feedback = response.data['data']['feedback']
+        self.assertTrue(len(feedback) >= 1)
+        self.assertEqual(feedback[0]['rule_name'], 'General Feedback')
+        self.assertEqual(feedback[0]['feed_risk_level'], 'low')
+
+    def test_run_pipeline_missing_model_file_falls_back_to_rule_based(self):
+        # Active row exists but its .pkl is not on disk → same fallback
+        self.ml_model.ml_model_file_path = 'risk_pipeline/ml_models/does_not_exist.pkl'
+        self.ml_model.save()
+        payload = make_run_payload(FIXTURE_LOW_RISK)
+        response = self.client.post(self._url(), payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['data']['model_status'], 'no_active_model')
+        self.assertEqual(response.data['data']['final_risk_level'], 'low')
+
+    def test_run_pipeline_unexpected_model_error_is_not_swallowed(self):
+        # Only NoActiveModelError may trigger the fallback; any other error is a real 500
+        payload = make_run_payload(FIXTURE_LOW_RISK)
+        with patch(
+            'risk_pipeline.views.load_active_model',
+            side_effect=ValueError('corrupt model')
+        ):
+            response = self.client.post(self._url(), payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
+        assessment = Assessment.objects.get(sess=self.session)
+        self.assertFalse(assessment.assess_is_success)
+
+
+# ============================================================================
+# UNIT TESTS — MODEL LOADING + RISK PREDICTION HELPERS
+# ============================================================================
+
+class TestRiskPredictionHelpersUnit(TestCase):
+
+    def test_load_active_model_no_active_row_raises_no_active_model_error(self):
+        # Regression: this used to raise MlModel.DoesNotExist, bypassing the fallback
+        MlModel.objects.update(ml_model_is_active=False)
+        with self.assertRaises(NoActiveModelError):
+            load_active_model()
+
+    def test_no_active_model_error_is_a_value_error(self):
+        # Management commands catch ValueError, so this must stay true
+        self.assertTrue(issubclass(NoActiveModelError, ValueError))
+
+    def test_load_active_model_missing_file_raises_no_active_model_error(self):
+        MlModel.objects.create(
+            ml_model_ver_no='v_missing_file',
+            ml_model_trained_date=date.today(),
+            ml_model_features_used_json=FEATURE_ORDER,
+            ml_model_is_active=True,
+            ml_model_file_path='risk_pipeline/ml_models/does_not_exist.pkl',
+        )
+        with self.assertRaises(NoActiveModelError):
+            load_active_model()
+
+    def test_load_active_model_two_active_rows_does_not_raise_multiple_objects(self):
+        for ver in ['v_a', 'v_b']:
+            MlModel.objects.create(
+                ml_model_ver_no=ver,
+                ml_model_trained_date=date.today(),
+                ml_model_features_used_json=FEATURE_ORDER,
+                ml_model_is_active=True,
+                ml_model_file_path=f'risk_pipeline/ml_models/{ver}_missing.pkl',
+            )
+        # Newest row wins; its file is missing → NoActiveModelError, not MultipleObjectsReturned
+        with self.assertRaises(NoActiveModelError) as ctx:
+            load_active_model()
+        self.assertIn('v_b_missing.pkl', str(ctx.exception))
+
+    def test_rule_based_prediction_levels_and_binary_probs(self):
+        cases = [
+            (FIXTURE_LOW_RISK,       'low',      (1.0, 0.0, 0.0)),
+            (FIXTURE_MODERATE_RISK,  'moderate', (0.0, 1.0, 0.0)),
+            (FIXTURE_HIGH_RISK,      'high',     (0.0, 0.0, 1.0)),
+            (FIXTURE_BOUNDARY_LOW,   'low',      (1.0, 0.0, 0.0)),   # 0.33 → Low
+            (FIXTURE_BOUNDARY_HIGH,  'high',     (0.0, 0.0, 1.0)),   # 0.67 → High
+        ]
+        for fixture, level, probs in cases:
+            normalized = normalize_behavioral_data(fixture)
+            self.assertEqual(rule_based_prediction(normalized), (level, probs))
+
+    def test_predict_risk_uses_model_when_available(self):
+        ml_model = MlModel.objects.create(
+            ml_model_ver_no='v_unit',
+            ml_model_trained_date=date.today(),
+            ml_model_features_used_json=FEATURE_ORDER,
+            ml_model_is_active=True,
+            ml_model_file_path='risk_pipeline/ml_models/unit.pkl',
+        )
+        mock_olr = MagicMock()
+        mock_olr.predict.return_value = pd.DataFrame(
+            [[0.10, 0.20, 0.70]], columns=['low', 'moderate', 'high']
+        )
+        normalized = normalize_behavioral_data(FIXTURE_LOW_RISK)
+        with patch(
+            'risk_pipeline.views.load_active_model',
+            return_value=(mock_olr, ml_model)
+        ):
+            level, probs, used_model = predict_risk(normalized)
+        self.assertEqual(level, 'high')  # model output wins over the rule label
+        self.assertEqual(probs, (0.10, 0.20, 0.70))
+        self.assertEqual(used_model, ml_model)
+
+    def test_predict_risk_falls_back_when_no_model(self):
+        normalized = normalize_behavioral_data(FIXTURE_HIGH_RISK)
+        with patch(
+            'risk_pipeline.views.load_active_model',
+            side_effect=NoActiveModelError('none')
+        ):
+            level, probs, used_model = predict_risk(normalized)
+        self.assertEqual(level, 'high')
+        self.assertEqual(probs, (0.0, 0.0, 1.0))
+        self.assertIsNone(used_model)
+
+
+# ============================================================================
+# INTEGRATION TESTS — PREDICT SESSION API (rule-based fallback)
+# ============================================================================
+
+class TestPredictSessionFallbackAPI(TestCase):
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username='testuser', password='testpass'
+        )
+        self.client.force_authenticate(user=self.user)
+        self.session = make_session()
+        self.normalize_url = '/risk_pipeline/normalize-session/'
+        self.predict_url = '/risk_pipeline/predict-session/'
+        # No MlModel rows at all → no active model
+
+    def _normalize(self, fixture):
+        payload = make_payload(self.session, fixture)
+        response = self.client.post(self.normalize_url, payload, format='json')
+        return response.data['data']['assess_id']
+
+    def test_predict_without_active_model_falls_back_to_rule_based(self):
+        assess_id = self._normalize(FIXTURE_HIGH_RISK)
+        response = self.client.post(
+            self.predict_url, {'assess_id': assess_id}, format='json'
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['data']['final_risk_level'], 'high')
+        self.assertEqual(response.data['data']['model_status'], 'no_active_model')
+
+    def test_predict_without_active_model_stores_rulebased_assessment(self):
+        assess_id = self._normalize(FIXTURE_MODERATE_RISK)
+        self.client.post(self.predict_url, {'assess_id': assess_id}, format='json')
+        assessment = Assessment.objects.get(assess_id=assess_id)
+        self.assertTrue(assessment.assess_is_rulebased)
+        self.assertTrue(assessment.assess_is_success)
+        self.assertIsNone(assessment.ml_model)
+        self.assertEqual(assessment.assess_final_risk_level, 'moderate')
+
+
+# ============================================================================
+# INTEGRATION TESTS — GAME THROTTLES (run_pipeline)
+# Game endpoints are limited per sess_token (plus a generous per-IP ceiling),
+# not by the default 20/min anonymous-per-IP limit that a whole classroom
+# behind one router would exhaust.
+# ============================================================================
+
+@override_settings(GAME_API_KEY=RUN_PIPELINE_GAME_KEY, CACHES=TEST_LOCMEM_CACHE)
+class TestGameThrottleAPI(TestCase):
+
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.client.credentials(HTTP_X_GAME_KEY=RUN_PIPELINE_GAME_KEY)
+        self.url = '/risk_pipeline/run-pipeline/'
+
+    def _post(self, token):
+        # Unknown tokens return 400, but every request still counts toward the throttle
+        return self.client.post(
+            f'{self.url}?sess_token={token}',
+            make_run_payload(FIXTURE_LOW_RISK),
+            format='json'
+        )
+
+    def test_token_throttle_limits_each_token_separately(self):
+        with patch.dict(GameTokenRateThrottle.THROTTLE_RATES, {'game_token': '2/min'}):
+            for _ in range(2):
+                self.assertEqual(self._post('token-a').status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertEqual(self._post('token-a').status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+            # a different player on the same IP is unaffected
+            self.assertEqual(self._post('token-b').status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_many_players_on_one_ip_are_not_blocked(self):
+        # 25 different players from the same IP (the old anon limit was 20/min)
+        for i in range(25):
+            self.assertEqual(
+                self._post(f'token-{i}').status_code, status.HTTP_400_BAD_REQUEST,
+                msg=f'player {i} was throttled'
+            )

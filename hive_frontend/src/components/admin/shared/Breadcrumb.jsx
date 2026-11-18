@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import { DS, TEXT } from "../../../styles/adminDesignSystem.js";
 
 /**
@@ -16,30 +17,35 @@ import { DS, TEXT } from "../../../styles/adminDesignSystem.js";
  */
 function Breadcrumb({ crumbs = [] }) {
     return (
-        <div className={DS.breadcrumbWrapper}>
+        <nav aria-label="Breadcrumb" className={DS.breadcrumbWrapper}>
             {crumbs.map((crumb, index) => {
                 const isLast = index === crumbs.length - 1;
                 return (
                     <span key={index} className="flex items-center gap-2">
                         {index > 0 && (
-                            <span className={TEXT.breadcrumbSep}>/</span>
+                            <span className={TEXT.breadcrumbSep} aria-hidden="true">
+                                <ChevronRight className="w-4 h-4" />
+                            </span>
                         )}
                         {isLast || !crumb.onClick ? (
-                            <span className={TEXT.breadcrumbCurrent}>
+                            <span
+                                className={TEXT.breadcrumbCurrent}
+                                aria-current={isLast ? "page" : undefined}
+                            >
                                 {crumb.label}
                             </span>
                         ) : (
                             <button
                                 onClick={crumb.onClick}
-                                className={TEXT.breadcrumbLink}
+                                className={`${TEXT.breadcrumbLink} hover:underline underline-offset-4`}
                             >
-                                ← {crumb.label}
+                                {crumb.label}
                             </button>
                         )}
                     </span>
                 );
             })}
-        </div>
+        </nav>
     );
 }
 

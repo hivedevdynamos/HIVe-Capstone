@@ -161,3 +161,39 @@ class FlaggedContent(models.Model):
 
     def __str__(self):
         return f"Flagged {self.flag_content_type} #{self.flag_object_id} (count: {self.flag_count})"
+
+
+class AccountAppeal(models.Model):
+    STATUS_CHOICES = [
+        ("pending",   "Pending"),
+        ("completed", "Completed"),
+    ]
+
+    appeal_id           = models.AutoField(primary_key=True)
+    appeal_email        = models.EmailField()
+    appeal_message      = models.TextField()
+    appeal_status       = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
+    appeal_created_at   = models.DateTimeField(auto_now_add=True)
+    appeal_completed_at = models.DateTimeField(null=True, blank=True)
+    appeal_responded_by = models.ForeignKey(
+        UserProfile,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="appeals_responded",
+    )
+    # The disabled account this appeal is about (null if the email didn't match)
+    user = models.ForeignKey(
+        UserProfile,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="appeals_submitted",
+    )
+
+    class Meta:
+        verbose_name        = "Account Appeal"
+        verbose_name_plural = "Account Appeals"
+
+    def __str__(self):
+        return f"AccountAppeal #{self.appeal_id} — {self.appeal_email}"

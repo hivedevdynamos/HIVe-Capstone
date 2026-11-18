@@ -5,6 +5,7 @@ import axios from "axios";
 import { useMutation } from "@tanstack/react-query";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import logo from "../../assets/hive_logo_circle_plain.png";
+import DisabledAccountNotice from "../../components/admin/auth/DisabledAccountNotice.jsx";
 
 function Login() {
   useEffect(() => {
@@ -20,6 +21,7 @@ function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [disabledEmail, setDisabledEmail] = useState("");
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -91,6 +93,10 @@ function Login() {
       }
     },
     onError: (err) => {
+      if (err.response?.data?.code === "account_disabled") {
+        setDisabledEmail(err.response.data.email || email);
+        return;
+      }
       if (err.response) {
         const data = err.response.data;
         setError(
@@ -110,6 +116,7 @@ function Login() {
   const handleLogin = async (e) => {
     e.preventDefault();
     setError("");
+    setDisabledEmail("");
     setLoading(true);
 
     if (!email) {
@@ -132,7 +139,7 @@ function Login() {
 
   return (
     <div className="min-h-screen bg-[#F0E1E1] px-6 py-10 font-['Poppins'] flex items-center justify-center">
-      <div className="relative w-full max-w-[460px] rounded-[36px] bg-white/30 px-12 pb-16 pt-20 shadow-[0_16px_40px_rgba(95,38,48,0.08)]">
+      <div className="relative w-full max-w-[400px] rounded-[32px] bg-white/30 px-6 sm:px-10 pb-10 pt-14 shadow-[0_16px_40px_rgba(95,38,48,0.08)]">
         <div className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 flex h-16 w-16 items-center justify-center rounded-full bg-[#f5efef] shadow-sm overflow-hidden">
           <img
             src={logo}
@@ -141,11 +148,30 @@ function Login() {
           />
         </div>
 
-        <h1 className="mb-7 text-[24px] font-bold tracking-[-0.01em] text-[#8A1B1B]">
-          Login
+        <div className="mb-3 flex justify-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#8A1B1B]/15 bg-[#8A1B1B]/10 px-3 py-1 text-xs font-semibold tracking-wide text-[#8A1B1B]">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 3l8 3v6c0 4.5-3.2 8.2-8 9-4.8-.8-8-4.5-8-9V6l8-3z" />
+              <path d="M9 12l2 2 4-4" />
+            </svg>
+            Admin Login
+          </span>
+        </div>
+
+        <h1 className="mb-6 text-center text-[22px] font-bold tracking-[-0.01em] text-[#8A1B1B]">
+          Welcome Back
         </h1>
 
-        <form className="space-y-6">
+        <form className="space-y-5">
           <div>
             <label
               htmlFor="email"
@@ -162,6 +188,7 @@ function Login() {
               onChange={(e) => {
                 setEmail(e.target.value);
                 setError("");
+                setDisabledEmail("");
               }}
             />
           </div>
@@ -178,7 +205,7 @@ function Login() {
                 id="password"
                 type={showPassword ? "text" : "password"}
                 placeholder="Password"
-                className="h-12 w-full rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 pr-12 text-sm text-[#6a4a4e] placeholder:text-[#c6b9bb] focus:outline-none focus:ring-2 focus:ring-[#8A1B1B]/30"
+                className="h-11 w-full rounded-md border border-[#efe6e7] bg-[#fcf9f9] px-4 pr-12 text-sm text-[#6a4a4e] placeholder:text-[#c6b9bb] focus:outline-none focus:ring-2 focus:ring-[#8A1B1B]/30"
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
@@ -229,6 +256,13 @@ function Login() {
             Forgot Password?
           </button>
 
+          {disabledEmail && (
+            <DisabledAccountNotice
+              email={disabledEmail}
+              className="text-red-600 text-sm text-center p-3 rounded-lg"
+            />
+          )}
+
           {/* Error Message */}
           {error && (
             <div className="text-red-600 text-sm text-center p-3 rounded-lg">
@@ -240,7 +274,7 @@ function Login() {
             type="submit"
             disabled={loading}
             onClick={handleLogin}
-            className="mt-1 h-12 w-full rounded-md bg-[#8A1B1B] text-[18px] font-bold leading-none text-white transition hover:bg-[#771717]"
+            className="mt-1 h-11 w-full rounded-md bg-[#8A1B1B] text-base font-bold leading-none text-white transition hover:bg-[#771717] disabled:opacity-50"
           >
             {loading ? "Signing in..." : "Sign In"}
           </button>

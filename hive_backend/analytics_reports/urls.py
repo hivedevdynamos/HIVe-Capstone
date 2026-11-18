@@ -9,7 +9,7 @@ urlpatterns = [
     # Reports
     path('reports/',                    views.get_all_reports,          name='all_reports'),
     path('reports/<int:report_id>/',    views.get_report_detail,        name='report_detail'),
-    path('reports/<int:report_id>/regenerate-insight/', views.regenerate_insight, name='regenerate_insight'),
+    # path('reports/<int:report_id>/regenerate-insight/', views.regenerate_insight, name='regenerate_insight'),  # disabled: not used
 
     # Player Analytics — threads
     path('threads/',                    views.get_threads,              name='all_threads'),

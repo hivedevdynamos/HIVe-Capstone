@@ -17,6 +17,10 @@ const API_ENDPOINTS = {
     // Flagged Content
     FLAG_STATUS:     (id) => `/submission/flag/${id}/update-status/`,
 
+    // Account Appeal
+    APPEAL_SUBMIT: "/submission/appeal/submit/",
+    APPEAL_STATUS: (id) => `/submission/appeal/${id}/update-status/`,
+
     DETAIL: (kind, id) => `/submission/detail/${kind}/${id}/`,
 };
 
@@ -34,6 +38,7 @@ const submissionService = {
             if (params.date_start) queryParams.append("date_start", params.date_start);
             if (params.date_end)   queryParams.append("date_end",   params.date_end);
             if (params.page_size) queryParams.append("page_size", params.page_size);
+            if (params.page) queryParams.append("page", params.page);
 
             const response = await axiosClient.get(
                 `${API_ENDPOINTS.LIST}?${queryParams.toString()}`
@@ -146,6 +151,29 @@ const submissionService = {
         } catch (error) {
             const errorMsg = error.response?.data?.error || error.message;
             console.error(`Error fetching ${kind} ${id}:`, errorMsg);
+            throw error;
+        }
+    },
+
+    submitAccountAppeal: async (payload) => {   // { email, message }
+        try {
+            const response = await axiosClient.post(API_ENDPOINTS.APPEAL_SUBMIT, payload);
+            return response.data;
+        } catch (error) {
+            console.error("Error submitting appeal:", error.response?.data?.error || error.message);
+            throw error;
+        }
+    },
+
+    updateAppealStatus: async (id, newStatus, { reactivate = false } = {}) => {
+        try {
+            const response = await axiosClient.post(
+                API_ENDPOINTS.APPEAL_STATUS(id),
+                { status: newStatus, reactivate }
+            );
+            return response.data;
+        } catch (error) {
+            console.error(`Error updating appeal status ${id}:`, error.response?.data?.error || error.message);
             throw error;
         }
     },

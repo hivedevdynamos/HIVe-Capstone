@@ -1,14 +1,45 @@
 import { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Search, ChevronLeft, ChevronRight, Filter, RotateCcw } from "lucide-react";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { Search, ChevronLeft, ChevronRight, RotateCcw, SearchX } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem";
 import analyticsService from "../../../services/admin/analyticsReportsService";
+import FilterSelect from "../shared/FilterSelect";
+import ResponsiveTable from "../shared/ResponsiveTable";
+
+// ── Constants ─────────────────────────────────────────────────────────────────
 
 const PERIOD_BADGE = {
     monthly: "bg-[#dbeafe] text-[#1e40af] px-2 py-1 rounded-full text-xs font-semibold",
     half_yearly: "bg-[#f3e8ff] text-[#6b21a8] px-2 py-1 rounded-full text-xs font-semibold",
     yearly: "bg-[#dcfce7] text-[#166534] px-2 py-1 rounded-full text-xs font-semibold",
 };
+
+const PERIOD_OPTIONS = [
+    { value: "",            label: "All Periods" },
+    { value: "monthly",     label: "Monthly" },
+    { value: "half_yearly", label: "Half-Yearly" },
+    { value: "yearly",      label: "Yearly" },
+];
+
+const fieldLabel =
+    "block text-[10px] font-semibold uppercase tracking-wide text-ink-muted mb-1";
+const fieldInput =
+    "w-full h-10 px-3 rounded-lg border border-line bg-white text-sm text-ink " +
+    "focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition";
+
+// ── Cell helpers ──────────────────────────────────────────────────────────────
+
+const getPeriodKey = (periodName) =>
+    periodName?.toLowerCase().replace(/[\s-]/g, "_") || "";
+
+const periodBadge = (r) => (
+    <span className={PERIOD_BADGE[getPeriodKey(r.period_name)] || PERIOD_BADGE.monthly}>
+        {r.period_name}
+    </span>
+);
+
+const dateRange = (r) =>
+    `${formatDate(r.report_date_start)} - ${formatDate(r.report_date_end)}`;
 
 function useDebounce(value, delay = 400) {
     const [debounced, setDebounced] = useState(value);
@@ -18,6 +49,8 @@ function useDebounce(value, delay = 400) {
     }, [value, delay]);
     return debounced;
 }
+
+// ── Component ─────────────────────────────────────────────────────────────────
 
 function ReportsList({ onViewReport }) {
     const [search, setSearch]             = useState("");
@@ -41,7 +74,7 @@ function ReportsList({ onViewReport }) {
             page:      currentPage,
             pageSize:  itemsPerPage,
         }),
-        keepPreviousData: true,
+        placeholderData: keepPreviousData,
         retry: 1,
     });
 
@@ -49,9 +82,6 @@ function ReportsList({ onViewReport }) {
     const totalPages = response?.total_pages || 1;
     const totalCount = response?.count || 0;
     const startIndex = (currentPage - 1) * itemsPerPage;
-
-    const getPeriodKey = (periodName) =>
-        periodName?.toLowerCase().replace(/[\s-]/g, "_") || "";
 
     const handleApply = () => {
         if (invalidRange) return;
@@ -69,67 +99,98 @@ function ReportsList({ onViewReport }) {
     };
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-5">
 
-            {/* Search */}
-            <div className={`${DS.searchWrapper}`}>
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A1B1B] w-5 h-5" />
-                <input
-                    type="text"
-                    placeholder="Search reports..."
-                    value={search}
-                    onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
-                    className={DS.searchInput}
-                />
-            </div>
-
-            {/* Filters */}
-            <div className={DS.filterRow}>
-                <Filter className={DS.filterIcon} />
-                <input
-                    type="date"
-                    value={dateStart}
-                    max={dateEnd || undefined}
-                    onChange={(e) => setDateStart(e.target.value)}
-                    className={DS.selectInput}
-                    aria-label="Start date"
-                />
-                <input
-                    type="date"
-                    value={dateEnd}
-                    min={dateStart || undefined}
-                    onChange={(e) => setDateEnd(e.target.value)}
-                    className={DS.selectInput}
-                    aria-label="End date"
-                />
-                <select
-                    value={periodFilter}
-                    onChange={(e) => setPeriodFilter(e.target.value)}
-                    className={DS.selectInput}
-                >
-                    <option value="">All Periods</option>
-                    <option value="monthly">Monthly</option>
-                    <option value="half_yearly">Half-Yearly</option>
-                    <option value="yearly">Yearly</option>
-                </select>
-                <button
-                    onClick={handleApply}
-                    disabled={invalidRange}
-                    className={`${DS.btnPrimary} disabled:opacity-50 disabled:cursor-not-allowed`}
-                >
-                    Apply
-                </button>
-                <button onClick={handleReset} className={DS.btnReset}>
-                    <RotateCcw className="w-4 h-4" /> Reset
-                </button>
-                <div className={`${DS.countBadge} ml-auto`}>
+            {/* Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                {/* <h1 className="text-2xl font-bold text-brand">Reports</h1> */}
+                <div className={DS.countBadge}>
                     Total Reports: <span className="font-bold">{totalCount}</span>
                 </div>
             </div>
 
-            {invalidRange && (
-                <p className="text-xs text-[#8A1B1B]">Start date can't be later than end date.</p>
-            )}
+            {/* Filter card */}
+            <div className="bg-white border border-line rounded-xl p-3 sm:p-4 shadow-sm">
+                <div className="grid grid-cols-2 sm:grid-cols-3
+                    xl:grid-cols-[minmax(220px,1fr)_150px_150px_150px_auto]
+                    gap-x-2.5 gap-y-2.5 items-end">
+
+                    {/* Search */}
+                    <div className="col-span-2 sm:col-span-3 xl:col-span-1 relative">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-brand w-4 h-4" />
+                        <input
+                            type="text"
+                            placeholder="Search reports..."
+                            value={search}
+                            onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
+                            className={`${fieldInput} pl-9`}
+                            aria-label="Search reports"
+                        />
+                    </div>
+
+                    {/* From */}
+                    <div>
+                        <label className={fieldLabel}>From</label>
+                        <input
+                            type="date"
+                            value={dateStart}
+                            max={dateEnd || undefined}
+                            onChange={(e) => setDateStart(e.target.value)}
+                            className={fieldInput}
+                        />
+                    </div>
+
+                    {/* To */}
+                    <div>
+                        <label className={fieldLabel}>To</label>
+                        <input
+                            type="date"
+                            value={dateEnd}
+                            min={dateStart || undefined}
+                            onChange={(e) => setDateEnd(e.target.value)}
+                            className={fieldInput}
+                        />
+                    </div>
+
+                    {/* Period */}
+                    <div className="col-span-2 sm:col-span-1">
+                        <label className={fieldLabel}>Period</label>
+                        <FilterSelect
+                            value={periodFilter}
+                            onChange={setPeriodFilter}
+                            options={PERIOD_OPTIONS}
+                            ariaLabel="Period"
+                        />
+                    </div>
+
+                    {/* Actions */}
+                    <div className="col-span-2 sm:col-span-3 xl:col-span-1 flex gap-2 sm:justify-end">
+                        <button
+                            onClick={handleApply}
+                            disabled={invalidRange}
+                            className="flex-1 sm:flex-none h-10 px-5 rounded-lg bg-brand text-white
+                                text-sm font-semibold hover:bg-brand-dark transition
+                                disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            Apply
+                        </button>
+                        <button
+                            onClick={handleReset}
+                            className="flex-1 sm:flex-none h-10 px-4 rounded-lg border border-brand
+                                text-brand text-sm font-semibold hover:bg-tint transition
+                                inline-flex items-center justify-center gap-1.5"
+                        >
+                            <RotateCcw className="w-4 h-4" /> Reset
+                        </button>
+                    </div>
+                </div>
+
+                {invalidRange && (
+                    <p className="text-xs text-brand font-medium mt-2">
+                        Start date can't be later than end date.
+                    </p>
+                )}
+            </div>
 
             {/* Table / states */}
             {isLoading ? (
@@ -137,82 +198,74 @@ function ReportsList({ onViewReport }) {
             ) : isError ? (
                 <p className={DS.tableError}>Error loading reports.</p>
             ) : reports.length === 0 ? (
-                <div className="border border-[#ead8d8] rounded-xl p-10 bg-white text-center">
-                    <p className="text-sm font-semibold text-[#8A1B1B] mb-1">No reports found</p>
-                    <p className="text-xs text-[#999]">
+                <div className="border border-line rounded-2xl p-10 bg-white text-center">
+                    <div className="w-14 h-14 mx-auto mb-4 rounded-full bg-tint text-brand
+                        flex items-center justify-center">
+                        <SearchX className="w-7 h-7" />
+                    </div>
+                    <p className="text-sm font-semibold text-brand mb-1">No reports found</p>
+                    <p className="text-xs text-ink-faint max-w-sm mx-auto">
                         No reports match the selected search, period, or date range.
-                        Try a different range or reset the filters. Reports are auto-generated
-                        on the last day of each period.
+                        Try a different range or reset the filters. Reports are
+                        auto-generated on the last day of each period.
                     </p>
                 </div>
             ) : (
-                <div className={DS.tableWrapper}>
-                    <div className={DS.tableScroll}>
-                        <table className={DS.table}>
-                            <thead>
-                                <tr className={DS.tableHeadRow}>
-                                    {["#", "NAME", "PERIOD", "THREADS", "DATE GENERATED", "ACTIONS"].map((h) => (
-                                        <th key={h} className={DS.tableHeadCell}>{h}</th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {reports.map((report, index) => {
-                                    const sequentialNumber = startIndex + index + 1;
-                                    return (
-                                        <tr
-                                            key={report.report_id}
-                                            className={index % 2 === 0 ? DS.tableRowEven : DS.tableRowOdd}
-                                        >
-                                            <td className={DS.tableCell}>{sequentialNumber}</td>
-                                            <td className={DS.tableCell}>
-                                                {formatDate(report.report_date_start)} - {formatDate(report.report_date_end)}
-                                            </td>
-                                            <td className={DS.tableCell}>
-                                                <span className={PERIOD_BADGE[getPeriodKey(report.period_name)] || PERIOD_BADGE.monthly}>
-                                                    {report.period_name}
-                                                </span>
-                                            </td>
-                                            <td className={DS.tableCellMuted}>{report.thread_count}</td>
-                                            <td className={DS.tableCellMuted}>{formatDate(report.report_created_at)}</td>
-                                            <td className={DS.tableCell}>
-                                                <button
-                                                    onClick={() => onViewReport(report, sequentialNumber)}
-                                                    className={DS.btnView}
-                                                >
-                                                    View
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-
-                    {/* Pagination */}
-                    <div className={DS.paginationWrapper}>
-                        <span className={DS.paginationText}>
-                            Showing {startIndex + 1}-{Math.min(startIndex + itemsPerPage, totalCount)} of {totalCount}
-                        </span>
-                        <div className="flex gap-2">
-                            <button
-                                onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-                                disabled={currentPage === 1}
-                                className={DS.paginationBtn}
-                            >
-                                <ChevronLeft className="w-5 h-5 text-[#8A1B1B]" />
-                            </button>
-                            <button
-                                onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-                                disabled={currentPage === totalPages}
-                                className={DS.paginationBtn}
-                            >
-                                <ChevronRight className="w-5 h-5 text-[#8A1B1B]" />
-                            </button>
+                <ResponsiveTable
+                    rows={reports}
+                    getRowKey={(r) => r.report_id}
+                    startIndex={startIndex}
+                    columns={[
+                        { header: "#",              cell: (_, n) => n },
+                        { header: "REPORT PERIOD",  cell: dateRange },
+                        { header: "PERIOD",         cell: periodBadge },
+                        { header: "THREAD",        muted: true, cell: (r) => r.thread_count },
+                        { header: "DATE GENERATED", muted: true, cell: (r) => formatDate(r.report_created_at) },
+                    ]}
+                    action={{
+                        label: "View",
+                        mobileLabel: "View Report",
+                        onClick: (r) => {
+                            const n = startIndex + reports.indexOf(r) + 1;
+                            onViewReport(r, n);
+                        },
+                    }}
+                    card={{
+                        eyebrow: (_, n) => `#${n}`,
+                        title:   dateRange,
+                        badge:   periodBadge,
+                        metaCols: 2,
+                        meta: [
+                            { label: "Threads",   render: (r) => r.thread_count },
+                            { label: "Generated", render: (r) => formatDate(r.report_created_at) },
+                        ],
+                    }}
+                    footer={
+                        <div className={DS.paginationWrapper}>
+                            <span className={DS.paginationText}>
+                                Showing {startIndex + 1}-{Math.min(startIndex + itemsPerPage, totalCount)} of {totalCount}
+                            </span>
+                            <div className="flex gap-2">
+                                <button
+                                    onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+                                    disabled={currentPage === 1}
+                                    className={DS.paginationBtn}
+                                    aria-label="Previous page"
+                                >
+                                    <ChevronLeft className="w-5 h-5 text-brand" />
+                                </button>
+                                <button
+                                    onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+                                    disabled={currentPage === totalPages}
+                                    className={DS.paginationBtn}
+                                    aria-label="Next page"
+                                >
+                                    <ChevronRight className="w-5 h-5 text-brand" />
+                                </button>
+                            </div>
                         </div>
-                    </div>
-                </div>
+                    }
+                />
             )}
         </div>
     );

@@ -1,37 +1,46 @@
 import math
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Avg, Count
 from django.utils import timezone
 from django.utils.dateparse import parse_date
-
+from django.conf import settings
+from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
 
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import (
+    api_view, authentication_classes, permission_classes, throttle_classes,
+)
+from auth_system.auth_throttles import AccountAppealThrottle
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
-
-from public_hive.models import CommunityPost, CommunityComment
-
-from .models import DataRequestType, DataRequest, Feedback, FlaggedContent
+from auth_system.recaptcha import verify_recaptcha
+from public_hive.models import (
+    CommunityPost, CommunityComment,
+    CommunityPostReport, CommunityCommentReport,
+)
+from .models import DataRequestType, DataRequest, Feedback, FlaggedContent, AccountAppeal
 from .serializers import (
     DataRequestTypeSerializer,
     DataRequestSerializer,
     FeedbackSerializer,
     FlaggedContentSerializer,
+    AccountAppealSerializer,
 )
 from .services import notify_admins
-from notif_activity.services import log_activity_and_notify
+from notif_activity.services import log_activity_and_notify, log_activity, create_notification
 from notif_activity.models import Notification, ActivityLog
 from admin_account.views import get_all_admins
+from auth_system.models import UserProfile
+from .appeal_utils import send_account_reenabled_email
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
 ADMIN_GROUP_ID = 1
 VIDEO_EXTENSIONS = (".mp4", ".webm", ".mov", ".m4v")
-TYPE_LABELS   = {"feedback": "feedback", "request": "request", "flagged": "flagged content"}
+TYPE_LABELS   = {"feedback": "feedback", "request": "request", "flagged": "flagged content",  "appeal": "account appeal"}
 STATUS_LABELS = ("pending", "completed")
 
 # ── Permission ────────────────────────────────────────────────────────────────
@@ -99,12 +108,36 @@ def _media_type(link):
     clean = (link or "").lower().split("?")[0]
     return "video" if clean.endswith(VIDEO_EXTENSIONS) else "image"
 
+def _report_dict(rep):
+    return {
+        "id":           rep.id,
+        "reason":       rep.reason,
+        "reason_label": rep.get_reason_display(),
+        "details":      rep.details or "",
+        "reported_by":  getattr(rep.reported_by, "username", "") or "—",
+        "created_at":   rep.created_at,
+    }
+
 def _content_previews(flag_rows):
     """Batch-load the flagged posts/comments so the modal can show them."""
     post_ids    = [r.flag_object_id for r in flag_rows if r.flag_content_type == "post"]
     comment_ids = [r.flag_object_id for r in flag_rows if r.flag_content_type == "comment"]
 
     previews = {}
+
+    reports_by_post = {}
+    for rep in (CommunityPostReport.objects
+                .filter(post_id__in=post_ids)
+                .select_related("reported_by")
+                .order_by("-created_at")):
+        reports_by_post.setdefault(rep.post_id, []).append(_report_dict(rep))
+
+    reports_by_comment = {}
+    for rep in (CommunityCommentReport.objects
+                .filter(comment_id__in=comment_ids)
+                .select_related("reported_by")
+                .order_by("-created_at")):
+        reports_by_comment.setdefault(rep.comment_id, []).append(_report_dict(rep))
 
     posts = CommunityPost.objects.filter(pk__in=post_ids).prefetch_related("media_items")
     for post in posts:
@@ -122,6 +155,7 @@ def _content_previews(flag_rows):
                 }
                 for media in post.media_items.all()
             ],
+            "content_reports": reports_by_post.get(post.pk, []),
             "content_removed": post.archived_at is not None or post.deleted_at is not None,
         }
 
@@ -133,6 +167,7 @@ def _content_previews(flag_rows):
             "content_is_anonymous": comment.is_anonymous,
             "content_created_at":   comment.created_at,
             "content_media":        [],
+            "content_reports": reports_by_comment.get(comment.pk, []),
             "content_removed": comment.archived_at is not None or comment.deleted_at is not None,
         }
 
@@ -184,7 +219,7 @@ def get_submissions_list(request):
 
     Query Parameters:
         - search:      Every word must match the email (flagged: owner email/name),
-                       the type label, or the status
+                        the type label, or the status
         - type:        Filter by type (feedback, request, flagged)
         - status:      Filter by status (pending, completed)
         - date_start:  Submitted on/after (YYYY-MM-DD)
@@ -197,7 +232,7 @@ def get_submissions_list(request):
         type_filter   = request.query_params.get("type",   "").strip().lower()
         status_filter = request.query_params.get("status", "").strip().lower()
 
-        VALID_TYPES    = ["feedback", "request", "flagged"]
+        VALID_TYPES    = ["feedback", "request", "flagged", "appeal"]
         VALID_STATUSES = ["pending", "completed"]
 
         if type_filter and type_filter not in VALID_TYPES:
@@ -298,6 +333,27 @@ def get_submissions_list(request):
                     "_sort": obj.flag_created_at,
                 })
 
+        # ── Account Appeal ────────────────────────────────────────────────────
+        if not type_filter or type_filter == "appeal":
+            ap_qs = AccountAppeal.objects.select_related("user")
+            for term in terms:
+                ap_qs = ap_qs.filter(
+                    _search_q(term, "appeal", Q(appeal_email__icontains=term), "appeal_status")
+                )
+            if status_filter:
+                ap_qs = ap_qs.filter(appeal_status=status_filter)
+            if date_start:
+                ap_qs = ap_qs.filter(appeal_created_at__date__gte=date_start)
+            if date_end:
+                ap_qs = ap_qs.filter(appeal_created_at__date__lte=date_end)
+            for obj in ap_qs:
+                combined.append({
+                    **AccountAppealSerializer(obj).data,
+                    "type":  "appeal",
+                    "email": obj.appeal_email,
+                    "_sort": obj.appeal_created_at,
+                })
+
         # ── Sort + paginate ───────────────────────────────────────────────────
         combined.sort(key=lambda x: x["_sort"], reverse=True)
         for item in combined:
@@ -308,10 +364,20 @@ def get_submissions_list(request):
             return Response({"error": err}, status=status.HTTP_400_BAD_REQUEST)
 
         # ── Tab summary counts ────────────────────────────────────────────────
+        # Average rating only counts rated feedback (fd_rating is nullable);
+        # it is None when nothing has been rated yet.
+        fd_rating_stats = Feedback.objects.aggregate(
+            avg_rating=Avg("fd_rating"),
+            rated_count=Count("fd_rating"),
+        )
+        avg_rating = fd_rating_stats["avg_rating"]
+
         summary = {
             "feedback": {
-                "total":   Feedback.objects.count(),
-                "pending": Feedback.objects.filter(fd_status="pending").count(),
+                "total":       Feedback.objects.count(),
+                "pending":     Feedback.objects.filter(fd_status="pending").count(),
+                "avg_rating":  round(avg_rating, 1) if avg_rating is not None else None,
+                "rated_count": fd_rating_stats["rated_count"],
             },
             "request": {
                 "total":   DataRequest.objects.count(),
@@ -320,6 +386,10 @@ def get_submissions_list(request):
             "flagged": {
                 "total":   FlaggedContent.objects.count(),
                 "pending": FlaggedContent.objects.filter(flag_status="pending").count(),
+            },
+            "appeal": {
+                "total":   AccountAppeal.objects.count(),
+                "pending": AccountAppeal.objects.filter(appeal_status="pending").count(),
             },
         }
 
@@ -689,6 +759,179 @@ def update_data_request_status(request, req_id):
 # ─────────────────────────────────────────────────────────────────────────────
 
 @api_view(["POST"])
+@authentication_classes([])
+@permission_classes([])
+@throttle_classes([AccountAppealThrottle])
+def submit_account_appeal(request):
+    """
+    Submit an appeal for a disabled account. Public (no auth).
+
+    Body (JSON):
+        - email:   str (required)
+        - message: str (required)
+    """
+    recaptcha_result = verify_recaptcha(request.data.get("recaptcha_token"), action="account_appeal")
+    if not recaptcha_result["success"]:
+        return Response({"error": "Verification failed. Please try again."},
+                        status=status.HTTP_400_BAD_REQUEST)    
+    email   = str(request.data.get("email")   or "").strip()
+    message = str(request.data.get("message") or "").strip()
+
+    if not email or not message:
+        return Response({"error": "Please provide all required fields."},
+                        status=status.HTTP_400_BAD_REQUEST)
+    try:
+        validate_email(email)
+    except ValidationError:
+        return Response({"error": "Please provide a valid email address."},
+                        status=status.HTTP_400_BAD_REQUEST)
+
+    ok_response = Response(
+        {"message": "Your appeal has been submitted. We'll review it and get back to you.",
+        "success": True},
+        status=status.HTTP_201_CREATED,
+    )
+
+    # One open appeal per email; return the same generic response (no account enumeration)
+    if AccountAppeal.objects.filter(appeal_email__iexact=email, appeal_status="pending").exists():
+        return ok_response
+
+    # Same response whether or not the email matches, so this can't be used to probe accounts
+    account = UserProfile.objects.filter(
+        user_id__email__iexact=email,
+        user_status="disabled",
+    ).first()
+    if account is None:
+        return ok_response
+
+    try:
+        appeal = AccountAppeal.objects.create(
+            appeal_email   = email,
+            appeal_message = message,
+            user           = account,
+        )
+    except Exception as e:
+        return Response({"error": f"Unable to save appeal: {str(e)}"},
+                        status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    notify_admins(
+        notif_type = Notification.NotifType.APPEAL_SUBMITTED,   # add this choice
+        message    = f"New account appeal received from {email}.",
+        actor      = None,
+        obj        = appeal,
+    )
+    return ok_response
+
+
+@api_view(["POST"])
+@permission_classes([IsAdminUser])
+def update_appeal_status(request, appeal_id):
+    """
+    Admin updates an account appeal.
+
+    Body (JSON):
+        - status:     "pending" | "completed"
+        - reactivate: bool (optional): re-enables the disabled account
+                      and marks the appeal completed
+    """
+    try:
+        try:
+            appeal = AccountAppeal.objects.select_related("user__user_id").get(appeal_id=appeal_id)
+        except AccountAppeal.DoesNotExist:
+            return Response({"error": "Appeal not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if appeal.appeal_status == "completed":
+            return Response(
+                {"error": "This appeal is already completed and can no longer be changed."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        reactivate = request.data.get("reactivate") in (True, "true", "True", 1, "1")
+        new_status = str(request.data.get("status", "")).strip().lower()
+        if reactivate:
+            new_status = "completed"
+
+        if new_status not in ["pending", "completed"]:
+            return Response({"error": "Invalid status. Must be 'pending' or 'completed'."},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        account = appeal.user
+        if reactivate:
+            if account is None:
+                return Response({"error": "No account is linked to this appeal."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            if account.user_status != "disabled":
+                return Response(
+                    {"error": "This account is no longer disabled, so it can't be reactivated here."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+        actor = get_actor(request)
+
+        with transaction.atomic():
+            if reactivate:
+                account.enable_by_admin()   # re-enables the user and admin-disabled clinics
+            appeal.appeal_status       = new_status
+            appeal.appeal_responded_by = actor
+            appeal.appeal_completed_at = timezone.now() if new_status == "completed" else None
+            appeal.save()
+
+        # Everything below runs after the data is committed. A logging, notification
+        # or email failure must not turn a successful update into a 500.
+        try:
+            log_activity_and_notify(
+                action      = ActivityLog.Action.UPDATE,
+                object_repr = f"Account Appeal #{appeal.appeal_id}",
+                notif_type  = Notification.NotifType.SUBMISSION_UPDATED,
+                recipients  = get_all_admins(),
+                message     = (
+                    f"Account Appeal #{appeal.appeal_id} was approved and the account reactivated."
+                    if reactivate else
+                    f"Account Appeal #{appeal.appeal_id} marked as {new_status}."
+                ),
+                actor = actor,
+                obj   = appeal,
+            )
+
+            if reactivate:
+                log_activity(
+                    action      = ActivityLog.Action.ACTIVATE,
+                    object_repr = str(account),
+                    actor       = actor,
+                    obj         = account,
+                    details     = {
+                        "entity_type": "clinic" if account.is_clinic() else "community",
+                        "via": "account_appeal",
+                    },
+                )
+                create_notification(
+                    notif_type = Notification.NotifType.USER_ENABLED,
+                    recipient  = account,
+                    message    = "Your account has been re-enabled. You can now log in.",
+                    actor      = actor,
+                    obj        = account,
+                )
+        except Exception as error:
+            print(f"Appeal activity/notification failed: {error}")
+
+        if reactivate:
+            send_account_reenabled_email(appeal.appeal_email)
+
+        return Response(
+            {"data": AccountAppealSerializer(appeal).data,
+            "message": "Account reactivated." if reactivate else f"Appeal status updated to {new_status}.",
+            "success": True},
+            status=status.HTTP_200_OK,
+        )
+    except Exception as e:
+        return Response({"error": f"An error occurred: {str(e)}"},
+                        status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    
+# ─────────────────────────────────────────────────────────────────────────────
+# FLAGGED CONTENT  (created by services.escalate_if_threshold / admin update)
+# ─────────────────────────────────────────────────────────────────────────────
+
+@api_view(["POST"])
 @permission_classes([IsAdminUser])
 def update_flagged_content_status(request, flag_id):
     """
@@ -769,6 +1012,8 @@ def _submission_item(kind, obj):
         return {**FeedbackSerializer(obj).data, "type": "feedback", "email": obj.fd_email}
     if kind == "request":
         return {**DataRequestSerializer(obj).data, "type": "request", "email": obj.req_email}
+    if kind == "appeal":
+        return {**AccountAppealSerializer(obj).data, "type": "appeal", "email": obj.appeal_email}
     previews = _content_previews([obj])
     return {
         **FlaggedContentSerializer(obj).data,
@@ -789,12 +1034,15 @@ def get_submission_detail(request, kind, item_id):
             obj = DataRequest.objects.select_related("req_type").get(req_id=item_id)
         elif kind == "flagged":
             obj = FlaggedContent.objects.get(flag_id=item_id)
+        elif kind == "appeal":
+            obj = AccountAppeal.objects.get(appeal_id=item_id)
         else:
             return Response(
-                {"error": "Invalid kind. Must be feedback, request, or flagged."},
+                {"error": "Invalid kind. Must be feedback, request, flagged, or appeal."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-    except (Feedback.DoesNotExist, DataRequest.DoesNotExist, FlaggedContent.DoesNotExist):
+    except (Feedback.DoesNotExist, DataRequest.DoesNotExist,
+            FlaggedContent.DoesNotExist, AccountAppeal.DoesNotExist):
         return Response({"error": "Submission not found."}, status=status.HTTP_404_NOT_FOUND)
 
     return Response({"data": _submission_item(kind, obj), "success": True}, status=status.HTTP_200_OK)

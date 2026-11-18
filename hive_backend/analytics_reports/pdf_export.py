@@ -19,7 +19,7 @@ def generate_report_pdf(report):
 
     # Build feature averages lookup: {risk_level: {feature: value}}
     feature_averages = {}
-    for agg in report.aggregated_data.prefetch_related('risk_level_feature_averages').all():
+    for agg in report.aggregated_data.all():
         agg_features = {}
         for rlf in agg.risk_level_feature_averages.all():
             agg_features[rlf.risk_lvl_name] = rlf.risk_lvl_features_ave_json
@@ -75,12 +75,6 @@ def generate_report_pdf(report):
         ).select_related('thread').all(),
         'insight_json': insight_json,
         'feature_averages': feature_averages,
-        'doh_province': CasesProvince.objects.filter(
-            case_prov_status='active'
-        ).prefetch_related('per_province').order_by('-case_prov_created_at').first(),
-        'doh_age_group': CasesAgeGroup.objects.filter(
-            case_ag_status='active'
-        ).prefetch_related('per_age_group').order_by('-case_ag_created_at').first(),
         'doh_province': doh_province,
         'province_pivot': province_pivot,
         'province_years': province_years,

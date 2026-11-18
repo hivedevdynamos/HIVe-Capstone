@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Filter, RotateCcw } from "lucide-react";
+import { RotateCcw, SearchX } from "lucide-react";
 import { DS, formatDate } from "../../../styles/adminDesignSystem";
 import analyticsService from "../../../services/admin/analyticsReportsService";
 import ConfirmModal from "../shared/ConfirmModal";
+import FilterSelect from "../shared/FilterSelect";
 import {
     RISK_COLORS,
     buildDistData,
@@ -21,16 +22,31 @@ import {
     LocationBehaviorChart,
 } from "./RiskCharts";
 
-// ── Insight box ────────────────────────────────────────────────────────────
+// ── Constants ─────────────────────────────────────────────────────────────────
+
+const PERIOD_OPTIONS = [
+    { value: "",            label: "Select Period" },
+    { value: "monthly",     label: "Monthly" },
+    { value: "half_yearly", label: "Half-Yearly" },
+    { value: "yearly",      label: "Yearly" },
+];
+
+const fieldLabel =
+    "block text-[10px] font-semibold uppercase tracking-wide text-ink-muted mb-1";
+const fieldInput =
+    "w-full h-10 px-3 rounded-lg border border-line bg-white text-sm text-ink " +
+    "focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition";
+
+// ── Insight box ───────────────────────────────────────────────────────────────
 
 function InsightBox({ text, generatedAt }) {
-    const isObject = text && typeof text === 'object';
-    const hasContent = text && (typeof text === 'string' || isObject);
+    const isObject = text && typeof text === "object";
+    const hasContent = text && (typeof text === "string" || isObject);
 
     if (!hasContent) return (
         <div className="bg-[#f5f5f5] border-l-4 border-[#ccc] rounded-r-lg p-4 mt-3">
-            <p className="text-xs font-bold text-[#999] uppercase mb-1">LLM-Generated Insight</p>
-            <p className="text-sm text-[#aaa] italic">Insight not yet available.</p>
+            <p className="text-xs font-bold text-ink-faint uppercase mb-1">LLM-Generated Insight</p>
+            <p className="text-sm text-ink-faint italic">Insight not yet available.</p>
         </div>
     );
     return (
@@ -48,57 +64,63 @@ function InsightBox({ text, generatedAt }) {
             </div>
             {isObject ? (
                 <div className="space-y-2">
-                    <p className="text-sm text-[#333] leading-relaxed">
+                    <p className="text-sm text-ink leading-relaxed">
                         <span className="font-semibold">Insights: </span>{text.insight}
                     </p>
                     {text.recommendation && (
-                        <p className="text-sm text-[#333] leading-relaxed">
+                        <p className="text-sm text-ink leading-relaxed">
                             <span className="font-semibold">Recommendation: </span>{text.recommendation}
                         </p>
                     )}
                 </div>
             ) : (
-                <p className="text-sm text-[#333] leading-relaxed">{text}</p>
+                <p className="text-sm text-ink leading-relaxed">{text}</p>
             )}
         </div>
     );
 }
 
-// ── Chart section wrapper ──────────────────────────────────────────────────
+// ── Chart section wrapper ─────────────────────────────────────────────────────
 
 function ChartSection({ title, children, insight, generatedAt }) {
     return (
-        <div className="border border-[#ead8d8] rounded-xl p-6 bg-white space-y-2">
-            <h3 className="text-base font-bold text-[#8A1B1B]">{title}</h3>
+        <div className="border border-line rounded-xl p-4 sm:p-6 bg-white shadow-sm space-y-2">
+            <h3 className="text-base font-bold text-brand">{title}</h3>
             {children}
             <InsightBox text={insight} generatedAt={generatedAt} />
         </div>
     );
 }
 
-// ── Stat Card ──────────────────────────────────────────────────────────────
+const NoData = ({ children }) => (
+    <p className="text-xs text-ink-faint italic text-center mb-2">{children}</p>
+);
 
-function StatCard({ label, value, sub, color }) {
+// ── Stat Card ─────────────────────────────────────────────────────────────────
+
+function StatCard({ label, value, sub, color, className = "" }) {
     return (
-        <div className="border border-[#ead8d8] rounded-xl p-4 bg-white">
-            <p className="text-xs text-[#666] mb-1">{label}</p>
+        <div className={`border border-line rounded-xl p-4 bg-white shadow-sm ${className}`}>
+            <p className="text-xs text-ink-muted mb-1">{label}</p>
             <p className="text-2xl font-extrabold" style={{ color }}>{value}</p>
-            {sub && <p className="text-xs text-[#999] mt-1">{sub}</p>}
+            {sub && <p className="text-xs text-ink-faint mt-1">{sub}</p>}
         </div>
     );
 }
 
-// ── Main Component ─────────────────────────────────────────────────────────
+// ── Main Component ────────────────────────────────────────────────────────────
 
 function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) {
-    const [period, setPeriod] = useState("");
-    const [dateStart, setDateStart] = useState("");
-    const [dateEnd, setDateEnd] = useState("");
-    const [filters, setFilters] = useState({});
+    const [period, setPeriod]       = useState("");   // draft
+    const [dateStart, setDateStart] = useState("");   // draft
+    const [dateEnd, setDateEnd]     = useState("");   // draft
+    const [filters, setFilters]     = useState({});   // applied
     const [initialized, setInitialized] = useState(false);
     const [isRegenerating, setIsRegenerating] = useState(false);
     const [showRegenerateModal, setShowRegenerateModal] = useState(false);
     const queryClient = useQueryClient();
+
+    const invalidRange = Boolean(dateStart && dateEnd && dateStart > dateEnd);
 
     const { data: response, isLoading, isError } = useQuery({
         queryKey: ["threadAnalytics", thread.thread_id, filters],
@@ -120,7 +142,7 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
                 period:    analytics.period_name || "",
                 dateStart: analytics.date_start  || "",
                 dateEnd:   analytics.date_end    || "",
-                reportId:  analytics.report_id, 
+                reportId:  analytics.report_id,
             };
             setPeriod(initialReportRef.current.period);
             setDateStart(initialReportRef.current.dateStart);
@@ -134,7 +156,7 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
             setIsRegenerating(true);
             await analyticsService.regenerateInsight(reportId);
             setShowRegenerateModal(false);
-            await queryClient.refetchQueries(["threadAnalytics", thread.thread_id]);
+            await queryClient.refetchQueries({ queryKey: ["threadAnalytics", thread.thread_id] });
         } catch (err) {
             setShowRegenerateModal(false);
             alert("Failed to regenerate insight. Please try again.");
@@ -143,7 +165,23 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
         }
     };
 
-    const handleApply = () => setFilters({ period, dateStart, dateEnd });
+    const handleApply = () => {
+        if (invalidRange) return;
+        setFilters({ period, dateStart, dateEnd });
+    };
+
+    // Reset goes back to the report the page first loaded with
+    const handleReset = () => {
+        const init = initialReportRef.current || {};
+        setPeriod(init.period || "");
+        setDateStart(init.dateStart || "");
+        setDateEnd(init.dateEnd || "");
+        setFilters({
+            period:    init.period    || "",
+            dateStart: init.dateStart || "",
+            dateEnd:   init.dateEnd   || "",
+        });
+    };
 
     // Build chart datasets
     const dist     = buildDistData(analytics);
@@ -162,107 +200,162 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
     const modPct  = total ? ((modCnt / total) * 100).toFixed(1) : "0.0";
     const lowPct  = total ? ((lowCnt / total) * 100).toFixed(1) : "0.0";
 
-    return (
-        <div className="space-y-6">
+    const showReportBtn = onViewReport && reportId;
 
-            {/* Header */}
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-2xl font-bold text-[#8A1B1B]">{thread.thread_name}</h1>
+    return (
+        <div className="space-y-5">
+
+            {/* Header: title + view actions */}
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                    <h1 className="text-2xl font-bold text-brand">{thread.thread_name}</h1>
                     {thread.thread_desc && (
-                        <p className="text-sm text-[#666] mt-1">{thread.thread_desc}</p>
+                        <p className="text-sm text-ink-muted mt-1">{thread.thread_desc}</p>
                     )}
                 </div>
-                {/* <button onClick={onBack} className={DS.btnOutline}>← Back</button> */}
+
+                {/* {(onViewRawData || showReportBtn) && (
+                    <div className="flex flex-wrap items-center gap-2">
+                        {onViewRawData && (
+                            <button onClick={onViewRawData} className={`${DS.btnOutline} whitespace-nowrap`}>
+                                View Raw Data
+                            </button>
+                        )}
+                        {showReportBtn && (
+                            <button
+                                onClick={() => onViewReport(reportId)}
+                                className="flex items-center gap-2 whitespace-nowrap px-4 py-2 bg-white
+                                    hover:bg-[#f0f7f0] text-[#317C40] text-sm font-semibold rounded-lg
+                                    border border-[#317C40] transition"
+                            >
+                                View Full Report
+                            </button>
+                        )}
+                        {isDefaultReport && reportId && (
+                            <button
+                                onClick={() => setShowRegenerateModal(true)}
+                                className="whitespace-nowrap px-4 py-2 bg-white hover:bg-[#f0f4f8]
+                                    text-[#1B3A5C] text-sm font-semibold rounded-lg border
+                                    border-[#1B3A5C] transition"
+                            >
+                                Regenerate Insight
+                            </button>
+                        )}
+                    </div>
+                )} */}
             </div>
 
-            {/* Filters + View Full Report */}
-            <div className="flex items-center justify-between gap-4">
-                <div className={DS.filterRow}>
-                    <Filter className={DS.filterIcon} />
-                    <select
-                        value={period}
-                        onChange={(e) => setPeriod(e.target.value)}
-                        className={DS.selectInput}
-                    >
-                        <option value="">Select Period</option>
-                        <option value="monthly">Monthly</option>
-                        <option value="half_yearly">Half-Yearly</option>
-                        <option value="yearly">Yearly</option>
-                    </select>
-                    <input
-                        type="date"
-                        value={dateStart}
-                        onChange={(e) => setDateStart(e.target.value)}
-                        className={DS.selectInput}
-                    />
-                    <input
-                        type="date"
-                        value={dateEnd}
-                        onChange={(e) => setDateEnd(e.target.value)}
-                        className={DS.selectInput}
-                    />
-                    <button onClick={handleApply} className={DS.btnPrimary}>Apply</button>
-                    <button
-                        onClick={() => {
-                            const init = initialReportRef.current || {};
-                            setPeriod(init.period || "");
-                            setDateStart(init.dateStart || "");
-                            setDateEnd(init.dateEnd || "");
-                            setFilters({
-                                period:    init.period    || "",
-                                dateStart: init.dateStart || "",
-                                dateEnd:   init.dateEnd   || "",
-                            });
-                        }}
-                        className={DS.btnReset}
-                    >
-                        <RotateCcw className="w-4 h-4" /> Reset
-                    </button>
-                </div>
-                <div className="flex items-center gap-2">
-                    {onViewRawData && (
+            {/* Filter card */}
+            <div className="bg-white border border-line rounded-xl p-3 sm:p-4 shadow-sm">
+                <div className="grid grid-cols-2 sm:grid-cols-3
+                xl:grid-cols-[180px_150px_150px_auto_auto] xl:items-end
+                gap-x-2.5 gap-y-2.5">
+
+                    {/* Period */}
+                    <div className="col-span-2 sm:col-span-1">
+                        <label className={fieldLabel}>Period</label>
+                        <FilterSelect
+                            value={period}
+                            onChange={setPeriod}
+                            options={PERIOD_OPTIONS}
+                            ariaLabel="Period"
+                        />
+                    </div>
+
+                    {/* From */}
+                    <div>
+                        <label className={fieldLabel}>From</label>
+                        <input
+                            type="date"
+                            value={dateStart}
+                            max={dateEnd || undefined}
+                            onChange={(e) => setDateStart(e.target.value)}
+                            className={fieldInput}
+                        />
+                    </div>
+
+                    {/* To */}
+                    <div>
+                        <label className={fieldLabel}>To</label>
+                        <input
+                            type="date"
+                            value={dateEnd}
+                            min={dateStart || undefined}
+                            onChange={(e) => setDateEnd(e.target.value)}
+                            className={fieldInput}
+                        />
+                    </div>
+
+                    {/* Filter Actions */}
+                    <div className="col-span-2 sm:col-span-3 xl:col-span-1 flex gap-2">
                         <button
-                            onClick={onViewRawData}
-                            className="whitespace-nowrap px-4 py-2 bg-white hover:bg-[#f9f0f0]
-                                text-[#8A1B1B] text-sm font-semibold rounded-lg border
-                                border-[#8A1B1B] transition"
+                            onClick={handleApply}
+                            disabled={invalidRange}
+                            className="flex-1 sm:flex-none h-10 px-5 rounded-lg bg-brand text-white
+                                text-sm font-semibold hover:bg-brand-dark transition
+                                disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            View Raw Data
+                            Apply
                         </button>
+                        <button
+                            onClick={handleReset}
+                            className="flex-1 sm:flex-none h-10 px-4 rounded-lg border border-brand
+                                text-brand text-sm font-semibold hover:bg-tint transition
+                                inline-flex items-center justify-center gap-1.5"
+                        >
+                            <RotateCcw className="w-4 h-4" /> Reset
+                        </button>
+                    </div>
+
+                    {/* Report Actions */}
+                    {(onViewRawData || showReportBtn) && (
+                        <div className="col-span-2 sm:col-span-3 xl:col-span-1 xl:ml-auto flex gap-2">
+                            {onViewRawData && (
+                                <button
+                                    onClick={onViewRawData}
+                                    className={`${DS.btnOutline} flex-1 sm:flex-none whitespace-nowrap
+                                        justify-center`}
+                                >
+                                    View Raw Data
+                                </button>
+                            )}
+
+                            {showReportBtn && (
+                                <button
+                                    onClick={() => onViewReport(reportId)}
+                                    className="flex-1 sm:flex-none h-10 px-4 flex items-center justify-center
+                                        whitespace-nowrap bg-white hover:bg-[#f0f7f0] text-[#317C40]
+                                        text-sm font-semibold rounded-lg border border-[#317C40] transition"
+                                >
+                                    View Full Report
+                                </button>
+                            )}
+                        </div>
                     )}
-                    {onViewReport && reportId && (
-                        <button
-                            onClick={() => onViewReport(reportId)}
-                            className="whitespace-nowrap px-4 py-2 bg-white hover:bg-[#f0f7f0]
-                                text-[#317C40] text-sm font-semibold rounded-lg border
-                                border-[#317C40] transition"
-                        >
-                            View Full Report
-                        </button>
-                    )}
-                    {/* {isDefaultReport && reportId && (
-                        <button
-                            onClick={() => setShowRegenerateModal(true)}
-                            className="whitespace-nowrap px-3 py-1.5 bg-white hover:bg-[#f0f4f8]
-                                text-[#1B3A5C] text-xs font-semibold rounded-lg border
-                                border-[#1B3A5C] transition"
-                        >
-                            Regenerate Insight
-                        </button>
-                    )} */}
                 </div>
+
+                {invalidRange && (
+                    <p className="text-xs text-brand font-medium mt-2">
+                        Start date can't be later than end date.
+                    </p>
+                )}
             </div>
 
             {/* Loading / Error / Empty */}
             {isLoading && <p className={DS.tableLoading}>Loading analytics...</p>}
             {isError && <p className={DS.tableError}>Error loading analytics.</p>}
             {!isLoading && !isError && !analytics && (
-                <div className="border border-[#ead8d8] rounded-xl p-10 bg-white text-center">
-                    <p className="text-sm font-semibold text-[#8A1B1B] mb-1">No report available for this period</p>
-                    <p className="text-xs text-[#999]">
+                <div className="border border-line rounded-2xl p-10 bg-white text-center">
+                    <div className="w-14 h-14 mx-auto mb-4 rounded-full bg-tint text-brand
+                        flex items-center justify-center">
+                        <SearchX className="w-7 h-7" />
+                    </div>
+                    <p className="text-sm font-semibold text-brand mb-1">
+                        No report available for this period
+                    </p>
+                    <p className="text-xs text-ink-faint max-w-sm mx-auto">
                         A report hasn't been generated for the selected date range yet.
-                        Try a different period or wait until the next report is generated.
+                        Try a different period or reset the filters.
                     </p>
                 </div>
             )}
@@ -270,8 +363,13 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
             {analytics && (
                 <>
                     {/* Stat Cards */}
-                    <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-                        <StatCard label="Total Assessments" value={total.toLocaleString()} color="#333" />
+                    <div className="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4">
+                        <StatCard
+                            className="col-span-2 md:col-span-1"
+                            label="Total Assessments"
+                            value={total.toLocaleString()}
+                            color="#333"
+                        />
                         <StatCard label="High Risk" value={`${highPct}%`} sub={`${highCnt} sessions`} color={RISK_COLORS.high} />
                         <StatCard label="Moderate Risk" value={`${modPct}%`} sub={`${modCnt} sessions`} color={RISK_COLORS.moderate} />
                         <StatCard label="Low Risk" value={`${lowPct}%`} sub={`${lowCnt} sessions`} color={RISK_COLORS.low} />
@@ -288,48 +386,44 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
 
                     {/* ── Chart 1 ── */}
                     <ChartSection title="Distribution of Behavioral Risk Levels" insight={graphs.risk_distribution} generatedAt={insightDate}>
-                        {!dist.hasData && <p className="text-xs text-[#aaa] italic text-center mb-2">No session data available yet.</p>}
+                        {!dist.hasData && <NoData>No session data available yet.</NoData>}
                         <DistributionChart data={dist.chartData} hasData={dist.hasData} />
                     </ChartSection>
 
                     {/* ── Chart 2 ── */}
                     <ChartSection title="Behavioral Risk Trend Over Time" insight={graphs.risk_trend} generatedAt={insightDate}>
-                        <p className="text-xs text-[#aaa] italic text-center mb-2">
-                            Trend data becomes available after multiple reporting periods.
-                        </p>
+                        <NoData>Trend data becomes available after multiple reporting periods.</NoData>
                         <TrendChart />
                     </ChartSection>
 
                     {/* ── Chart 3 ── */}
                     <ChartSection title="Risk Level Distribution by Age Group" insight={graphs.age_group_vs_risk} generatedAt={insightDate}>
-                        {!ageGroup.hasData && <p className="text-xs text-[#aaa] italic text-center mb-2">No age group data available yet.</p>}
+                        {!ageGroup.hasData && <NoData>No age group data available yet.</NoData>}
                         <AgeGroupChart data={ageGroup.chartData} hasData={ageGroup.hasData} />
                     </ChartSection>
 
                     {/* ── Chart 4 ── */}
                     <ChartSection title="Risk Level Distribution by Sex" insight={graphs.sex_vs_risk} generatedAt={insightDate}>
-                        {!sex.hasData && <p className="text-xs text-[#aaa] italic text-center mb-2">No sex breakdown data available yet.</p>}
+                        {!sex.hasData && <NoData>No sex breakdown data available yet.</NoData>}
                         <SexChart data={sex.chartData} hasData={sex.hasData} />
                     </ChartSection>
 
                     {/* ── Chart 5 ── */}
                     <ChartSection title="Risk Level Distribution by Location" insight={graphs.location_vs_risk} generatedAt={insightDate}>
-                        {!location.hasData && <p className="text-xs text-[#aaa] italic text-center mb-2">No location data available yet.</p>}
+                        {!location.hasData && <NoData>No location data available yet.</NoData>}
                         <LocationChart data={location.chartData} hasData={location.hasData} />
                     </ChartSection>
 
                     {/* ── Chart 6 ── */}
                     <ChartSection title="Average Behavioral Feature Values by Risk Level" insight={graphs.average_features} generatedAt={insightDate}>
-                        {!features.hasData && <p className="text-xs text-[#aaa] italic text-center mb-2">No feature data available yet.</p>}
+                        {!features.hasData && <NoData>No feature data available yet.</NoData>}
                         <FeatureChart data={features.chartData} hasData={features.hasData} />
                     </ChartSection>
 
                     {/* ── Chart 7 ── */}
                     <ChartSection title="Behavioral Feature Rates by In-Game Location" insight={graphs.location_behavior} generatedAt={insightDate}>
                         {!locationBehavior.hasData && (
-                            <p className="text-xs text-[#aaa] italic text-center mb-2">
-                                No in-game location behavior data available yet.
-                            </p>
+                            <NoData>No in-game location behavior data available yet.</NoData>
                         )}
                         <LocationBehaviorChart
                             data={locationBehavior.chartData}
@@ -340,9 +434,9 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
 
                     {/* Thread Summary */}
                     {llm?.thread_summary && (
-                        <div className="bg-[#fff8f0] border-l-4 border-[#8A1B1B] rounded-r-lg p-5">
-                            <p className="text-xs font-bold text-[#8A1B1B] uppercase mb-2">Thread Summary</p>
-                            <p className="text-sm text-[#333] leading-relaxed">{llm.thread_summary}</p>
+                        <div className="bg-[#fff8f0] border-l-4 border-brand rounded-r-lg p-5">
+                            <p className="text-xs font-bold text-brand uppercase mb-2">Thread Summary</p>
+                            <p className="text-sm text-ink leading-relaxed">{llm.thread_summary}</p>
                         </div>
                     )}
                 </>

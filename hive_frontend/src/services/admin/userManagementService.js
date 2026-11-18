@@ -67,6 +67,10 @@ export const userManagementService = {
                 queryParams.append("date_end", params.date_end);
             }
 
+            if (params.page) {
+                queryParams.append("page", params.page);
+            }
+
             if (params.page_size) {
                 queryParams.append("page_size", params.page_size);
             }
