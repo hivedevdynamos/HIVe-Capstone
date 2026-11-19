@@ -121,16 +121,18 @@ def get_dashboard_stats(request):
         # ENGAGEMENT OVERVIEW
         # =====================================================
 
-        curr_sessions = Session.objects.filter(
+        game_sessions = Session.objects.filter(
+            sess_is_synthetic=False,
+        ).exclude(sess_token__startswith='survey-')
+
+        curr_sessions = game_sessions.filter(
             sess_started_at__gte=curr_start,
             sess_started_at__lte=curr_end,
-            sess_is_synthetic=False,
         ).count()
 
-        prev_sessions = Session.objects.filter(
+        prev_sessions = game_sessions.filter(
             sess_started_at__gte=prev_start,
             sess_started_at__lte=prev_end,
-            sess_is_synthetic=False,
         ).count()
 
         curr_feedback = Feedback.objects.filter(
