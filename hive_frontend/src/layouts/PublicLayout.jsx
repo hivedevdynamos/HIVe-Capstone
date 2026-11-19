@@ -1,20 +1,19 @@
 import PublicNavbar from "../components/public/PublicNavbar";
+import GloveCursor from "../components/GloveCursor";
 import { Outlet, useSearchParams } from "react-router-dom";
-import gloveCursor from "../assets/glove.png";
 
 function PublicLayout() {
-  // ?embed=1 -> used by the Unity WebView: no navbar, no pull-up margin
+  // ?embed=1 -> used by the Unity WebView: no navbar, no pull-up margin, native cursor
   const [searchParams] = useSearchParams();
   const isEmbed = searchParams.get("embed") === "1";
 
   return (
     <div
-      className="public-cursor-area relative min-h-screen bg-white"
-      style={{
-        "--cursor-glove": `url("${gloveCursor}") 14 4, auto`,
-        "--cursor-glove-click": `url("${gloveCursor}") 14 4, pointer`,
-      }}
+      className={`${
+        isEmbed ? "" : "public-cursor-area"
+      } relative min-h-screen bg-white`}
     >
+      {!isEmbed && <GloveCursor />}
       {!isEmbed && <PublicNavbar />}
 
       <main
