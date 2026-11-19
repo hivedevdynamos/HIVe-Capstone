@@ -12,7 +12,7 @@ const NATIVE =
 export default function GloveCursor({
   size = 40,
   hotspot = DEFAULT_HOTSPOT,
-  smoothing = 0.6, // 1 = no lag, 0.2 = floaty
+  smoothing = 0.32, // 1 = no lag, 0.2 = floaty
 }) {
   const ref = useRef(null);
 
