@@ -33,6 +33,25 @@ function noTrendText(current, previous, basis = "last") {
     return { short: "No previous data", long: "No previous data" };
 }
 
+
+// Percentages are misleading on tiny bases (1 → 9 = "800%"), so below this
+// threshold we show the absolute change instead (e.g. "+8").
+const SMALL_BASE_THRESHOLD = 10;
+
+function isSmallBase(current, previous) {
+    return (
+        typeof current === "number" &&
+        typeof previous === "number" &&
+        previous > 0 &&
+        previous < SMALL_BASE_THRESHOLD
+    );
+}
+
+function formatAbsoluteChange(current, previous) {
+    const diff = current - previous;
+    return { diff, text: `${diff > 0 ? "+" : "-"}${Math.abs(diff)}` };
+}
+
 function TrendBadge({
     percentChange,
     current,    // optional: this month's count (engagement tiles)
@@ -58,6 +77,31 @@ function TrendBadge({
             </span>
         );
     }
+
+    if (isSmallBase(current, previous)) {
+        const { diff, text: changeText } = formatAbsoluteChange(current, previous);
+
+        if (diff === 0) {
+            return (
+                <span className={`${size} text-[#888]`}>
+                    No change {text}
+                </span>
+            );
+        }
+
+        const isUp = diff > 0;
+        return (
+            <span className={`flex items-center gap-1 ${size} font-semibold
+                ${isUp ? "text-[#317C40]" : "text-[#8A1B1B]"}`}>
+                {isUp
+                    ? <TrendingUp className="w-3 h-3 flex-shrink-0" />
+                    : <TrendingDown className="w-3 h-3 flex-shrink-0" />
+                }
+                {changeText} {text}
+            </span>
+        );
+    }
+
     if (percentChange === 0) {
         return (
             <span className={`${size} text-[#888]`}>
@@ -112,8 +156,30 @@ function StatCard({ label, value, percentChange, previousValue, trendLabel, icon
 // ── Engagement Item ────────────────────────────────────────────────────────
 // Phones: compact horizontal tile.  sm+: stacked tile with a trend pill.
 
-function TrendPill({ percentChange }) {
+function TrendPill({ percentChange, current, previous }) {
     if (percentChange === null || percentChange === undefined) return null;
+
+    if (isSmallBase(current, previous)) {
+        const { diff, text } = formatAbsoluteChange(current, previous);
+
+        if (diff === 0) {
+            return (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#f1f1f1] px-2.5 py-1 text-xs font-semibold text-[#777]">
+                    <Minus className="w-3 h-3" /> 0
+                </span>
+            );
+        }
+
+        const isUp = diff > 0;
+        return (
+            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold
+                ${isUp ? "bg-[#e8f5e9] text-[#317C40]" : "bg-[#fdecec] text-[#8A1B1B]"}`}>
+                {isUp ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                {text}
+            </span>
+        );
+    }
+
     if (percentChange === 0) {
         return (
             <span className="inline-flex items-center gap-1 rounded-full bg-[#f1f1f1] px-2.5 py-1 text-xs font-semibold text-[#777]">
@@ -183,7 +249,13 @@ function EngagementItem({
                 </p>
 
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-h-[26px]">
-                    {!pending && hasTrend && <TrendPill percentChange={percentChange} />}
+                    {!pending && hasTrend && (
+                        <TrendPill
+                            percentChange={percentChange}
+                            current={value}
+                            previous={previousValue}
+                        />
+                    )}
                     <span className="text-xs text-[#aaa]">
                         {pending ? "—" : hasTrend ? "vs same period last month" : noTrend.long}
                     </span>
