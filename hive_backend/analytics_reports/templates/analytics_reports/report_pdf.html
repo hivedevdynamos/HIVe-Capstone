@@ -187,9 +187,9 @@
     <h2>Risk Overview</h2>
     <div class="stats-row">
         <strong>Total Sessions:</strong> {{ agg.agg_total_session }} &nbsp;|&nbsp;
-        <strong>High Risk:</strong> {{ agg.agg_high_risk_count }} &nbsp;|&nbsp;
+        <strong>Low Risk:</strong> {{ agg.agg_low_risk_count }} &nbsp;|&nbsp;
         <strong>Moderate Risk:</strong> {{ agg.agg_moderate_risk_count }} &nbsp;|&nbsp;
-        <strong>Low Risk:</strong> {{ agg.agg_low_risk_count }}
+        <strong>High Risk:</strong> {{ agg.agg_high_risk_count }}
     </div>
     <div class="stats-row">
         <strong>Mean Risk Index:</strong> {{ agg.agg_mean_risk_index|floatformat:2 }}
@@ -205,9 +205,9 @@
             <th>Percentage</th>
         </tr>
         <tr>
-            <td>High Risk</td>
-            <td>{{ agg.agg_high_risk_count }}</td>
-            <td>{% widthratio agg.agg_high_risk_count agg.agg_total_session 100 %}%</td>
+            <td>Low Risk</td>
+            <td>{{ agg.agg_low_risk_count }}</td>
+            <td>{% widthratio agg.agg_low_risk_count agg.agg_total_session 100 %}%</td>
         </tr>
         <tr>
             <td>Moderate Risk</td>
@@ -215,9 +215,9 @@
             <td>{% widthratio agg.agg_moderate_risk_count agg.agg_total_session 100 %}%</td>
         </tr>
         <tr>
-            <td>Low Risk</td>
-            <td>{{ agg.agg_low_risk_count }}</td>
-            <td>{% widthratio agg.agg_low_risk_count agg.agg_total_session 100 %}%</td>
+            <td>High Risk</td>
+            <td>{{ agg.agg_high_risk_count }}</td>
+            <td>{% widthratio agg.agg_high_risk_count agg.agg_total_session 100 %}%</td>
         </tr>
     </table>
 
@@ -261,17 +261,17 @@
         <tr>
             <th>Age Group</th>
             <th>Total</th>
-            <th>High Risk</th>
-            <th>Moderate Risk</th>
             <th>Low Risk</th>
+            <th>Moderate Risk</th>
+            <th>High Risk</th>
         </tr>
-        {% for ag in agg.age_groups.all %}
+        {% for ag in agg.sorted_age_groups %}
         <tr>
             <td>{{ ag.age_group_name }}</td>
             <td>{{ ag.age_group_total_session }}</td>
-            <td>{{ ag.age_group_high_risk_count }}</td>
-            <td>{{ ag.age_group_moderate_risk_count }}</td>
             <td>{{ ag.age_group_low_risk_count }}</td>
+            <td>{{ ag.age_group_moderate_risk_count }}</td>
+            <td>{{ ag.age_group_high_risk_count }}</td>
         </tr>
         {% endfor %}
     </table>
@@ -299,17 +299,17 @@
         <tr>
             <th>Sex</th>
             <th>Total</th>
-            <th>High Risk</th>
-            <th>Moderate Risk</th>
             <th>Low Risk</th>
+            <th>Moderate Risk</th>
+            <th>High Risk</th>
         </tr>
         {% for sex in agg.sexes.all %}
         <tr>
             <td>{{ sex.sex_name|capfirst }}</td>
             <td>{{ sex.sex_total_session }}</td>
-            <td>{{ sex.sex_high_risk_count }}</td>
-            <td>{{ sex.sex_moderate_risk_count }}</td>
             <td>{{ sex.sex_low_risk_count }}</td>
+            <td>{{ sex.sex_moderate_risk_count }}</td>
+            <td>{{ sex.sex_high_risk_count }}</td>
         </tr>
         {% endfor %}
     </table>
@@ -337,17 +337,17 @@
         <tr>
             <th>City / Municipality</th>
             <th>Total</th>
-            <th>High Risk</th>
-            <th>Moderate Risk</th>
             <th>Low Risk</th>
+            <th>Moderate Risk</th>
+            <th>High Risk</th>
         </tr>
-        {% for loc in agg.locations.all %}
+        {% for loc in agg.sorted_locations %}
         <tr>
             <td>{{ loc.loc_city }}</td>
             <td>{{ loc.loc_total_session }}</td>
-            <td>{{ loc.loc_high_risk_count }}</td>
-            <td>{{ loc.loc_moderate_risk_count }}</td>
             <td>{{ loc.loc_low_risk_count }}</td>
+            <td>{{ loc.loc_moderate_risk_count }}</td>
+            <td>{{ loc.loc_high_risk_count }}</td>
         </tr>
         {% endfor %}
     </table>
@@ -378,18 +378,14 @@
             <th>Moderate Risk Avg</th>
             <th>High Risk Avg</th>
         </tr>
-        {% with thread_features=feature_averages|get_item:agg.thread_id %}
-        {% with low=thread_features.low moderate=thread_features.moderate high=thread_features.high %}
-        {% for feature, low_val in low.items %}
+        {% for row in agg.feature_rows %}
         <tr>
-            <td>{{ feature|title }}</td>
-            <td>{{ low_val }}</td>
-            <td>{{ moderate|get_item:feature|default:"—" }}</td>
-            <td>{{ high|get_item:feature|default:"—" }}</td>
+            <td>{{ row.label }}</td>
+            <td>{{ row.low }}</td>
+            <td>{{ row.moderate }}</td>
+            <td>{{ row.high }}</td>
         </tr>
         {% endfor %}
-        {% endwith %}
-        {% endwith %}
     </table>
     {% if insight_json %}
         {% for thread in insight_json.threads %}
