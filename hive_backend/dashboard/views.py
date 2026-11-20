@@ -1,3 +1,7 @@
+import requests
+from django.conf import settings
+from django.core.cache import cache
+
 from datetime import date, datetime
 from django.utils import timezone
 import calendar
@@ -51,6 +55,29 @@ def get_appointment_counts(queryset):
         cancelled=Count('pk', filter=Q(status='cancelled')),
         no_show=Count('pk', filter=Q(status='no_show')),
     )
+
+
+def get_itch_downloads():
+    cached = cache.get("itch_downloads")
+    if cached is not None:
+        return cached
+    try:
+        res = requests.get(
+            "https://itch.io/api/1/key/my-games",
+            headers={"Authorization": f"Bearer {settings.ITCH_API_KEY}"},
+            timeout=5,
+        )
+        res.raise_for_status()
+        games = res.json().get("games", [])
+        total = sum(
+            g.get("downloads_count", 0)
+            for g in games
+            if g.get("id") == int(settings.ITCH_GAME_ID)
+        )
+    except Exception:
+        return None  # don't log the request, so the key stays out of logs
+    cache.set("itch_downloads", total, 600)  # 10 minutes
+    return total
 
 
 @api_view(['GET'])
@@ -273,6 +300,9 @@ def get_dashboard_stats(request):
             {
                 'data': {
                     'stat_cards': {
+                        'total_game_downloads': {
+                            'current': get_itch_downloads(),
+                        },
                         'total_active_clinics': build_stat(
                             curr_clinics,
                             prev_clinics,

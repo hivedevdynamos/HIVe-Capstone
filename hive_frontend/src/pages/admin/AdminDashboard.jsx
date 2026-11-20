@@ -49,7 +49,7 @@ function isSmallBase(current, previous) {
 
 function formatAbsoluteChange(current, previous) {
     const diff = current - previous;
-    return { diff, text: `${diff > 0 ? "+" : "-"}${Math.abs(diff)}` };
+    return { diff, text: `${diff > 0 ? "+" : "−"}${Math.abs(diff)}` };
 }
 
 function TrendBadge({
@@ -123,8 +123,17 @@ function TrendBadge({
 }
 
 // ── Stat Card ──────────────────────────────────────────────────────────────
+// footnote:    replaces the trend badge (for all-time totals with no history).
+// unavailable: the data source failed (e.g. itch.io could not be reached);
+//              shows "—" instead of a misleading 0.
 
-function StatCard({ label, value, percentChange, previousValue, trendLabel, icon: Icon, iconBg, iconColor, pending = false }) {
+function StatCard({
+    label, value, percentChange, previousValue, trendLabel,
+    icon: Icon, iconBg, iconColor,
+    pending = false, unavailable = false, footnote = null,
+}) {
+    const showDash = pending || unavailable;
+
     return (
         <div className="bg-white rounded-2xl border border-[#ead8d8] shadow-sm px-3.5 py-3.5 sm:px-5 sm:py-5 flex flex-col gap-1.5 sm:gap-3">
             <div className="flex items-start justify-between gap-2">
@@ -135,12 +144,17 @@ function StatCard({ label, value, percentChange, previousValue, trendLabel, icon
                     <Icon className={`w-4 h-4 sm:w-5 sm:h-5 ${iconColor}`} />
                 </div>
             </div>
-            <p className={`text-xl sm:text-3xl font-extrabold leading-tight ${pending ? "text-[#ccc]" : "text-[#8A1B1B]"}`}>
-                {pending ? "—" : (value?.toLocaleString() ?? "0")}
+            <p className={`text-xl sm:text-3xl font-extrabold leading-tight ${showDash ? "text-[#ccc]" : "text-[#8A1B1B]"}`}>
+                {showDash ? "—" : (value?.toLocaleString() ?? "0")}
             </p>
-            {pending
-                ? <span className="text-xs text-[#bbb]">Data pending integration</span>
-                : <TrendBadge
+            {pending ? (
+                <span className="text-xs text-[#bbb]">Data pending integration</span>
+            ) : unavailable ? (
+                <span className="text-xs text-[#bbb]">Couldn't load from itch.io</span>
+            ) : footnote ? (
+                <span className="text-xs text-[#888]">{footnote}</span>
+            ) : (
+                <TrendBadge
                     percentChange={percentChange}
                     current={value}
                     previous={previousValue}
@@ -148,7 +162,7 @@ function StatCard({ label, value, percentChange, previousValue, trendLabel, icon
                     label={trendLabel}
                     shortLabel={trendLabel || "vs same period last month"}
                 />
-            }
+            )}
         </div>
     );
 }
@@ -296,25 +310,30 @@ function AdminDashboard() {
     const engagement   = stats?.engagement || {};
     const appointments = stats?.appointments || {};
 
+    // itch.io returns null when the API call failed (see get_itch_downloads).
+    const gameDownloads = cards.total_game_downloads?.current;
+    const downloadsUnavailable =
+        !statsLoading && !!stats && (gameDownloads === null || gameDownloads === undefined);
+
     // ── Sub-views ──────────────────────────────────────────────────────────
 
     if (subView === "notifications") {
-    return (
-        <div className="h-full bg-[#FFF9F9]">
-            <div className="px-4 md:px-8 pt-4 pb-2">
-                <div className="max-w-7xl mx-auto">
-                    <Breadcrumb
-                        crumbs={[
-                            { label: "Dashboard", onClick: () => setSubView(null) },
-                            { label: "All Notifications" },
-                        ]}
-                    />
+        return (
+            <div className="h-full bg-[#FFF9F9]">
+                <div className="px-4 md:px-8 pt-4 pb-2">
+                    <div className="max-w-7xl mx-auto">
+                        <Breadcrumb
+                            crumbs={[
+                                { label: "Dashboard", onClick: () => setSubView(null) },
+                                { label: "All Notifications" },
+                            ]}
+                        />
+                    </div>
                 </div>
+                <AllNotifications />
             </div>
-            <AllNotifications />
-        </div>
-    );
-}
+        );
+    }
     if (subView === "activities") {
         return (
             <div className="h-full bg-[#FFF9F9]">
@@ -345,7 +364,10 @@ function AdminDashboard() {
                         icon={Download}
                         iconBg="bg-[#fce7f3]"
                         iconColor="text-[#db2777]"
-                        pending
+                        value={gameDownloads}
+                        footnote="All time, from itch.io"
+                        unavailable={downloadsUnavailable}
+                        pending={statsLoading || !stats}
                     />
                     <StatCard
                         label="Total Active Clinics"
