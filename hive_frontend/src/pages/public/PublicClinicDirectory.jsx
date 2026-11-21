@@ -132,7 +132,7 @@ const COMMUNITY_APPOINTMENTS_URL = `${API_BASE_URL}/public_hive/my-appointments/
 // Where doctors / clinic owners go to apply for a HIVe clinic account.
 // IMPORTANT: change this to your live domain when you deploy
 // (for example "https://your-domain.com/Clinic").
-const CLINIC_APPLY_URL = "http://localhost:5173/Clinic";
+const CLINIC_APPLY_URL = `${API_BASE_URL}/Clinic`;
 
 const CEBU_CENTER = [10.3157, 123.8854];
 
