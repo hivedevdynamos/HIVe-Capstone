@@ -162,4 +162,10 @@ urlpatterns = [
     views.book_appointment,
     name="book_appointment",
     ),
+    
+    path(
+    "clinic-appointment-options/",
+    views.clinic_appointment_booking_options,
+    name="clinic_appointment_booking_options",
+    ),
 ]

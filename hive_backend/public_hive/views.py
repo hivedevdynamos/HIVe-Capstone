@@ -2,6 +2,8 @@ import os
 import base64
 import mimetypes
 import uuid
+from email.mime.image import MIMEImage
+from pathlib import Path
 from rest_framework.parsers import FormParser, MultiPartParser, JSONParser
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
@@ -365,76 +367,579 @@ def add_clinic(request):
 # =========================================================
 # CLINIC APPOINTMENTS
 # =========================================================
-
-def _send_appointment_confirmation_email(appointment, recipient_email, clinic_name="HIVe Clinic"):
+def _send_appointment_confirmation_email(
+    appointment,
+    recipient_email,
+    clinic_name="HIVe Clinic",
+):
     if not recipient_email:
         return
 
+    from html import escape
+    from datetime import datetime
+
+    # =========================================================
+    # FORMAT APPOINTMENT DATE
+    # =========================================================
+
+    try:
+        appointment_date = appointment.appointment_date
+
+        if hasattr(appointment_date, "strftime"):
+            formatted_date = appointment_date.strftime("%B %d, %Y")
+        else:
+            formatted_date = datetime.strptime(
+                str(appointment_date)[:10],
+                "%Y-%m-%d",
+            ).strftime("%B %d, %Y")
+
+    except (ValueError, TypeError, AttributeError):
+        formatted_date = str(appointment.appointment_date)
+
+    # =========================================================
+    # FORMAT APPOINTMENT TIME
+    # =========================================================
+
+    try:
+        appointment_time = appointment.appointment_time
+
+        if hasattr(appointment_time, "strftime"):
+            formatted_time = appointment_time.strftime("%I:%M %p").lstrip("0")
+        else:
+            formatted_time = datetime.strptime(
+                str(appointment_time)[:5],
+                "%H:%M",
+            ).strftime("%I:%M %p").lstrip("0")
+
+    except (ValueError, TypeError, AttributeError):
+        formatted_time = str(appointment.appointment_time)
+
+    # =========================================================
+    # EMAIL DETAILS
+    # =========================================================
+
+    patient_name = appointment.patient_name or "Patient"
+    service_name = appointment.service or "General Consultation"
     status_label = appointment.get_status_display()
-    subject = "Appointment Successfully Scheduled"
-    email_body = (
-        "Dear {patient_name},\n\n"
-        "Your appointment has been successfully scheduled.\n\n"
-        "Clinic: {clinic_name}\n"
-        "Service: {service}\n"
-        "Appointment Date: {appointment_date}\n"
-        "Appointment Time: {appointment_time}\n"
-        "Booking Status: {status}\n\n"
-        "Thank you for choosing HIVe.\n"
-    ).format(
-        patient_name=appointment.patient_name or "Patient",
-        clinic_name=clinic_name,
-        service=appointment.service or "General Consultation",
-        appointment_date=appointment.appointment_date,
-        appointment_time=appointment.appointment_time,
-        status=status_label,
-    )
 
-    logo_path = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-        "hive_frontend",
-        "src",
-        "assets",
-        "new_logo.png",
-    )
+    safe_patient_name = escape(str(patient_name))
+    safe_clinic_name = escape(str(clinic_name))
+    safe_service_name = escape(str(service_name))
+    safe_date = escape(str(formatted_date))
+    safe_time = escape(str(formatted_time))
+    safe_status = escape(str(status_label))
 
-    logo_data_uri = ""
-    if os.path.exists(logo_path):
-        with open(logo_path, "rb") as logo_file:
-            logo_data_uri = (
-                "data:image/png;base64," +
-                base64.b64encode(logo_file.read()).decode("utf-8")
-            )
+    subject = "Appointment Booking Confirmation"
 
-    html_body = (
-        "<html><body style='margin:0; padding:0; background-color:#F5F1EA; font-family: Arial, Helvetica, sans-serif;'>"
-        "<div style='max-width:620px; margin:32px auto; background:#FFFCF7; border:1px solid #F0D7A0; border-radius:18px; overflow:hidden; box-shadow:0 10px 25px rgba(72,23,6,0.08);'>"
-        "<div style='background:linear-gradient(135deg, #481706 0%, #7a2d14 40%, #B2200F 100%); padding:22px 28px; text-align:center;'>"
-        f"<img src='{logo_data_uri or 'https://placehold.co/180x70/481706/ffffff?text=HIVe'}' alt='HIVe logo' style='width:180px; max-width:100%; height:auto; display:inline-block; border-radius:12px;' />"
-        "</div>"
-        "<div style='padding:28px 28px 18px; color:#481706;'>"
-        "<h2 style='margin:0 0 18px; font-size:32px; line-height:1.15; color:#0b7a3d; font-weight:700;'>Appointment Successfully Scheduled</h2>"
-        "<p style='margin:0 0 18px; font-size:16px; line-height:1.7; color:#5F2609;'>Dear {patient_name},</p>"
-        "<p style='margin:0 0 18px; font-size:16px; line-height:1.7; color:#5F2609;'>Your appointment has been successfully scheduled.</p>"
-        "<table role='presentation' cellpadding='0' cellspacing='0' width='100%' style='border-collapse:collapse; margin:18px 0 10px;'>"
-        "<tr><td style='padding:10px 0; font-size:15px; color:#5F2609;'><strong style='color:#481706;'>Clinic:</strong> {clinic_name}</td></tr>"
-        "<tr><td style='padding:10px 0; font-size:15px; color:#5F2609;'><strong style='color:#481706;'>Service:</strong> {service}</td></tr>"
-        "<tr><td style='padding:10px 0; font-size:15px; color:#5F2609;'><strong style='color:#481706;'>Appointment Date:</strong> {appointment_date}</td></tr>"
-        "<tr><td style='padding:10px 0; font-size:15px; color:#5F2609;'><strong style='color:#481706;'>Appointment Time:</strong> {appointment_time}</td></tr>"
-        "<tr><td style='padding:10px 0; font-size:15px; color:#5F2609;'><strong style='color:#481706;'>Booking Status:</strong> {status}</td></tr>"
-        "</table>"
-        "<p style='margin:22px 0 0; font-size:17px; line-height:1.8; color:#0b7a3d; font-weight:600;'>Thank you for choosing HIVe.</p>"
-        "</div>"
-        "</div>"
-        "</body></html>"
-    ).format(
-        patient_name=appointment.patient_name or "Patient",
-        clinic_name=clinic_name,
-        service=appointment.service or "General Consultation",
-        appointment_date=appointment.appointment_date,
-        appointment_time=appointment.appointment_time,
-        status=status_label,
-    )
+    # =========================================================
+    # PLAIN TEXT EMAIL
+    # =========================================================
+
+    email_body = f"""
+    Dear {patient_name},
+
+    Thank you for booking your appointment!
+
+    Your appointment has been successfully scheduled.
+
+    APPOINTMENT DETAILS
+
+    Clinic: {clinic_name}
+    Service: {service_name}
+    Date: {formatted_date}
+    Time: {formatted_time}
+    Booking Status: {status_label}
+
+    Please arrive on time for your scheduled appointment.
+
+    If you need to make changes to your appointment,
+    please contact your clinic directly.
+
+    Thank you for choosing HIVe.
+
+    This is an automated confirmation email.
+    Please do not reply directly to this message.
+    """
+
+    # =========================================================
+    # HIVe LOGO
+    # =========================================================
+
+    logo_html = """
+    <img
+        src="cid:hive_logo"
+        alt="HIVe"
+        width="150"
+        style="
+            display:block;
+            width:150px;
+            max-width:100%;
+            height:auto;
+            margin:0 auto;
+            border:0;
+        "
+    />
+    """
+
+    # =========================================================
+    # HTML EMAIL DESIGN
+    # =========================================================
+
+    logo_html = """
+    <img
+        src="cid:hive_logo"
+        alt="HIVe"
+        width="150"
+        style="
+            display:block;
+            width:150px;
+            max-width:100%;
+            height:auto;
+            margin:0 auto;
+            border:0;
+        "
+    />
+    """
+
+    html_body = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Appointment Confirmation</title>
+    </head>
+
+    <body style="
+        margin:0;
+        padding:0;
+        background-color:#FFF5F3;
+        font-family:Arial,Helvetica,sans-serif;
+        color:#1A1A1A;
+    ">
+
+        <table
+            role="presentation"
+            width="100%"
+            cellpadding="0"
+            cellspacing="0"
+            border="0"
+            style="
+                width:100%;
+                background-color:#FFF5F3;
+                padding:30px 12px;
+            "
+        >
+            <tr>
+                <td align="center">
+
+                    <!-- MAIN EMAIL CARD -->
+
+                    <table
+                        role="presentation"
+                        width="600"
+                        cellpadding="0"
+                        cellspacing="0"
+                        border="0"
+                        style="
+                            width:100%;
+                            max-width:600px;
+                            background-color:#FFFFFF;
+                            border-radius:20px;
+                            overflow:hidden;
+                            border:1px solid #F0D7D0;
+                        "
+                    >
+
+                        <!-- HEADER -->
+
+                        <tr>
+                            <td
+                                align="center"
+                                style="
+                                    padding:30px 24px;
+                                    background-color:#481706;
+                                    background-image:linear-gradient(
+                                        135deg,
+                                        #481706,
+                                        #7A2D14,
+                                        #B2200F
+                                    );
+                                "
+                            >
+                                {logo_html}
+
+                                <p style="
+                                    margin:12px 0 0;
+                                    color:#FFE4E1;
+                                    font-size:12px;
+                                    letter-spacing:2px;
+                                    font-weight:bold;
+                                ">
+                                    HEALTH INFORMATION &amp; EDUCATION
+                                </p>
+                            </td>
+                        </tr>
+
+                        <!-- CONFIRMATION SECTION -->
+
+                        <tr>
+                            <td
+                                align="center"
+                                style="
+                                    padding:35px 28px 25px;
+                                "
+                            >
+
+                                <!-- SUCCESS ICON -->
+
+                                <div style="
+                                    width:64px;
+                                    height:64px;
+                                    line-height:64px;
+                                    margin:0 auto 18px;
+                                    border-radius:50%;
+                                    background-color:#E8F7EE;
+                                    color:#16803D;
+                                    font-size:34px;
+                                    font-weight:bold;
+                                    text-align:center;
+                                ">
+                                    &#10003;
+                                </div>
+
+                                <h1 style="
+                                    margin:0;
+                                    font-size:26px;
+                                    line-height:1.3;
+                                    font-weight:800;
+                                    color:#481706;
+                                ">
+                                    Appointment Confirmed!
+                                </h1>
+
+                                <p style="
+                                    margin:14px 0 0;
+                                    font-size:15px;
+                                    line-height:1.8;
+                                    color:#5F2609;
+                                ">
+                                    Dear <strong>{safe_patient_name}</strong>,
+                                </p>
+
+                                <p style="
+                                    margin:8px 0 0;
+                                    font-size:15px;
+                                    line-height:1.8;
+                                    color:#666666;
+                                ">
+                                    Thank you for booking an appointment.
+                                    Your appointment has been successfully scheduled.
+                                </p>
+
+                            </td>
+                        </tr>
+
+                        <!-- APPOINTMENT DETAILS -->
+
+                        <tr>
+                            <td style="
+                                padding:0 28px 28px;
+                            ">
+
+                                <table
+                                    role="presentation"
+                                    width="100%"
+                                    cellpadding="0"
+                                    cellspacing="0"
+                                    border="0"
+                                    style="
+                                        width:100%;
+                                        background-color:#FFF5F3;
+                                        border:1px solid #F0D7D0;
+                                        border-radius:16px;
+                                    "
+                                >
+
+                                    <!-- CARD TITLE -->
+
+                                    <tr>
+                                        <td style="
+                                            padding:20px 20px 14px;
+                                        ">
+                                            <p style="
+                                                margin:0;
+                                                font-size:12px;
+                                                font-weight:bold;
+                                                letter-spacing:1.5px;
+                                                color:#B22222;
+                                            ">
+                                                APPOINTMENT DETAILS
+                                            </p>
+                                        </td>
+                                    </tr>
+
+                                    <!-- CLINIC -->
+
+                                    <tr>
+                                        <td style="
+                                            padding:12px 20px;
+                                            border-top:1px solid #F0D7D0;
+                                        ">
+                                            <p style="
+                                                margin:0 0 5px;
+                                                font-size:12px;
+                                                color:#888888;
+                                            ">
+                                                Clinic
+                                            </p>
+
+                                            <p style="
+                                                margin:0;
+                                                font-size:15px;
+                                                font-weight:bold;
+                                                color:#481706;
+                                            ">
+                                                {safe_clinic_name}
+                                            </p>
+                                        </td>
+                                    </tr>
+
+                                    <!-- SERVICE -->
+
+                                    <tr>
+                                        <td style="
+                                            padding:12px 20px;
+                                            border-top:1px solid #F0D7D0;
+                                        ">
+                                            <p style="
+                                                margin:0 0 5px;
+                                                font-size:12px;
+                                                color:#888888;
+                                            ">
+                                                Service
+                                            </p>
+
+                                            <p style="
+                                                margin:0;
+                                                font-size:15px;
+                                                font-weight:bold;
+                                                color:#481706;
+                                            ">
+                                                {safe_service_name}
+                                            </p>
+                                        </td>
+                                    </tr>
+
+                                    <!-- DATE -->
+
+                                    <tr>
+                                        <td style="
+                                            padding:12px 20px;
+                                            border-top:1px solid #F0D7D0;
+                                        ">
+                                            <p style="
+                                                margin:0 0 5px;
+                                                font-size:12px;
+                                                color:#888888;
+                                            ">
+                                                Appointment Date
+                                            </p>
+
+                                            <p style="
+                                                margin:0;
+                                                font-size:15px;
+                                                font-weight:bold;
+                                                color:#481706;
+                                            ">
+                                                {safe_date}
+                                            </p>
+                                        </td>
+                                    </tr>
+
+                                    <!-- TIME -->
+
+                                    <tr>
+                                        <td style="
+                                            padding:12px 20px;
+                                            border-top:1px solid #F0D7D0;
+                                        ">
+                                            <p style="
+                                                margin:0 0 5px;
+                                                font-size:12px;
+                                                color:#888888;
+                                            ">
+                                                Appointment Time
+                                            </p>
+
+                                            <p style="
+                                                margin:0;
+                                                font-size:20px;
+                                                font-weight:800;
+                                                color:#B22222;
+                                            ">
+                                                {safe_time}
+                                            </p>
+                                        </td>
+                                    </tr>
+
+                                    <!-- STATUS -->
+
+                                    <tr>
+                                        <td style="
+                                            padding:12px 20px 20px;
+                                            border-top:1px solid #F0D7D0;
+                                        ">
+                                            <p style="
+                                                margin:0 0 8px;
+                                                font-size:12px;
+                                                color:#888888;
+                                            ">
+                                                Booking Status
+                                            </p>
+
+                                            <span style="
+                                                display:inline-block;
+                                                padding:7px 14px;
+                                                background-color:#E8F7EE;
+                                                color:#16803D;
+                                                border:1px solid #B7E4C7;
+                                                border-radius:30px;
+                                                font-size:12px;
+                                                font-weight:bold;
+                                            ">
+                                                {safe_status}
+                                            </span>
+                                        </td>
+                                    </tr>
+
+                                </table>
+
+                            </td>
+                        </tr>
+
+                        <!-- REMINDER -->
+
+                        <tr>
+                            <td style="
+                                padding:0 28px 28px;
+                            ">
+
+                                <table
+                                    role="presentation"
+                                    width="100%"
+                                    cellpadding="0"
+                                    cellspacing="0"
+                                    border="0"
+                                    style="
+                                        background-color:#FFFFFF;
+                                        border-left:4px solid #B22222;
+                                    "
+                                >
+                                    <tr>
+                                        <td style="
+                                            padding:12px 16px;
+                                        ">
+                                            <p style="
+                                                margin:0;
+                                                font-size:14px;
+                                                line-height:1.8;
+                                                color:#5F2609;
+                                            ">
+                                                <strong>Reminder:</strong>
+                                                Please arrive on time for your
+                                                scheduled appointment.
+                                                If you need to make changes,
+                                                contact your clinic directly.
+                                            </p>
+                                        </td>
+                                    </tr>
+                                </table>
+
+                            </td>
+                        </tr>
+
+                        <!-- THANK YOU -->
+
+                        <tr>
+                            <td
+                                align="center"
+                                style="
+                                    padding:0 28px 30px;
+                                "
+                            >
+                                <p style="
+                                    margin:0;
+                                    font-size:16px;
+                                    font-weight:bold;
+                                    line-height:1.8;
+                                    color:#0B7A3D;
+                                ">
+                                    Thank you for choosing HIVe!
+                                </p>
+
+                                <p style="
+                                    margin:8px 0 0;
+                                    font-size:13px;
+                                    line-height:1.7;
+                                    color:#888888;
+                                ">
+                                    Your health and well-being matter.
+                                </p>
+                            </td>
+                        </tr>
+
+                        <!-- FOOTER -->
+
+                        <tr>
+                            <td
+                                align="center"
+                                style="
+                                    padding:22px 24px;
+                                    background-color:#481706;
+                                "
+                            >
+                                <p style="
+                                    margin:0;
+                                    font-size:12px;
+                                    line-height:1.7;
+                                    color:#FFE4E1;
+                                ">
+                                    This is an automated appointment confirmation email.
+                                </p>
+
+                                <p style="
+                                    margin:8px 0 0;
+                                    font-size:11px;
+                                    color:#E8C6B8;
+                                ">
+                                    Please do not reply directly to this email.
+                                </p>
+
+                                <p style="
+                                    margin:12px 0 0;
+                                    font-size:12px;
+                                    font-weight:bold;
+                                    color:#FFFFFF;
+                                ">
+                                    HIVe | Health Information &amp; Education
+                                </p>
+                            </td>
+                        </tr>
+
+                    </table>
+
+                </td>
+            </tr>
+        </table>
+
+    </body>
+    </html>
+    """
+
+    # =========================================================
+    # SEND EMAIL
+    # =========================================================
 
     email = EmailMultiAlternatives(
         subject=subject,
@@ -442,9 +947,52 @@ def _send_appointment_confirmation_email(appointment, recipient_email, clinic_na
         from_email=settings.DEFAULT_FROM_EMAIL,
         to=[recipient_email],
     )
-    email.attach_alternative(html_body, "text/html")
-    email.send(fail_silently=False)
 
+    email.attach_alternative(html_body, "text/html")
+
+
+    # =========================================================
+    # ATTACH HIVe LOGO INLINE
+    # =========================================================
+
+    logo_path = (
+        Path(__file__).resolve().parents[2]
+        / "hive_frontend"
+        / "src"
+        / "assets"
+        / "new_logo.png"
+    )
+
+    if logo_path.exists():
+
+        with open(logo_path, "rb") as logo_file:
+            logo_image = MIMEImage(
+                logo_file.read(),
+                _subtype="png",
+            )
+
+        logo_image.add_header(
+            "Content-ID",
+            "<hive_logo>",
+        )
+
+        logo_image.add_header(
+            "Content-Disposition",
+            "inline",
+            filename="new_logo.png",
+        )
+
+        email.attach(logo_image)
+
+    else:
+        print(f"HIVe logo not found: {logo_path}")
+
+
+    # =========================================================
+    # SEND
+    # =========================================================
+
+    email.send(fail_silently=False)
 
 
 @api_view(["POST"])
@@ -873,13 +1421,31 @@ def my_appointments(request):
     )
     
     
-    
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def clinic_appointments(request):
 
+    # =========================================================
+    # GET: LOAD ONLY APPOINTMENTS BELONGING TO THIS CLINIC
+    # =========================================================
     if request.method == "GET":
-        appointments = ClinicAppointment.objects.all()
+
+        if request.user.is_staff or request.user.is_superuser:
+            appointments = ClinicAppointment.objects.all()
+        else:
+            try:
+                user_profile = request.user.userprofile
+
+                owned_clinics = Clinic.objects.filter(
+                    user_profile=user_profile
+                )
+
+                appointments = ClinicAppointment.objects.filter(
+                    clinic__in=owned_clinics
+                )
+
+            except UserProfile.DoesNotExist:
+                appointments = ClinicAppointment.objects.none()
 
         year = request.query_params.get("year")
         month = request.query_params.get("month")
@@ -890,75 +1456,51 @@ def clinic_appointments(request):
                 year = int(year)
             except (TypeError, ValueError):
                 return Response(
-                    {
-                        "success": False,
-                        "message": "Year must be a valid number.",
-                    },
+                    {"success": False, "message": "Year must be a valid number."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
             if year < 1 or year > 9999:
                 return Response(
-                    {
-                        "success": False,
-                        "message": "Year must be between 1 and 9999.",
-                    },
+                    {"success": False, "message": "Year must be between 1 and 9999."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            appointments = appointments.filter(
-                appointment_date__year=year
-            )
+            appointments = appointments.filter(appointment_date__year=year)
 
         if month not in (None, ""):
             try:
                 month = int(month)
             except (TypeError, ValueError):
                 return Response(
-                    {
-                        "success": False,
-                        "message": "Month must be a valid number.",
-                    },
+                    {"success": False, "message": "Month must be a valid number."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
             if month < 1 or month > 12:
                 return Response(
-                    {
-                        "success": False,
-                        "message": "Month must be between 1 and 12.",
-                    },
+                    {"success": False, "message": "Month must be between 1 and 12."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            appointments = appointments.filter(
-                appointment_date__month=month
-            )
+            appointments = appointments.filter(appointment_date__month=month)
 
         if day not in (None, ""):
             try:
                 day = int(day)
             except (TypeError, ValueError):
                 return Response(
-                    {
-                        "success": False,
-                        "message": "Day must be a valid number.",
-                    },
+                    {"success": False, "message": "Day must be a valid number."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
             if day < 1 or day > 31:
                 return Response(
-                    {
-                        "success": False,
-                        "message": "Day must be between 1 and 31.",
-                    },
+                    {"success": False, "message": "Day must be between 1 and 31."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            appointments = appointments.filter(
-                appointment_date__day=day
-            )
+            appointments = appointments.filter(appointment_date__day=day)
 
         serializer = ClinicAppointmentSerializer(
             appointments,
@@ -995,35 +1537,98 @@ def clinic_appointments(request):
                     ).count(),
                 },
                 "status_options": [
-                    {
-                        "value": choice[0],
-                        "label": choice[1],
-                    }
+                    {"value": choice[0], "label": choice[1]}
                     for choice in ClinicAppointment.STATUS_CHOICES
                 ],
             },
             status=status.HTTP_200_OK,
         )
 
-    serializer = ClinicAppointmentCreateSerializer(
-        data=request.data
-    )
-    serializer.is_valid(raise_exception=True)
-    appointment = serializer.save()
+    # =========================================================
+    # POST: CREATE APPOINTMENT FOR AN OWNED CLINIC AND SERVICE
+    # =========================================================
+    try:
+        user_profile = request.user.userprofile
+    except UserProfile.DoesNotExist:
+        return Response(
+            {
+                "success": False,
+                "message": "Your account does not have a registered clinic profile.",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
 
     try:
-        clinic_name = "HIVe Clinic"
+        clinic_id = int(request.data.get("clinic_id"))
+        service_id = int(request.data.get("service_id"))
+    except (TypeError, ValueError):
+        return Response(
+            {
+                "success": False,
+                "message": "A valid clinic and service are required.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
-        clinic_user = getattr(request.user, "userprofile", None)
-        if clinic_user:
-            clinic = clinic_user.clinics.order_by("clinic_name").first()
-            if clinic and clinic.clinic_name:
-                clinic_name = clinic.clinic_name
+    clinic = Clinic.objects.filter(
+        pk=clinic_id,
+        user_profile=user_profile,
+        clinic_status="active",
+    ).first()
 
-        recipient_email = (getattr(request.user, "email", "") or "").strip()
+    if not clinic:
+        return Response(
+            {
+                "success": False,
+                "message": "Clinic not found or you do not have access to it.",
+            },
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    service = get_clinic_service_queryset(clinic).filter(
+        pk=service_id,
+        status=ClinicService.STATUS_APPROVED,
+    ).first()
+
+    if not service or not clinic_owns_service(clinic, service):
+        return Response(
+            {
+                "success": False,
+                "message": "This service does not belong to your clinic or is not approved.",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    booking_data = request.data.copy()
+    booking_data["service"] = service.title
+    booking_data["status"] = ClinicAppointment.STATUS_SCHEDULED
+
+    serializer = ClinicAppointmentCreateSerializer(
+        data=booking_data
+    )
+    serializer.is_valid(raise_exception=True)
+
+    appointment = serializer.save(
+        clinic=clinic,
+        clinic_service=service,
+    )
+
+    # =========================================================
+    # SEND CONFIRMATION EMAIL
+    # =========================================================
+    try:
+        recipient_email = (
+            getattr(request.user, "email", "") or ""
+        ).strip()
+
         if recipient_email:
-            _send_appointment_confirmation_email(appointment, recipient_email, clinic_name)
-    except Exception as exc:  # pragma: no cover - log only in case mail config is unavailable
+            _send_appointment_confirmation_email(
+                appointment,
+                recipient_email,
+                clinic.clinic_name or "HIVe Clinic",
+            )
+
+    except Exception as exc:
         logging.getLogger(__name__).warning(
             "Could not send appointment confirmation email for appointment %s: %s",
             appointment.pk,
@@ -1042,7 +1647,86 @@ def clinic_appointments(request):
     )
 
 
-@api_view(["PATCH"])
+@api_view(["PATCH", "DELETE"])
+@permission_classes([IsAuthenticated])
+def clinic_appointment_detail(request, appointment_id):
+
+    # =========================================================
+    # GET ONLY APPOINTMENTS OWNED BY THIS CLINIC ACCOUNT
+    # =========================================================
+    if request.user.is_staff or request.user.is_superuser:
+        owned_appointments = ClinicAppointment.objects.all()
+    else:
+        try:
+            user_profile = request.user.userprofile
+
+            owned_clinics = Clinic.objects.filter(
+                user_profile=user_profile
+            )
+
+            owned_appointments = ClinicAppointment.objects.filter(
+                clinic__in=owned_clinics
+            )
+
+        except UserProfile.DoesNotExist:
+            owned_appointments = ClinicAppointment.objects.none()
+
+    appointment = owned_appointments.filter(
+        pk=appointment_id
+    ).first()
+
+    if not appointment:
+        return Response(
+            {
+                "success": False,
+                "message": "Appointment not found.",
+            },
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    # =========================================================
+    # DELETE
+    # =========================================================
+    if request.method == "DELETE":
+        appointment.delete()
+
+        return Response(
+            {
+                "success": True,
+                "message": "Appointment deleted successfully.",
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    # =========================================================
+    # UPDATE
+    # Do not allow changing the appointment's clinic or service.
+    # =========================================================
+    update_data = request.data.copy()
+    update_data.pop("service", None)
+
+    serializer = ClinicAppointmentCreateSerializer(
+        appointment,
+        data=update_data,
+        partial=True,
+    )
+
+    serializer.is_valid(raise_exception=True)
+    appointment = serializer.save()
+
+    return Response(
+        {
+            "success": True,
+            "message": "Appointment updated successfully.",
+            "appointment": ClinicAppointmentSerializer(
+                appointment
+            ).data,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(["PATCH", "DELETE"])
 @permission_classes([IsAuthenticated])
 def clinic_appointment_detail(request, appointment_id):
     try:
@@ -1058,6 +1742,19 @@ def clinic_appointment_detail(request, appointment_id):
             status=status.HTTP_404_NOT_FOUND,
         )
 
+    # DELETE APPOINTMENT
+    if request.method == "DELETE":
+        appointment.delete()
+
+        return Response(
+            {
+                "success": True,
+                "message": "Appointment deleted successfully.",
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    # UPDATE APPOINTMENT
     serializer = ClinicAppointmentCreateSerializer(
         appointment,
         data=request.data,
@@ -1201,16 +1898,6 @@ def community_posts(request):
                 "posts": serializer.data,
             },
             status=status.HTTP_200_OK,
-        )
-
-    # POST: Only signed-in, active Community members can create posts.
-    if not request.user or not request.user.is_authenticated:
-        return Response(
-            {
-                "success": False,
-                "message": "Please join the community to create a post.",
-            },
-            status=status.HTTP_401_UNAUTHORIZED,
         )
 
     member_profile = get_active_community_profile(request.user)
@@ -1858,9 +2545,44 @@ def admin_clinic_services(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def clinic_list(request):
-    """Retrieve registered clinics for the Clinics table."""
+    """
+    Retrieve clinics based on the authenticated account.
 
-    clinics = Clinic.objects.all().order_by("-clinic_created_at")
+    Administrators:
+        Can view all registered clinics.
+
+    Clinic accounts:
+        Can view only clinics linked to their own UserProfile.
+
+    Other authenticated accounts without a profile:
+        Receive an empty list rather than other accounts' clinics.
+    """
+
+    # ---------------------------------------------------------
+    # 1. Determine which clinics the current account can view.
+    # ---------------------------------------------------------
+
+    if request.user.is_staff or request.user.is_superuser:
+        # Administrators can view all registered clinics.
+        clinics = Clinic.objects.all()
+
+    else:
+        # Regular accounts can only view their own clinics.
+        try:
+            user_profile = request.user.userprofile
+
+            clinics = Clinic.objects.filter(
+                user_profile=user_profile
+            )
+
+        except UserProfile.DoesNotExist:
+            clinics = Clinic.objects.none()
+
+    clinics = clinics.order_by("-clinic_created_at")
+
+    # ---------------------------------------------------------
+    # 2. Apply optional search.
+    # ---------------------------------------------------------
 
     search_query = request.query_params.get("search", "").strip()
 
@@ -1870,6 +2592,10 @@ def clinic_list(request):
             | Q(clinic_address__icontains=search_query)
             | Q(clinic_status__icontains=search_query)
         )
+
+    # ---------------------------------------------------------
+    # 3. Build the response.
+    # ---------------------------------------------------------
 
     clinic_records = []
 
@@ -2675,26 +3401,18 @@ def community_post_comments(request, post_id):
         )
 
     # ==========================================
-    # POST: only signed-in, active Community
-    # members may comment or reply
+    # POST: Allow public anonymous comments
     # ==========================================
-    if not request.user.is_authenticated:
-        return Response(
-            {
-                "success": False,
-                "message": "Please join the community to comment.",
-            },
-            status=status.HTTP_401_UNAUTHORIZED,
-        )
+    # Visitors may comment without an account.
+    # Authenticated users may also comment.
+    # ==========================================
 
-    if get_active_community_profile(request.user) is None:
-        return Response(
-            {
-                "success": False,
-                "message": "Only active Community members can comment.",
-            },
-            status=status.HTTP_403_FORBIDDEN,
-        )
+    is_authenticated = request.user.is_authenticated
+
+    if is_authenticated:
+        author = request.user
+    else:
+        author = None
 
     # ==========================================
     # POST: Create a comment or reply
@@ -2731,11 +3449,8 @@ def community_post_comments(request, post_id):
     # Save the comment or reply.
     comment = serializer.save(
         post=post,
-        author=(
-            request.user
-            if request.user.is_authenticated
-            else None
-        ),
+        author=author,
+        is_anonymous=True,
     )
 
     # ==========================================
@@ -2984,26 +3699,20 @@ def community_post_reports(request, post_id):
         archived_at__isnull=True,
     )
 
-    existing_report = CommunityPostReport.objects.filter(
-        post=post,
-        reported_by=request.user,
-    ).first()
-
-    if existing_report:
-        return Response(
-            {
-                "success": False,
-                "message": "You have already reported this post.",
-                "report_id": existing_report.id,
-            },
-            status=status.HTTP_409_CONFLICT,
-        )
-
     serializer = CommunityPostReportSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
 
+    first_flag = False
+
     with transaction.atomic():
-        # Recheck within the transaction to reduce duplicate reports.
+        # Lock the post so simultaneous reports cannot both trigger
+        # the first-flag notifications.
+        post = CommunityPost.objects.select_for_update().get(
+            pk=post.pk,
+            deleted_at__isnull=True,
+            archived_at__isnull=True,
+        )
+
         existing_report = CommunityPostReport.objects.filter(
             post=post,
             reported_by=request.user,
@@ -3019,25 +3728,72 @@ def community_post_reports(request, post_id):
                 status=status.HTTP_409_CONFLICT,
             )
 
+        # Remember whether this is the first report.
+        first_flag = post.flagged_count == 0
+
         report = serializer.save(
             post=post,
             reported_by=request.user,
         )
 
-        CommunityPost.objects.filter(
-            pk=post.pk
-        ).update(
-            flagged_count=F("flagged_count") + 1
-        )
+        # Update the existing counter.
+        post.flagged_count += 1
+        post.save(update_fields=["flagged_count"])
 
-    post.refresh_from_db()
+    # Send notifications only when the post is flagged for the first time.
+    if first_flag:
+        # Notify the post owner.
+        # actor=None ensures the reporter's identity is not revealed.
+        try:
+            owner_profile = (
+                getattr(post.author, "userprofile", None)
+                if post.author
+                else None
+            )
 
-    # Hand off to the admin Submissions queue once the flag threshold is reached.
+            if owner_profile:
+                create_notification(
+                    notif_type=Notification.NotifType.FLAGGED_CONTENT,
+                    recipient=owner_profile,
+                    message=(
+                        "Your community post has been flagged for review "
+                        "because it may violate community guidelines."
+                    ),
+                    actor=None,
+                    obj=post,
+                )
+        except Exception as error:
+            print(f"Post owner flag notification failed: {error}")
+
+        # Notify all administrators.
+        try:
+            admins = get_all_admins()
+
+            for admin in admins:
+                try:
+                    create_notification(
+                        notif_type=Notification.NotifType.FLAGGED_CONTENT,
+                        recipient=admin,
+                        message=(
+                            f'Community post "{post.title}" '
+                            f'(Post #{post.pk}) has been flagged '
+                            "and requires review."
+                        ),
+                        actor=None,
+                        obj=post,
+                    )
+                except Exception as error:
+                    print(f"Admin flag notification failed: {error}")
+
+        except Exception as error:
+            print(f"Could not retrieve admins for flag notification: {error}")
+
+    # Preserve the existing Admin Submissions escalation at 2 reports.
     try:
         escalate_if_threshold(
             "post",
             post,
-            actor=getattr(request.user, "userprofile", None),
+            actor=None,
         )
     except Exception as error:
         print("Flag escalation failed:", error)
@@ -3047,24 +3803,22 @@ def community_post_reports(request, post_id):
             "success": True,
             "message": "Post reported successfully.",
             "report": CommunityPostReportSerializer(report).data,
-            "flagged_count": post.flagged_count,
+            "is_flagged": True,
         },
         status=status.HTTP_201_CREATED,
     )
-
-
+    
 # =========================================================
-# ADMIN: COMMUNITY FLAGGED CONTENT
+# ADMIN: GET COMMUNITY REPORTS
 # =========================================================
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def admin_community_reports(request):
     """
-    Retrieve community post reports for the admin Submissions page.
+    Retrieve community post reports for the Admin Submissions page.
     """
 
-    # Allow administrators/staff only.
     if not request.user.is_staff and not request.user.is_superuser:
         return Response(
             {
@@ -3141,7 +3895,7 @@ def update_admin_community_report_status(request, report_id):
     allowed_statuses = {
         CommunityPostReport.STATUS_PENDING,
         CommunityPostReport.STATUS_REVIEWED,
-        CommunityPostReport.STATUS_DISMISSED,
+        CommunityPostReport.STATUS_RESOLVED,
     }
 
     if new_status not in allowed_statuses:
@@ -3912,6 +4666,113 @@ def clinic_service_schedule_detail(request, schedule_id):
         status=status.HTTP_200_OK,
     )
 
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def clinic_appointment_booking_options(request):
+    """
+    Return only approved services and active schedules
+    belonging to the authenticated clinic account.
+    """
+
+    try:
+        user_profile = request.user.userprofile
+    except UserProfile.DoesNotExist:
+        return Response(
+            {"success": True, "clinics": []},
+            status=status.HTTP_200_OK,
+        )
+
+    clinics = Clinic.objects.filter(
+        user_profile=user_profile,
+        clinic_status="active",
+    ).select_related(
+        "user_profile",
+        "user_profile__user_id",
+    ).order_by("clinic_name")
+
+    clinic_data = []
+
+    for clinic in clinics:
+
+        services = (
+            get_clinic_service_queryset(clinic)
+            .filter(status=ClinicService.STATUS_APPROVED)
+            .prefetch_related("schedules")
+            .order_by("title")
+        )
+
+        service_data = []
+
+        for service in services:
+
+            schedules = service.schedules.filter(
+                sched_deactivated_at__isnull=True
+            ).order_by(
+                "sched_day_of_week",
+                "sched_start_time",
+            )
+
+            schedule_data = []
+
+            for schedule in schedules:
+                day_code = schedule.sched_day_of_week
+
+                schedule_data.append({
+                    "id": schedule.sched_id,
+                    "schedule_id": schedule.sched_id,
+                    "service_id": service.pk,
+                    "day_of_week": SCHEDULE_DAY_LABELS.get(
+                        day_code,
+                        day_code,
+                    ),
+                    "start_time": (
+                        schedule.sched_start_time.strftime("%H:%M")
+                        if schedule.sched_start_time else ""
+                    ),
+                    "end_time": (
+                        schedule.sched_end_time.strftime("%H:%M")
+                        if schedule.sched_end_time else ""
+                    ),
+                    "slot_duration": schedule.sched_slot_duration,
+                    "slot_capacity": schedule.sched_max_patients_per_slot,
+                    "note": schedule.sched_note or "",
+                    "break_start_time": (
+                        schedule.sched_break_start_time.strftime("%H:%M")
+                        if schedule.sched_break_start_time else None
+                    ),
+                    "break_end_time": (
+                        schedule.sched_break_end_time.strftime("%H:%M")
+                        if schedule.sched_break_end_time else None
+                    ),
+                    "is_available": True,
+                })
+
+            service_data.append({
+                "id": service.pk,
+                "service_id": service.pk,
+                "title": service.title,
+                "description": service.description,
+                "category": service.category,
+                "status": service.status,
+                "schedules": schedule_data,
+            })
+
+        clinic_data.append({
+            "clinic_id": clinic.pk,
+            "clinic_name": clinic.clinic_name,
+            "clinic_desc": clinic.clinic_desc,
+            "clinic_address": clinic.clinic_address,
+            "clinic_contact_info": clinic.clinic_contact_info,
+            "services": service_data,
+        })
+
+    return Response(
+        {
+            "success": True,
+            "clinics": clinic_data,
+        },
+        status=status.HTTP_200_OK,
+    )
     
 # =========================================================
 # PUBLIC BOOKING OPTIONS

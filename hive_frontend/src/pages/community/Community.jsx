@@ -1,13 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import axios from "axios";
 import dohPublicService from "../../services/public/dohPublicService.js";
 import submissionService from "../../services/admin/submissionService.js";
 import communityHero from "../../assets/P16.jpg";
 import logoBg from "../../assets/new_logo.png";
+import { UserContext } from "../../UserContext";
 
 import PostDetailModal from "../../components/community/PostDetailModal";
 import PublicFooter from "../../components/public/PublicFooter";
 import RequestDataModal from "../../components/community/RequestDataModal";
+import {
+  getHiddenPostIds,
+  hidePostId,
+  rememberMyPostId,
+} from "../../services/public/communityPostUtils.js";
 /*
   HIVe PALETTE
   #481706 dark maroon brown   #5F2609 deep reddish brown
@@ -25,6 +32,23 @@ import RequestDataModal from "../../components/community/RequestDataModal";
                        the cards are no longer hidden behind the navbar.
   2nd section:         Community posts (own scroll box) (+ New Post button under the feed)
   Last:                Footer
+
+  PUBLIC vs MEMBER RULES
+  - Public (no account): can READ posts and COMMENT / REPLY. Cannot post, like or hide.
+  - Member (with account): can post (NOT anonymous: the post is shown under their
+    account), like, comment, report and HIDE THEIR OWN posts ONLY.
+    A member can NEVER hide another user's post.
+    The Hide button is shown ONLY on posts owned by the logged-in account
+    (example: logged in as Michelle -> Hide shows only on Michelle's posts).
+    A hidden post disappears from the feed and is listed in the Community Profile
+    ("Hidden Posts"), where it can be shown again.
+
+  NOTIFICATION -> POST
+  Every post card has  id="post-<id>"  and  data-post-id="<id>".
+  When a member clicks a notification (example: "Someone liked your post"),
+  the navbar opens /community?hl_post=<id>. This page then clears the search /
+  category filter so the post is visible, and the navbar scrolls to that exact
+  post and highlights it.
 */
 
 /* ================================================================ */
@@ -108,12 +132,15 @@ const MEMBER_TOP_SPACE = "pt-10";
 const PUBLIC_TOP_SPACE = "pt-28 sm:pt-32 lg:pt-36";
 
 /*
-  HIDDEN POSTS
+  HIDDEN POSTS (moderation list)
   Posts listed here never show on this page (feed, search, comments).
   - Add a post's database id to HIDDEN_POST_IDS to hide that exact post.
   - Add a post's title (lowercase) to HIDDEN_POST_TITLES to hide it by title.
   NOTE: this only hides the post in the website. To remove it for good,
   delete the post in the database / admin moderation page too.
+
+  (This is different from the "Hide my post" button below, which lets a
+  member hide THEIR OWN post and move it to their Community Profile.)
 */
 const HIDDEN_POST_IDS = [];
 
@@ -362,6 +389,25 @@ function timeAgo(dateString) {
   return new Date(dateString).toLocaleDateString();
 }
 
+/* Name of the logged-in member (posts are NOT anonymous). */
+function getAccountName(user) {
+  if (!user) return "";
+
+  const fullFromParts = [user.first_name, user.last_name]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+
+  return String(
+    user.display_name ||
+      user.full_name ||
+      user.name ||
+      fullFromParts ||
+      user.username ||
+      ""
+  ).trim();
+}
+
 /* ================================================================ */
 /* SMALL ICONS                                                      */
 /* ================================================================ */
@@ -395,6 +441,25 @@ const CommentIcon = () => (
     strokeLinejoin="round"
   >
     <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+  </svg>
+);
+
+const EyeOffIcon = () => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    width="15"
+    height="15"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+    <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+    <path d="m1 1 22 22" />
   </svg>
 );
 
@@ -579,12 +644,31 @@ function PostMedia({ items }) {
 /* ================================================================ */
 
 function Community({ isPublic = false }) {
+  // Logged-in user (null for public visitors). Safe even if there is no provider.
+  const userContext = useContext(UserContext);
+  const user = userContext?.user ?? null;
+
+  // Used to read ?hl_post=<id> when a notification is clicked in the navbar.
+  const location = useLocation();
+
+  // Members post under their account name (no anonymous posting).
+  const postingName = getAccountName(user);
+
+  /*
+    HIDE RULE (single source of truth):
+    The backend sends `is_mine: true` ONLY for posts written by the account
+    that is logged in right now. The Hide button shows ONLY when that flag
+    is true. Example: logged in as Michelle -> Hide appears only on
+    Michelle's posts, never on anyone else's. Public visitors never see it.
+  */
+  const canHidePost = (post) => {
+    if (isPublic || !user || !post) return false;
+    return post.is_mine === true;
+  };
+
   const [isNewPostOpen, setIsNewPostOpen] = useState(false);
   const [isCategoryOpen, setIsCategoryOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("Category");
-  const [isAnonymous, setIsAnonymous] = useState(true);
-  // Name shown on the post when "Post Anonymously" is turned off.
-  const [customName, setCustomName] = useState("");
 
   const [postTitle, setPostTitle] = useState("");
   const [postContent, setPostContent] = useState("");
@@ -600,6 +684,9 @@ function Community({ isPublic = false }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+
+  // Posts the member hid from the feed (they are listed in the Community Profile).
+  const [hiddenIds, setHiddenIds] = useState(() => getHiddenPostIds());
 
   const [isDataRequestOpen, setIsDataRequestOpen] = useState(false);
 
@@ -624,6 +711,10 @@ function Community({ isPublic = false }) {
   const [loadingComments, setLoadingComments] = useState({});
   const [sendingComment, setSendingComment] = useState(false);
   const commentsRequestedRef = useRef(new Set());
+
+  // Remembers which notification jump we already handled (so filters
+  // are only cleared once per click, not every time posts re-render).
+  const handledNotificationRef = useRef("");
 
   const [reportingPost, setReportingPost] = useState(null);
   const [viewingPostId, setViewingPostId] = useState(null);
@@ -765,6 +856,19 @@ function Community({ isPublic = false }) {
       }
     });
   }, [isLoadingPosts, posts]);
+
+  // Keep the hidden list in sync if it is changed in another tab / the profile page.
+  useEffect(() => {
+    const syncHidden = () => setHiddenIds(getHiddenPostIds());
+
+    window.addEventListener("storage", syncHidden);
+    window.addEventListener("focus", syncHidden);
+
+    return () => {
+      window.removeEventListener("storage", syncHidden);
+      window.removeEventListener("focus", syncHidden);
+    };
+  }, []);
 
   // Fetch the latest published DOH age-group dataset.
   // Refresh every 30 seconds and when the visitor returns to this tab.
@@ -953,10 +1057,16 @@ function Community({ isPublic = false }) {
         }`
       : "Reporting period unavailable";
 
+  // Posts the member chose to hide never show in the feed.
+  const visiblePosts = useMemo(
+    () => posts.filter((post) => !hiddenIds.includes(String(post.id))),
+    [posts, hiddenIds]
+  );
+
   const filteredPosts = useMemo(() => {
     const search = searchTerm.trim().toLowerCase();
 
-    return posts.filter((post) => {
+    return visiblePosts.filter((post) => {
       const matchesSearch =
         !search ||
         [
@@ -974,7 +1084,7 @@ function Community({ isPublic = false }) {
 
       return matchesSearch && matchesCategory;
     });
-  }, [posts, searchTerm, filterCategory]);
+  }, [visiblePosts, searchTerm, filterCategory]);
 
   const toggleLike = async (postId) => {
     try {
@@ -1011,7 +1121,44 @@ function Community({ isPublic = false }) {
     }
   };
 
-  const viewingPost = posts.find((p) => p.id === viewingPostId) || null;
+  // Members can hide ONLY their own post. It leaves the feed and moves to the Community Profile.
+  // Other users' posts can never be hidden.
+  const hideMyPost = (post) => {
+    if (!post) return;
+
+    if (!canHidePost(post)) {
+      setSuccessMessage("");
+      setErrorMessage("You can only hide your own posts.");
+      return;
+    }
+
+    setHiddenIds(hidePostId(post.id));
+
+    if (viewingPostId === post.id) {
+      setViewingPostId(null);
+    }
+
+    if (openCommentId === post.id) {
+      setOpenCommentId(null);
+    }
+
+    setErrorMessage("");
+    setSuccessMessage(
+      "Your post is now hidden. You can find it in your Community Profile."
+    );
+  };
+
+  const viewingPost = visiblePosts.find((p) => p.id === viewingPostId) || null;
+
+  // Public visitors cannot like: send them to join instead of calling the API.
+  const handleModalLike = (postId) => {
+    if (isPublic) {
+      window.dispatchEvent(new Event("hive:open-public-login"));
+      return;
+    }
+
+    toggleLike(postId);
+  };
 
   const openPost = (postId) => {
     setViewingPostId(postId);
@@ -1030,6 +1177,53 @@ function Community({ isPublic = false }) {
     setReplyToCommentId(null);
     setReplyDraft("");
   };
+
+  /* ================================================================ */
+  /* NOTIFICATION -> POST                                              */
+  /* The navbar opens  /community?hl_post=<id>  (and hl_comment=<id>   */
+  /* for comment notifications). Here we make sure that post is not    */
+  /* hidden by the search box / category filter. The navbar then       */
+  /* scrolls to the post card and highlights it.                       */
+  /* ================================================================ */
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const hlPost = params.get("hl_post");
+    const hlComment = params.get("hl_comment");
+
+    if (!hlPost || isLoadingPosts) return;
+
+    const handledKey = `${location.key}-${hlPost}-${hlComment || ""}`;
+
+    if (handledNotificationRef.current === handledKey) return;
+
+    const targetPost = posts.find(
+      (post) => String(post.id) === String(hlPost)
+    );
+
+    // Posts are still loading or the post no longer exists.
+    if (!targetPost) return;
+
+    handledNotificationRef.current = handledKey;
+
+    // The member hid this post themselves.
+    if (hiddenIds.includes(String(hlPost))) {
+      setSuccessMessage("");
+      setErrorMessage(
+        "That post is hidden. You can show it again in your Community Profile."
+      );
+      return;
+    }
+
+    // Clear the search + category so the post card is on the screen.
+    setSearchTerm("");
+    setFilterCategory("All");
+    setErrorMessage("");
+
+    // Comment notifications also open the post so its comments are visible.
+    if (hlComment) {
+      openPost(targetPost.id);
+    }
+  }, [location.key, location.search, isLoadingPosts, posts, hiddenIds]);
 
   const toggleComments = (postId) => {
     const willOpen = openCommentId !== postId;
@@ -1086,10 +1280,11 @@ function Community({ isPublic = false }) {
     }
   };
 
+  // Public visitors AND members can comment (comments are always anonymous).
   const submitComment = async (postId) => {
     const text = commentDraft.trim();
 
-    if (!text) {
+    if (!text || sendingComment) {
       return;
     }
 
@@ -1131,11 +1326,24 @@ function Community({ isPublic = false }) {
         error.response?.data || error.message
       );
 
-      setErrorMessage(
-        error.response?.data?.detail ||
-          error.response?.data?.message ||
-          "Unable to save your comment. Please try again."
-      );
+      const status = error.response?.status;
+
+      if (status === 401 || status === 403) {
+        setErrorMessage(
+          error.response?.data?.detail ||
+            (isPublic
+              ? "The server does not allow public visitors to comment yet (backend returned " +
+                status +
+                ")."
+              : "Commenting is not available right now. Please try again later.")
+        );
+      } else {
+        setErrorMessage(
+          error.response?.data?.detail ||
+            error.response?.data?.message ||
+            "Unable to save your comment. Please try again."
+        );
+      }
     } finally {
       setSendingComment(false);
     }
@@ -1184,11 +1392,19 @@ function Community({ isPublic = false }) {
         error.response?.data || error.message
       );
 
-      setErrorMessage(
-        error.response?.data?.detail ||
-          error.response?.data?.message ||
-          "Unable to submit your reply. Please try again."
-      );
+      const status = error.response?.status;
+
+      if (status === 401 || status === 403) {
+        setErrorMessage(
+          "Replying is not available right now. Please try again later."
+        );
+      } else {
+        setErrorMessage(
+          error.response?.data?.detail ||
+            error.response?.data?.message ||
+            "Unable to submit your reply. Please try again."
+        );
+      }
     } finally {
       setSendingReply(false);
     }
@@ -1210,15 +1426,12 @@ function Community({ isPublic = false }) {
         { withCredentials: true }
       );
 
-      const newFlaggedCount = response.data.flagged_count;
-
       setPosts((currentPosts) =>
         currentPosts.map((post) =>
           post.id === reportingPost.id
             ? {
                 ...post,
-                flagged_count:
-                  newFlaggedCount ?? (post.flagged_count || 0) + 1,
+                is_flagged: response.data.is_flagged ?? true,
               }
             : post
         )
@@ -1351,11 +1564,6 @@ function Community({ isPublic = false }) {
       return;
     }
 
-    if (!isAnonymous && !customName.trim()) {
-      setErrorMessage("Please enter the name you want to show.");
-      return;
-    }
-
     if (!API_BASE) {
       setErrorMessage(
         "The backend URL is not configured. Please check VITE_API_BASE_URL."
@@ -1370,8 +1578,9 @@ function Community({ isPublic = false }) {
       formData.append("title", postTitle.trim());
       formData.append("content", postContent.trim());
       formData.append("category", selectedCategory);
-      formData.append("is_anonymous", isAnonymous ? "true" : "false");
-      formData.append("author_name", isAnonymous ? "" : customName.trim());
+      // Members always post under their account (never anonymous).
+      formData.append("is_anonymous", "false");
+      formData.append("author_name", postingName);
       selectedMedia.forEach((file) => formData.append("media", file));
 
       // Do not set Content-Type: the browser adds the multipart boundary.
@@ -1385,6 +1594,9 @@ function Community({ isPublic = false }) {
         throw new Error("The server did not return the created post.");
       }
 
+      // Remember it on this device for the Community Profile history.
+      rememberMyPostId(newPost.id);
+
       mediaPreviews.forEach((media) => URL.revokeObjectURL(media.url));
       setSelectedMedia([]);
       setMediaPreviews([]);
@@ -1393,8 +1605,6 @@ function Community({ isPublic = false }) {
       setPostTitle("");
       setPostContent("");
       setSelectedCategory("Category");
-      setIsAnonymous(true);
-      setCustomName("");
       setIsNewPostOpen(false);
       setIsCategoryOpen(false);
       setSuccessMessage("Your post was published successfully!");
@@ -1566,27 +1776,17 @@ function Community({ isPublic = false }) {
                         </div>
 
                         <div className="space-y-3 p-4">
-                          {/* Image (square, left) | Text (right) */}
-                          {(preventionPost.prevpost_image ||
-                            preventionPost.prevpost_text) && (
-                            <div className="flex items-start gap-3">
-                              {preventionPost.prevpost_image && (
-                                <img
-                                  src={preventionPost.prevpost_image}
-                                  alt={
-                                    preventionPost.prevpost_title ||
-                                    "HIV prevention information"
-                                  }
-                                  className="aspect-square h-24 w-24 shrink-0 rounded-xl border-2 border-[#EFAD32] object-cover shadow-sm sm:h-28 sm:w-28"
-                                />
-                              )}
-
-                              {preventionPost.prevpost_text && (
-                                <p className="min-w-0 flex-1 break-words rounded-xl bg-gradient-to-br from-[#F7CA60]/50 to-[#EFAD32]/30 p-3 text-sm font-semibold leading-relaxed text-[#481706]">
-                                  {preventionPost.prevpost_text}
-                                </p>
-                              )}
-                            </div>
+                          {/* Image only. The duplicate top text box was removed:
+                              the same sentence already shows in the lines below. */}
+                          {preventionPost.prevpost_image && (
+                            <img
+                              src={preventionPost.prevpost_image}
+                              alt={
+                                preventionPost.prevpost_title ||
+                                "HIV prevention information"
+                              }
+                              className="aspect-square h-28 w-28 shrink-0 rounded-xl border-2 border-[#EFAD32] object-cover shadow-sm sm:h-32 sm:w-32"
+                            />
                           )}
 
                           {/* Post information lines */}
@@ -2092,16 +2292,18 @@ function Community({ isPublic = false }) {
                     <div className="hive-float-sm text-4xl">🔍</div>
 
                     <h4 className="f-head mt-3 text-2xl text-[#B2200F]">
-                      {posts.length === 0
+                      {visiblePosts.length === 0
                         ? "No community posts yet"
                         : "No matching posts found"}
                     </h4>
 
                     <p className="mt-2 text-sm text-[#5F2609]">
-                      {posts.length === 0
+                      {visiblePosts.length === 0
                         ? isPublic
                           ? "Join the community to share something with everyone."
-                          : "Be the first to share something with the community."
+                          : posts.length > 0
+                            ? "All of your visible posts are hidden. You can show them again in your Community Profile."
+                            : "Be the first to share something with the community."
                         : "Try another keyword or select a different category."}
                     </p>
 
@@ -2128,6 +2330,8 @@ function Community({ isPublic = false }) {
                     const isCommentOpen = openCommentId === post.id;
                     const authorName =
                       post.author_display || "Community Member";
+                    // Hide button: ONLY when the backend says this post is mine (is_mine).
+                    const canHide = canHidePost(post);
 
                     return (
                       <Reveal
@@ -2135,7 +2339,14 @@ function Community({ isPublic = false }) {
                         variant={postIndex % 2 === 0 ? "up" : "zoom"}
                         delay={(postIndex % 4) * 70}
                       >
+                        {/*
+                          id + data-post-id: this is how the navbar finds the
+                          post when a notification ("Someone liked your post")
+                          is clicked, so it can scroll here and highlight it.
+                        */}
                         <article
+                          id={`post-${post.id}`}
+                          data-post-id={post.id}
                           className={`group overflow-hidden rounded-[22px] border-2 border-[#CA571F]/30 shadow-[0_6px_0_rgba(72,23,6,0.15)] hover:border-[#CA571F]/70 hover:shadow-[0_10px_0_rgba(72,23,6,0.2)] ${LIFT} ${style.card}`}
                         >
                           {/* Clicking the card opens the post pop-up */}
@@ -2170,9 +2381,17 @@ function Community({ isPublic = false }) {
                               </span>
                             </div>
 
-                            <h4 className="f-head mt-3 break-words text-2xl text-[#481706]">
-                              {post.title}
-                            </h4>
+                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                              <h4 className="f-head break-words text-2xl text-[#481706]">
+                                {post.title}
+                              </h4>
+
+                              {post.is_flagged && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-[#B2200F]/25 bg-[#B2200F]/10 px-2.5 py-1 text-[10px] font-bold tracking-wide text-[#B2200F]">
+                                  ⚠️ FLAGGED
+                                </span>
+                              )}
+                            </div>
 
                             <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-[#5F2609] sm:text-base">
                               {post.content}
@@ -2183,7 +2402,7 @@ function Community({ isPublic = false }) {
                           </div>
 
                           {/* ACTION BAR */}
-                          <div className="flex items-center gap-2 border-t border-[#CA571F]/25 bg-white/40 px-4 py-2 text-xs font-semibold text-[#5F2609]">
+                          <div className="flex flex-wrap items-center gap-2 border-t border-[#CA571F]/25 bg-white/40 px-4 py-2 text-xs font-semibold text-[#5F2609]">
                             <button
                               type="button"
                               onClick={() => {
@@ -2230,6 +2449,20 @@ function Community({ isPublic = false }) {
                               </span>
                             </button>
 
+                            {/* HIDE MY POST (shown ONLY to the owner of this post) */}
+                            {canHide && (
+                              <button
+                                type="button"
+                                onClick={() => hideMyPost(post)}
+                                aria-label="Hide my post and move it to my profile"
+                                title="Hide this post. It will be saved in your Community Profile."
+                                className="flex items-center gap-1.5 rounded-full bg-white/70 px-3 py-1.5 transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-110 hover:bg-[#481706] hover:text-[#F7CA60] active:scale-90"
+                              >
+                                <EyeOffIcon />
+                                <span>Hide</span>
+                              </button>
+                            )}
+
                             <button
                               type="button"
                               onClick={() => {
@@ -2266,6 +2499,8 @@ function Community({ isPublic = false }) {
                                     return (
                                       <div
                                         key={comment.id}
+                                        id={`comment-${comment.id}`}
+                                        data-comment-id={comment.id}
                                         className="hive-screen flex gap-4"
                                       >
                                         <UserAvatar
@@ -2293,92 +2528,86 @@ function Community({ isPublic = false }) {
                                               ""}
                                           </p>
 
-                                          {/* REPLY BUTTON */}
-                                          {!isPublic && (
-                                            <div className="mt-3 flex items-center gap-6">
-                                              <button
-                                                type="button"
-                                                onClick={() => {
-                                                  setReplyToCommentId(
-                                                    replyToCommentId ===
-                                                      comment.id
-                                                      ? null
-                                                      : comment.id
-                                                  );
-                                                  setReplyDraft("");
-                                                }}
-                                                className="flex items-center gap-1.5 text-sm font-bold text-[#CA571F] transition hover:translate-x-1 hover:text-[#B2200F]"
-                                              >
-                                                <CommentIcon />
-                                                Reply
-                                              </button>
-                                            </div>
-                                          )}
+                                          {/* REPLY BUTTON (public visitors can reply too) */}
+                                          <div className="mt-3 flex items-center gap-6">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setReplyToCommentId(
+                                                  replyToCommentId ===
+                                                    comment.id
+                                                    ? null
+                                                    : comment.id
+                                                );
+                                                setReplyDraft("");
+                                              }}
+                                              className="flex items-center gap-1.5 text-sm font-bold text-[#CA571F] transition hover:translate-x-1 hover:text-[#B2200F]"
+                                            >
+                                              <CommentIcon />
+                                              Reply
+                                            </button>
+                                          </div>
 
                                           {/* REPLY INPUT */}
-                                          {!isPublic &&
-                                            replyToCommentId ===
-                                              comment.id && (
-                                              <div className="hive-screen mt-3 border-l-2 border-[#EFAD32] pl-4">
-                                                <p className="mb-2 text-sm font-semibold text-[#CA571F]">
-                                                  Reply to{" "}
-                                                  {comment.author_display ||
-                                                    comment.author_name ||
-                                                    "Anonymous"}
-                                                </p>
+                                          {replyToCommentId === comment.id && (
+                                            <div className="hive-screen mt-3 border-l-2 border-[#EFAD32] pl-4">
+                                              <p className="mb-2 text-sm font-semibold text-[#CA571F]">
+                                                Reply to{" "}
+                                                {comment.author_display ||
+                                                  comment.author_name ||
+                                                  "Anonymous"}
+                                              </p>
 
-                                                <div className="flex items-center gap-2">
-                                                  <input
-                                                    type="text"
-                                                    value={replyDraft}
-                                                    onChange={(event) =>
-                                                      setReplyDraft(
-                                                        event.target.value
-                                                      )
-                                                    }
-                                                    onKeyDown={(event) => {
-                                                      if (
-                                                        event.key ===
-                                                          "Enter" &&
-                                                        !sendingReply
-                                                      ) {
-                                                        submitReply(
-                                                          post.id,
-                                                          comment.id
-                                                        );
-                                                      }
-                                                    }}
-                                                    placeholder="Write a reply..."
-                                                    aria-label="Write a reply"
-                                                    className={chatInputCls}
-                                                  />
-
-                                                  <button
-                                                    type="button"
-                                                    onClick={() =>
+                                              <div className="flex items-center gap-2">
+                                                <input
+                                                  type="text"
+                                                  value={replyDraft}
+                                                  onChange={(event) =>
+                                                    setReplyDraft(
+                                                      event.target.value
+                                                    )
+                                                  }
+                                                  onKeyDown={(event) => {
+                                                    if (
+                                                      event.key === "Enter" &&
+                                                      !sendingReply
+                                                    ) {
                                                       submitReply(
                                                         post.id,
                                                         comment.id
-                                                      )
+                                                      );
                                                     }
-                                                    disabled={
-                                                      sendingReply ||
-                                                      !replyDraft.trim()
-                                                    }
-                                                    aria-label="Send reply"
-                                                    className={sendBtnCls}
-                                                  >
-                                                    <SendIcon />
-                                                  </button>
-                                                </div>
+                                                  }}
+                                                  placeholder="Write a reply..."
+                                                  aria-label="Write a reply"
+                                                  className={chatInputCls}
+                                                />
 
-                                                <p className="mt-3 text-sm text-[#5F2609]/70">
-                                                  Replies will appear
-                                                  underneath the original
-                                                  comment.
-                                                </p>
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    submitReply(
+                                                      post.id,
+                                                      comment.id
+                                                    )
+                                                  }
+                                                  disabled={
+                                                    sendingReply ||
+                                                    !replyDraft.trim()
+                                                  }
+                                                  aria-label="Send reply"
+                                                  className={sendBtnCls}
+                                                >
+                                                  <SendIcon />
+                                                </button>
                                               </div>
-                                            )}
+
+                                              <p className="mt-3 text-sm text-[#5F2609]/70">
+                                                Replies will appear underneath
+                                                the original comment.
+                                              </p>
+                                            </div>
+                                          )}
 
                                           {/* EXISTING REPLIES */}
                                           {replies.length > 0 && (
@@ -2386,6 +2615,8 @@ function Community({ isPublic = false }) {
                                               {replies.map((reply) => (
                                                 <div
                                                   key={reply.id}
+                                                  id={`comment-${reply.id}`}
+                                                  data-comment-id={reply.id}
                                                   className="hive-screen flex gap-3"
                                                 >
                                                   <UserAvatar
@@ -2426,43 +2657,41 @@ function Community({ isPublic = false }) {
                                 </div>
                               )}
 
-                              {/* NEW COMMENT INPUT */}
-                              {!isPublic && (
-                                <div className="mt-5 flex items-center gap-3 border-t border-[#EFD8A5] pt-4">
-                                  <UserAvatar size="h-9 w-9" icon="h-5 w-5" />
+                              {/* NEW COMMENT INPUT (public visitors can comment too) */}
+                              <div className="mt-5 flex items-center gap-3 border-t border-[#EFD8A5] pt-4">
+                                <UserAvatar size="h-9 w-9" icon="h-5 w-5" />
 
-                                  <input
-                                    type="text"
-                                    value={commentDraft}
-                                    onChange={(event) =>
-                                      setCommentDraft(event.target.value)
+                                <input
+                                  type="text"
+                                  value={commentDraft}
+                                  onChange={(event) =>
+                                    setCommentDraft(event.target.value)
+                                  }
+                                  onKeyDown={(event) => {
+                                    if (
+                                      event.key === "Enter" &&
+                                      !sendingComment
+                                    ) {
+                                      submitComment(post.id);
                                     }
-                                    onKeyDown={(event) => {
-                                      if (
-                                        event.key === "Enter" &&
-                                        !sendingComment
-                                      ) {
-                                        submitComment(post.id);
-                                      }
-                                    }}
-                                    placeholder="Write a comment..."
-                                    aria-label="Write a comment"
-                                    className={chatInputCls}
-                                  />
+                                  }}
+                                  placeholder="Write a comment..."
+                                  aria-label="Write a comment"
+                                  className={chatInputCls}
+                                />
 
-                                  <button
-                                    type="button"
-                                    onClick={() => submitComment(post.id)}
-                                    disabled={
-                                      sendingComment || !commentDraft.trim()
-                                    }
-                                    aria-label="Send comment"
-                                    className={sendBtnCls}
-                                  >
-                                    <SendIcon />
-                                  </button>
-                                </div>
-                              )}
+                                <button
+                                  type="button"
+                                  onClick={() => submitComment(post.id)}
+                                  disabled={
+                                    sendingComment || !commentDraft.trim()
+                                  }
+                                  aria-label="Send comment"
+                                  className={sendBtnCls}
+                                >
+                                  <SendIcon />
+                                </button>
+                              </div>
                             </div>
                           )}
                         </article>
@@ -2482,7 +2711,7 @@ function Community({ isPublic = false }) {
                     }
                     className={`f-head relative h-12 overflow-hidden rounded-full border-2 border-white bg-gradient-to-b from-[#EFAD32] to-[#CA571F] px-10 text-base uppercase tracking-wide text-white shadow-[0_5px_0_#481706] hive-shine ${POP}`}
                   >
-                    Join Community
+                    Join The Community 
                   </button>
                 ) : (
                   <button
@@ -2693,7 +2922,7 @@ function Community({ isPublic = false }) {
 
               <div className="mt-7 space-y-5">
                 <div>
-                  <label className={labelCls}>Title</label>
+                  <label className={labelCls}>Caption</label>
 
                   <input
                     type="text"
@@ -2854,62 +3083,17 @@ function Community({ isPublic = false }) {
                   )}
                 </div>
 
-                {/* POST ANONYMOUSLY TOGGLE */}
-                <div className="flex items-center justify-between rounded-[18px] border border-[#EFAD32]/60 bg-white/70 px-4 py-3">
-                  <div>
-                    <p className="text-sm font-bold text-[#B2200F]">
-                      Post Anonymously
-                    </p>
-                    <p className="text-xs text-[#5F2609]">
-                      {isAnonymous
-                        ? "Your name won't be shown publicly."
-                        : "The name below will be shown on your post."}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsAnonymous((value) => !value);
-                      setErrorMessage("");
-                    }}
-                    className={`relative h-7 w-12 rounded-full transition-colors duration-300 ${
-                      isAnonymous ? "bg-[#B2200F]" : "bg-[#EFAD32]/60"
-                    }`}
-                    aria-pressed={isAnonymous}
-                    aria-label="Toggle anonymous mode"
-                  >
-                    <span
-                      className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
-                        isAnonymous ? "left-6" : "left-1"
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                {/* YOUR NAME: locked when anonymous, editable when not */}
+                {/* POSTING AS: members always post under their account (no anonymous toggle) */}
                 <div>
-                  <label className={labelCls}>Your Name</label>
+                  <label className={labelCls}>Posting as</label>
 
-                  {isAnonymous ? (
-                    <input
-                      type="text"
-                      readOnly
-                      value="Anonymous"
-                      className={`${inputCls} cursor-not-allowed opacity-70`}
-                    />
-                  ) : (
-                    <input
-                      type="text"
-                      value={customName}
-                      onChange={(event) => setCustomName(event.target.value)}
-                      maxLength={150}
-                      placeholder="Enter the name you want to show"
-                      aria-label="Your display name"
-                      autoFocus
-                      className={inputCls}
-                    />
-                  )}
+                  <input
+                    type="text"
+                    readOnly
+                    value={postingName || "Community Member"}
+                    aria-label="You are posting under your account name"
+                    className={`${inputCls} cursor-not-allowed opacity-80`}
+                  />
                 </div>
 
                 {errorMessage && (
@@ -3026,17 +3210,25 @@ function Community({ isPublic = false }) {
         onClose={() => setIsDataRequestOpen(false)}
       />
 
-      {/* ================= POST DETAIL MODAL ================= */}
+      {/* ================= POST DETAIL MODAL =================
+          canComment: public visitors may comment / reply, even though
+          isPublic is true (isPublic still blocks liking and hiding).
+          canHide: true ONLY when the logged-in member owns this post.
+          NOTE: PostDetailModal must use `canComment` (not `isPublic`) to
+          decide whether to show the comment + reply inputs. */}
       {viewingPost && (
         <PostDetailModal
           post={viewingPost}
           style={categoryStyles[viewingPost.category] || categoryStyles.Others}
           authorName={viewingPost.author_display || "Community Member"}
           timeAgo={timeAgo}
-          isPublic={isPublic}
+          isPublic={false}
+          canComment
+          canHide={canHidePost(viewingPost)}
+          onHide={() => hideMyPost(viewingPost)}
           isLiked={Boolean(viewingPost.user_reacted)}
           likeCount={viewingPost.likes_count || 0}
-          onLike={toggleLike}
+          onLike={handleModalLike}
           onReport={() => {
             setReportingPost(viewingPost);
             setReportReason("inappropriate");
@@ -3057,6 +3249,16 @@ function Community({ isPublic = false }) {
           sendingReply={sendingReply}
           onSubmitReply={submitReply}
         />
+      )}
+
+      {/* Error toast while the post pop-up is open (the feed error is hidden behind it) */}
+      {viewingPost && errorMessage && (
+        <div
+          role="alert"
+          className="hive-screen fixed bottom-6 left-1/2 z-[90] w-[92%] max-w-[480px] -translate-x-1/2 rounded-xl border-2 border-white bg-[#B2200F] px-4 py-3 text-center text-sm font-semibold text-white shadow-xl"
+        >
+          {errorMessage}
+        </div>
       )}
 
       <PublicFooter />

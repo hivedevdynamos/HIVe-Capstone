@@ -8,6 +8,7 @@ import logo from "../../assets/new_logo.png";
 import emailIcon from "../../assets/email.png";
 import passwordIcon from "../../assets/password.png";
 import learnVirus from "../../assets/learn-virus.png";
+import hivLogo from "../../assets/real_HIV_logo.png";
 import DisabledAccountNotice from "../../components/admin/auth/DisabledAccountNotice.jsx";
 
 /*
@@ -47,23 +48,25 @@ const INPUT_WRAP =
 const INPUT_TEXT =
   "min-w-0 flex-1 bg-transparent text-sm font-medium text-[#1A1A1A] outline-none placeholder:font-normal placeholder:text-[#1A1A1A]/40";
 
+// Floating decorations: a mix of the virus icon and the real HIV logo.
+// `type` picks which image each one uses ("virus" or "hiv").
 const virusDecorations = [
-  { top: "6%", left: "4%", size: "3.5rem", rotate: "-8deg", opacity: 0.5 },
-  { top: "24%", left: "2%", size: "2.5rem", rotate: "12deg", opacity: 0.4 },
-  { top: "46%", left: "6%", size: "4rem", rotate: "-4deg", opacity: 0.55 },
-  { top: "68%", left: "3%", size: "2.75rem", rotate: "16deg", opacity: 0.45 },
-  { top: "86%", left: "9%", size: "3.25rem", rotate: "-14deg", opacity: 0.5 },
-  { top: "12%", left: "20%", size: "2rem", rotate: "10deg", opacity: 0.35 },
-  { top: "82%", left: "26%", size: "2.25rem", rotate: "-10deg", opacity: 0.35 },
-  { top: "4%", left: "46%", size: "2rem", rotate: "14deg", opacity: 0.3 },
-  { top: "92%", left: "52%", size: "2.25rem", rotate: "-16deg", opacity: 0.3 },
-  { top: "8%", right: "22%", size: "2.25rem", rotate: "-8deg", opacity: 0.35 },
-  { top: "86%", right: "24%", size: "2.5rem", rotate: "12deg", opacity: 0.35 },
-  { top: "8%", right: "4%", size: "3.5rem", rotate: "10deg", opacity: 0.5 },
-  { top: "28%", right: "2%", size: "2.75rem", rotate: "-6deg", opacity: 0.45 },
-  { top: "50%", right: "5%", size: "4rem", rotate: "-14deg", opacity: 0.55 },
-  { top: "70%", right: "2%", size: "3rem", rotate: "18deg", opacity: 0.45 },
-  { top: "88%", right: "8%", size: "3.25rem", rotate: "-10deg", opacity: 0.5 },
+  { type: "virus", top: "6%", left: "4%", size: "3.5rem", rotate: "-8deg", opacity: 0.5 },
+  { type: "hiv", top: "24%", left: "2%", size: "2.5rem", rotate: "12deg", opacity: 0.55 },
+  { type: "virus", top: "46%", left: "6%", size: "4rem", rotate: "-4deg", opacity: 0.55 },
+  { type: "hiv", top: "68%", left: "3%", size: "2.75rem", rotate: "16deg", opacity: 0.6 },
+  { type: "virus", top: "86%", left: "9%", size: "3.25rem", rotate: "-14deg", opacity: 0.5 },
+  { type: "hiv", top: "12%", left: "20%", size: "2rem", rotate: "10deg", opacity: 0.45 },
+  { type: "virus", top: "82%", left: "26%", size: "2.25rem", rotate: "-10deg", opacity: 0.35 },
+  { type: "hiv", top: "4%", left: "46%", size: "2rem", rotate: "14deg", opacity: 0.4 },
+  { type: "virus", top: "92%", left: "52%", size: "2.25rem", rotate: "-16deg", opacity: 0.3 },
+  { type: "hiv", top: "8%", right: "22%", size: "2.25rem", rotate: "-8deg", opacity: 0.45 },
+  { type: "hiv", top: "86%", right: "24%", size: "2.5rem", rotate: "12deg", opacity: 0.45 },
+  { type: "virus", top: "8%", right: "4%", size: "3.5rem", rotate: "10deg", opacity: 0.5 },
+  { type: "hiv", top: "28%", right: "2%", size: "2.75rem", rotate: "-6deg", opacity: 0.55 },
+  { type: "virus", top: "50%", right: "5%", size: "4rem", rotate: "-14deg", opacity: 0.55 },
+  { type: "hiv", top: "70%", right: "2%", size: "3rem", rotate: "18deg", opacity: 0.6 },
+  { type: "virus", top: "88%", right: "8%", size: "3.25rem", rotate: "-10deg", opacity: 0.5 },
 ];
 
 const EyeIcon = () => (
@@ -237,10 +240,10 @@ function ClinicLogin() {
       {virusDecorations.map((v, i) => (
         <img
           key={i}
-          src={learnVirus}
+          src={v.type === "hiv" ? hivLogo : learnVirus}
           alt=""
           aria-hidden="true"
-          className="hive-drift pointer-events-none absolute hidden select-none drop-shadow-lg sm:block"
+          className="hive-drift pointer-events-none absolute hidden select-none object-contain drop-shadow-lg sm:block"
           style={{
             top: v.top,
             left: v.left,
@@ -300,7 +303,7 @@ function ClinicLogin() {
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
-                    setDisabledEmail("")
+                    setDisabledEmail("");
                   }}
                   className={INPUT_TEXT}
                 />

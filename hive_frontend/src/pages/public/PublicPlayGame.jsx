@@ -216,6 +216,9 @@ const locations = [
 
 const heroChips = ["Privacy Protected", "Educational Use", "AI Guidance", "Anonymous Data"];
 
+/* hero trust line: each item gets a circle (same style as the chip dots), no check icon */
+const heroTrust = ["Free to play", "No personal data collected", "Stigma-free learning"];
+
 const reasons = [
   { icon: "🎮", title: "Real choices", text: "See how every decision changes your story." },
   { icon: "📍", title: "6 locations, many endings", text: "No two playthroughs are the same." },
@@ -804,10 +807,14 @@ const PublicPlayGame = () => {
               <ItchButton />
             </div>
 
+            {/* trust line: circle markers (no check icons) */}
             <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[13px] font-bold text-[#5F2609] sm:text-[14px]">
-              <span>✓ Free to play</span>
-              <span>✓ No personal data collected</span>
-              <span>✓ Stigma-free learning</span>
+              {heroTrust.map((item) => (
+                <span key={item} className="inline-flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#B2200F]" aria-hidden="true" />
+                  {item}
+                </span>
+              ))}
             </div>
           </div>
 

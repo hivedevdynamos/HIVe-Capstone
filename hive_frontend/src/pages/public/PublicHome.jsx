@@ -378,7 +378,7 @@ const featureStyles = {
 const aboutPoints = [
   "Experience a story-driven HIV awareness game where your choices shape outcomes and influence your risk level.",
   "Make decisions, interact with characters, and explore real-life scenarios in a guided narrative experience.",
-  "Powered by AI, HIVe adapts to your choices to provide personalized behavioral risk insights.",
+  "AI-driven behavioral risk insights tailored to your choices.",
 ];
 
 const iconProps = {
@@ -1094,9 +1094,7 @@ function PublicHome() {
               className="hive-rise mt-6 max-w-[580px] rounded-3xl border-2 border-white/80 bg-white/55 px-5 py-4 text-base font-semibold leading-[1.75] text-[#481706] shadow-[0_8px_24px_rgba(72,23,6,0.15)] backdrop-blur-md sm:text-lg xl:text-xl"
               style={{ animationDelay: "240ms" }}
             >
-              HIVe: Chain of Choices is an interactive mobile experience that
-              uses behavioral science and AI to help understand HIV-related risk
-              patterns and promote awareness.
+              HIVe: Chain of Choices is a mobile gamified platform using AI for behavioral risk assessment and interactive gameplay to deliver HIV education and support prevention in the Philippines.
             </p>
 
             {/* BUTTONS */}

@@ -9,7 +9,8 @@ import PublicFooter from "../../components/public/PublicFooter";
 
 import hivLogo from "../../assets/real_HIV_logo.png";
 import virusImg from "../../assets/learn-virus.png";
-import houseOverview from "../../assets/house_overview1.png"; // 1st section background
+import houseOverview from "../../assets/house_overview1.png"; // 1st section video poster (shown while the video loads)
+import heroVideo from "../../assets/web_landingvid.mp4"; // 1st section background video (loops, NO music)
 import hiNew from "../../assets/hi_new.png"; // 1st section character
 import upperImage from "../../assets/upper_image.jpg";
 import lowerImage from "../../assets/S3.jpg";
@@ -54,7 +55,6 @@ const NAV_H = 118;
 /* -------------------------------------------------------------------------- */
 /* STYLES                                                                     */
 /* -------------------------------------------------------------------------- */
-
 const FONT_IMPORT =
   "@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&display=swap');";
 
@@ -108,10 +108,6 @@ const PAGE_CSS = `
 }
 
 /* ---- hero entrance + ambient motion ---- */
-@keyframes hive-kenburns {
-  from { transform: scale(1.02) translate3d(0,0,0); }
-  to { transform: scale(1.12) translate3d(-1.2%,-1%,0); }
-}
 @keyframes hive-letter {
   0% { opacity: 0; transform: translateY(70px) rotate(10deg) scale(.5); filter: blur(8px); }
   60% { opacity: 1; transform: translateY(-10px) rotate(-3deg) scale(1.08); filter: blur(0); }
@@ -149,7 +145,6 @@ const PAGE_CSS = `
 .community-home .hive-bob { animation: hive-bob 6s ease-in-out infinite; }
 .community-home .hive-spin { animation: hive-spin 28s linear infinite; }
 .community-home .hive-ring { animation: hive-ring 2.4s ease-out infinite; }
-.community-home .hive-kenburns { animation: hive-kenburns 26s ease-in-out infinite alternate; will-change: transform; }
 .community-home .hive-letter { animation: hive-letter .95s cubic-bezier(.22,1,.36,1) both; }
 .community-home .hive-enter-right { animation: hive-enter-right 1.1s cubic-bezier(.22,1,.36,1) .35s both; }
 .community-home .hive-enter-up { animation: hive-enter-up 1s cubic-bezier(.22,1,.36,1) .35s both; }
@@ -221,7 +216,6 @@ const PAGE_CSS = `
   .community-home .hive-bob,
   .community-home .hive-spin,
   .community-home .hive-ring,
-  .community-home .hive-kenburns,
   .community-home .hive-letter,
   .community-home .hive-enter-right,
   .community-home .hive-enter-up,
@@ -864,6 +858,9 @@ function CommunityHome() {
   const heroRef = useRef(null);
   const barRef = useRef(null);
 
+  // 1st section background video: loops forever, always muted (NO music).
+  const videoRef = useRef(null);
+
   useEffect(() => {
     document.title = "Home | HIVe";
 
@@ -884,6 +881,41 @@ function CommunityHome() {
     };
 
     fetchLatestPosts();
+  }, []);
+
+  // Hero video: keep it muted (no music) and make sure it plays.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    video.muted = true;
+    video.loop = true;
+    video.play().catch(() => {});
+  }, []);
+
+  // Pause the hero video when the hero is off screen, resume when it is back.
+  useEffect(() => {
+    const hero = heroRef.current;
+    const video = videoRef.current;
+
+    if (!hero || !video || typeof IntersectionObserver === "undefined") {
+      return undefined;
+    }
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          video.play().catch(() => {});
+        } else {
+          video.pause();
+        }
+      },
+      { threshold: 0.1 }
+    );
+
+    io.observe(hero);
+
+    return () => io.disconnect();
   }, []);
 
   // Scroll progress bar + hero parallax
@@ -949,8 +981,9 @@ function CommunityHome() {
       </div>
 
       {/* ============================================================
-          1. HERO: clear + glassy (no yellow wash), fits under the navbar
-             (house_overview1.png, hi_new.png)
+          1. HERO: background VIDEO (loops, no music) + clear glassy look,
+             fits under the navbar
+             (web_landingvid.mp4, house_overview1.png as poster, hi_new.png)
       ============================================================ */}
       <section
         ref={heroRef}
@@ -960,10 +993,24 @@ function CommunityHome() {
           minHeight: `calc(100svh - ${NAV_H}px)`,
         }}
       >
-        {/* slow "camera" zoom on the background */}
-        <div
-          className="hive-kenburns absolute inset-0 bg-cover bg-center bg-no-repeat"
-          style={{ backgroundImage: `url(${houseOverview})` }}
+        {/* background video: LOOPS forever, always muted (no music).
+            onEnded is a safety net that restarts it if a browser ever stops it. */}
+        <video
+          ref={videoRef}
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+          src={heroVideo}
+          poster={houseOverview}
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="auto"
+          aria-hidden="true"
+          onEnded={(event) => {
+            const video = event.currentTarget;
+            video.currentTime = 0;
+            video.play().catch(() => {});
+          }}
         />
 
         {/* only a whisper of white so the picture stays clear (no yellow) */}
@@ -1015,7 +1062,7 @@ function CommunityHome() {
             </div>
 
             <h1 className="f-head mt-4 text-5xl leading-[1.05] drop-shadow-[0_4px_0_rgba(255,255,255,0.85)] sm:text-6xl lg:text-7xl">
-              <SplitText text="Welcome to HIVe." baseDelay={0.45} step={0.055} />
+              <SplitText text="WELCOME TO HIVE !!" baseDelay={0.45} step={0.055} />
             </h1>
 
             {/* underline swoosh that draws itself */}

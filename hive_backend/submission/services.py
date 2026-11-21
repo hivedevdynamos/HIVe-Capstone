@@ -65,15 +65,18 @@ def escalate_if_threshold(content_type, obj, actor=None):
             flagged.save(update_fields=["flag_count"])
         return flagged
 
-    notify_admins(
-        notif_type = Notification.NotifType.FLAGGED_CONTENT,
-        message    = (
-            f'{content_type.capitalize()} #{obj.pk} by '
-            f'"{display_name or "unknown"}" reached {obj.flagged_count} '
-            f'flags and needs review.'
-        ),
-        actor = None,   # threshold reached, so this is a system event, not the last reporter
-        obj   = flagged,
-    )
+    # Community posts already notify admins on the first report.
+    # Keep threshold notifications for other content types.
+    if content_type != "post":
+        notify_admins(
+            notif_type=Notification.NotifType.FLAGGED_CONTENT,
+            message=(
+                f'{content_type.capitalize()} #{obj.pk} by '
+                f'"{display_name or "unknown"}" reached '
+                f'{obj.flagged_count} flags and needs review.'
+            ),
+            actor=None,
+            obj=flagged,
+        )
 
     return flagged

@@ -26,6 +26,8 @@ class Notification(models.Model):
         CLINIC_DEACTIVATED     = 'clinic_deactivated',     'Clinic Deactivated'
         CLINIC_REACTIVATED     = 'clinic_reactivated',     'Clinic Reactivated'
         
+        CLINIC_WELCOME = 'clinic_welcome', 'Welcome to HIVe Clinic'
+        
         #michelle add
         CLINIC_SERVICE_SUBMITTED = 'clinic_service_submitted', 'New Clinic Service Pending Review'
         CLINIC_SERVICE_APPROVED = 'clinic_service_approved', 'Clinic Service Approved'

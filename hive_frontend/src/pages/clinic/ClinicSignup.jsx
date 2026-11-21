@@ -408,7 +408,7 @@ function ClinicSignup() {
       errors.push("Passwords do not match");
     }
     if (proofFiles.length === 0) {
-      errors.push("Please attach at least one proof document.");
+      errors.push("Please attach at least 1-3 proof document.");
     }
     const cleanedMiddleName = middleName.trim().replace(".", "");
     if (cleanedMiddleName.length > 0 && cleanedMiddleName.length < 2) {
@@ -717,7 +717,7 @@ function ClinicSignup() {
                 Proof Clinic Document
               </span>
               <p className="text-sm font-medium text-[#1A1A1A]/70">
-                Attach files or pictures for clinic verification (Docx, PDF or
+                Attach files 1-3 or pictures for clinic verification (Docx, PDF or
                 images).
               </p>
 

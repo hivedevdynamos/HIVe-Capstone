@@ -27,13 +27,21 @@ import PublicFooter from "../../components/public/PublicFooter";
   Everything is identical except the booking endpoint and a few labels.
   Community members also get a "My Appointments" button (opens the history).
 
-  NEW:
-    - Service cards are now compact (3 per row on laptops, 4 on very wide
-      screens).
-    - "Recommendation" button (left of the search bar). It finds the clinics
-      that are the most available for appointments (open the most days per
-      week and have the most free time slots in the next 14 days) and shows
-      the TOP 3.
+  NEW IN THIS VERSION:
+    - LUNCH / BREAK TIME CAN NO LONGER BE BOOKED. A break (the clinic's own
+      break time, or 12:00 PM - 1:00 PM when the clinic did not set one) is
+      shown in the time schedule as a greyed-out "Lunch break" tile that can
+      NOT be clicked, same as the clinic's own booking screen. It is also
+      blocked again when the booking is confirmed.
+    - Service cards are a little bigger (more padding, larger text and
+      buttons). They show 1 per row on phones, 2 on tablets and 3 on
+      laptops / wide screens.
+    - A service WITHOUT a schedule is never shown to the public or to
+      Community members. It only appears once it has at least one
+      available schedule. (A clinic with no scheduled services is hidden
+      too.)
+    - "Recommendation" button (left of the search bar) shows the TOP 3
+      clinics that are the most available for appointments.
 */
 
 const FONT_IMPORT =
@@ -53,10 +61,10 @@ const PAGE_CSS = `
 /* Scrolling inside a modal never drags the page behind it */
 .hive-modal{overscroll-behavior:contain}
 
-/* keeps long descriptions short on the compact cards */
+/* keeps long descriptions short on the service cards */
 .hive-clamp{
   display:-webkit-box;
-  -webkit-line-clamp:2;
+  -webkit-line-clamp:3;
   -webkit-box-orient:vertical;
   overflow:hidden;
 }
@@ -136,6 +144,16 @@ const CEBU_BOUNDS = [
 const GEO_CACHE_KEY = "hive_clinic_geo_v1";
 
 const MAX_DAYS_AHEAD = 90;
+
+/*
+  LUNCH BREAK
+  When a clinic did not set its own break time, this lunch break is used for
+  any schedule that covers noon. Time slots inside it are shown as
+  "Lunch break" and can NOT be booked.
+  (To block ONLY the 12:00 PM slot, change LUNCH_END to 12 * 60 + 30.)
+*/
+const LUNCH_START = 12 * 60;
+const LUNCH_END = 13 * 60;
 
 // Recommendation: how many days ahead are checked, and how many clinics shown.
 const RECOMMEND_WINDOW_DAYS = 14;
@@ -384,6 +402,25 @@ function normalizeSchedule(slot = {}) {
 }
 
 /*
+  Does this service have a usable schedule?
+  A schedule counts only when it is available AND has a day, a start time
+  and an end time. Services with no schedule yet (or only switched-off
+  schedules) are hidden from the public and Community directory.
+*/
+function hasUsableSchedule(service) {
+  return (
+    Array.isArray(service?.schedules) &&
+    service.schedules.some(
+      (slot) =>
+        slot.available &&
+        WEEK_DAYS.includes(slot.day) &&
+        toMinutes(slot.start) !== null &&
+        toMinutes(slot.end) !== null
+    )
+  );
+}
+
+/*
   Read exact map coordinates saved on the clinic, if the backend sends them.
   Accepts several common field names so it works with whatever the Clinic
   model/serializer uses. Returns null when none are given.
@@ -423,7 +460,10 @@ function normalizeClinics(rawClinics) {
             ? service.schedules.map(normalizeSchedule)
             : [],
         }))
-        .filter((service) => service.id !== undefined);
+        .filter((service) => service.id !== undefined)
+        // A service with no schedule yet is NOT shown to the public or
+        // to Community members. It appears once a schedule is added.
+        .filter(hasUsableSchedule);
 
       const contact = String(raw.clinic_contact_info ?? "").trim();
       const explicitEmail = String(raw.clinic_email ?? raw.email ?? "").trim();
@@ -474,9 +514,42 @@ function summarizeSchedules(schedules = []) {
   )}`;
 }
 
-// Time options for one date, built from one service's schedule.
-// Uses each schedule's slot length and skips slots that overlap the break.
-function generateSlots(schedules = [], dateString) {
+/*
+  The break (lunch) window of one schedule.
+    1. the clinic's own break time, if it set one
+    2. otherwise the default LUNCH_START - LUNCH_END, when the schedule
+       covers noon
+  Returns null when the schedule has no break.
+*/
+function getBreakWindow(slot) {
+  const b0 = toMinutes(slot.breakStart);
+  const b1 = toMinutes(slot.breakEnd);
+
+  if (b0 !== null && b1 !== null && b1 > b0) {
+    return { start: b0, end: b1, isLunch: false };
+  }
+
+  const start = toMinutes(slot.start);
+  const end = toMinutes(slot.end);
+
+  if (start !== null && end !== null && start < LUNCH_END && end > LUNCH_START) {
+    return { start: LUNCH_START, end: LUNCH_END, isLunch: true };
+  }
+
+  return null;
+}
+
+/*
+  Time options for one date, built from one service's schedule.
+  Uses each schedule's slot length.
+
+  withBreaks = false (default): ONLY bookable times are returned.
+  withBreaks = true: slots that fall inside a break / lunch are returned too,
+  marked  isBreak: true  so the screen can show them greyed out and
+  un-clickable. A time that is open in another overlapping schedule stays
+  bookable.
+*/
+function generateSlots(schedules = [], dateString, withBreaks = false) {
   if (!dateString) return [];
 
   const date = parseDateInput(dateString);
@@ -487,7 +560,8 @@ function generateSlots(schedules = [], dateString) {
   const isToday = dateString === toDateInput(now);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
-  const values = new Set();
+  // minute -> { isBreak, isLunch }
+  const found = new Map();
 
   schedules
     .filter((slot) => slot.available && slot.day === dayName)
@@ -497,28 +571,38 @@ function generateSlots(schedules = [], dateString) {
       if (start === null || end === null) return;
 
       const duration = Math.max(1, Number(slot.duration) || 30);
-      const b0 = toMinutes(slot.breakStart);
-      const b1 = toMinutes(slot.breakEnd);
+      const breakWindow = getBreakWindow(slot);
 
       for (let minute = start; minute + duration <= end; minute += duration) {
-        const inBreak =
-          b0 !== null && b1 !== null && minute < b1 && minute + duration > b0;
+        if (isToday && minute <= nowMinutes) continue;
 
-        if (!inBreak && (!isToday || minute > nowMinutes)) {
-          values.add(minute);
+        const inBreak =
+          breakWindow !== null &&
+          minute < breakWindow.end &&
+          minute + duration > breakWindow.start;
+
+        if (inBreak) {
+          // A break only shows if no other schedule offers this time.
+          if (withBreaks && !found.has(minute)) {
+            found.set(minute, { isBreak: true, isLunch: breakWindow.isLunch });
+          }
+        } else {
+          found.set(minute, { isBreak: false, isLunch: false });
         }
       }
     });
 
-  return [...values]
-    .sort((a, b) => a - b)
-    .map((minute) => ({
+  return [...found.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([minute, info]) => ({
       value: minutesToTime(minute),
       label: formatMinutes(minute),
+      isBreak: info.isBreak,
+      note: info.isBreak ? (info.isLunch ? "Lunch break" : "Break") : "",
     }));
 }
 
-// e.g. "12:00 PM – 1:00 PM · Break time" for the chosen date.
+// e.g. "12:00 PM – 1:00 PM · Lunch break" for the chosen date.
 function getBreakNote(schedules = [], dateString) {
   if (!dateString) return "";
 
@@ -527,11 +611,12 @@ function getBreakNote(schedules = [], dateString) {
   for (const slot of schedules) {
     if (!slot.available || slot.day !== dayName) continue;
 
-    const b0 = toMinutes(slot.breakStart);
-    const b1 = toMinutes(slot.breakEnd);
+    const breakWindow = getBreakWindow(slot);
 
-    if (b0 !== null && b1 !== null) {
-      return `${formatMinutes(b0)} – ${formatMinutes(b1)} · Break time`;
+    if (breakWindow) {
+      return `${formatMinutes(breakWindow.start)} – ${formatMinutes(
+        breakWindow.end
+      )} · ${breakWindow.isLunch ? "Lunch break" : "Break time"}`;
     }
   }
 
@@ -1721,8 +1806,7 @@ function GuideMapModal({ clinic, coord, onClose }) {
               <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-[22px] bg-[#EFD8A5]/60 p-6 text-center sm:min-h-[320px]">
                 <PinIcon className="h-10 w-10 text-[#B2200F]" />
                 <p className="max-w-sm text-base font-semibold text-[#5F2609]">
-                  We couldn't verify this clinic's exact spot on the map. Open
-                  its address in Google Maps instead.
+                  Open its address in Google Maps instead.
                 </p>
 
                 <a
@@ -1903,9 +1987,16 @@ function BookingModal({
   const style = getCategoryStyle(selectedService.category);
   const openHours = summarizeSchedules(selectedService.schedules);
 
-  const slots = useMemo(
-    () => generateSlots(selectedService.schedules, date),
+  // Every time of the day INCLUDING the lunch / break tiles (greyed out).
+  const allSlots = useMemo(
+    () => generateSlots(selectedService.schedules, date, true),
     [selectedService, date]
+  );
+
+  // Only the times that can really be booked (no lunch / break).
+  const slots = useMemo(
+    () => allSlots.filter((slot) => !slot.isBreak),
+    [allSlots]
   );
 
   const breakNote = useMemo(
@@ -2010,6 +2101,16 @@ function BookingModal({
 
     if (!date || !time) {
       setError("Please choose a date and an available time.");
+      return;
+    }
+
+    // Lunch / break times (and any time that is no longer open) can never
+    // be booked, even if the time was picked before.
+    if (!slots.some((slot) => slot.value === time)) {
+      setTime("");
+      setError(
+        "That time is not available (it may be the clinic's lunch break). Please choose another time."
+      );
       return;
     }
 
@@ -2403,31 +2504,48 @@ function BookingModal({
                       role="group"
                       aria-label="Available times"
                     >
-                      {slots.map((slot) => (
-                        <button
-                          key={slot.value}
-                          type="button"
-                          aria-pressed={time === slot.value}
-                          disabled={submitting}
-                          onClick={() => {
-                            setTime(slot.value);
-                            setError("");
-                          }}
-                          className={`rounded-full border-2 px-2 py-2.5 text-sm font-bold transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-105 active:scale-95 ${
-                            time === slot.value
-                              ? "border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] text-white shadow-[0_3px_0_rgba(72,23,6,0.4)]"
-                              : "border-white/70 bg-white text-[#5F2609]"
-                          }`}
-                        >
-                          {slot.label}
-                        </button>
-                      ))}
+                      {allSlots.map((slot) =>
+                        slot.isBreak ? (
+                          /* LUNCH / BREAK: shown, but can NOT be clicked */
+                          <button
+                            key={`break-${slot.value}`}
+                            type="button"
+                            disabled
+                            aria-disabled="true"
+                            title={`${slot.note} - not available for booking`}
+                            className="flex min-h-[46px] cursor-not-allowed flex-col items-center justify-center rounded-full border-2 border-[#9ca3af] bg-[#D6D6D6] px-2 py-1.5 text-sm font-bold text-[#666666] opacity-80"
+                          >
+                            <span>{slot.label}</span>
+                            <span className="text-[10px] font-semibold leading-tight">
+                              {slot.note}
+                            </span>
+                          </button>
+                        ) : (
+                          <button
+                            key={slot.value}
+                            type="button"
+                            aria-pressed={time === slot.value}
+                            disabled={submitting}
+                            onClick={() => {
+                              setTime(slot.value);
+                              setError("");
+                            }}
+                            className={`rounded-full border-2 px-2 py-2.5 text-sm font-bold transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-105 active:scale-95 ${
+                              time === slot.value
+                                ? "border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] text-white shadow-[0_3px_0_rgba(72,23,6,0.4)]"
+                                : "border-white/70 bg-white text-[#5F2609]"
+                            }`}
+                          >
+                            {slot.label}
+                          </button>
+                        )
+                      )}
                     </div>
                   )}
 
                   {breakNote && (
                     <p className="mt-3 text-xs font-bold uppercase tracking-wide text-[#481706]">
-                      {breakNote}
+                      {breakNote} — not available for booking
                     </p>
                   )}
                 </div>
@@ -2814,9 +2932,10 @@ function AppointmentsModal({
 }
 
 /* ================================================================
-   SERVICE CARD (one COMPACT card per service)
-   Smaller padding, smaller text, a 2-line description and slim
-   buttons, so more cards fit on the screen.
+   SERVICE CARD (one card per service)
+   A little bigger than before: more padding, larger text, a 3-line
+   description and roomier buttons. Only services that have a
+   schedule ever reach this card, so "Book" is always available.
 ================================================================ */
 
 function ServiceCard({ clinic, service, onBook, onGuide }) {
@@ -2826,69 +2945,69 @@ function ServiceCard({ clinic, service, onBook, onGuide }) {
 
   return (
     <article
-      className={`group relative flex h-full flex-col overflow-hidden rounded-[20px] border-[3px] border-white bg-gradient-to-b from-white to-[#FFF4D6] shadow-[0_6px_0_rgba(72,23,6,0.28)] ${POP_SOFT}`}
+      className={`group relative flex h-full flex-col overflow-hidden rounded-[24px] border-4 border-white bg-gradient-to-b from-white to-[#FFF4D6] shadow-[0_8px_0_rgba(72,23,6,0.28)] ${POP_SOFT}`}
     >
-      <span className="hive-shine absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
+      <span className="hive-shine absolute inset-x-0 top-0 h-2 bg-gradient-to-r from-[#481706] via-[#B2200F] to-[#EFAD32]" />
 
-      <div className="flex flex-1 flex-col p-4 pt-5">
+      <div className="flex flex-1 flex-col p-5 pt-6 sm:p-6 sm:pt-7">
         {/* clinic + category badge */}
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#CA571F]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#CA571F]">
               Clinic
             </p>
-            <h3 className="f-head break-words text-base leading-tight text-[#481706]">
+            <h3 className="f-head break-words text-lg leading-tight text-[#481706] sm:text-xl">
               {clinic.name}
             </h3>
           </div>
 
           <span
-            className={`shrink-0 rounded-full border-2 border-white px-2.5 py-0.5 text-[10px] font-bold shadow-sm ${style.cls}`}
+            className={`shrink-0 rounded-full border-2 border-white px-3 py-1 text-xs font-bold shadow-sm ${style.cls}`}
           >
             {style.label}
           </span>
         </div>
 
-        <div className="my-2.5 border-t border-dashed border-[#E28D26]/40" />
+        <div className="my-3 border-t border-dashed border-[#E28D26]/40" />
 
         {/* service */}
-        <p className="text-[10px] font-bold uppercase tracking-wider text-[#CA571F]">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-[#CA571F]">
           Service
         </p>
-        <h4 className="f-head break-words text-xl leading-tight text-[#B2200F]">
+        <h4 className="f-head break-words text-2xl leading-tight text-[#B2200F]">
           {service.name}
         </h4>
 
         {service.desc && (
-          <p className="hive-clamp mt-2 break-words text-xs font-medium leading-5 text-[#5F2609]/85">
+          <p className="hive-clamp mt-2.5 break-words text-sm font-medium leading-6 text-[#5F2609]/85">
             {service.desc}
           </p>
         )}
 
-        <ul className="mt-3 space-y-1.5 text-xs font-medium text-[#5F2609]">
-          <li className="flex items-start gap-2">
-            <PinIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#CA571F]" />
+        <ul className="mt-4 space-y-2 text-sm font-medium text-[#5F2609]">
+          <li className="flex items-start gap-2.5">
+            <PinIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#CA571F]" />
             <span className="min-w-0 break-words">
               {clinic.address || "Address not provided"}
             </span>
           </li>
 
           {clinic.phone && (
-            <li className="flex items-center gap-2 text-[#B2200F]">
-              <PhoneIcon className="h-3.5 w-3.5 shrink-0" />
+            <li className="flex items-center gap-2.5 text-[#B2200F]">
+              <PhoneIcon className="h-4 w-4 shrink-0" />
               <span className="min-w-0 break-all">{clinic.phone}</span>
             </li>
           )}
 
           {clinic.email && (
-            <li className="flex items-center gap-2 text-[#B2200F]">
-              <MailIcon className="h-3.5 w-3.5 shrink-0" />
+            <li className="flex items-center gap-2.5 text-[#B2200F]">
+              <MailIcon className="h-4 w-4 shrink-0" />
               <span className="min-w-0 break-all">{clinic.email}</span>
             </li>
           )}
 
-          <li className="flex items-start gap-2">
-            <ClockIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <li className="flex items-start gap-2.5">
+            <ClockIcon className="mt-0.5 h-4 w-4 shrink-0" />
             <span className="min-w-0 break-words">
               {hours || "No operating schedule available"}
             </span>
@@ -2896,12 +3015,12 @@ function ServiceCard({ clinic, service, onBook, onGuide }) {
         </ul>
       </div>
 
-      <div className="flex gap-2 border-t-2 border-[#E28D26]/20 bg-[#EFD8A5]/40 px-3 py-3">
+      <div className="flex gap-2.5 border-t-2 border-[#E28D26]/20 bg-[#EFD8A5]/40 px-4 py-4">
         <button
           type="button"
           onClick={() => onBook(clinic, service)}
           disabled={!bookable}
-          className={`f-head flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-3 py-2 text-sm uppercase tracking-wide text-white shadow-[0_4px_0_rgba(72,23,6,0.4)] disabled:cursor-not-allowed disabled:opacity-50 ${POP}`}
+          className={`f-head flex min-w-0 flex-1 items-center justify-center gap-2 rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-4 py-2.5 text-base uppercase tracking-wide text-white shadow-[0_4px_0_rgba(72,23,6,0.4)] disabled:cursor-not-allowed disabled:opacity-50 ${POP}`}
         >
           <CalendarIcon className="h-4 w-4 shrink-0" />
           <span className="truncate">
@@ -2912,9 +3031,9 @@ function ServiceCard({ clinic, service, onBook, onGuide }) {
         <button
           type="button"
           onClick={() => onGuide(clinic)}
-          className={`f-head flex shrink-0 items-center justify-center gap-1.5 rounded-full border-2 border-[#481706] bg-white px-3.5 py-2 text-sm text-[#481706] shadow-[0_4px_0_rgba(72,23,6,0.2)] hover:bg-[#481706] hover:text-white ${POP}`}
+          className={`f-head flex shrink-0 items-center justify-center gap-2 rounded-full border-2 border-[#481706] bg-white px-4 py-2.5 text-base text-[#481706] shadow-[0_4px_0_rgba(72,23,6,0.2)] hover:bg-[#481706] hover:text-white ${POP}`}
         >
-          <NavIcon className="h-3.5 w-3.5" />
+          <NavIcon className="h-4 w-4" />
           Guide map
         </button>
       </div>
@@ -3209,6 +3328,7 @@ function PublicClinicDirectory({ isCommunity = false }) {
     loadCommunityAppointments();
   }, [loadCommunityAppointments]);
 
+  // Only approved clinics with approved AND scheduled services are kept.
   const clinics = useMemo(() => normalizeClinics(rawClinics), [rawClinics]);
   const coords = useClinicCoordinates(clinics);
 
@@ -3262,7 +3382,7 @@ function PublicClinicDirectory({ isCommunity = false }) {
       .filter((clinic) => clinic.services.length > 0);
   }, [clinics, search]);
 
-  // Every approved service becomes its own card.
+  // Every approved, scheduled service becomes its own card.
   const serviceListings = useMemo(
     () =>
       filteredClinics.flatMap((clinic) =>
@@ -3535,26 +3655,26 @@ function PublicClinicDirectory({ isCommunity = false }) {
 
           {/* LOADING SKELETON */}
           {isLoading && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 2xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
               {[1, 2, 3, 4, 5, 6].map((item) => (
                 <div
                   key={item}
-                  className="animate-pulse rounded-[20px] border-[3px] border-white bg-[#FFF9EE] p-4 shadow-[0_6px_0_rgba(72,23,6,0.2)]"
+                  className="animate-pulse rounded-[24px] border-4 border-white bg-[#FFF9EE] p-6 shadow-[0_8px_0_rgba(72,23,6,0.2)]"
                 >
-                  <div className="h-8 w-8 rounded-xl bg-[#F7CA60]/45" />
-                  <div className="mt-3 h-4 w-2/3 rounded bg-[#EFD8A5]" />
-                  <div className="mt-2.5 h-3 w-full rounded bg-[#EFD8A5]/70" />
-                  <div className="mt-2.5 h-3 w-3/4 rounded bg-[#EFD8A5]/70" />
+                  <div className="h-9 w-9 rounded-xl bg-[#F7CA60]/45" />
+                  <div className="mt-4 h-5 w-2/3 rounded bg-[#EFD8A5]" />
+                  <div className="mt-3 h-3.5 w-full rounded bg-[#EFD8A5]/70" />
+                  <div className="mt-3 h-3.5 w-3/4 rounded bg-[#EFD8A5]/70" />
                 </div>
               ))}
             </div>
           )}
 
-          {/* SERVICE LIST (compact cards: 1 / 2 / 3 / 4 per row) */}
+          {/* SERVICE LIST (cards: 1 / 2 / 3 per row) */}
           {!isLoading && !loadError && (
             <>
               {serviceListings.length > 0 ? (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 2xl:grid-cols-4">
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
                   {serviceListings.map(({ clinic, service }, index) => (
                     <Reveal
                       key={`${clinic.id}-${service.id}`}
@@ -3581,7 +3701,7 @@ function PublicClinicDirectory({ isCommunity = false }) {
 
                   <p className="mt-2 text-base text-[#5F2609]/80">
                     {clinics.length === 0
-                      ? "There are currently no approved clinics with approved services in the HIVe platform."
+                      ? "There are currently no approved services with a schedule in the HIVe platform."
                       : "Try changing your search."}
                   </p>
 

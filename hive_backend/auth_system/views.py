@@ -569,6 +569,31 @@ def signin(request):
                 ).exists()
                 if not is_verified:
                     return Response({"success": False, "message": "Email not verified. Please check your inbox for the verification."}, status=status.HTTP_401_UNAUTHORIZED)
+                
+                        # Send a one-time welcome notification to clinic accounts.
+        if not user.is_superuser and user_profile.is_clinic():
+            try:
+                welcome_exists = Notification.objects.filter(
+                    notif_recipient=user_profile,
+                    notif_type=Notification.NotifType.CLINIC_WELCOME,
+                ).exists()
+
+                if not welcome_exists:
+                    create_notification(
+                        notif_type=Notification.NotifType.CLINIC_WELCOME,
+                        recipient=user_profile,
+                        message=(
+                            "Welcome to HIVe Clinic! We're happy to have you "
+                            "as part of the HIVe community. You can now manage "
+                            "your clinic profile, submit services for approval, "
+                            "and manage your appointments."
+                        ),
+                        actor=None,
+                        obj=None,
+                    )
+
+            except Exception as error:
+                print(f"Clinic welcome notification failed: {error}")
 
         # ── Update last_login manually (JWT auth bypasses Django's login()) ──
         user.last_login = timezone.now()

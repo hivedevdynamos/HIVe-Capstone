@@ -137,6 +137,8 @@ html.embed .post-grid.post-grid-right{grid-template-columns:1.3fr 0.7fr!importan
 html.embed .post-grid.post-grid-right > *:first-child{order:2}
 html.embed .post-grid img{aspect-ratio:16/11;max-height:160px}
 html.embed .post-title{font-size:22px!important;margin-bottom:6px!important}
+html.embed .update-badge{font-size:11px!important;padding:1px 8px!important}
+html.embed .update-meta{font-size:11px!important;margin-bottom:6px!important}
 html.embed .post-grid p{font-size:13px!important;line-height:1.45!important}
 `;
 
@@ -409,6 +411,60 @@ function removeDuplicatePosts(list) {
     seen.add(key);
     return true;
   });
+}
+
+/* ---------------- "UPDATED" / "NEW" LABEL ----------------
+   Uses the two dates the backend already sends:
+   - updated_at clearly later than created_at  -> "Updated"
+   - never edited, but posted in the last 7 days -> "New"
+   A gap under 1 minute is ignored because the server sets both dates when a
+   post is first saved. */
+const UPDATE_GAP_MS = 60 * 1000;
+const NEW_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+function toTime(value) {
+  const t = new Date(value || 0).getTime();
+  return Number.isNaN(t) ? 0 : t;
+}
+
+function isPostUpdated(post) {
+  const created = toTime(post.created_at);
+  const updated = toTime(post.updated_at);
+  return updated > 0 && created > 0 && updated - created > UPDATE_GAP_MS;
+}
+
+function isPostNew(post) {
+  const created = toTime(post.created_at);
+  return created > 0 && Date.now() - created < NEW_WINDOW_MS && !isPostUpdated(post);
+}
+
+function formatPostDate(value) {
+  const t = toTime(value);
+  if (!t) return "";
+  return new Date(t).toLocaleDateString("en-PH", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function UpdateBadge({ post, className = "" }) {
+  const updated = isPostUpdated(post);
+  const fresh = isPostNew(post);
+
+  if (!updated && !fresh) return null;
+
+  return (
+    <span
+      className={`update-badge f-head inline-flex shrink-0 items-center rounded-full border border-white px-2.5 py-0.5 text-xs uppercase tracking-wide text-white shadow-[0_2px_0_rgba(72,23,6,0.3)] ${
+        updated
+          ? "bg-gradient-to-b from-[#CA571F] to-[#B2200F]"
+          : "bg-gradient-to-b from-[#EFAD32] to-[#E28D26] !text-[#481706]"
+      } ${className}`}
+    >
+      {updated ? "Updated" : "New"}
+    </span>
+  );
 }
 
 function isWhatIsHiv(post) {
@@ -936,9 +992,22 @@ function OfficialPostCard({ post, index }) {
 
           {/* CONTENT */}
           <div className="flex min-w-0 flex-col justify-center">
-            <h3 className="post-title f-head mb-3 break-words text-2xl text-[#B2200F] sm:text-3xl">
-              {post.title}
-            </h3>
+            <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <h3 className="post-title f-head m-0 min-w-0 break-words text-2xl text-[#B2200F] sm:text-3xl">
+                {post.title}
+              </h3>
+              <UpdateBadge post={post} />
+            </div>
+
+            {isPostUpdated(post) ? (
+              <p className="update-meta -mt-1 mb-3 text-xs font-semibold text-[#5F2609]/80">
+                Updated on {formatPostDate(post.updated_at)}
+              </p>
+            ) : isPostNew(post) ? (
+              <p className="update-meta -mt-1 mb-3 text-xs font-semibold text-[#5F2609]/80">
+                Posted on {formatPostDate(post.created_at)}
+              </p>
+            ) : null}
 
             {hasLines ? (
               <ul className="space-y-2">
@@ -1362,6 +1431,8 @@ function PublicLearnHIV({
     label: post.title || "Official post",
     id: getSectionId(post.section_key, post.id),
     number: index + 1,
+    updated: isPostUpdated(post),
+    fresh: isPostNew(post),
   }));
 
   const handleTopicClick = (topic) => {
@@ -1602,6 +1673,17 @@ function PublicLearnHIV({
                             }`}
                           >
                             {topic.label}
+                            {(topic.updated || topic.fresh) && (
+                              <span
+                                className={`f-head ml-2 inline-block rounded-full px-2 py-px align-middle text-[10px] uppercase tracking-wide ${
+                                  topic.updated
+                                    ? "bg-[#B2200F] text-white"
+                                    : "bg-[#EFAD32] text-[#481706]"
+                                }`}
+                              >
+                                {topic.updated ? "Updated" : "New"}
+                              </span>
+                            )}
                           </button>
                         );
                       })}
@@ -1671,7 +1753,7 @@ function PublicLearnHIV({
                   <SourcesSection />
 
                   <p className="f-head pb-3 text-center text-sm tracking-wide text-[#B2200F]">
-                    2026 HIVe: Crossroads — Gamified HIV Education Platform
+                    2026 HIVe: CHAIN OF CHOIES 
                   </p>
                 </div>
               </>

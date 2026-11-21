@@ -14,11 +14,24 @@ import {
   Reveal,
   SectionHeader,
 } from "./CommunityShared";
+import {
+  getHiddenPostIds,
+  getStoredPostIds,
+  isMyPost,
+  rememberMyPostId,
+  unhidePostId,
+} from "../../services/public/communityPostUtils.js";
+
+/* Kept so any file that already imports these from CommunityProfile still works. */
+export { getStoredPostIds, rememberMyPostId };
 
 /* ------------------------------------------------------------------
    Uses the SAME endpoint as the Community feed (it already works):
    GET /public_hive/community-posts/  ->  { posts: [...] }
    Then keeps only the posts that belong to the logged-in user.
+
+   - "My Posts History"  = my posts that are visible in the feed
+   - "Hidden Posts"      = my posts I hid from the feed (Unhide puts them back)
 ------------------------------------------------------------------- */
 const BASE = (import.meta.env.VITE_API_BASE_URL || API_BASE || "").replace(
   /\/+$/,
@@ -30,33 +43,6 @@ const FEED_PATH = COMMUNITY_ROUTES.feed;
 const ACCOUNT_PATH = COMMUNITY_ROUTES.account;
 
 const POSTS_PER_PAGE = 5;
-
-/* ---------- my-post ids remembered on this device ----------
-   The Community feed can call rememberMyPostId(newPost.id) right after
-   the user publishes a post. That way even ANONYMOUS posts show up in
-   My Posts History. */
-const MY_POST_IDS_KEY = "hive_my_post_ids";
-
-export function getStoredPostIds() {
-  try {
-    const raw = window.localStorage.getItem(MY_POST_IDS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.map(String) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function rememberMyPostId(id) {
-  if (id === null || id === undefined || id === "") return;
-  try {
-    const ids = new Set(getStoredPostIds());
-    ids.add(String(id));
-    window.localStorage.setItem(MY_POST_IDS_KEY, JSON.stringify([...ids]));
-  } catch {
-    /* storage unavailable: ignore */
-  }
-}
 
 /* ---------- data helpers ---------- */
 
@@ -75,108 +61,6 @@ function formatDateTime(value) {
     day: "numeric",
     year: "numeric",
   })} · ${d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
-}
-
-const lower = (v) => String(v ?? "").trim().toLowerCase();
-
-/*
-  Decide if a post belongs to the logged-in user.
-  It checks (in this order):
-   1. an "is mine" flag from the backend  (is_mine / is_owner / mine / is_author)
-   2. an author id (plain or nested object) that matches the user's id
-   3. an author username / email that matches the user
-   4. a post id saved on this device when the user published it
-   5. the author name (only when the post is not anonymous)
-*/
-function isMyPost(post, user) {
-  if (!user || !post) return false;
-
-  // 1. backend flags
-  if (
-    post.is_mine === true ||
-    post.is_owner === true ||
-    post.mine === true ||
-    post.is_author === true ||
-    post.is_own === true ||
-    post.owned_by_me === true
-  ) {
-    return true;
-  }
-
-  // 4. ids remembered on this device
-  const postOwnId = post.id ?? post.post_id;
-  if (
-    postOwnId !== undefined &&
-    postOwnId !== null &&
-    getStoredPostIds().includes(String(postOwnId))
-  ) {
-    return true;
-  }
-
-  // 2. author id (plain value or nested object)
-  const userIds = [user.id, user.pk, user.user_id]
-    .filter((v) => v !== undefined && v !== null && v !== "")
-    .map(String);
-
-  const authorFields = [
-    post.author_id,
-    post.user_id,
-    post.owner_id,
-    post.created_by,
-    post.created_by_id,
-    post.account_id,
-    post.author,
-    post.user,
-    post.owner,
-  ];
-
-  const postIds = [];
-  const postHandles = [];
-
-  authorFields.forEach((v) => {
-    if (v === null || v === undefined || v === "") return;
-    if (typeof v === "object") {
-      [v.id, v.pk, v.user_id].forEach((x) => {
-        if (x !== undefined && x !== null && x !== "") postIds.push(String(x));
-      });
-      [v.username, v.email].forEach((x) => {
-        if (x) postHandles.push(lower(x));
-      });
-    } else {
-      postIds.push(String(v));
-    }
-  });
-
-  if (userIds.length && postIds.some((id) => userIds.includes(id))) return true;
-
-  // 3. username / email
-  const myHandles = [lower(user.username), lower(user.email)].filter(Boolean);
-  const flatHandles = [
-    post.author_username,
-    post.author_email,
-    post.username,
-    post.email,
-  ]
-    .map(lower)
-    .filter(Boolean)
-    .concat(postHandles);
-
-  if (flatHandles.some((h) => myHandles.includes(h))) return true;
-
-  // 5. author display name (not anonymous)
-  const myNames = [
-    [user.first_name, user.last_name],
-    [user.first_name, user.middle_name, user.last_name],
-  ]
-    .map((parts) => lower(parts.filter(Boolean).join(" ")))
-    .concat(myHandles)
-    .filter(Boolean);
-
-  const authorNames = [post.author_display, post.author_name]
-    .map(lower)
-    .filter((n) => n && n !== "anonymous" && n !== "community member");
-
-  return authorNames.some((n) => myNames.includes(n));
 }
 
 /* Map whatever field names the backend uses into one shape. */
@@ -231,6 +115,22 @@ const PostIcon = () => (
   <svg {...iconProps} width="22" height="22">
     <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" />
     <path d="M14 3v5h5M9 13h6M9 17h6" />
+  </svg>
+);
+
+const EyeOffIcon = ({ size = 22 }) => (
+  <svg {...iconProps} width={size} height={size}>
+    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+    <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+    <path d="m1 1 22 22" />
+  </svg>
+);
+
+const EyeIcon = ({ size = 18 }) => (
+  <svg {...iconProps} width={size} height={size}>
+    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" />
+    <circle cx="12" cy="12" r="3" />
   </svg>
 );
 
@@ -294,9 +194,28 @@ function ErrorState({ title, onRetry }) {
 function CommunityProfile() {
   const { user } = useContext(UserContext);
   const [visibleCount, setVisibleCount] = useState(POSTS_PER_PAGE);
+  const [hiddenVisibleCount, setHiddenVisibleCount] = useState(POSTS_PER_PAGE);
+
+  // Posts this member hid from the community feed (saved on this device).
+  const [hiddenIds, setHiddenIds] = useState(() => getHiddenPostIds());
+  const [unhideMessage, setUnhideMessage] = useState("");
 
   useEffect(() => {
     document.title = "My Profile | HIVe";
+  }, []);
+
+  // Keep the hidden list in sync with changes made on the Community page / other tabs.
+  useEffect(() => {
+    const syncHidden = () => setHiddenIds(getHiddenPostIds());
+
+    syncHidden();
+    window.addEventListener("storage", syncHidden);
+    window.addEventListener("focus", syncHidden);
+
+    return () => {
+      window.removeEventListener("storage", syncHidden);
+      window.removeEventListener("focus", syncHidden);
+    };
   }, []);
 
   // All community posts (same source as the Community feed).
@@ -309,14 +228,33 @@ function CommunityProfile() {
     refetchOnWindowFocus: true,
   });
 
-  // Only the logged-in user's posts, newest first = their history.
-  const myPosts = (postsQuery.data || [])
-    .filter((p) => isMyPost(p, user))
+  // Only the logged-in user's posts.
+  const myRawPosts = (postsQuery.data || []).filter((p) => isMyPost(p, user));
+
+  const isHidden = (p) => hiddenIds.includes(String(p.id ?? p.post_id));
+
+  // History = my visible posts, newest first.
+  const myPosts = myRawPosts
+    .filter((p) => !isHidden(p))
+    .map(normalizePost)
+    .sort((a, b) => b.time - a.time);
+
+  // Hidden = my posts I hid from the feed, newest first.
+  const hiddenPosts = myRawPosts
+    .filter((p) => isHidden(p))
     .map(normalizePost)
     .sort((a, b) => b.time - a.time);
 
   const shownPosts = myPosts.slice(0, visibleCount);
   const hasMore = myPosts.length > visibleCount;
+
+  const shownHiddenPosts = hiddenPosts.slice(0, hiddenVisibleCount);
+  const hasMoreHidden = hiddenPosts.length > hiddenVisibleCount;
+
+  const unhidePost = (postId) => {
+    setHiddenIds(unhidePostId(postId));
+    setUnhideMessage("Your post is visible again in the Community Feed.");
+  };
 
   /* ----- profile values from the logged-in user (same as Account) ----- */
   const fullName =
@@ -335,7 +273,7 @@ function CommunityProfile() {
         overlap
         pill="Your HIVe Space"
         title="My Profile"
-        subtitle="See your details and the history of your community posts."
+        subtitle="See your details, your community post history and the posts you hid."
       />
 
       <div className="flow-root w-full flex-1 bg-gradient-to-b from-[#EFD8A5] via-[#F7CA60]/40 to-[#EFD8A5]">
@@ -416,6 +354,15 @@ function CommunityProfile() {
               My Posts History
             </SectionHeader>
 
+            {unhideMessage && (
+              <p
+                role="status"
+                className="hive-screen mb-4 text-center text-sm font-semibold text-green-700"
+              >
+                {unhideMessage}
+              </p>
+            )}
+
             {postsQuery.isLoading ? (
               <LoadingState label="Loading your posts..." />
             ) : postsQuery.isError ? (
@@ -426,7 +373,11 @@ function CommunityProfile() {
             ) : myPosts.length === 0 ? (
               <EmptyState
                 title="No posts yet"
-                text="Share your story in the community feed and it will show up here."
+                text={
+                  hiddenPosts.length > 0
+                    ? "All of your posts are hidden. Show them again from the Hidden Posts section below."
+                    : "Share your story in the community feed and it will show up here."
+                }
               />
             ) : (
               <div className="relative">
@@ -521,6 +472,118 @@ function CommunityProfile() {
                       )}
                     </div>
                   </Reveal>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* HIDDEN POSTS: posts the member hid from the community feed */}
+          <section>
+            <SectionHeader
+              icon={<EyeOffIcon />}
+              description="Posts you hid from the community feed. Only you can see them here."
+            >
+              Hidden Posts
+            </SectionHeader>
+
+            {postsQuery.isLoading ? (
+              <LoadingState label="Loading your hidden posts..." />
+            ) : postsQuery.isError ? null : hiddenPosts.length === 0 ? (
+              <div className="rounded-2xl border-2 border-dashed border-[#CA571F]/40 bg-white/70 px-6 py-10 text-center">
+                <h3 className="f-head text-2xl text-[#481706]">
+                  No hidden posts
+                </h3>
+                <p className="mt-1 text-base font-medium text-[#5F2609]">
+                  Use the Hide button on one of your posts in the community feed
+                  and it will be saved here.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {shownHiddenPosts.map((post, i) => (
+                  <Reveal
+                    key={post.id}
+                    variant={i % 2 === 0 ? "left" : "right"}
+                    delay={(i % POSTS_PER_PAGE) * 60}
+                  >
+                    <article
+                      className={`group flex flex-col gap-4 rounded-[24px] border-4 border-dashed border-[#CA571F]/50 bg-gradient-to-br from-white/80 via-[#FFF8E6]/80 to-[#EFD8A5]/80 p-5 shadow-[0_8px_0_rgba(72,23,6,0.2)] sm:flex-row sm:items-center sm:justify-between sm:p-6 ${POP_SOFT}`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="mb-2 flex flex-wrap items-center gap-3">
+                          <span className="f-head inline-flex items-center gap-1.5 rounded-full bg-[#481706] px-4 py-1 text-sm uppercase tracking-wide text-[#F7CA60]">
+                            <EyeOffIcon size={14} />
+                            Hidden
+                          </span>
+                          {post.category && (
+                            <span className="f-head rounded-full bg-gradient-to-r from-[#F7CA60] to-[#EFAD32] px-4 py-1 text-sm uppercase tracking-wide text-[#481706]">
+                              {post.category}
+                            </span>
+                          )}
+                          {post.meta && (
+                            <span className="text-sm font-semibold text-[#8C6A55]">
+                              {post.meta}
+                            </span>
+                          )}
+                        </div>
+
+                        <h3 className="f-head break-words text-2xl text-[#481706] sm:text-3xl">
+                          {post.title}
+                        </h3>
+
+                        {post.preview && (
+                          <p className="mt-2 line-clamp-2 text-base font-medium leading-relaxed text-[#5F2609]">
+                            {post.preview}
+                          </p>
+                        )}
+
+                        <div className="mt-3 flex items-center gap-5 text-sm font-bold text-[#5F2609]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="text-[#B2200F]">
+                              <HeartIcon />
+                            </span>
+                            {post.likes}
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => unhidePost(post.id)}
+                        className={`f-head inline-flex shrink-0 items-center gap-2 self-start rounded-full border-2 border-white bg-gradient-to-b from-[#CA571F] to-[#B2200F] px-6 py-2.5 text-lg text-white shadow-[0_5px_0_rgba(72,23,6,0.4)] sm:self-center ${POP}`}
+                      >
+                        <EyeIcon />
+                        Unhide
+                      </button>
+                    </article>
+                  </Reveal>
+                ))}
+
+                {(hasMoreHidden || hiddenVisibleCount > POSTS_PER_PAGE) && (
+                  <div className="flex flex-wrap justify-center gap-3 pt-2">
+                    {hasMoreHidden && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setHiddenVisibleCount((c) => c + POSTS_PER_PAGE)
+                        }
+                        className={`f-head inline-flex items-center gap-2 rounded-full border-2 border-[#B2200F] bg-white px-8 py-2.5 text-lg text-[#B2200F] hover:bg-[#B2200F] hover:text-white ${POP}`}
+                      >
+                        Show more ({hiddenPosts.length - hiddenVisibleCount}{" "}
+                        left)
+                      </button>
+                    )}
+
+                    {hiddenVisibleCount > POSTS_PER_PAGE && (
+                      <button
+                        type="button"
+                        onClick={() => setHiddenVisibleCount(POSTS_PER_PAGE)}
+                        className={`f-head inline-flex items-center gap-2 rounded-full border-2 border-[#EFAD32] bg-white px-8 py-2.5 text-lg text-[#5F2609] ${POP}`}
+                      >
+                        Show less
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             )}

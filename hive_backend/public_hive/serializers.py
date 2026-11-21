@@ -80,7 +80,9 @@ class CommunityPostSerializer(serializers.ModelSerializer):
     author_display = serializers.SerializerMethodField()
     likes_count = serializers.SerializerMethodField()
     user_reacted = serializers.SerializerMethodField()
-    flagged_count = serializers.IntegerField(read_only=True)
+    is_flagged = serializers.SerializerMethodField()
+    is_mine = serializers.SerializerMethodField()
+
     media_items = CommunityPostMediaSerializer(
         many=True,
         read_only=True,
@@ -98,7 +100,8 @@ class CommunityPostSerializer(serializers.ModelSerializer):
             "author_display",
             "likes_count",
             "user_reacted",
-            "flagged_count",
+            "is_flagged",
+            "is_mine",
             "media_items",
             "created_at",
             "updated_at",
@@ -108,13 +111,12 @@ class CommunityPostSerializer(serializers.ModelSerializer):
             "author_display",
             "likes_count",
             "user_reacted",
-            "flagged_count",
+            "is_flagged",
+            "is_mine",
             "media_items",
             "created_at",
             "updated_at",
         ]
-        # author_name is now writable: it is the name the member types
-        # when "Post Anonymously" is turned off.
         extra_kwargs = {
             "author_name": {
                 "required": False,
@@ -127,7 +129,6 @@ class CommunityPostSerializer(serializers.ModelSerializer):
         if obj.is_anonymous:
             return "Anonymous"
 
-        # Prefer the name the member chose to show.
         if obj.author_name:
             return obj.author_name
 
@@ -150,6 +151,18 @@ class CommunityPostSerializer(serializers.ModelSerializer):
             return False
 
         return obj.reactions.filter(user=request.user).exists()
+
+    def get_is_flagged(self, obj):
+        return obj.flagged_count > 0
+
+    def get_is_mine(self, obj):
+        # True ONLY when the logged-in account wrote this post.
+        request = self.context.get("request")
+
+        if not request or not request.user.is_authenticated:
+            return False
+
+        return obj.author_id == request.user.id
 
     def validate_title(self, value):
         if not value.strip():

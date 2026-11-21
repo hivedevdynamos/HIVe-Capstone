@@ -15,6 +15,9 @@ const FONT_CSS = `
 .f-body{font-family:'Fredoka',system-ui,sans-serif}
 /* the page must never scroll sideways */
 html,body{max-width:100%;overflow-x:hidden}
+/* Keep the scrollbar space reserved on every page, so the navbar never
+   shifts sideways when a page is short or long (Home vs Community). */
+html{scrollbar-gutter:stable}
 
 /* Gold logo block: the slanted edge is cut with clip-path.
    The logo has its own right padding so the slant never touches it. */
@@ -266,6 +269,16 @@ function PublicNavbar() {
 
           {/* Action buttons: always has a gap from the logo, never overflows */}
           <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1.5 pr-2.5 min-[400px]:gap-2 min-[400px]:pr-3 sm:gap-3 sm:pr-6 lg:ml-0 lg:pr-5 xl:pr-8">
+            {/* On other pages we keep an invisible spacer the same size as the music
+                button. Without it the action group gets narrower and the center
+                menu (Home, Community, ...) jumps sideways when you leave Home. */}
+            {!isHome && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none invisible h-9 w-9 shrink-0 min-[400px]:h-10 min-[400px]:w-10 sm:h-12 sm:w-12"
+              />
+            )}
+
             {/* Landing page music on / off (Home only) */}
             {isHome && (
               <button

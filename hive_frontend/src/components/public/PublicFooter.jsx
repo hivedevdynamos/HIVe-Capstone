@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import logoBg from "../../assets/new_logo.png";
+import julsImg from "../../assets/juls.png"; // Juliana Tumulak
+import zanImg from "../../assets/zan.png"; // Zandro Francis Delgado
+import michImg from "../../assets/mich.png"; // Michelle Lopez
+import sheenImg from "../../assets/sheen.png"; // Rosheen Sagadsad
 
 //----------------------------------------------------------------
 
@@ -58,11 +62,21 @@ const FOOTER_CSS = `
 }
 .foot-ring{animation:foot-ring 2.4s ease-out infinite}
 
+/* developer thank-you: beating heart + gently bobbing avatars */
+@keyframes foot-heart{0%,100%{transform:scale(1)}20%{transform:scale(1.28)}40%{transform:scale(1)}60%{transform:scale(1.18)}}
+.foot-heart{display:inline-block;animation:foot-heart 1.8s ease-in-out infinite}
+@keyframes dev-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.dev-avatar{animation:dev-bob 3.6s ease-in-out infinite}
+.dev-chip{transition:transform .3s cubic-bezier(.34,1.56,.64,1),background-color .3s ease,border-color .3s ease}
+.dev-chip:hover{transform:translateY(-4px) scale(1.04)}
+
 @media (prefers-reduced-motion:reduce){
-  .hive-pop,.hive-page,.foot-bar,.foot-glow,.foot-float,.foot-ping,.foot-bounce,.foot-ring{animation:none}
+  .hive-pop,.hive-page,.foot-bar,.foot-glow,.foot-float,.foot-ping,.foot-bounce,.foot-ring,.foot-heart,.dev-avatar{animation:none}
   .f-reveal{opacity:1;transform:none;transition:none}
   .foot-shine::after{animation:none;display:none}
   .foot-link::after{transition:none}
+  .dev-chip{transition:none}
+  .dev-chip:hover{transform:none}
 }
 `;
 
@@ -88,6 +102,40 @@ const PLATFORM_LINKS = [
   { to: "/play", label: "Play Game" },
   { to: "/learn", label: "Learn HIV" },
   { to: "/clinics", label: "Clinic Directory" },
+];
+
+/*
+  DEVELOPERS (thank-you strip in the footer)
+  Add or remove a person here and the footer updates by itself.
+  `tone` is the avatar color (all from the HIVe palette).
+*/
+const DEVELOPERS = [
+  {
+    name: "Juliana Tumulak",
+    role: "Project Manager",
+    role2: "Game Developer",
+    img: julsImg,
+    bg: "bg-[#F7CA60]",
+  },
+  {
+    name: "Zandro Francis Delgado",
+    role: "Game Developer",
+    role2: "",
+    img: zanImg,
+    bg: "bg-[#E28D26]",
+  },
+  {
+    name: "Michelle Lopez",
+    role: "Web Developer",
+    img: michImg,
+    bg: "bg-[#CA571F]",
+  },
+  {
+    name: "Rosheen Sagadsad",
+    role: "Web Developer",
+    img: sheenImg,
+    bg: "bg-[#EFAD32]",
+  },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -641,6 +689,107 @@ function ColumnTitle({ children }) {
 }
 
 /* ------------------------------------------------------------------ */
+/* DEVELOPER THANK-YOU STRIP                                          */
+/* A glass panel with a heartfelt line + one chip per developer.      */
+/* ------------------------------------------------------------------ */
+
+function DeveloperModal({ onClose }) {
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+
+    document.addEventListener("keydown", onKey);
+
+    const prevOverflowY = document.body.style.overflowY;
+    document.body.style.overflowY = "hidden";
+
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflowY = prevOverflowY;
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[80] flex items-center justify-center overscroll-contain bg-[#2a0d04]/80 p-3 backdrop-blur-sm sm:p-6"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Meet the Developers"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="hive-pop relative flex max-h-[92dvh] w-full max-w-[1040px] flex-col overflow-hidden rounded-[28px] border-4 border-white bg-[#FFF8E6] text-[#481706] shadow-[0_12px_0_rgba(0,0,0,0.3)]"
+      >
+        {/* close button */}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className={`absolute right-3 top-3 z-20 flex h-10 w-10 items-center justify-center rounded-full border-2 border-white bg-[#B2200F] text-xl font-bold text-white shadow-lg sm:right-4 sm:top-4 ${POP}`}
+        >
+          ×
+        </button>
+
+        {/* body */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-8 pt-8 sm:px-8 sm:pb-10 sm:pt-10">
+          {/* title block */}
+          <div className="text-center">
+            <span className="inline-block rounded-full border border-[#CA571F]/30 bg-white px-4 py-1 text-xs font-bold text-[#5F2609] shadow-sm">
+              Team
+            </span>
+            <h3 className="f-head mx-auto mt-3 max-w-[640px] text-[26px] leading-tight text-[#481706] sm:text-[38px]">
+              Meet the minds behind HIVe
+            </h3>
+            <p className="mx-auto mt-2 max-w-[520px] text-sm font-medium text-[#5F2609]/80 sm:text-base">
+              Thank you to the team who designed, built, and cared for every
+              choice in this game.
+            </p>
+          </div>
+
+          {/* team cards */}
+          <ul className="mt-8 grid grid-cols-2 gap-x-4 gap-y-8 sm:mt-10 lg:grid-cols-4 lg:gap-x-6">
+            {DEVELOPERS.map((dev) => (
+              <li key={dev.name} className="dev-chip text-center">
+                {/* arch-shaped photo frame */}
+                <div
+                  className={`relative mx-auto aspect-[3/4] w-full overflow-hidden rounded-b-[28px] rounded-t-[999px] ${dev.bg}`}
+                >
+                  <img
+                    src={dev.img}
+                    alt={dev.name}
+                    loading="lazy"
+                    draggable={false}
+                    className="absolute inset-0 h-full w-full object-cover object-top"
+                  />
+                </div>
+
+                <h4 className="f-head mt-4 text-[17px] leading-tight text-[#481706] sm:text-[20px]">
+                  {dev.name}
+                </h4>
+                <p className="mt-1 text-[13px] font-semibold text-[#CA571F] sm:text-sm">
+                  {dev.role}
+                </p>
+                {dev.role2 && (
+                  <p className="text-[12px] font-medium text-[#5F2609]/70 sm:text-[13px]">
+                    {dev.role2}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          <p className="mt-8 text-center text-xs font-bold uppercase tracking-[0.18em] text-[#CA571F]">
+            Team HIVe DevDynamos
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* FOOTER (+ pop-ups + back to top)                                   */
 /* ------------------------------------------------------------------ */
 
@@ -760,6 +909,7 @@ function PublicFooter() {
                     {docButton("faq", "FAQ")}
                     {docButton("transparency", "Data Transparency")}
                     {docButton("accessibility", "Accessibility")}
+                    {docButton("developers", "Meet the Developers")}
                   </ul>
                 </FooterReveal>
 
@@ -795,14 +945,26 @@ function PublicFooter() {
 
         <div className="relative z-10 border-t border-[#E28D26]/30 bg-[#1a0803] py-4">
           <FooterReveal delay={450}>
-            <div className="mx-auto w-full max-w-[1600px] px-5 text-sm text-white/60 sm:px-8 lg:px-12">
-              © 2026 HIVe. All rights reserved.
+            <div className="mx-auto flex w-full max-w-[1600px] flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 text-sm text-white/60 sm:px-8 lg:px-12">
+              <span>© 2026 HIVe. All rights reserved.</span>
+              <button
+                type="button"
+                onClick={() => setOpenDoc("developers")}
+                className="foot-link inline-flex items-center gap-1.5 transition-colors duration-300 hover:text-[#F7CA60]"
+              >
+                Made with
+                <span className="foot-heart text-[#E60002]" aria-hidden="true">♥</span>
+                by HIVe DevDynamos
+              </button>
             </div>
           </FooterReveal>
         </div>
       </footer>
 
-      {openDoc && <LegalModal docKey={openDoc} onClose={closeDoc} />}
+      {openDoc === "developers" && <DeveloperModal onClose={closeDoc} />}
+      {openDoc && openDoc !== "developers" && (
+        <LegalModal docKey={openDoc} onClose={closeDoc} />
+      )}
 
       {/* BACK TO TOP: fixed to the LEFT edge */}
       <button

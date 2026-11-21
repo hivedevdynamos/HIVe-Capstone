@@ -22,6 +22,10 @@ const ghostBtn =
   "inline-flex items-center justify-center rounded-full border-2 border-[#1A1A1A] bg-white px-6 py-2.5 text-sm font-bold text-[#1A1A1A] transition hover:bg-[#1A1A1A] hover:text-white " +
   FOCUS;
 
+const deleteBtn =
+  "inline-flex items-center justify-center rounded-full border-2 border-[#B22222] bg-white px-3 py-1.5 text-xs font-bold text-[#B22222] transition hover:bg-[#B22222] hover:text-white disabled:cursor-not-allowed disabled:opacity-50 " +
+  FOCUS;
+
 const fieldClass =
   "w-full rounded-full border-2 border-[#E0E0E0] bg-white px-5 py-3 text-sm font-medium text-[#1A1A1A] outline-none transition-all duration-200 placeholder:font-normal placeholder:text-[#1A1A1A]/40 hover:border-[#FF3D3D]/60 focus:border-[#B22222] focus:shadow-[0_0_0_4px_rgba(255,61,61,0.2)] read-only:bg-[#FFF5F3]";
 
@@ -42,6 +46,7 @@ function ClinicAppointments() {
     pending: 0,
     completed: 0,
     cancelled: 0,
+    no_show: 0,
   });
 
   const [activeSection, setActiveSection] = useState("appointments");
@@ -55,6 +60,8 @@ function ClinicAppointments() {
   const [bookingError, setBookingError] = useState("");
   const [bookingDateCursor, setBookingDateCursor] = useState(() => new Date());
 
+  const [deletingAppointmentId, setDeletingAppointmentId] = useState(null);
+
   // Services retrieved from the database
   const [bookingServices, setBookingServices] = useState([]);
   const [bookingServicesLoading, setBookingServicesLoading] = useState(false);
@@ -63,7 +70,8 @@ function ClinicAppointments() {
     patient_name: "",
     appointment_date: "",
     appointment_time: "",
-    service: "",
+    service_id: "",
+    clinic_id: "",
   });
 
   const schedulesSectionRef = useRef(null);
@@ -107,6 +115,7 @@ function ClinicAppointments() {
             pending: 0,
             completed: 0,
             cancelled: 0,
+            no_show: 0,
           }
         );
       } catch {
@@ -129,7 +138,7 @@ function ClinicAppointments() {
         setBookingServicesLoading(true);
 
         const response = await axios.get(
-          `${API_BASE}/public_hive/booking-options/`,
+          `${API_BASE}/public_hive/clinic-appointment-options/`,
           {
             withCredentials: true,
             headers: {
@@ -292,7 +301,8 @@ function ClinicAppointments() {
   // =========================================================
 
   const selectedBookingService = bookingServices.find(
-    (service) => service.title === bookingForm.service
+    (service) =>
+      String(service.id) === String(bookingForm.service_id)
   );
 
   const selectedDayOfWeek = bookingForm.appointment_date
@@ -311,7 +321,14 @@ function ClinicAppointments() {
 
   // Convert database time into a readable time label.
   const formatBookingTime = (time) => {
-    const [hours, minutes] = time.split(":").map(Number);
+    if (!time) return "—";
+
+    const [hours, minutes] = String(time).split(":").map(Number);
+
+    if (Number.isNaN(hours) || Number.isNaN(minutes)) {
+      return String(time);
+    }
+
     const date = new Date();
 
     date.setHours(hours, minutes, 0, 0);
@@ -322,46 +339,123 @@ function ClinicAppointments() {
     });
   };
 
+  // Convert appointment time into 12-hour format.
+  // Examples: 15:30 -> 3:30 PM, 09:00 -> 9:00 AM
+  const formatAppointmentTime = (time) => {
+    if (!time) return "—";
+
+    const value = String(time).trim();
+
+    // Already formatted in 12-hour format.
+    if (/AM|PM/i.test(value)) {
+      return value;
+    }
+
+    const match = value.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+
+    if (!match) {
+      return value;
+    }
+
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+
+    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+      return value;
+    }
+
+    const period = hours >= 12 ? "PM" : "AM";
+    const displayHour = hours % 12 || 12;
+
+    return `${displayHour}:${String(minutes).padStart(2, "0")} ${period}`;
+  };
+
   // Generate appointment slots using the selected service's schedule.
-  const bookingTimes = selectedServiceSchedules.flatMap((schedule) => {
-    const slots = [];
+  // Automatically insert 12:00 PM as a disabled lunch break
+  // whenever the schedule covers noon.
+  const bookingTimes = useMemo(() => {
+    const allSlots = [];
 
-    const [startHour, startMinute] = schedule.start_time
-      .split(":")
-      .map(Number);
+    selectedServiceSchedules.forEach((schedule) => {
+      const slots = [];
 
-    const [endHour, endMinute] = schedule.end_time
-      .split(":")
-      .map(Number);
+      const [startHour, startMinute] = schedule.start_time
+        .split(":")
+        .map(Number);
 
-    let currentMinutes = startHour * 60 + startMinute;
-    const endMinutes = endHour * 60 + endMinute;
-    const duration = Number(schedule.slot_duration);
+      const [endHour, endMinute] = schedule.end_time
+        .split(":")
+        .map(Number);
 
-    if (!duration || duration <= 0) {
-      return slots;
-    }
+      let currentMinutes = startHour * 60 + startMinute;
+      const endMinutes = endHour * 60 + endMinute;
+      const duration = Number(schedule.slot_duration);
 
-    while (currentMinutes + duration <= endMinutes) {
-      const hours = Math.floor(currentMinutes / 60);
-      const minutes = currentMinutes % 60;
+      if (!duration || duration <= 0) {
+        return;
+      }
 
-      const timeValue = `${String(hours).padStart(2, "0")}:${String(
-        minutes
-      ).padStart(2, "0")}`;
+      while (currentMinutes + duration <= endMinutes) {
+        const hours = Math.floor(currentMinutes / 60);
+        const minutes = currentMinutes % 60;
 
-      slots.push({
-        value: timeValue,
-        label: formatBookingTime(timeValue),
-        note: schedule.note || "",
-        schedule_id: schedule.id,
-      });
+        const timeValue = `${String(hours).padStart(2, "0")}:${String(
+          minutes
+        ).padStart(2, "0")}`;
 
-      currentMinutes += duration;
-    }
+        const isLunchBreak = timeValue === "12:00";
 
-    return slots;
-  });
+        slots.push({
+          value: timeValue,
+          label: formatBookingTime(timeValue),
+          note: isLunchBreak ? "Lunch Break" : schedule.note || "",
+          schedule_id: schedule.id,
+          isLunchBreak,
+        });
+
+        currentMinutes += duration;
+      }
+
+      // Add a lunch break even when the schedule's slot duration
+      // does not naturally generate a 12:00 PM slot.
+      const noonMinutes = 12 * 60;
+      const scheduleStart = startHour * 60 + startMinute;
+
+      if (scheduleStart <= noonMinutes && endMinutes > noonMinutes) {
+        const hasNoonSlot = slots.some(
+          (slot) => slot.value === "12:00"
+        );
+
+        if (!hasNoonSlot) {
+          slots.push({
+            value: "12:00",
+            label: "12:00 PM",
+            note: "Lunch Break",
+            schedule_id: schedule.id,
+            isLunchBreak: true,
+          });
+        }
+      }
+
+      allSlots.push(...slots);
+    });
+
+    // Remove duplicate times when multiple schedules overlap.
+    const uniqueSlots = new Map();
+
+    allSlots.forEach((slot) => {
+      if (!uniqueSlots.has(slot.value)) {
+        uniqueSlots.set(slot.value, slot);
+      }
+    });
+
+    return Array.from(uniqueSlots.values()).sort((a, b) => {
+      const [aHour, aMinute] = a.value.split(":").map(Number);
+      const [bHour, bMinute] = b.value.split(":").map(Number);
+
+      return aHour * 60 + aMinute - (bHour * 60 + bMinute);
+    });
+  }, [selectedServiceSchedules]);
 
   // Retrieve unique notes from the selected service's schedules.
   const selectedScheduleNotes = [
@@ -406,7 +500,8 @@ function ClinicAppointments() {
       patient_name: "",
       appointment_date: formatDateValue(initialDate),
       appointment_time: "",
-      service: "",
+      service_id: "",
+      clinic_id: "",
     });
 
     setBookingError("");
@@ -471,11 +566,17 @@ function ClinicAppointments() {
       !bookingForm.patient_name.trim() ||
       !bookingForm.appointment_date ||
       !bookingForm.appointment_time ||
-      !bookingForm.service
+      !bookingForm.service_id || !bookingForm.clinic_id
     ) {
       setBookingError(
         "Please complete the booking details before confirming."
       );
+      return;
+    }
+
+    // Prevent lunch break from ever being submitted as a booking.
+    if (bookingForm.appointment_time === "12:00") {
+      setBookingError("12:00 PM is reserved for the clinic lunch break.");
       return;
     }
 
@@ -489,8 +590,8 @@ function ClinicAppointments() {
           patient_name: bookingForm.patient_name.trim(),
           appointment_date: bookingForm.appointment_date,
           appointment_time: bookingForm.appointment_time,
-          service: bookingForm.service,
-          status: "scheduled",
+          clinic_id: bookingForm.clinic_id,
+          service_id: bookingForm.service_id,
         },
         {
           withCredentials: true,
@@ -571,6 +672,53 @@ function ClinicAppointments() {
             item.id === updatedAppointment.id ? updatedAppointment : item
           )
         );
+
+        // Update summary counts when the appointment status changes.
+        setSummary((current) => {
+          const updated = { ...current };
+
+          const oldStatus = String(
+            appointments.find((item) => item.id === appointmentId)?.status || ""
+          ).toLowerCase();
+
+          const newStatus = String(nextStatus || "").toLowerCase();
+
+          if (oldStatus !== newStatus) {
+            if (oldStatus === "scheduled") {
+              updated.pending = Math.max(0, updated.pending - 1);
+            }
+
+            if (oldStatus === "completed") {
+              updated.completed = Math.max(0, updated.completed - 1);
+            }
+
+            if (oldStatus === "cancelled") {
+              updated.cancelled = Math.max(0, updated.cancelled - 1);
+            }
+
+            if (oldStatus === "no_show") {
+              updated.no_show = Math.max(0, updated.no_show - 1);
+            }
+
+            if (newStatus === "scheduled") {
+              updated.pending += 1;
+            }
+
+            if (newStatus === "completed") {
+              updated.completed += 1;
+            }
+
+            if (newStatus === "cancelled") {
+              updated.cancelled += 1;
+            }
+
+            if (newStatus === "no_show") {
+              updated.no_show = (updated.no_show || 0) + 1;
+            }
+          }
+
+          return updated;
+        });
       }
     } catch {
       setError("Unable to update appointment status.");
@@ -578,7 +726,85 @@ function ClinicAppointments() {
   };
 
   // =========================================================
-  // STATUS BADGE (distinct colors so states stay readable)
+  // DELETE APPOINTMENT
+  // =========================================================
+
+  const handleDeleteAppointment = async (appointment) => {
+    const patientName = appointment.patient_name || "this patient";
+
+    const confirmed = window.confirm(
+      `Are you sure you want to delete the appointment for ${patientName}?\n\nThis action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setDeletingAppointmentId(appointment.id);
+      setError("");
+
+      await axios.delete(
+        `${API_BASE}/public_hive/appointments/${appointment.id}/`,
+        {
+          withCredentials: true,
+          headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+          },
+        }
+      );
+
+      // Remove the appointment from the frontend immediately.
+      setAppointments((previous) =>
+        previous.filter((item) => item.id !== appointment.id)
+      );
+
+      // Update summary counts.
+      setSummary((current) => {
+        const updated = { ...current };
+
+        const appointmentDate = String(
+          appointment.appointment_date || ""
+        ).slice(0, 10);
+
+        const appointmentStatus = String(
+          appointment.status || ""
+        ).toLowerCase();
+
+        if (appointmentDate === todayDate) {
+          updated.today = Math.max(0, updated.today - 1);
+        }
+
+        if (appointmentStatus === "scheduled") {
+          updated.pending = Math.max(0, updated.pending - 1);
+        }
+
+        if (appointmentStatus === "completed") {
+          updated.completed = Math.max(0, updated.completed - 1);
+        }
+
+        if (appointmentStatus === "cancelled") {
+          updated.cancelled = Math.max(0, updated.cancelled - 1);
+        }
+
+        if (appointmentStatus === "no_show") {
+          updated.no_show = Math.max(0, (updated.no_show || 0) - 1);
+        }
+
+        return updated;
+      });
+    } catch (error) {
+      console.error("Unable to delete appointment:", error);
+
+      setError(
+        error.response?.data?.message ||
+          "Unable to delete this appointment. Please try again."
+      );
+    } finally {
+      setDeletingAppointmentId(null);
+    }
+  };
+
+  // =========================================================
+  // STATUS BADGE
   // =========================================================
 
   const statusBadgeClass = (status) => {
@@ -655,7 +881,11 @@ function ClinicAppointments() {
               </span>
             </div>
 
-            <button type="button" onClick={openBookingModal} className={primaryBtn}>
+            <button
+              type="button"
+              onClick={openBookingModal}
+              className={primaryBtn}
+            >
               Book appointment
             </button>
           </div>
@@ -772,11 +1002,14 @@ function ClinicAppointments() {
 
         {/* Appointment list */}
         {activeSection === "appointments" && (
-          <div ref={appointmentsSectionRef} className={`${CARD} mt-4 overflow-hidden`}>
+          <div
+            ref={appointmentsSectionRef}
+            className={`${CARD} mt-4 overflow-hidden`}
+          >
             {/* Desktop / tablet table */}
             <div className="hidden overflow-x-auto md:block">
-              <div className="min-w-[760px]">
-                <div className="grid grid-cols-[1.2fr_1fr_0.8fr_1.2fr_0.9fr_1fr] gap-2 bg-[#1A1A1A] px-5 py-3 text-sm font-bold text-white">
+              <div className="min-w-[950px]">
+                <div className="grid grid-cols-[1.2fr_1fr_0.8fr_1.2fr_0.9fr_1.5fr] gap-2 bg-[#1A1A1A] px-5 py-3 text-sm font-bold text-white">
                   <div>Patient</div>
                   <div>Date</div>
                   <div>Time</div>
@@ -799,17 +1032,40 @@ function ClinicAppointments() {
                   filteredAppointments.map((appointment) => (
                     <div
                       key={appointment.id}
-                      className="grid grid-cols-[1.2fr_1fr_0.8fr_1.2fr_0.9fr_1fr] items-center gap-2 border-b border-[#E0E0E0] px-5 py-4 text-sm transition-colors last:border-b-0 even:bg-[#FFF5F3] hover:bg-[#FFE4E1]/60"
+                      className="grid grid-cols-[1.2fr_1fr_0.8fr_1.2fr_0.9fr_1.5fr] items-center gap-2 border-b border-[#E0E0E0] px-5 py-4 text-sm transition-colors last:border-b-0 even:bg-[#FFF5F3] hover:bg-[#FFE4E1]/60"
                     >
                       <div className="break-words font-bold">
                         {appointment.patient_name || "—"}
                       </div>
+
                       <div>{appointment.appointment_date || "—"}</div>
-                      <div>{appointment.appointment_time || "—"}</div>
-                      <div className="break-words">{appointment.service || "—"}</div>
+
+                      <div>
+                        {formatAppointmentTime(appointment.appointment_time)}
+                      </div>
+
+                      <div className="break-words">
+                        {appointment.service || "—"}
+                      </div>
+
                       <div>{statusBadge(appointment)}</div>
-                      <div className="flex justify-center">
+
+                      <div className="flex flex-wrap items-center justify-center gap-2">
                         {statusSelect(appointment)}
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAppointment(appointment)}
+                          disabled={deletingAppointmentId === appointment.id}
+                          className={deleteBtn}
+                          aria-label={`Delete appointment for ${
+                            appointment.patient_name || "patient"
+                          }`}
+                        >
+                          {deletingAppointmentId === appointment.id
+                            ? "Deleting..."
+                            : "Delete"}
+                        </button>
                       </div>
                     </div>
                   ))
@@ -837,25 +1093,53 @@ function ClinicAppointments() {
                         <p className="min-w-0 break-words font-bold">
                           {appointment.patient_name || "—"}
                         </p>
+
                         {statusBadge(appointment)}
                       </div>
 
                       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
                         <div>
-                          <dt className="text-xs font-semibold text-[#B22222]">Date</dt>
+                          <dt className="text-xs font-semibold text-[#B22222]">
+                            Date
+                          </dt>
                           <dd>{appointment.appointment_date || "—"}</dd>
                         </div>
+
                         <div>
-                          <dt className="text-xs font-semibold text-[#B22222]">Time</dt>
-                          <dd>{appointment.appointment_time || "—"}</dd>
+                          <dt className="text-xs font-semibold text-[#B22222]">
+                            Time
+                          </dt>
+                          <dd>
+                            {formatAppointmentTime(
+                              appointment.appointment_time
+                            )}
+                          </dd>
                         </div>
+
                         <div className="col-span-2">
-                          <dt className="text-xs font-semibold text-[#B22222]">Service</dt>
-                          <dd className="break-words">{appointment.service || "—"}</dd>
+                          <dt className="text-xs font-semibold text-[#B22222]">
+                            Service
+                          </dt>
+                          <dd className="break-words">
+                            {appointment.service || "—"}
+                          </dd>
                         </div>
                       </dl>
 
-                      <div>{statusSelect(appointment)}</div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {statusSelect(appointment)}
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAppointment(appointment)}
+                          disabled={deletingAppointmentId === appointment.id}
+                          className={deleteBtn}
+                        >
+                          {deletingAppointmentId === appointment.id
+                            ? "Deleting..."
+                            : "Delete"}
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -889,6 +1173,7 @@ function ClinicAppointments() {
               >
                 Book appointment
               </h2>
+
               <p className="mt-0.5 text-sm text-white/80">
                 {user?.clinic_name || "Cebu Clinic"}
               </p>
@@ -1051,7 +1336,7 @@ function ClinicAppointments() {
                       ) : (
                         bookingServices.map((service) => {
                           const selected =
-                            bookingForm.service === service.title;
+                            String(bookingForm.service_id) === String(service.id);
 
                           return (
                             <button
@@ -1061,7 +1346,8 @@ function ClinicAppointments() {
                               onClick={() =>
                                 setBookingForm((current) => ({
                                   ...current,
-                                  service: service.title,
+                                  service_id: String(service.id),
+                                  clinic_id: String(service.clinic_id),
                                   appointment_time: "",
                                 }))
                               }
@@ -1087,7 +1373,7 @@ function ClinicAppointments() {
                   </div>
 
                   <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                    {!bookingForm.service ? (
+                    {!bookingForm.service_id ? (
                       <p className="col-span-full py-3 text-center text-sm font-medium text-white/80">
                         Please select a service first.
                       </p>
@@ -1103,6 +1389,23 @@ function ClinicAppointments() {
                       bookingTimes.map((time) => {
                         const selected =
                           bookingForm.appointment_time === time.value;
+
+                        if (time.isLunchBreak) {
+                          return (
+                            <button
+                              key={`lunch-${time.schedule_id}`}
+                              type="button"
+                              disabled
+                              aria-disabled="true"
+                              className="flex min-h-[46px] cursor-not-allowed flex-col items-center justify-center rounded-full border-2 border-[#777777] bg-[#D6D6D6] px-3 py-2 text-xs font-bold text-[#666666] opacity-80"
+                            >
+                              <span>{time.label}</span>
+                              <span className="text-[10px] font-semibold">
+                                Lunch Break
+                              </span>
+                            </button>
+                          );
+                        }
 
                         return (
                           <button
@@ -1128,6 +1431,13 @@ function ClinicAppointments() {
                     )}
                   </div>
 
+                  {/* LUNCH BREAK NOTE */}
+                  {bookingTimes.some((time) => time.isLunchBreak) && (
+                    <div className="mt-3 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-white/80">
+                      12:00 PM: Lunch Break — unavailable for booking.
+                    </div>
+                  )}
+
                   {/* DATABASE SCHEDULE NOTES */}
                   {selectedScheduleNotes.length > 0 && (
                     <div className="mt-3 space-y-1 text-xs font-semibold text-[#FFE4E1]">
@@ -1144,13 +1454,16 @@ function ClinicAppointments() {
                 onSubmit={handleBookingSubmit}
                 className="bg-white p-4 sm:p-6"
               >
-                <h3 className="text-lg font-extrabold">Confirm your booking</h3>
+                <h3 className="text-lg font-extrabold">
+                  Confirm your booking
+                </h3>
 
                 <div className="mt-5 space-y-4">
                   <label className="block">
                     <span className="mb-1.5 block px-1 text-sm font-semibold text-[#B22222]">
                       Email
                     </span>
+
                     <input
                       type="text"
                       value={user?.email || user?.username || ""}
@@ -1163,6 +1476,7 @@ function ClinicAppointments() {
                     <span className="mb-1.5 block px-1 text-sm font-semibold text-[#B22222]">
                       Patient name
                     </span>
+
                     <input
                       type="text"
                       value={bookingForm.patient_name}
@@ -1182,9 +1496,10 @@ function ClinicAppointments() {
                     <span className="mb-1.5 block px-1 text-sm font-semibold text-[#B22222]">
                       Service
                     </span>
+
                     <input
                       type="text"
-                      value={bookingForm.service}
+                      value={selectedBookingService?.title || ""}
                       placeholder="Select a service"
                       readOnly
                       className={fieldClass}
@@ -1209,7 +1524,9 @@ function ClinicAppointments() {
 
                       <div className="text-[#B22222]">
                         {bookingForm.appointment_time
-                          ? formatBookingTime(bookingForm.appointment_time)
+                          ? formatBookingTime(
+                              bookingForm.appointment_time
+                            )
                           : "Select a time"}
                       </div>
                     </div>
@@ -1231,7 +1548,9 @@ function ClinicAppointments() {
                     disabled={bookingSubmitting}
                     className={`${primaryBtn} w-full`}
                   >
-                    {bookingSubmitting ? "Confirming..." : "Confirm booking"}
+                    {bookingSubmitting
+                      ? "Confirming..."
+                      : "Confirm booking"}
                   </button>
                 </div>
               </form>
@@ -1267,7 +1586,9 @@ function ClinicAppointments() {
             </button>
 
             <div className="mb-6">
-              <p className="text-sm font-bold text-[#B22222]">Clinic schedule</p>
+              <p className="text-sm font-bold text-[#B22222]">
+                Clinic schedule
+              </p>
 
               <h2
                 id="add-schedule-title"
@@ -1297,6 +1618,7 @@ function ClinicAppointments() {
                 <span className="mb-1.5 block px-1 text-sm font-semibold text-[#B22222]">
                   Schedule name
                 </span>
+
                 <input
                   type="text"
                   name="schedule_name"
@@ -1310,6 +1632,7 @@ function ClinicAppointments() {
                 <span className="mb-1.5 block px-1 text-sm font-semibold text-[#B22222]">
                   Schedule date
                 </span>
+
                 <input
                   type="date"
                   name="schedule_date"
@@ -1324,14 +1647,26 @@ function ClinicAppointments() {
                   <span className="mb-1.5 block px-1 text-sm font-semibold text-[#B22222]">
                     Start time
                   </span>
-                  <input type="time" name="start_time" required className={fieldClass} />
+
+                  <input
+                    type="time"
+                    name="start_time"
+                    required
+                    className={fieldClass}
+                  />
                 </label>
 
                 <label className="block">
                   <span className="mb-1.5 block px-1 text-sm font-semibold text-[#B22222]">
                     End time
                   </span>
-                  <input type="time" name="end_time" required className={fieldClass} />
+
+                  <input
+                    type="time"
+                    name="end_time"
+                    required
+                    className={fieldClass}
+                  />
                 </label>
               </div>
 

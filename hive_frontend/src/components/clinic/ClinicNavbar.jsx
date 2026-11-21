@@ -37,6 +37,27 @@ const ALL_NOTIFICATIONS_URL = `${API_BASE}/notif_activity/admin/notifications/`;
 // each "Show more" adds.
 const ALL_PAGE_SIZE = 20;
 
+// The welcome notification does not point to a page. Instead, clicking it
+// opens a modal with the full message. It is detected by its text
+// (or by a notif_type that contains "welcome", if your backend sends one).
+// If your welcome message starts differently, change it here.
+const WELCOME_PREFIX = "welcome to hive";
+
+const isWelcomeNotification = (notification) => {
+  if (!notification) return false;
+
+  const type = String(
+    notification.notif_type ?? notification.type ?? ""
+  ).toLowerCase();
+
+  if (type.includes("welcome")) return true;
+
+  return String(notification.notif_message ?? "")
+    .trim()
+    .toLowerCase()
+    .startsWith(WELCOME_PREFIX);
+};
+
 function ClinicNavbar() {
   const { user, logout } = useContext(UserContext);
   const navigate = useNavigate();
@@ -61,6 +82,9 @@ function ClinicNavbar() {
   const [allTab, setAllTab] = useState("all");
   const [allSearch, setAllSearch] = useState("");
   const [allVisible, setAllVisible] = useState(ALL_PAGE_SIZE);
+
+  // Welcome message modal (shows the full text of the welcome notification)
+  const [welcomeNotification, setWelcomeNotification] = useState(null);
 
   const profileMenuRef = useRef(null);
   const notificationRef = useRef(null);
@@ -196,21 +220,31 @@ function ClinicNavbar() {
     setAllError("");
   };
 
-  // Escape closes the "View all" panel.
+  const closeWelcomeModal = () => {
+    setWelcomeNotification(null);
+  };
+
+  // Escape closes the welcome modal first, otherwise the "View all" panel.
   useEffect(() => {
-    if (!isAllOpen) return undefined;
+    if (!isAllOpen && !welcomeNotification) return undefined;
 
     const handleEscape = (event) => {
-      if (event.key === "Escape") closeAllNotifications();
+      if (event.key !== "Escape") return;
+
+      if (welcomeNotification) {
+        closeWelcomeModal();
+      } else {
+        closeAllNotifications();
+      }
     };
 
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
-  }, [isAllOpen]);
+  }, [isAllOpen, welcomeNotification]);
 
-  // Page does not scroll behind the open panel.
+  // Page does not scroll behind an open panel or modal.
   useEffect(() => {
-    if (!isAllOpen) return undefined;
+    if (!isAllOpen && !welcomeNotification) return undefined;
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -218,7 +252,7 @@ function ClinicNavbar() {
     return () => {
       document.body.style.overflow = previousOverflow;
     };
-  }, [isAllOpen]);
+  }, [isAllOpen, welcomeNotification]);
 
   // ==========================================
   // CLICK OUTSIDE TO CLOSE DROPDOWNS
@@ -249,6 +283,66 @@ function ClinicNavbar() {
   }, []);
 
   // ==========================================
+  // LOCAL "MARK AS READ" UPDATE
+  // ==========================================
+
+  const markReadLocally = (notificationId) => {
+    const markRead = (list) =>
+      list.map((item) =>
+        item.notif_id === notificationId
+          ? {
+              ...item,
+              notif_is_read: true,
+            }
+          : item
+      );
+
+    setNotifications(markRead);
+    setAllNotifications(markRead);
+
+    setUnreadCount((previousCount) => Math.max(0, previousCount - 1));
+  };
+
+  // ==========================================
+  // WELCOME NOTIFICATION:
+  // OPEN A MODAL WITH THE FULL MESSAGE
+  // (no page navigation, it is marked as read)
+  // ==========================================
+
+  const openWelcomeNotification = async (notification) => {
+    // Show the full message right away.
+    setNotificationError("");
+    setAllError("");
+    setIsNotificationOpen(false);
+    setIsAllOpen(false);
+    setWelcomeNotification(notification);
+
+    if (notification.notif_is_read) return;
+
+    // Mark it as read in the background. The modal stays open either way.
+    try {
+      setMarkingNotificationId(notification.notif_id);
+
+      await axios.patch(
+        `${API_BASE}/notif_activity/admin/notifications/${notification.notif_id}/read/`,
+        {},
+        {
+          headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+          },
+          withCredentials: true,
+        }
+      );
+
+      markReadLocally(notification.notif_id);
+    } catch (error) {
+      console.error("Failed to mark welcome notification as read:", error);
+    } finally {
+      setMarkingNotificationId(null);
+    }
+  };
+
+  // ==========================================
   // CLICK NOTIFICATION:
   // MARK AS READ AND NAVIGATE
   // (used by both the dropdown and the View all panel)
@@ -256,6 +350,12 @@ function ClinicNavbar() {
 
   const handleNotificationClick = async (notification) => {
     if (markingNotificationId !== null) {
+      return;
+    }
+
+    // The welcome notification opens a message modal instead of a page.
+    if (isWelcomeNotification(notification)) {
+      openWelcomeNotification(notification);
       return;
     }
 
@@ -308,23 +408,8 @@ function ClinicNavbar() {
         }
       );
 
-      const markRead = (list) =>
-        list.map((item) =>
-          item.notif_id === notification.notif_id
-            ? {
-                ...item,
-                notif_is_read: true,
-              }
-            : item
-        );
-
       // Update the notification locally after successful marking.
-      setNotifications(markRead);
-      setAllNotifications(markRead);
-
-      setUnreadCount((previousCount) =>
-        Math.max(0, previousCount - 1)
-      );
+      markReadLocally(notification.notif_id);
 
       // Close the dropdown / panel and navigate to the destination.
       setIsNotificationOpen(false);
@@ -408,6 +493,28 @@ function ClinicNavbar() {
     return date.toLocaleString("en-PH", {
       month: "short",
       day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  };
+
+  // ==========================================
+  // FORMAT NOTIFICATION DATE (long, for modal)
+  // ==========================================
+
+  const formatLongDate = (dateValue) => {
+    if (!dateValue) return "";
+
+    const date = new Date(dateValue);
+
+    if (Number.isNaN(date.getTime())) {
+      return "";
+    }
+
+    return date.toLocaleString("en-PH", {
+      month: "long",
+      day: "numeric",
+      year: "numeric",
       hour: "numeric",
       minute: "2-digit",
     });
@@ -1177,6 +1284,86 @@ function ClinicNavbar() {
                   </button>
                 </div>
               )}
+            </div>
+          </section>
+        </div>,
+        document.body
+      )}
+
+      {/* ================= WELCOME MESSAGE MODAL ================= */}
+      {welcomeNotification && createPortal(
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-[#1A1A1A]/60 p-3 backdrop-blur-sm sm:p-6"
+          style={{
+            fontFamily:
+              '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif',
+          }}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeWelcomeModal();
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="welcome-notification-title"
+            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+          >
+            {/* HEADER */}
+            <div className="flex items-start justify-between gap-4 bg-gradient-to-r from-[#1A1A1A] to-[#B22222] px-5 py-4 sm:px-6">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-white p-[2px]">
+                  <img
+                    src={logo}
+                    alt=""
+                    aria-hidden="true"
+                    className="h-full w-full scale-[1.45] object-contain"
+                  />
+                </span>
+
+                <div className="min-w-0">
+                  <h2
+                    id="welcome-notification-title"
+                    className="truncate text-lg font-bold tracking-tight text-white sm:text-xl"
+                  >
+                    Welcome to HIVe
+                  </h2>
+                  <p className="mt-0.5 truncate text-xs text-white/80">
+                    {welcomeNotification.notif_actor_name || "System"}
+                    {formatLongDate(welcomeNotification.notif_created_at)
+                      ? ` · ${formatLongDate(
+                          welcomeNotification.notif_created_at
+                        )}`
+                      : ""}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeWelcomeModal}
+                aria-label="Close welcome message"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-2xl leading-none text-white transition hover:bg-white/15 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/40"
+              >
+                &times;
+              </button>
+            </div>
+
+            {/* FULL MESSAGE (scrolls if it is long) */}
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#FFF5F3] px-5 py-5 sm:px-6">
+              <p className="whitespace-pre-line break-words text-sm leading-relaxed text-[#1A1A1A] sm:text-base">
+                {welcomeNotification.notif_message}
+              </p>
+            </div>
+
+            {/* FOOTER */}
+            <div className="flex justify-end border-t border-[#E0E0E0] bg-white px-5 py-3 sm:px-6">
+              <button
+                type="button"
+                onClick={closeWelcomeModal}
+                className={`rounded-full border-2 border-white bg-gradient-to-b from-[#FF3D3D] to-[#B22222] px-8 py-2 text-sm font-bold text-white shadow-[0_4px_0_rgba(26,26,26,0.45)] transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-[0_1px_0_rgba(26,26,26,0.45)] ${FOCUS}`}
+              >
+                Got it
+              </button>
             </div>
           </section>
         </div>,

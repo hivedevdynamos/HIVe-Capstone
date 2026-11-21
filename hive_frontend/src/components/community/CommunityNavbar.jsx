@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 
 import UserContext, { API_BASE, getCookie } from "../../UserContext.jsx";
 import userIcon from "../../assets/user.png";
@@ -23,6 +23,53 @@ const FONT_IMPORT =
 const BODY_FONT = "'Fredoka', system-ui, sans-serif";
 const DISPLAY_FONT = "'Lilita One', 'Fredoka', cursive";
 
+/* ================================================================ */
+/* HIGHLIGHT SETTINGS                                                */
+/* When a notification is clicked we open the page with              */
+/*   ?hl_post=<id>   and/or   ?hl_comment=<id>                       */
+/* then scroll to that element and flash it.                         */
+/*                                                                   */
+/* The target element on the page must have ONE of these:            */
+/*   data-post-id="<id>"      or  id="post-<id>"                     */
+/*   data-comment-id="<id>"   or  id="comment-<id>"                  */
+/*   data-highlight-id="<id>"                                        */
+/* ================================================================ */
+
+const HL_POST_PARAM = "hl_post";
+const HL_COMMENT_PARAM = "hl_comment";
+const HL_CLASS = "hive-notif-highlight";
+
+/* How long the glow stays on the element. */
+const HL_DURATION_MS = 5000;
+
+/* How long we wait for the post to appear (posts load async). */
+const HL_POLL_MS = 250;
+const HL_MAX_ATTEMPTS = 40; // 40 x 250ms = 10 seconds
+
+/* Where post / comment / like notifications should open.
+   This is the Community page, where the Community Feed lives. */
+const POST_FEED_PATH = "/community";
+
+/* Field names the backend might use for the related post / comment id.
+   Add your real field name here if it is not listed. */
+const POST_ID_KEYS = [
+  "notif_post_id",
+  "post_id",
+  "postId",
+  "notif_target_id",
+  "target_id",
+  "notif_object_id",
+  "object_id",
+  "related_post_id",
+];
+
+const COMMENT_ID_KEYS = [
+  "notif_comment_id",
+  "comment_id",
+  "commentId",
+  "related_comment_id",
+];
+
 const FONT_CSS = `
 .f-head {
   font-family: 'Lilita One', 'Fredoka', cursive;
@@ -31,6 +78,32 @@ const FONT_CSS = `
 
 .f-body {
   font-family: 'Fredoka', system-ui, sans-serif;
+}
+
+/* ---- Notification -> post highlight ---- */
+@keyframes hiveHighlightPulse {
+  0%   { box-shadow: 0 0 0 0 rgba(226, 141, 38, 0.95); }
+  70%  { box-shadow: 0 0 0 10px rgba(226, 141, 38, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(226, 141, 38, 0); }
+}
+
+.${HL_CLASS} {
+  outline: 4px solid #E28D26 !important;
+  outline-offset: -4px;
+  border-radius: 20px;
+  background-color: #FFF4DC !important;
+  scroll-margin-top: 110px;
+  animation: hiveHighlightPulse 1.2s ease-out 3;
+  transition: outline-color .4s ease, background-color .4s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .${HL_CLASS} { animation: none; }
+}
+
+@keyframes hiveToastIn {
+  from { opacity: 0; transform: translate(-50%, 12px); }
+  to   { opacity: 1; transform: translate(-50%, 0); }
 }
 `;
 
@@ -61,6 +134,21 @@ const MODAL_PAGE_SIZE = 10;
 const WELCOME_ID = "local-welcome";
 const WELCOME_STORAGE_PREFIX = "hive_welcome_notification_";
 const WELCOME_MAX_ACCOUNT_AGE_DAYS = 7;
+
+/* ================================================================ */
+/* SCROLL TO FIRST SECTION                                           */
+/* Every navbar click lands on the first section (top) of the page.  */
+/* ================================================================ */
+
+const scrollToFirstSection = (behavior = "smooth") => {
+  if (typeof window === "undefined") return;
+
+  window.scrollTo({ top: 0, left: 0, behavior });
+
+  // Fallbacks for layouts where the document element scrolls.
+  document.documentElement.scrollTop = 0;
+  document.body.scrollTop = 0;
+};
 
 /* ================================================================ */
 /* ICONS                                                             */
@@ -194,32 +282,186 @@ const formatNotificationTime = (value) => {
   return date.toLocaleString();
 };
 
-/* Where a notification should take the user when clicked. */
+/* ================================================================ */
+/* NOTIFICATION TARGET (which post / comment to highlight)           */
+/* ================================================================ */
+
+const isUsable = (value) =>
+  (typeof value === "string" || typeof value === "number") && value !== "";
+
+/* First non-empty value from a list of possible field names. */
+const firstValue = (raw, keys) => {
+  if (!raw) return null;
+
+  for (const key of keys) {
+    if (isUsable(raw[key])) return String(raw[key]);
+  }
+
+  return null;
+};
+
+/* Last resort: look for any field whose name looks like "<thing>_id". */
+const scanValue = (raw, pattern) => {
+  if (!raw) return null;
+
+  for (const [key, value] of Object.entries(raw)) {
+    if (pattern.test(key) && isUsable(value)) return String(value);
+  }
+
+  return null;
+};
+
+/* Pull ids out of a link such as /community/home?post=12 or /posts/12 */
+const idsFromLink = (link) => {
+  const result = { postId: null, commentId: null };
+
+  if (!link || /^https?:\/\//i.test(link)) return result;
+
+  try {
+    const url = new URL(link, window.location.origin);
+    const params = url.searchParams;
+
+    result.postId =
+      params.get(HL_POST_PARAM) ||
+      params.get("post") ||
+      params.get("post_id") ||
+      params.get("postId") ||
+      params.get("highlight") ||
+      null;
+
+    result.commentId =
+      params.get(HL_COMMENT_PARAM) ||
+      params.get("comment") ||
+      params.get("comment_id") ||
+      null;
+
+    const postMatch = url.pathname.match(/\/posts?\/([\w-]+)/i);
+    const commentMatch = url.pathname.match(/\/comments?\/([\w-]+)/i);
+
+    if (!result.postId && postMatch) result.postId = postMatch[1];
+    if (!result.commentId && commentMatch) result.commentId = commentMatch[1];
+  } catch {
+    /* ignore bad links */
+  }
+
+  return result;
+};
+
+const getNotificationTargets = (notification, link) => {
+  const raw = notification.raw || {};
+  const fromLink = idsFromLink(link);
+
+  const postId =
+    firstValue(raw, POST_ID_KEYS) ||
+    (isUsable(raw.post?.id) ? String(raw.post.id) : null) ||
+    fromLink.postId ||
+    scanValue(raw, /(post|target|object|related).*id$/i);
+
+  const commentId =
+    firstValue(raw, COMMENT_ID_KEYS) ||
+    (isUsable(raw.comment?.id) ? String(raw.comment.id) : null) ||
+    fromLink.commentId ||
+    scanValue(raw, /comment.*id$/i);
+
+  return { postId, commentId };
+};
+
+/*
+  Where a notification should take the user when clicked.
+  Returns { to, highlight } where `highlight` is true when the URL
+  carries a post / comment to scroll to and flash.
+*/
 const getNotificationDestination = (notification) => {
-  // Prefer a destination supplied by the backend.
   const backendLink = notification.link || notification.clinicLink;
-
-  if (backendLink) {
-    return backendLink;
-  }
-
   const message = notification.message?.toLowerCase() || "";
+  const type = String(notification.type || "").toLowerCase();
 
-  // Prevention information notifications.
-  if (
-    notification.type === "official_post_updated" &&
-    message.includes("prevention")
-  ) {
-    return "/community";
+  // Likes, comments and replies on community posts always open the feed,
+  // so the person lands on the exact post that was liked / commented.
+  const isCommunityActivity =
+    type !== "official_post_updated" &&
+    /community|like|comment|reply|mention|reaction/.test(type);
+
+  let base;
+
+  if (isCommunityActivity) {
+    base = POST_FEED_PATH;
+  } else if (backendLink) {
+    // Prefer a destination supplied by the backend.
+    base = backendLink;
+  } else if (type === "official_post_updated" && message.includes("prevention")) {
+    // Prevention information notifications.
+    base = "/community";
+  } else if (type === "official_post_updated") {
+    // Other official HIV educational post notifications.
+    base = "/community/learn-hiv";
+  } else if (type.includes("clinic")) {
+    base = "/community/clinics";
+  } else if (/post|comment|like|reply|mention|share/.test(type)) {
+    // Community post likes, comments, replies...
+    base = POST_FEED_PATH;
+  } else {
+    // Default destination.
+    base = "/community";
   }
 
-  // Other official HIV educational post notifications.
-  if (notification.type === "official_post_updated") {
-    return "/community/learn-hiv";
+  // External links: just go there.
+  if (/^https?:\/\//i.test(base)) {
+    return { to: base, highlight: false };
   }
 
-  // Default destination.
-  return "/community";
+  const { postId, commentId } = getNotificationTargets(notification, backendLink);
+
+  if (!postId && !commentId) {
+    if (isCommunityActivity) {
+      // Open your browser console (F12) to see which fields the backend sent.
+      console.warn(
+        "This notification has no post id, so no post can be highlighted. Raw notification:",
+        notification.raw
+      );
+    }
+
+    return { to: base, highlight: false };
+  }
+
+  const url = new URL(base, window.location.origin);
+
+  if (postId) url.searchParams.set(HL_POST_PARAM, postId);
+  if (commentId) url.searchParams.set(HL_COMMENT_PARAM, commentId);
+
+  return {
+    to: `${url.pathname}${url.search}${url.hash}`,
+    highlight: true,
+  };
+};
+
+/* ================================================================ */
+/* FIND THE ELEMENT TO HIGHLIGHT                                     */
+/* ================================================================ */
+
+const attr = (name, id) => `[${name}="${String(id).replace(/"/g, '\\"')}"]`;
+
+const findHighlightTarget = (postId, commentId) => {
+  // A comment is more specific than its post, so try it first.
+  if (commentId) {
+    const comment =
+      document.querySelector(attr("data-comment-id", commentId)) ||
+      document.getElementById(`comment-${commentId}`) ||
+      document.querySelector(attr("data-highlight-id", `comment-${commentId}`));
+
+    if (comment) return comment;
+  }
+
+  if (postId) {
+    return (
+      document.querySelector(attr("data-post-id", postId)) ||
+      document.getElementById(`post-${postId}`) ||
+      document.querySelector(attr("data-highlight-id", postId)) ||
+      document.querySelector(attr("data-highlight-id", `post-${postId}`))
+    );
+  }
+
+  return null;
 };
 
 /* ---------- welcome notification storage (per account) ---------- */
@@ -523,6 +765,7 @@ function AllNotificationsModal({
 function CommunityNavbar() {
   const { user, logout } = useContext(UserContext);
   const navigate = useNavigate();
+  const location = useLocation();
 
   /* UI STATES */
 
@@ -540,6 +783,9 @@ function CommunityNavbar() {
   const [updatingNotificationId, setUpdatingNotificationId] = useState(null);
   const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
 
+  /* Shown when the post from a notification can't be found. */
+  const [highlightMessage, setHighlightMessage] = useState("");
+
   /* WELCOME NOTIFICATION STATE: { time, read } or null */
   const [welcome, setWelcome] = useState(null);
 
@@ -547,6 +793,9 @@ function CommunityNavbar() {
 
   const profileMenuRef = useRef(null);
   const notificationRef = useRef(null);
+  const searchRef = useRef(location.search);
+
+  searchRef.current = location.search;
 
   /* USER DETAILS */
 
@@ -607,6 +856,7 @@ function CommunityNavbar() {
       type: "welcome",
       link: "/community/home",
       clinicLink: "",
+      raw: null,
     };
   }, [welcome, displayName]);
 
@@ -672,6 +922,8 @@ function CommunityNavbar() {
           type: notification.notif_type,
           link: notification.notif_link,
           clinicLink: notification.clinic_notif_link,
+          // Keep the original so we can find the related post / comment id.
+          raw: notification,
         }))
       );
 
@@ -749,6 +1001,101 @@ function CommunityNavbar() {
 
     return () => mediaQuery.removeEventListener("change", handleChange);
   }, []);
+
+  /* ================================================================ */
+  /* ALWAYS START AT THE FIRST SECTION WHEN THE PAGE CHANGES           */
+  /* (except when a notification asked us to jump to a post)           */
+  /* ================================================================ */
+
+  useEffect(() => {
+    const params = new URLSearchParams(searchRef.current);
+
+    if (params.has(HL_POST_PARAM) || params.has(HL_COMMENT_PARAM)) return;
+
+    scrollToFirstSection("auto");
+  }, [location.pathname]);
+
+  /* ================================================================ */
+  /* HIGHLIGHT THE POST / INFORMATION FROM A CLICKED NOTIFICATION      */
+  /* Runs on every navigation (location.key changes each time, so      */
+  /* clicking the same notification twice highlights it again).        */
+  /* ================================================================ */
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const postId = params.get(HL_POST_PARAM);
+    const commentId = params.get(HL_COMMENT_PARAM);
+
+    if (!postId && !commentId) return undefined;
+
+    let attempts = 0;
+    let found = null;
+    let pollId = null;
+    const timers = [];
+
+    const applyHighlight = (element) => {
+      found = element;
+
+      // Restart the animation if it is already running.
+      element.classList.remove(HL_CLASS);
+      void element.offsetWidth;
+      element.classList.add(HL_CLASS);
+
+      const scroll = (behavior) =>
+        element.scrollIntoView({ behavior, block: "center" });
+
+      // Scroll once now, and again after late layout shifts (images, etc.).
+      timers.push(window.setTimeout(() => scroll("smooth"), 150));
+      timers.push(window.setTimeout(() => scroll("smooth"), 900));
+
+      timers.push(
+        window.setTimeout(() => element.classList.remove(HL_CLASS), HL_DURATION_MS)
+      );
+    };
+
+    const tick = () => {
+      attempts += 1;
+
+      const element = findHighlightTarget(postId, commentId);
+
+      if (element) {
+        window.clearInterval(pollId);
+        applyHighlight(element);
+        return;
+      }
+
+      if (attempts >= HL_MAX_ATTEMPTS) {
+        window.clearInterval(pollId);
+        setHighlightMessage(
+          "We couldn't find that post. It may have been removed."
+        );
+      }
+    };
+
+    // Try immediately, then keep trying while the page loads its posts.
+    const immediate = findHighlightTarget(postId, commentId);
+
+    if (immediate) {
+      applyHighlight(immediate);
+    } else {
+      pollId = window.setInterval(tick, HL_POLL_MS);
+    }
+
+    return () => {
+      if (pollId) window.clearInterval(pollId);
+      timers.forEach((id) => window.clearTimeout(id));
+      if (found) found.classList.remove(HL_CLASS);
+    };
+  }, [location.key, location.search]);
+
+  /* Auto-hide the "couldn't find that post" message. */
+  useEffect(() => {
+    if (!highlightMessage) return undefined;
+
+    const id = window.setTimeout(() => setHighlightMessage(""), 5000);
+
+    return () => window.clearTimeout(id);
+  }, [highlightMessage]);
 
   /* ================================================================ */
   /* LOGOUT                                                            */
@@ -862,15 +1209,23 @@ function CommunityNavbar() {
     setIsAllNotificationsOpen(false);
     setIsProfileMenuOpen(false);
     setIsMenuOpen(false);
+    setHighlightMessage("");
 
-    // Determine the destination and go there.
-    const destination = getNotificationDestination(notification);
+    // Work out where to go, and which post / comment to highlight.
+    const { to, highlight } = getNotificationDestination(notification);
 
-    if (/^https?:\/\//i.test(destination)) {
-      window.location.assign(destination);
-    } else {
-      navigate(destination);
+    // External link.
+    if (/^https?:\/\//i.test(to)) {
+      window.location.assign(to);
+      return;
     }
+
+    // Normal pages start at the top. Highlighted posts scroll to the post.
+    if (!highlight) {
+      scrollToFirstSection();
+    }
+
+    navigate(to);
   };
 
   const markAllAsRead = async () => {
@@ -978,6 +1333,7 @@ function CommunityNavbar() {
             <NavLink
               to="/community/home"
               aria-label="HIVe Community Home"
+              onClick={() => scrollToFirstSection()}
               className="flex items-center transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-105 active:scale-95"
             >
               <img
@@ -999,6 +1355,7 @@ function CommunityNavbar() {
                 key={item.to}
                 to={item.to}
                 end={item.end}
+                onClick={() => scrollToFirstSection()}
                 className={({ isActive }) =>
                   navLinkClass(isActive, "text-[15px] xl:text-lg 2xl:text-xl")
                 }
@@ -1209,7 +1566,10 @@ function CommunityNavbar() {
                   <NavLink
                     to="/community/account"
                     role="menuitem"
-                    onClick={() => setIsProfileMenuOpen(false)}
+                    onClick={() => {
+                      setIsProfileMenuOpen(false);
+                      scrollToFirstSection();
+                    }}
                     className={`f-head flex items-center gap-3 px-5 py-3 text-base text-[#481706] transition-colors hover:bg-[#FFF0D2] hover:text-[#8C0000] ${POP_SOFT}`}
                   >
                     <Icon name="account" className="h-5 w-5" />
@@ -1294,7 +1654,10 @@ function CommunityNavbar() {
                     key={item.to}
                     to={item.to}
                     end={item.end}
-                    onClick={() => setIsMenuOpen(false)}
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      scrollToFirstSection();
+                    }}
                     className={({ isActive }) =>
                       [
                         "flex items-center gap-3 rounded-xl px-4 py-3 transition-all duration-300 hover:translate-x-2",
@@ -1331,7 +1694,10 @@ function CommunityNavbar() {
 
                 <NavLink
                   to="/community/account"
-                  onClick={() => setIsMenuOpen(false)}
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    scrollToFirstSection();
+                  }}
                   className={({ isActive }) =>
                     [
                       "flex items-center gap-3 rounded-xl px-4 py-3 transition-all duration-300 hover:translate-x-2",
@@ -1377,6 +1743,23 @@ function CommunityNavbar() {
           onRetry={() => fetchNotifications(true)}
         />
       )}
+
+      {/* "POST NOT FOUND" MESSAGE */}
+
+      {highlightMessage &&
+        createPortal(
+          <div
+            role="status"
+            className="f-body fixed bottom-6 left-1/2 z-[95] w-[calc(100vw-24px)] max-w-md -translate-x-1/2 rounded-2xl border-2 border-[#E28D26] bg-[#3A1205] px-5 py-3 text-center text-sm text-white shadow-[0_12px_30px_rgba(0,0,0,0.4)]"
+            style={{
+              fontFamily: BODY_FONT,
+              animation: "hiveToastIn .3s ease-out both",
+            }}
+          >
+            {highlightMessage}
+          </div>,
+          document.body
+        )}
     </>
   );
 }
