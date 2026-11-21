@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { X, Target, Database, CalendarDays, Rocket, Layers } from "lucide-react";
+import { X, Target, Database, CalendarDays, Rocket, Layers, Info } from "lucide-react";
 import { formatDate } from "../../../styles/adminDesignSystem";
 
 const FEATURE_LABELS = {
@@ -45,7 +45,7 @@ function SectionTitle({ children }) {
 }
 
 
-function StatCard({ icon: Icon, label, value }) {
+function StatCard({ icon: Icon, label, value, hint }) {
     return (
         <div className="bg-tint/40 border border-line rounded-xl p-3 sm:p-4 min-w-0">
             <div className="flex items-center gap-1.5 sm:gap-2 text-ink-muted mb-1.5">
@@ -57,6 +57,9 @@ function StatCard({ icon: Icon, label, value }) {
             <p className="text-base sm:text-lg font-bold text-ink leading-tight break-words">
                 {value}
             </p>
+            {hint && (
+                <p className="text-[11px] text-ink-faint mt-0.5">{hint}</p>
+            )}
         </div>
     );
 }
@@ -202,6 +205,12 @@ function MLModelDetail({ model, onClose }) {
     const sortedFeatures = FEATURE_ORDER.filter((f) => features.includes(f));
     const isActive = model.status === "active";
 
+    // Models trained before accuracy_type existed only stored training accuracy.
+    const isHeldOut = metrics.accuracy_type === "held_out";
+    const agreementHint = isHeldOut ? "Held-out test data" : "Training data";
+    const showTrainStat = isHeldOut && metrics.train_accuracy != null;
+    const pct = (v) => `${(v * 100).toFixed(2)}%`;
+
     return (
         <div
             className="fixed inset-0 z-50 flex items-end sm:items-center justify-center
@@ -264,8 +273,18 @@ function MLModelDetail({ model, onClose }) {
                         {metrics.accuracy != null && (
                             <StatCard
                                 icon={Target}
-                                label="Accuracy"
-                                value={`${(metrics.accuracy * 100).toFixed(2)}%`}
+                                label="Agreement with Rule Labels"
+                                value={pct(metrics.accuracy)}
+                                hint={agreementHint}
+                            />
+                        )}
+
+                        {showTrainStat && (
+                            <StatCard
+                                icon={Target}
+                                label="Training Agreement"
+                                value={pct(metrics.train_accuracy)}
+                                hint="Training data"
                             />
                         )}
 
@@ -289,6 +308,24 @@ function MLModelDetail({ model, onClose }) {
                             value={formatDate(model.ml_model_deployed_at)}
                         />
                     </div>
+
+                    {/* What the agreement figure means */}
+                    {/* {metrics.accuracy != null && (
+                        <div className="flex items-start gap-2 bg-tint/40 border border-line
+                            rounded-xl p-3 text-[11px] sm:text-xs text-ink-muted">
+                            <Info className="w-4 h-4 text-brand shrink-0 mt-0.5" />
+                            <p>
+                                Agreement shows how closely the model's predictions match the
+                                rule-based risk labels computed from in-game choices. It describes
+                                gameplay behavior only and is not a real-life diagnosis or
+                                prediction.
+                                {metrics.separable_warning &&
+                                    " The training data is almost perfectly separable, so probabilities may look more extreme than they should."}
+                                {!isHeldOut &&
+                                    " This figure was measured on the training data, so it may overstate performance on new sessions."}
+                            </p>
+                        </div>
+                    )} */}
 
                     {/* Input features */}
                     {sortedFeatures.length > 0 && (
@@ -324,7 +361,9 @@ function MLModelDetail({ model, onClose }) {
                     {/* Confusion matrix */}
                     {metrics.confusion_matrix && (
                         <div className="min-w-0">
-                            <SectionTitle>Confusion Matrix</SectionTitle>
+                            <SectionTitle>
+                                {`Confusion Matrix (${isHeldOut ? "Held-out" : "Training"})`}
+                            </SectionTitle>
                             <ConfusionMatrix matrix={metrics.confusion_matrix} />
                         </div>
                     )}

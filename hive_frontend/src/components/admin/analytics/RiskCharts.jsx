@@ -29,6 +29,48 @@ const truncate = (s, n) =>
 
 const TICK = { fontSize: 11, fill: "#555" };
 
+// Recharts (v3) sorts legend/tooltip items alphabetically by default.
+// Force the risk order Low → Moderate → High everywhere.
+const RISK_ORDER = ["low", "moderate", "high"];
+const riskRank = (name) => {
+    const i = RISK_ORDER.findIndex((k) => String(name).toLowerCase().startsWith(k));
+    return i === -1 ? RISK_ORDER.length : i;
+};
+const legendSorter = (item) => riskRank(item.value);
+const tooltipSorter = (item) => riskRank(item.name);
+
+// Age groups: "<15" first, then by the first number in the label (15-24, 25-34, 50+ ...).
+const ageRank = (name) => {
+    const s = String(name).trim();
+    if (s.startsWith("<")) return -1;
+    const n = parseInt(s.match(/\d+/)?.[0], 10);
+    return Number.isNaN(n) ? Number.MAX_SAFE_INTEGER : n;
+};
+
+// Locations: A–Z, with "Unknown" always last.
+const isUnknown = (name) => String(name).trim().toLowerCase() === "unknown";
+const compareLocations = (a, b) => {
+    if (isUnknown(a) !== isUnknown(b)) return isUnknown(a) ? 1 : -1;
+    return String(a).localeCompare(String(b), undefined, { sensitivity: "base" });
+};
+
+// Shared feature order so "Average Behavioral Feature Values by Risk Level" and
+// "Behavioral Feature Rates by In-Game Location" show the same X labels order.
+// (safe_risk / safe_choice_count are the same concept in the two datasets.)
+const FEATURE_KEY_ORDER = [
+    "condom_refusals",
+    "casual_encounters",
+    "skip_testing",
+    "peer_pressure",
+    "substance_use",
+    "delay_help",
+    "safe_risk",
+];
+const featureRank = (key) => {
+    const i = FEATURE_KEY_ORDER.indexOf(key);
+    return i === -1 ? FEATURE_KEY_ORDER.length : i;
+};
+
 
 // ── Color constants ────────────────────────────────────────────────────────
 
@@ -123,12 +165,14 @@ export function buildAggDistData(agg) {
 export function buildAgeGroupData(ageGroups) {
     if (!ageGroups?.length) return { chartData: EMPTY_AGE_GROUPS, hasData: false };
     return {
-        chartData: ageGroups.map((ag) => ({
-            name: ag.age_group_name,
-            High: ag.age_group_high_risk_count || 0,
-            Moderate: ag.age_group_moderate_risk_count || 0,
-            Low: ag.age_group_low_risk_count || 0,
-        })),
+        chartData: ageGroups
+            .map((ag) => ({
+                name: ag.age_group_name,
+                Low: ag.age_group_low_risk_count || 0,
+                Moderate: ag.age_group_moderate_risk_count || 0,
+                High: ag.age_group_high_risk_count || 0,
+            }))
+            .sort((a, b) => ageRank(a.name) - ageRank(b.name)),
         hasData: true,
     };
 }
@@ -149,12 +193,14 @@ export function buildSexData(sexes) {
 export function buildLocationData(locations) {
     if (!locations?.length) return { chartData: EMPTY_LOCATION, hasData: false };
     return {
-        chartData: locations.map((l) => ({
-            name: l.loc_city,
-            High: l.loc_high_risk_count || 0,
-            Moderate: l.loc_moderate_risk_count || 0,
-            Low: l.loc_low_risk_count || 0,
-        })),
+        chartData: locations
+            .map((l) => ({
+                name: l.loc_city,
+                Low: l.loc_low_risk_count || 0,
+                Moderate: l.loc_moderate_risk_count || 0,
+                High: l.loc_high_risk_count || 0,
+            }))
+            .sort((a, b) => compareLocations(a.name, b.name)),
         hasData: true,
     };
 }
@@ -167,7 +213,8 @@ export function buildFeatureData(riskLevelFeatureAverages) {
         lookup[rlf.risk_lvl_name] = rlf.risk_lvl_features_ave_json || {};
     });
 
-    const featureKeys = Object.keys(lookup.low || lookup.moderate || lookup.high || {});
+    const featureKeys = Object.keys(lookup.low || lookup.moderate || lookup.high || {})
+        .sort((a, b) => featureRank(a) - featureRank(b));
     if (!featureKeys.length) return { chartData: EMPTY_FEATURES, hasData: false };
 
     const FEATURE_LABELS = {
@@ -385,7 +432,7 @@ export function DistributionChart({ data, hasData }) {
                     ))}
                 </Pie>
                 <Tooltip />
-                <Legend
+                <Legend itemSorter={legendSorter}
                     formatter={isMobile ? legendFormatter : undefined}
                     wrapperStyle={isMobile ? { fontSize: 12 } : undefined}
                 />
@@ -405,11 +452,11 @@ export function TrendChart() {
                 <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                 <XAxis dataKey="period" tick={{ fontSize: 12, fill: "#555" }} />
                 <YAxis tick={{ fontSize: 12, fill: "#555" }} width={isMobile ? 32 : 60} />
-                <Tooltip content={<RiskTooltip />} />
-                <Legend wrapperStyle={isMobile ? { fontSize: 12 } : undefined} />
-                <Line type="monotone" dataKey="High" stroke={RISK_COLORS.high} strokeWidth={2} dot={{ r: 4 }} />
-                <Line type="monotone" dataKey="Moderate" stroke={RISK_COLORS.moderate} strokeWidth={2} dot={{ r: 4 }} />
+                <Tooltip content={<RiskTooltip />} itemSorter={tooltipSorter} />
+                <Legend itemSorter={legendSorter} wrapperStyle={isMobile ? { fontSize: 12 } : undefined} />
                 <Line type="monotone" dataKey="Low" stroke={RISK_COLORS.low} strokeWidth={2} dot={{ r: 4 }} />
+                <Line type="monotone" dataKey="Moderate" stroke={RISK_COLORS.moderate} strokeWidth={2} dot={{ r: 4 }} />
+                <Line type="monotone" dataKey="High" stroke={RISK_COLORS.high} strokeWidth={2} dot={{ r: 4 }} />
             </LineChart>
         </ResponsiveContainer>
     );
@@ -438,11 +485,11 @@ function RiskBarsHorizontal({ data, hasData, height, mobileHeight, axisWidth, mo
                     interval={0}
                     tickFormatter={isMobile ? (v) => truncate(v, maxLabel) : undefined}
                 />
-                <Tooltip content={<RiskTooltip />} />
-                <Legend wrapperStyle={isMobile ? { fontSize: 12 } : undefined} />
-                <Bar dataKey="High" fill={RISK_COLORS.high} opacity={hasData ? 1 : 0.2} />
-                <Bar dataKey="Moderate" fill={RISK_COLORS.moderate} opacity={hasData ? 1 : 0.2} />
+                <Tooltip content={<RiskTooltip />} itemSorter={tooltipSorter} />
+                <Legend itemSorter={legendSorter} wrapperStyle={isMobile ? { fontSize: 12 } : undefined} />
                 <Bar dataKey="Low" fill={RISK_COLORS.low} opacity={hasData ? 1 : 0.2} />
+                <Bar dataKey="Moderate" fill={RISK_COLORS.moderate} opacity={hasData ? 1 : 0.2} />
+                <Bar dataKey="High" fill={RISK_COLORS.high} opacity={hasData ? 1 : 0.2} />
             </BarChart>
         </ResponsiveContainer>
     );
@@ -521,8 +568,8 @@ export function FeatureChart({ data, hasData }) {
                         interval={0}
                         tickFormatter={(v) => truncate(v, 14)}
                     />
-                    <Tooltip content={<RiskTooltip />} />
-                    <Legend verticalAlign="top" wrapperStyle={{ fontSize: 12, paddingBottom: 8 }} />
+                    <Tooltip content={<RiskTooltip />} itemSorter={tooltipSorter} />
+                    <Legend itemSorter={legendSorter} verticalAlign="top" wrapperStyle={{ fontSize: 12, paddingBottom: 8 }} />
                     {bars}
                 </BarChart>
             </ResponsiveContainer>
@@ -548,8 +595,8 @@ export function FeatureChart({ data, hasData }) {
                     tick={{ fontSize: 12, fill: "#555" }}
                     tickFormatter={(v) => v.toFixed(1)}
                 />
-                <Tooltip content={<RiskTooltip />} />
-                <Legend verticalAlign="top" wrapperStyle={{ paddingBottom: 10 }} />
+                <Tooltip content={<RiskTooltip />} itemSorter={tooltipSorter} />
+                <Legend itemSorter={legendSorter} verticalAlign="top" wrapperStyle={{ paddingBottom: 10 }} />
                 {bars}
             </BarChart>
         </ResponsiveContainer>

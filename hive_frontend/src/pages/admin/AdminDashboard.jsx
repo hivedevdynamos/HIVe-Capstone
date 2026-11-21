@@ -33,6 +33,25 @@ function noTrendText(current, previous, basis = "last") {
     return { short: "No previous data", long: "No previous data" };
 }
 
+
+// Percentages are misleading on tiny bases (1 → 9 = "800%"), so below this
+// threshold we show the absolute change instead (e.g. "+8").
+const SMALL_BASE_THRESHOLD = 10;
+
+function isSmallBase(current, previous) {
+    return (
+        typeof current === "number" &&
+        typeof previous === "number" &&
+        previous > 0 &&
+        previous < SMALL_BASE_THRESHOLD
+    );
+}
+
+function formatAbsoluteChange(current, previous) {
+    const diff = current - previous;
+    return { diff, text: `${diff > 0 ? "+" : "−"}${Math.abs(diff)}` };
+}
+
 function TrendBadge({
     percentChange,
     current,    // optional: this month's count (engagement tiles)
@@ -58,6 +77,31 @@ function TrendBadge({
             </span>
         );
     }
+
+    if (isSmallBase(current, previous)) {
+        const { diff, text: changeText } = formatAbsoluteChange(current, previous);
+
+        if (diff === 0) {
+            return (
+                <span className={`${size} text-[#888]`}>
+                    No change {text}
+                </span>
+            );
+        }
+
+        const isUp = diff > 0;
+        return (
+            <span className={`flex items-center gap-1 ${size} font-semibold
+                ${isUp ? "text-[#317C40]" : "text-[#8A1B1B]"}`}>
+                {isUp
+                    ? <TrendingUp className="w-3 h-3 flex-shrink-0" />
+                    : <TrendingDown className="w-3 h-3 flex-shrink-0" />
+                }
+                {changeText} {text}
+            </span>
+        );
+    }
+
     if (percentChange === 0) {
         return (
             <span className={`${size} text-[#888]`}>
@@ -79,8 +123,17 @@ function TrendBadge({
 }
 
 // ── Stat Card ──────────────────────────────────────────────────────────────
+// footnote:    replaces the trend badge (for all-time totals with no history).
+// unavailable: the data source failed (e.g. itch.io could not be reached);
+//              shows "—" instead of a misleading 0.
 
-function StatCard({ label, value, percentChange, previousValue, trendLabel, icon: Icon, iconBg, iconColor, pending = false }) {
+function StatCard({
+    label, value, percentChange, previousValue, trendLabel,
+    icon: Icon, iconBg, iconColor,
+    pending = false, unavailable = false, footnote = null,
+}) {
+    const showDash = pending || unavailable;
+
     return (
         <div className="bg-white rounded-2xl border border-[#ead8d8] shadow-sm px-3.5 py-3.5 sm:px-5 sm:py-5 flex flex-col gap-1.5 sm:gap-3">
             <div className="flex items-start justify-between gap-2">
@@ -91,12 +144,17 @@ function StatCard({ label, value, percentChange, previousValue, trendLabel, icon
                     <Icon className={`w-4 h-4 sm:w-5 sm:h-5 ${iconColor}`} />
                 </div>
             </div>
-            <p className={`text-xl sm:text-3xl font-extrabold leading-tight ${pending ? "text-[#ccc]" : "text-[#8A1B1B]"}`}>
-                {pending ? "—" : (value?.toLocaleString() ?? "0")}
+            <p className={`text-xl sm:text-3xl font-extrabold leading-tight ${showDash ? "text-[#ccc]" : "text-[#8A1B1B]"}`}>
+                {showDash ? "—" : (value?.toLocaleString() ?? "0")}
             </p>
-            {pending
-                ? <span className="text-xs text-[#bbb]">Data pending integration</span>
-                : <TrendBadge
+            {pending ? (
+                <span className="text-xs text-[#bbb]">Data pending integration</span>
+            ) : unavailable ? (
+                <span className="text-xs text-[#bbb]">Couldn't load from itch.io</span>
+            ) : footnote ? (
+                <span className="text-xs text-[#888]">{footnote}</span>
+            ) : (
+                <TrendBadge
                     percentChange={percentChange}
                     current={value}
                     previous={previousValue}
@@ -104,7 +162,7 @@ function StatCard({ label, value, percentChange, previousValue, trendLabel, icon
                     label={trendLabel}
                     shortLabel={trendLabel || "vs same period last month"}
                 />
-            }
+            )}
         </div>
     );
 }
@@ -112,8 +170,30 @@ function StatCard({ label, value, percentChange, previousValue, trendLabel, icon
 // ── Engagement Item ────────────────────────────────────────────────────────
 // Phones: compact horizontal tile.  sm+: stacked tile with a trend pill.
 
-function TrendPill({ percentChange }) {
+function TrendPill({ percentChange, current, previous }) {
     if (percentChange === null || percentChange === undefined) return null;
+
+    if (isSmallBase(current, previous)) {
+        const { diff, text } = formatAbsoluteChange(current, previous);
+
+        if (diff === 0) {
+            return (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#f1f1f1] px-2.5 py-1 text-xs font-semibold text-[#777]">
+                    <Minus className="w-3 h-3" /> 0
+                </span>
+            );
+        }
+
+        const isUp = diff > 0;
+        return (
+            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold
+                ${isUp ? "bg-[#e8f5e9] text-[#317C40]" : "bg-[#fdecec] text-[#8A1B1B]"}`}>
+                {isUp ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                {text}
+            </span>
+        );
+    }
+
     if (percentChange === 0) {
         return (
             <span className="inline-flex items-center gap-1 rounded-full bg-[#f1f1f1] px-2.5 py-1 text-xs font-semibold text-[#777]">
@@ -183,7 +263,13 @@ function EngagementItem({
                 </p>
 
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-h-[26px]">
-                    {!pending && hasTrend && <TrendPill percentChange={percentChange} />}
+                    {!pending && hasTrend && (
+                        <TrendPill
+                            percentChange={percentChange}
+                            current={value}
+                            previous={previousValue}
+                        />
+                    )}
                     <span className="text-xs text-[#aaa]">
                         {pending ? "—" : hasTrend ? "vs same period last month" : noTrend.long}
                     </span>
@@ -224,25 +310,30 @@ function AdminDashboard() {
     const engagement   = stats?.engagement || {};
     const appointments = stats?.appointments || {};
 
+    // itch.io returns null when the API call failed (see get_itch_downloads).
+    const gameDownloads = cards.total_game_downloads?.current;
+    const downloadsUnavailable =
+        !statsLoading && !!stats && (gameDownloads === null || gameDownloads === undefined);
+
     // ── Sub-views ──────────────────────────────────────────────────────────
 
     if (subView === "notifications") {
-    return (
-        <div className="h-full bg-[#FFF9F9]">
-            <div className="px-4 md:px-8 pt-4 pb-2">
-                <div className="max-w-7xl mx-auto">
-                    <Breadcrumb
-                        crumbs={[
-                            { label: "Dashboard", onClick: () => setSubView(null) },
-                            { label: "All Notifications" },
-                        ]}
-                    />
+        return (
+            <div className="h-full bg-[#FFF9F9]">
+                <div className="px-4 md:px-8 pt-4 pb-2">
+                    <div className="max-w-7xl mx-auto">
+                        <Breadcrumb
+                            crumbs={[
+                                { label: "Dashboard", onClick: () => setSubView(null) },
+                                { label: "All Notifications" },
+                            ]}
+                        />
+                    </div>
                 </div>
+                <AllNotifications />
             </div>
-            <AllNotifications />
-        </div>
-    );
-}
+        );
+    }
     if (subView === "activities") {
         return (
             <div className="h-full bg-[#FFF9F9]">
@@ -273,7 +364,10 @@ function AdminDashboard() {
                         icon={Download}
                         iconBg="bg-[#fce7f3]"
                         iconColor="text-[#db2777]"
-                        pending
+                        value={gameDownloads}
+                        footnote="All time, from itch.io"
+                        unavailable={downloadsUnavailable}
+                        pending={statsLoading || !stats}
                     />
                     <StatCard
                         label="Total Active Clinics"

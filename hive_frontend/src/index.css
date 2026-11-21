@@ -366,54 +366,23 @@
   }
 }
 
-
 /* =========================================
    HIVe CUSTOM GLOVE CURSOR
    PUBLIC AND COMMUNITY SIDES ONLY
+   <GloveCursor /> draws the glove, so the native cursor is hidden here.
 ========================================= */
 
-/* Apply the glove cursor throughout these two layouts */
+.public-cursor-area,
 .public-cursor-area *,
+.community-cursor-area,
 .community-cursor-area * {
-  cursor: var(--cursor-glove);
-}
-
-/* Clickable elements */
-.public-cursor-area a,
-.public-cursor-area button,
-.public-cursor-area summary,
-.public-cursor-area select,
-.public-cursor-area label[for],
-.public-cursor-area [role="button"],
-.public-cursor-area [role="tab"],
-.public-cursor-area [role="link"],
-.public-cursor-area input[type="checkbox"],
-.public-cursor-area input[type="radio"],
-.public-cursor-area input[type="submit"],
-.public-cursor-area input[type="button"],
-.public-cursor-area .cursor-pointer,
-
-.community-cursor-area a,
-.community-cursor-area button,
-.community-cursor-area summary,
-.community-cursor-area select,
-.community-cursor-area label[for],
-.community-cursor-area [role="button"],
-.community-cursor-area [role="tab"],
-.community-cursor-area [role="link"],
-.community-cursor-area input[type="checkbox"],
-.community-cursor-area input[type="radio"],
-.community-cursor-area input[type="submit"],
-.community-cursor-area input[type="button"],
-.community-cursor-area .cursor-pointer {
-  cursor: var(--cursor-glove-click);
+  cursor: none;
 }
 
 /* Keep the normal text cursor while typing */
 .public-cursor-area input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),
 .public-cursor-area textarea,
 .public-cursor-area [contenteditable="true"],
-
 .community-cursor-area input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),
 .community-cursor-area textarea,
 .community-cursor-area [contenteditable="true"] {
@@ -424,7 +393,6 @@
 .public-cursor-area button:disabled,
 .public-cursor-area [disabled],
 .public-cursor-area .cursor-not-allowed,
-
 .community-cursor-area button:disabled,
 .community-cursor-area [disabled],
 .community-cursor-area .cursor-not-allowed {

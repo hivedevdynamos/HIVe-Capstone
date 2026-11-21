@@ -1,9 +1,75 @@
+import re
 from io import BytesIO
 from django.http import HttpResponse
 from django.template.loader import render_to_string
 from xhtml2pdf import pisa
 from collections import defaultdict
 from doh_data.models import CasesProvince, CasesAgeGroup
+
+
+# ── Ordering helpers (kept in sync with the admin dashboard charts) ──────────
+
+def _age_rank(name):
+    """'<15' first, then by the first number in the label (15-24, 25-34, 50+ ...)."""
+    name = (name or '').strip()
+    if name.startswith('<'):
+        return -1
+    m = re.search(r'\d+', name)
+    return int(m.group()) if m else float('inf')
+
+
+def _location_key(name):
+    """Alphabetical, with 'Unknown' always last."""
+    n = (name or '').strip().lower()
+    return (n == 'unknown', n)
+
+
+FEATURE_KEY_ORDER = [
+    'condom_refusals',
+    'casual_encounters',
+    'skip_testing',
+    'peer_pressure',
+    'substance_use',
+    'delay_help',
+    'safe_risk',
+]
+
+FEATURE_LABELS = {
+    'safe_risk': 'Safe Risk',
+    'condom_refusals': 'Condom Refusals',
+    'casual_encounters': 'Casual Encounters',
+    'skip_testing': 'Skip Testing',
+    'substance_use': 'Substance Use',
+    'peer_pressure': 'Peer Pressure',
+    'delay_help': 'Delay Help',
+}
+
+
+def _feature_rank(key):
+    return FEATURE_KEY_ORDER.index(key) if key in FEATURE_KEY_ORDER else len(FEATURE_KEY_ORDER)
+
+
+def _fmt(value):
+    return round(value, 4) if isinstance(value, (int, float)) else '—'
+
+
+def _build_feature_rows(agg):
+    """Rows for 'Average Behavioral Feature Values by Risk Level', in dashboard order."""
+    by_level = {
+        rlf.risk_lvl_name: (rlf.risk_lvl_features_ave_json or {})
+        for rlf in agg.risk_level_feature_averages.all()
+    }
+    low, moderate, high = (by_level.get(k, {}) for k in ('low', 'moderate', 'high'))
+    keys = sorted(set(low) | set(moderate) | set(high), key=_feature_rank)
+    return [
+        {
+            'label': FEATURE_LABELS.get(k, k.replace('_', ' ').title()),
+            'low': _fmt(low.get(k)),
+            'moderate': _fmt(moderate.get(k)),
+            'high': _fmt(high.get(k)),
+        }
+        for k in keys
+    ]
 
 
 def generate_report_pdf(report):
@@ -17,13 +83,24 @@ def generate_report_pdf(report):
     if llm_insight and llm_insight.insight_is_success:
         insight_json = llm_insight.insight_edited_json or llm_insight.insight_json
 
-    # Build feature averages lookup: {risk_level: {feature: value}}
-    feature_averages = {}
-    for agg in report.aggregated_data.all():
-        agg_features = {}
-        for rlf in agg.risk_level_feature_averages.all():
-            agg_features[rlf.risk_lvl_name] = rlf.risk_lvl_features_ave_json
-        feature_averages[agg.thread_id] = agg_features
+    # Per-thread data with display ordering applied
+    aggregated_data = list(
+        report.aggregated_data.prefetch_related(
+            'age_groups',
+            'sexes',
+            'locations',
+            'risk_level_feature_averages',
+            'game_location_behaviors',
+        ).select_related('thread').all()
+    )
+    for agg in aggregated_data:
+        agg.sorted_age_groups = sorted(
+            agg.age_groups.all(), key=lambda ag: _age_rank(ag.age_group_name)
+        )
+        agg.sorted_locations = sorted(
+            agg.locations.all(), key=lambda l: _location_key(l.loc_city)
+        )
+        agg.feature_rows = _build_feature_rows(agg)
 
     # Province pivot
     doh_province = CasesProvince.objects.filter(
@@ -66,15 +143,8 @@ def generate_report_pdf(report):
     context = {
         'report': report,
         'period_name': report.period.get_period_name_display(),
-        'aggregated_data': report.aggregated_data.prefetch_related(
-            'age_groups',
-            'sexes',
-            'locations',
-            'risk_level_feature_averages',
-            'game_location_behaviors',
-        ).select_related('thread').all(),
+        'aggregated_data': aggregated_data,
         'insight_json': insight_json,
-        'feature_averages': feature_averages,
         'doh_province': doh_province,
         'province_pivot': province_pivot,
         'province_years': province_years,

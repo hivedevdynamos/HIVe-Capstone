@@ -30,6 +30,9 @@ if not SECRET_KEY:
 
 DEBUG = env_bool('DJANGO_DEBUG', False)
 
+# Local-only: enables the survey dataset upload endpoint. Never set on Render.
+ALLOW_DATASET_UPLOAD = env_bool('ALLOW_DATASET_UPLOAD', False)
+
 GAME_API_KEY = os.environ.get('GAME_API_KEY')
 
 # Frontend (Vercel) URL: scheme included, no trailing slash,
@@ -384,3 +387,6 @@ LOGGING = {
         'level': os.environ.get('DJANGO_LOG_LEVEL', 'INFO'),
     },
 }
+
+ITCH_API_KEY = os.environ.get("ITCH_API_KEY")
+ITCH_GAME_ID = os.environ.get("ITCH_GAME_ID")
