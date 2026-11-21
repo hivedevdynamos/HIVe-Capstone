@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 export const UserContext = createContext();
 export const API_BASE = import.meta.env.VITE_API_BASE_URL;
+export const FRONTEND_BASE = import.meta.env.VITE_FRONTEND_BASE_URL;
 
 export function getCookie(name) {
   const value = `; ${document.cookie}`;

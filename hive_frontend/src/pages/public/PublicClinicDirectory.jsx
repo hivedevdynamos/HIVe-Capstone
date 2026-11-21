@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { API_BASE, getCookie } from "../../UserContext";
+import { API_BASE, FRONTEND_BASE, getCookie } from "../../UserContext";
 
 import clinicTop from "../../assets/clinicTop.png";
 import PublicFooter from "../../components/public/PublicFooter";
@@ -132,7 +132,7 @@ const COMMUNITY_APPOINTMENTS_URL = `${API_BASE_URL}/public_hive/my-appointments/
 // Where doctors / clinic owners go to apply for a HIVe clinic account.
 // IMPORTANT: change this to your live domain when you deploy
 // (for example "https://your-domain.com/Clinic").
-const CLINIC_APPLY_URL = `${API_BASE_URL}/Clinic`;
+const CLINIC_APPLY_URL = `${FRONTEND_BASE}/Clinic`;
 
 const CEBU_CENTER = [10.3157, 123.8854];
 
