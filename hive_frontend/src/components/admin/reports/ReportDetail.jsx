@@ -257,7 +257,10 @@ function EditableInsightBox({ graphKey, threadId, insightJson, editedJson, gener
 
     const activeText = getField(editedJson) || getField(insightJson);
     const originalText = getField(insightJson);
-    const isEdited = !!getField(editedJson);
+    const editedField   = getField(editedJson);
+    const isEdited =
+        !!editedField &&
+        JSON.stringify(editedField) !== JSON.stringify(originalText);
 
     const handleSave = async ({ insight, recommendation }) => {
         // Deep clone the active edited JSON (or fall back to original)
