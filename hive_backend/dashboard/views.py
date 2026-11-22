@@ -7,7 +7,7 @@ from django.utils import timezone
 import calendar
 
 from django.utils.timezone import make_aware
-from django.db.models import Avg, Count, Q
+from django.db.models import Avg, Count, Exists, OuterRef, Q
 
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
@@ -16,7 +16,7 @@ from rest_framework import status
 from admin_account.views import IsAdminUser
 from auth_system.models import UserProfile, Clinic
 from doh_data.models import CasesProvince, CasesAgeGroup
-from risk_pipeline.models import Session
+from risk_pipeline.models import Session, Assessment
 from submission.models import DataRequest, Feedback, AccountAppeal
 from public_hive.models import (
     ClinicAppointment,
@@ -148,9 +148,24 @@ def get_dashboard_stats(request):
         # ENGAGEMENT OVERVIEW
         # =====================================================
 
-        game_sessions = Session.objects.filter(
-            sess_is_synthetic=False,
-        ).exclude(sess_token__startswith='survey-')
+        game_sessions = (
+            Session.objects.filter(
+                sess_is_synthetic=False,
+                # Count a session only if it has an assessment that is
+                # NOT rule-based AND was completed.
+                # Both conditions are checked on the same assessment.
+            )
+            .filter(
+                Exists(
+                    Assessment.objects.filter(
+                        sess=OuterRef('pk'),
+                        assess_is_rulebased=False,
+                        assess_completed_at__isnull=False,
+                    )
+                )
+            )
+            .exclude(sess_token__startswith='survey-')
+        )
 
         curr_sessions = game_sessions.filter(
             sess_started_at__gte=curr_start,

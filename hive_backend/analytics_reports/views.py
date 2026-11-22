@@ -646,7 +646,8 @@ def get_raw_data(request):
         ).filter(
             assess_is_success=True,
             assess_final_risk_level__isnull=False,
-            # sess__sess_is_synthetic=False,
+            assess_is_rulebased=False,          # ← exclude rule-based assessments
+            # sess__sess_is_synthetic=False,    # left off on purpose, synthetic data still shows
         ).order_by('-assess_completed_at', '-assess_id')
 
         if thread_id:

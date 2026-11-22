@@ -85,6 +85,7 @@ def aggregate_report(report):
         assess_completed_at__date__gte=report.report_date_start,
         assess_completed_at__date__lte=report.report_date_end,
         assess_is_success=True,
+        assess_is_rulebased=False, 
         assess_final_risk_level__isnull=False,
         assess_normalized_features_json__isnull=False,
         sess__sess_is_synthetic=False,
