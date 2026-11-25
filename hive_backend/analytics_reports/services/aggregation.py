@@ -5,6 +5,7 @@ from analytics_reports.models import (
     AggregatedData,
     AgeGroup,
     Sex,
+    AgeSexGroup,
     Location,
     RiskLevelFeatureAverage,
     GameLocationBehavior,  
@@ -219,6 +220,45 @@ def aggregate_report(report):
                 sex_high_risk_prob_avg=safe_avg(data['probs']['high']),
                 sex_moderate_risk_prob_avg=safe_avg(data['probs']['moderate']),
                 sex_low_risk_prob_avg=safe_avg(data['probs']['low']),
+            )
+
+        # ----------------------------------------------------------------
+        # 3b. Age × Sex breakdown (cross-tab)
+        # ----------------------------------------------------------------
+        age_sex_map = defaultdict(lambda: {
+            'total': 0,
+            'counts': {'low': 0, 'moderate': 0, 'high': 0},
+            'probs':  {'low': [], 'moderate': [], 'high': []},
+        })
+
+        for a in thread_assessments:
+            age = a.sess.sess_age
+            sex = (a.sess.sess_sex or '').lower()
+            if age is None or not sex:
+                continue  # can't place this session in a cell
+
+            level = a.assess_final_risk_level
+            key   = (get_age_group(age), sex)
+
+            age_sex_map[key]['total'] += 1
+            if level in age_sex_map[key]['counts']:
+                age_sex_map[key]['counts'][level] += 1
+                age_sex_map[key]['probs'][level].append(
+                    getattr(a, PROB_FIELD_MAP[level]) or 0.0
+                )
+
+        for (label, sex_name), data in age_sex_map.items():
+            AgeSexGroup.objects.create(
+                agg=agg,
+                age_sex_age_group_name=label,
+                age_sex_sex_name=sex_name,
+                age_sex_total_session=data['total'],
+                age_sex_high_risk_count=data['counts']['high'],
+                age_sex_moderate_risk_count=data['counts']['moderate'],
+                age_sex_low_risk_count=data['counts']['low'],
+                age_sex_high_risk_prob_avg=safe_avg(data['probs']['high']),
+                age_sex_moderate_risk_prob_avg=safe_avg(data['probs']['moderate']),
+                age_sex_low_risk_prob_avg=safe_avg(data['probs']['low']),
             )
 
         # ----------------------------------------------------------------

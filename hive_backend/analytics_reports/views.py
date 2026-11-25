@@ -402,6 +402,7 @@ def get_report_detail(request, report_id):
             ).prefetch_related(
                 'aggregated_data__age_groups',
                 'aggregated_data__sexes',
+                'aggregated_data__age_sex_groups',
                 'aggregated_data__locations',
                 'aggregated_data__risk_level_feature_averages',
                 'aggregated_data__game_location_behaviors',
@@ -581,6 +582,7 @@ def get_thread_analytics(request, thread_id):
             'mean_risk_index':            agg.agg_mean_risk_index,
             'age_groups':                 list(agg.age_groups.all()),
             'sexes':                      list(agg.sexes.all()),
+            'age_sex_groups':             list(agg.age_sex_groups.all()),
             'locations':                  list(agg.locations.all()),
             'risk_level_feature_averages': list(agg.risk_level_feature_averages.all()),
             'game_location_behaviors':    list(agg.game_location_behaviors.all()), 
@@ -929,6 +931,7 @@ def export_report_pdf(request, report_id):
             ).prefetch_related(
                 'aggregated_data__age_groups',
                 'aggregated_data__sexes',
+                'aggregated_data__age_sex_groups',
                 'aggregated_data__locations',
                 'aggregated_data__risk_level_feature_averages',
                 'aggregated_data__game_location_behaviors',

@@ -7,6 +7,7 @@ from .models import (
     AggregatedData,
     AgeGroup,
     Sex,
+    AgeSexGroup,
     Location,
     RiskLevelFeatureAverage,
     LlmInsight,
@@ -83,6 +84,21 @@ class SexSerializer(serializers.ModelSerializer):
         ]
 
 
+class AgeSexGroupSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AgeSexGroup
+        fields = [
+            'age_sex_age_group_name',
+            'age_sex_sex_name',
+            'age_sex_total_session',
+            'age_sex_high_risk_count',
+            'age_sex_moderate_risk_count',
+            'age_sex_low_risk_count',
+            'age_sex_high_risk_prob_avg',
+            'age_sex_moderate_risk_prob_avg',
+            'age_sex_low_risk_prob_avg',
+        ]
+
 
 class LocationSerializer(serializers.ModelSerializer):
     class Meta:
@@ -136,6 +152,7 @@ class LlmInsightSerializer(serializers.ModelSerializer):
 class AggregatedDataSerializer(serializers.ModelSerializer):
     age_groups = AgeGroupSerializer(many=True, read_only=True)
     sexes = SexSerializer(many=True, read_only=True)
+    age_sex_groups = AgeSexGroupSerializer(many=True, read_only=True)
     locations = LocationSerializer(many=True, read_only=True)
     risk_level_feature_averages = RiskLevelFeatureAverageSerializer(
         many=True, read_only=True
@@ -160,6 +177,7 @@ class AggregatedDataSerializer(serializers.ModelSerializer):
             'agg_mean_risk_index',
             'age_groups',
             'sexes',
+            'age_sex_groups',
             'locations',
             'risk_level_feature_averages',
             'game_location_behaviors',
@@ -224,6 +242,7 @@ class ThreadAnalyticsSerializer(serializers.Serializer):
     mean_risk_index = serializers.FloatField()
     age_groups = AgeGroupSerializer(many=True)
     sexes = SexSerializer(many=True)
+    age_sex_groups = AgeSexGroupSerializer(many=True)
     locations = LocationSerializer(many=True)
     risk_level_feature_averages = RiskLevelFeatureAverageSerializer(many=True)
     game_location_behaviors = GameLocationBehaviorSerializer(many=True)  # new
