@@ -2,7 +2,7 @@ import json
 import hashlib
 from django.conf import settings
 from pydantic import BaseModel, Field
-from typing import List
+from typing import List, Optional
 from google import genai
 
 from analytics_reports.models import LlmInsight, PromptVersion, Report, AggregatedData
@@ -43,6 +43,10 @@ class GraphInsights(BaseModel):
     )
     location_behavior: GraphInsightItem = Field(
         description="Insight and recommendation for Behavioral Feature Rates by In-Game Scene chart. Identifies which game scenes (School, Home, Park, Clinic, Bar/Club, Lodge/Motel) are associated with the highest risky behavioral choice rates and recommends targeted public health interventions for those real-world environments."
+    )
+    age_sex_vs_risk: Optional[GraphInsightItem] = Field(
+        default=None,
+        description="Reserved for an admin-written insight on the Age Group and Sex Distribution chart. Always leave this null when generating."
     )
 
 
