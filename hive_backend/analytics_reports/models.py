@@ -184,6 +184,42 @@ class Sex(models.Model):
         return f"{self.sex_name} — AggData {self.agg_id}"
 
 
+class AgeSexGroup(models.Model):
+    age_sex_id = models.AutoField(primary_key=True)
+    age_sex_age_group_name = models.CharField(
+        max_length=10, choices=AgeGroup.AGE_GROUP_CHOICES
+    )
+    age_sex_sex_name = models.CharField(
+        max_length=10, choices=Sex.SEX_CHOICES
+    )
+
+    # Session counts
+    age_sex_total_session = models.IntegerField(default=0)
+    age_sex_high_risk_count = models.IntegerField(default=0)
+    age_sex_moderate_risk_count = models.IntegerField(default=0)
+    age_sex_low_risk_count = models.IntegerField(default=0)
+
+    # Average probabilities
+    age_sex_high_risk_prob_avg = models.FloatField(default=0.0)
+    age_sex_moderate_risk_prob_avg = models.FloatField(default=0.0)
+    age_sex_low_risk_prob_avg = models.FloatField(default=0.0)
+
+    # FK
+    agg = models.ForeignKey(
+        AggregatedData,
+        on_delete=models.CASCADE,
+        related_name='age_sex_groups'
+    )
+
+    class Meta:
+        verbose_name = "Age-Sex Group"
+        verbose_name_plural = "Age-Sex Groups"
+        unique_together = [['agg', 'age_sex_age_group_name', 'age_sex_sex_name']]
+
+    def __str__(self):
+        return f"{self.age_sex_age_group_name}/{self.age_sex_sex_name} — AggData {self.agg_id}"
+
+
 
 class Location(models.Model):
     loc_id = models.AutoField(primary_key=True)
