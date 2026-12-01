@@ -8,15 +8,13 @@ import DOHDataView from "../doh_data/DOHDataView.jsx";
 import ReportPdfPreviewModal from "./ReportPdfPreviewModal";
 import {
     buildAggDistData,
-    buildAgeGroupData,
-    buildSexData,
+    buildAgeSexData,
     buildLocationData,
     buildFeatureData,
     buildLocationBehaviorData,
     DistributionChart,
     TrendChart,
-    AgeGroupChart,
-    SexChart,
+    AgeSexChart,
     LocationChart,
     FeatureChart,
     LocationBehaviorChart,
@@ -117,22 +115,24 @@ function EditInsightModal({ isOpen, onClose, onSave, initialInsight, initialReco
 
 // ── Insight header (shared by both insight boxes) ───────────────────────────
 
-function InsightHeader({ generatedAt, isEdited, showOriginal, onToggleOriginal, onEdit }) {
+function InsightHeader({ generatedAt, isEdited, showOriginal, onToggleOriginal, onEdit, showModel = true }) {
     const hasActions = isEdited || onEdit;
     return (
         <div className="mb-3 space-y-2 sm:space-y-0 sm:flex sm:items-center sm:justify-between sm:gap-3">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                <span className="inline-flex items-center bg-[#317C40] text-white text-xs
-                    font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">
-                    Google Gemini 3.6 Flash
-                </span>
+                {showModel && (
+                    <span className="inline-flex items-center bg-[#317C40] text-white text-xs
+                        font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">
+                        Google Gemini 3.6 Flash
+                    </span>
+                )}
                 {isEdited && (
                     <span className="inline-flex items-center bg-[#D4A017] text-white text-xs
                         font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">
                         Edited
                     </span>
                 )}
-                {generatedAt && (
+                {showModel && generatedAt && (
                     <span className="text-xs text-ink-muted whitespace-nowrap">
                         {formatDate(generatedAt)}
                     </span>
@@ -236,7 +236,7 @@ function OriginalInsightBox({ text }) {
 
 // ── Editable Insight Box (combines display + original toggle + edit) ────────
 
-function EditableInsightBox({ graphKey, threadId, insightJson, editedJson, generatedAt, reportId, onSaved, title }) {
+function EditableInsightBox({ graphKey, threadId, insightJson, editedJson, generatedAt, reportId, onSaved, title, emptyText }) {
 
     const [modalOpen, setModalOpen] = useState(false);
     const [showOriginal, setShowOriginal] = useState(false);
@@ -301,6 +301,7 @@ function EditableInsightBox({ graphKey, threadId, insightJson, editedJson, gener
                     showOriginal={showOriginal}
                     onToggleOriginal={() => setShowOriginal(v => !v)}
                     onEdit={() => setModalOpen(true)}
+                    showModel={!!originalText}
                 />
 
                 {activeText && typeof activeText === 'object' ? (
@@ -315,7 +316,7 @@ function EditableInsightBox({ graphKey, threadId, insightJson, editedJson, gener
                         )}
                     </div>
                 ) : (
-                    <p className="text-sm text-[#aaa] italic">Insight not yet available.</p>
+                    <p className="text-sm text-[#aaa] italic">{emptyText || "Insight not yet available."}</p>
                 )}
 
                 {showOriginal && isEdited && (
@@ -337,7 +338,7 @@ function EditableInsightBox({ graphKey, threadId, insightJson, editedJson, gener
 
 // ── Chart Section Wrapper ──────────────────────────────────────────────────
 
-function ChartSection({ title, children, graphKey, threadId, insightJson, editedJson, generatedAt, reportId, onSaved }) {
+function ChartSection({ title, children, graphKey, threadId, insightJson, editedJson, generatedAt, reportId, onSaved, emptyText }) {
     return (
         <div className="border border-[#ead8d8] rounded-xl p-3 sm:p-5 bg-white space-y-2">
             <h4 className="text-sm font-bold text-[#8A1B1B]">{title}</h4>
@@ -351,6 +352,7 @@ function ChartSection({ title, children, graphKey, threadId, insightJson, edited
                 reportId={reportId}
                 onSaved={onSaved}
                 title={title}
+                emptyText={emptyText}
             />
         </div>
     );
@@ -362,8 +364,7 @@ function ThreadSection({ agg, insightJson, editedJson, insightDate, reportId, on
     const threadId = agg.thread_id;
 
     const dist          = buildAggDistData(agg);
-    const ageGroup      = buildAgeGroupData(agg.age_groups);
-    const sex           = buildSexData(agg.sexes);
+    const ageSex        = buildAgeSexData(agg.age_sex_groups);
     const location      = buildLocationData(agg.locations);
     const features      = buildFeatureData(agg.risk_level_feature_averages);
     const locationBehavior = buildLocationBehaviorData(agg.game_location_behaviors);
@@ -427,14 +428,14 @@ function ThreadSection({ agg, insightJson, editedJson, insightDate, reportId, on
                         <TrendChart />
                     </ChartSection>
 
-                    <ChartSection title="Risk Level Distribution by Age Group" graphKey="age_group_vs_risk" {...sharedProps}>
-                        {!ageGroup.hasData && <p className="text-xs text-[#aaa] italic text-center mb-2">No age group data available yet.</p>}
-                        <AgeGroupChart data={ageGroup.chartData} hasData={ageGroup.hasData} />
-                    </ChartSection>
-
-                    <ChartSection title="Risk Level Distribution by Sex" graphKey="sex_vs_risk" {...sharedProps}>
-                        {!sex.hasData && <p className="text-xs text-[#aaa] italic text-center mb-2">No sex breakdown data available yet.</p>}
-                        <SexChart data={sex.chartData} hasData={sex.hasData} />
+                    <ChartSection
+                        title="Age Group and Sex Distribution"
+                        graphKey="age_sex_vs_risk"
+                        emptyText="No available insights and recommendation."
+                        {...sharedProps}
+                    >
+                        {!ageSex.hasData && <p className="text-xs text-[#aaa] italic text-center mb-2">No age group and sex data available yet.</p>}
+                        <AgeSexChart data={ageSex.chartData} hasData={ageSex.hasData} />
                     </ChartSection>
 
                     <ChartSection title="Risk Level Distribution by Location" graphKey="location_vs_risk" {...sharedProps}>

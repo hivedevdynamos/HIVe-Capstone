@@ -602,3 +602,104 @@ export function FeatureChart({ data, hasData }) {
         </ResponsiveContainer>
     );
 }
+
+// ── Age Group × Sex ────────────────────────────────────────────────────────
+// Reads analytics.age_sex_groups (AgeSexGroup rows). One stacked bar per age
+// group (Low / Moderate / High, same colours as the other risk charts). Hovering
+// a bar shows the Male / Female breakdown, each with its own risk counts.
+
+const SEX_LABELS = ["Male", "Female"];
+
+export const EMPTY_AGE_SEX = ["<15", "15-24", "25-34", "35-49", "50+"].map((name) => ({
+    name, High: 0, Moderate: 0, Low: 0,
+}));
+
+export function buildAgeSexData(rows) {
+    if (!rows?.length) return { chartData: EMPTY_AGE_SEX, hasData: false };
+
+    const byAge = {};
+    rows.forEach((r) => {
+        const age = r.age_sex_age_group_name;
+        const sex = String(r.age_sex_sex_name).toLowerCase() === "female" ? "Female" : "Male";
+        const entry = (byAge[age] ||= { name: age, Low: 0, Moderate: 0, High: 0 });
+
+        const low = r.age_sex_low_risk_count || 0;
+        const moderate = r.age_sex_moderate_risk_count || 0;
+        const high = r.age_sex_high_risk_count || 0;
+
+        entry.Low += low;
+        entry.Moderate += moderate;
+        entry.High += high;
+        entry[`_raw_${sex}`] = { total: low + moderate + high, low, moderate, high };
+    });
+
+    return {
+        chartData: Object.values(byAge).sort((a, b) => ageRank(a.name) - ageRank(b.name)),
+        hasData: true,
+    };
+}
+
+export function AgeSexTooltip({ active, payload, label }) {
+    if (!active || !payload?.length) return null;
+    const row = payload[0].payload;
+    const total = row.Low + row.Moderate + row.High;
+
+    return (
+        <div className="bg-[#222] text-white text-xs rounded-lg px-3 py-2 shadow-xl space-y-1.5">
+            <p className="font-bold">
+                {label}
+                <span className="font-normal opacity-70"> · {total.toLocaleString()} sessions</span>
+            </p>
+            <p className="opacity-70">
+                Low {row.Low} · Moderate {row.Moderate} · High {row.High}
+            </p>
+            {SEX_LABELS.map((sex) => {
+                const raw = row[`_raw_${sex}`];
+                return (
+                    <div key={sex}>
+                        <p>
+                            {sex}: <span className="font-semibold">{(raw?.total ?? 0).toLocaleString()}</span>
+                        </p>
+                        {raw && (
+                            <p className="opacity-70 pl-2">
+                                Low {raw.low} · Moderate {raw.moderate} · High {raw.high}
+                            </p>
+                        )}
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
+export function AgeSexChart({ data, hasData }) {
+    const isMobile = useIsMobile();
+    const fade = hasData ? 1 : 0.2;
+
+    return (
+        <ResponsiveContainer width="100%" height={isMobile ? Math.max(280, data.length * 68) : 280}>
+            <BarChart
+                data={data}
+                layout="vertical"
+                margin={isMobile
+                    ? { top: 5, right: 12, left: 0, bottom: 5 }
+                    : { top: 10, right: 20, left: 60, bottom: 10 }}
+            >
+                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                <XAxis type="number" tick={{ fontSize: 12, fill: "#555" }} allowDecimals={false} />
+                <YAxis
+                    type="category"
+                    dataKey="name"
+                    tick={{ fontSize: isMobile ? 11 : 12, fill: "#555" }}
+                    width={isMobile ? 44 : 60}
+                    interval={0}
+                />
+                <Tooltip content={<AgeSexTooltip />} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
+                <Legend itemSorter={legendSorter} wrapperStyle={isMobile ? { fontSize: 12 } : undefined} />
+                <Bar dataKey="Low" stackId="risk" fill={RISK_COLORS.low} opacity={fade} />
+                <Bar dataKey="Moderate" stackId="risk" fill={RISK_COLORS.moderate} opacity={fade} />
+                <Bar dataKey="High" stackId="risk" fill={RISK_COLORS.high} opacity={fade} />
+            </BarChart>
+        </ResponsiveContainer>
+    );
+}

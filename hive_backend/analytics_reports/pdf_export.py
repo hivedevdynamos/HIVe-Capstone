@@ -45,6 +45,39 @@ FEATURE_LABELS = {
 }
 
 
+SEX_ORDER = ['male', 'female']
+
+
+def _sex_rank(name):
+    n = (name or '').strip().lower()
+    return SEX_ORDER.index(n) if n in SEX_ORDER else len(SEX_ORDER)
+
+
+def _build_age_sex_rows(agg):
+    """
+    Rows for 'Age Group and Sex Distribution': by age group, then Male / Female.
+    show_age is True on the first row of each age group so the template prints
+    the age label once. Combinations with no sessions have no row.
+    """
+    cells = sorted(
+        agg.age_sex_groups.all(),
+        key=lambda c: (_age_rank(c.age_sex_age_group_name), _sex_rank(c.age_sex_sex_name)),
+    )
+    rows, last_age = [], None
+    for c in cells:
+        rows.append({
+            'age': c.age_sex_age_group_name,
+            'show_age': c.age_sex_age_group_name != last_age,
+            'sex': (c.age_sex_sex_name or '').capitalize(),
+            'total': c.age_sex_total_session,
+            'low': c.age_sex_low_risk_count,
+            'moderate': c.age_sex_moderate_risk_count,
+            'high': c.age_sex_high_risk_count,
+        })
+        last_age = c.age_sex_age_group_name
+    return rows
+
+
 def _feature_rank(key):
     return FEATURE_KEY_ORDER.index(key) if key in FEATURE_KEY_ORDER else len(FEATURE_KEY_ORDER)
 
@@ -86,20 +119,17 @@ def generate_report_pdf(report):
     # Per-thread data with display ordering applied
     aggregated_data = list(
         report.aggregated_data.prefetch_related(
-            'age_groups',
-            'sexes',
+            'age_sex_groups',
             'locations',
             'risk_level_feature_averages',
             'game_location_behaviors',
         ).select_related('thread').all()
     )
     for agg in aggregated_data:
-        agg.sorted_age_groups = sorted(
-            agg.age_groups.all(), key=lambda ag: _age_rank(ag.age_group_name)
-        )
         agg.sorted_locations = sorted(
             agg.locations.all(), key=lambda l: _location_key(l.loc_city)
         )
+        agg.age_sex_rows = _build_age_sex_rows(agg)
         agg.feature_rows = _build_feature_rows(agg)
 
     # Province pivot

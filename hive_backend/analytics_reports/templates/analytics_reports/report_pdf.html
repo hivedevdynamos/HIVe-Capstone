@@ -255,76 +255,50 @@
         {% endfor %}
     {% endif %}
 
-    <!-- Age Group -->
-    <h2>Risk Level Distribution by Age Group</h2>
+    <!-- Age Group x Sex -->
+    <h2>Age Group and Sex Distribution</h2>
+    {% if agg.age_sex_rows %}
     <table>
         <tr>
             <th>Age Group</th>
-            <th>Total</th>
-            <th>Low Risk</th>
-            <th>Moderate Risk</th>
-            <th>High Risk</th>
-        </tr>
-        {% for ag in agg.sorted_age_groups %}
-        <tr>
-            <td>{{ ag.age_group_name }}</td>
-            <td>{{ ag.age_group_total_session }}</td>
-            <td>{{ ag.age_group_low_risk_count }}</td>
-            <td>{{ ag.age_group_moderate_risk_count }}</td>
-            <td>{{ ag.age_group_high_risk_count }}</td>
-        </tr>
-        {% endfor %}
-    </table>
-    {% if insight_json %}
-        {% for thread in insight_json.threads %}
-            {% if thread.thread_id == agg.thread_id %}
-                <div class="insight-box">
-                    <div class="insight-label">AI-Generated Analysis</div>
-                    <div class="insight-text">
-                        <span>Insight:</span> {{ thread.graphs.age_group_vs_risk.insight }}
-                    </div>
-                    {% if thread.graphs.age_group_vs_risk.recommendation %}
-                    <div class="insight-recommendation">
-                        <span>Recommendation:</span> {{ thread.graphs.age_group_vs_risk.recommendation }}
-                    </div>
-                    {% endif %}
-                </div>
-            {% endif %}
-        {% endfor %}
-    {% endif %}
-
-    <!-- Sex -->
-    <h2>Risk Level Distribution by Sex</h2>
-    <table>
-        <tr>
             <th>Sex</th>
             <th>Total</th>
             <th>Low Risk</th>
             <th>Moderate Risk</th>
             <th>High Risk</th>
         </tr>
-        {% for sex in agg.sexes.all %}
+        {% for row in agg.age_sex_rows %}
         <tr>
-            <td>{{ sex.sex_name|capfirst }}</td>
-            <td>{{ sex.sex_total_session }}</td>
-            <td>{{ sex.sex_low_risk_count }}</td>
-            <td>{{ sex.sex_moderate_risk_count }}</td>
-            <td>{{ sex.sex_high_risk_count }}</td>
+            <td>{% if row.show_age %}{{ row.age }}{% endif %}</td>
+            <td>{{ row.sex }}</td>
+            <td>{{ row.total }}</td>
+            <td>{{ row.low }}</td>
+            <td>{{ row.moderate }}</td>
+            <td>{{ row.high }}</td>
         </tr>
         {% endfor %}
     </table>
+    {% else %}
+    <p style="font-size: 11px; color: #777777; font-style: italic;">
+        No age group and sex breakdown is available for this report.
+    </p>
+    {% endif %}
     {% if insight_json %}
         {% for thread in insight_json.threads %}
             {% if thread.thread_id == agg.thread_id %}
                 <div class="insight-box">
+                    {% if thread.graphs.age_sex_vs_risk %}
                     <div class="insight-label">AI-Generated Analysis</div>
                     <div class="insight-text">
-                        <span>Insight:</span> {{ thread.graphs.sex_vs_risk.insight }}
+                        <span>Insight:</span> {{ thread.graphs.age_sex_vs_risk.insight }}
                     </div>
-                    {% if thread.graphs.sex_vs_risk.recommendation %}
+                    {% if thread.graphs.age_sex_vs_risk.recommendation %}
                     <div class="insight-recommendation">
-                        <span>Recommendation:</span> {{ thread.graphs.sex_vs_risk.recommendation }}
+                        <span>Recommendation:</span> {{ thread.graphs.age_sex_vs_risk.recommendation }}
                     </div>
+                    {% endif %}
+                    {% else %}
+                    <div class="insight-text">No available insights and recommendation.</div>
                     {% endif %}
                 </div>
             {% endif %}

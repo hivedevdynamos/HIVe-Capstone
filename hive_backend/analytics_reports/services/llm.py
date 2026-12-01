@@ -46,13 +46,13 @@ class GraphInsights(BaseModel):
     )
     age_sex_vs_risk: Optional[GraphInsightItem] = Field(
         default=None,
-        description="Reserved for an admin-written insight on the Age Group and Sex Distribution chart. Always leave this null when generating."
+        description="Insight and recommendation for the Age Group and Sex Distribution chart, which stacks each age group by risk level and breaks it down by Male and Female. Compare risk between sexes within the same age group and point out age-sex combinations with elevated high-risk counts. Treat combinations with very few sessions (for example fewer than 5) as tentative. If <15 or 15-24 show elevated risk, include education-sector recommendations alongside public health actions, covering both in-school and out-of-school youth. Do not simply repeat the findings already given for the Age Group and Sex charts. Reference DOH age and sex case data where relevant."
     )
 
 
 class ThreadInsight(BaseModel):
     thread_id: int = Field(description="The game thread ID.")
-    graphs: GraphInsights = Field(description="Insights for each of the 7 charts.")
+    graphs: GraphInsights = Field(description="Insights for each of the 8 charts.")
     thread_summary: str = Field(
         description="2-3 sentence summary of overall risk findings for this thread."
     )
@@ -169,6 +169,17 @@ def build_aggregated_payload(aggregated_data_qs):
                     "low": sex.sex_low_risk_count,
                 }
                 for sex in agg.sexes.all()
+            ],
+            "age_sex_groups": [
+                {
+                    "age_group": x.age_sex_age_group_name,
+                    "sex": x.age_sex_sex_name,
+                    "total": x.age_sex_total_session,
+                    "high": x.age_sex_high_risk_count,
+                    "moderate": x.age_sex_moderate_risk_count,
+                    "low": x.age_sex_low_risk_count,
+                }
+                for x in agg.age_sex_groups.all()
             ],
             "locations": [
                 {
@@ -299,6 +310,7 @@ def generate_report_insights(report):
     ).prefetch_related(
         'age_groups',
         'sexes',
+        'age_sex_groups',
         'locations',
         'risk_level_feature_averages',
         'game_location_behaviors',

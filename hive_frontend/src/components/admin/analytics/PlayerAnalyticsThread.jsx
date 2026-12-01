@@ -8,15 +8,13 @@ import FilterSelect from "../shared/FilterSelect";
 import {
     RISK_COLORS,
     buildDistData,
-    buildAgeGroupData,
-    buildSexData,
+    buildAgeSexData,
     buildLocationData,
     buildFeatureData,
     buildLocationBehaviorData,
     DistributionChart,
     TrendChart,
-    AgeGroupChart,
-    SexChart,
+    AgeSexChart,
     LocationChart,
     FeatureChart,
     LocationBehaviorChart,
@@ -39,14 +37,14 @@ const fieldInput =
 
 // ── Insight box ───────────────────────────────────────────────────────────────
 
-function InsightBox({ text, generatedAt }) {
+function InsightBox({ text, generatedAt, emptyText = "Insight not yet available." }) {
     const isObject = text && typeof text === "object";
     const hasContent = text && (typeof text === "string" || isObject);
 
     if (!hasContent) return (
         <div className="bg-[#f5f5f5] border-l-4 border-[#ccc] rounded-r-lg p-4 mt-3">
             <p className="text-xs font-bold text-ink-faint uppercase mb-1">LLM-Generated Insight</p>
-            <p className="text-sm text-ink-faint italic">Insight not yet available.</p>
+            <p className="text-sm text-ink-faint italic">{emptyText}</p>
         </div>
     );
     return (
@@ -82,12 +80,12 @@ function InsightBox({ text, generatedAt }) {
 
 // ── Chart section wrapper ─────────────────────────────────────────────────────
 
-function ChartSection({ title, children, insight, generatedAt }) {
+function ChartSection({ title, children, insight, generatedAt, emptyText }) {
     return (
         <div className="border border-line rounded-xl p-4 sm:p-6 bg-white shadow-sm space-y-2">
             <h3 className="text-base font-bold text-brand">{title}</h3>
             {children}
-            <InsightBox text={insight} generatedAt={generatedAt} />
+            <InsightBox text={insight} generatedAt={generatedAt} emptyText={emptyText} />
         </div>
     );
 }
@@ -185,8 +183,7 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
 
     // Build chart datasets
     const dist     = buildDistData(analytics);
-    const ageGroup = buildAgeGroupData(analytics?.age_groups);
-    const sex      = buildSexData(analytics?.sexes);
+    const ageSex   = buildAgeSexData(analytics?.age_sex_groups);
     const location = buildLocationData(analytics?.locations);
     const features = buildFeatureData(analytics?.risk_level_feature_averages);
     const locationBehavior = buildLocationBehaviorData(analytics?.game_location_behaviors);
@@ -396,31 +393,30 @@ function PlayerAnalyticsThread({ thread, onBack, onViewReport, onViewRawData }) 
                         <TrendChart />
                     </ChartSection>
 
-                    {/* ── Chart 3 ── */}
-                    <ChartSection title="Risk Level Distribution by Age Group" insight={graphs.age_group_vs_risk} generatedAt={insightDate}>
-                        {!ageGroup.hasData && <NoData>No age group data available yet.</NoData>}
-                        <AgeGroupChart data={ageGroup.chartData} hasData={ageGroup.hasData} />
+                    {/* ── Chart 3: Age Group and Sex ── */}
+                    <ChartSection
+                        title="Age Group and Sex Distribution"
+                        insight={graphs.age_sex_vs_risk}
+                        generatedAt={insightDate}
+                        emptyText="No available insights and recommendation."
+                    >
+                        {!ageSex.hasData && <NoData>No age group and sex data available yet.</NoData>}
+                        <AgeSexChart data={ageSex.chartData} hasData={ageSex.hasData} />
                     </ChartSection>
 
                     {/* ── Chart 4 ── */}
-                    <ChartSection title="Risk Level Distribution by Sex" insight={graphs.sex_vs_risk} generatedAt={insightDate}>
-                        {!sex.hasData && <NoData>No sex breakdown data available yet.</NoData>}
-                        <SexChart data={sex.chartData} hasData={sex.hasData} />
-                    </ChartSection>
-
-                    {/* ── Chart 5 ── */}
                     <ChartSection title="Risk Level Distribution by Location" insight={graphs.location_vs_risk} generatedAt={insightDate}>
                         {!location.hasData && <NoData>No location data available yet.</NoData>}
                         <LocationChart data={location.chartData} hasData={location.hasData} />
                     </ChartSection>
 
-                    {/* ── Chart 6 ── */}
+                    {/* ── Chart 5 ── */}
                     <ChartSection title="Average Behavioral Feature Values by Risk Level" insight={graphs.average_features} generatedAt={insightDate}>
                         {!features.hasData && <NoData>No feature data available yet.</NoData>}
                         <FeatureChart data={features.chartData} hasData={features.hasData} />
                     </ChartSection>
 
-                    {/* ── Chart 7 ── */}
+                    {/* ── Chart 6 ── */}
                     <ChartSection title="Behavioral Feature Rates by In-Game Location" insight={graphs.location_behavior} generatedAt={insightDate}>
                         {!locationBehavior.hasData && (
                             <NoData>No in-game location behavior data available yet.</NoData>
