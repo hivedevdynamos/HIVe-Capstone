@@ -82,6 +82,11 @@ class CommunityPostSerializer(serializers.ModelSerializer):
     user_reacted = serializers.SerializerMethodField()
     is_flagged = serializers.SerializerMethodField()
     is_mine = serializers.SerializerMethodField()
+    # flagged_count goes up once per account that reports the post.
+    report_count = serializers.IntegerField(
+        source="flagged_count",
+        read_only=True,
+    )
 
     media_items = CommunityPostMediaSerializer(
         many=True,
@@ -101,6 +106,7 @@ class CommunityPostSerializer(serializers.ModelSerializer):
             "likes_count",
             "user_reacted",
             "is_flagged",
+            "report_count",
             "is_mine",
             "media_items",
             "created_at",

@@ -303,9 +303,10 @@ const platformLinks = [
 const GRAPH_MAX_VALUE = 2600;
 const GRAPH_TICKS = [2600, 1950, 1300, 650, 0];
 
-// Admin graph colors (kept identical to the Admin dashboard).
-const FEMALE_COLOR = "#a78bfa";
-const MALE_COLOR = "#4f86c6";
+// Graph colors (matched to the HIVe palette).
+const FEMALE_COLOR = "#EFAD32";
+const MALE_COLOR = "#d13321";
+const FEMALE_TEXT_COLOR = "#A9560C"; // darker amber, readable as text
 
 // Shared form styles.
 const inputCls =
@@ -1893,7 +1894,7 @@ function Community({ isPublic = false }) {
                               {GRAPH_TICKS.map((tick) => (
                                 <span
                                   key={tick}
-                                  className="absolute right-1.5 translate-y-1/2 text-[10px] font-medium leading-none tabular-nums text-[#666] sm:right-2 sm:text-xs"
+                                  className="absolute right-1.5 translate-y-1/2 text-[10px] font-medium leading-none tabular-nums text-[#5F2609] sm:right-2 sm:text-xs"
                                   style={{
                                     bottom: `${(tick / GRAPH_MAX_VALUE) * 100}%`,
                                   }}
@@ -2048,7 +2049,7 @@ function Community({ isPublic = false }) {
                                     </div>
 
                                     <span
-                                      className="flex h-9 w-full shrink-0 items-center justify-center break-words text-center text-[9px] font-semibold leading-tight text-[#555] transition-colors duration-200 group-hover:text-[#B2200F] sm:text-[11px] lg:text-xs"
+                                      className="flex h-9 w-full shrink-0 items-center justify-center break-words text-center text-[9px] font-semibold leading-tight text-[#5F2609] transition-colors duration-200 group-hover:text-[#B2200F] sm:text-[11px] lg:text-xs"
                                       title={bar.label}
                                     >
                                       {bar.label}
@@ -2097,7 +2098,7 @@ function Community({ isPublic = false }) {
                               </span>
                               <span
                                 className="text-right font-medium tabular-nums"
-                                style={{ color: FEMALE_COLOR }}
+                                style={{ color: FEMALE_TEXT_COLOR }}
                               >
                                 {bar.female.toLocaleString()}
                               </span>

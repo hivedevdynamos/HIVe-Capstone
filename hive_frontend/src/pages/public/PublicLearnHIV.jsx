@@ -415,12 +415,13 @@ function removeDuplicatePosts(list) {
 
 /* ---------------- "UPDATED" / "NEW" LABEL ----------------
    Uses the two dates the backend already sends:
-   - updated_at clearly later than created_at  -> "Updated"
-   - never edited, but posted in the last 7 days -> "New"
+   - updated_at clearly later than created_at  -> "Updated" (for 1 month)
+   - never edited, but posted in the last month -> "New"
+   After 1 month (30 days) the label disappears. The "Updated on" date stays.
    A gap under 1 minute is ignored because the server sets both dates when a
    post is first saved. */
 const UPDATE_GAP_MS = 60 * 1000;
-const NEW_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const LABEL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000; // 1 month
 
 function toTime(value) {
   const t = new Date(value || 0).getTime();
@@ -435,7 +436,15 @@ function isPostUpdated(post) {
 
 function isPostNew(post) {
   const created = toTime(post.created_at);
-  return created > 0 && Date.now() - created < NEW_WINDOW_MS && !isPostUpdated(post);
+  return created > 0 && Date.now() - created < LABEL_WINDOW_MS && !isPostUpdated(post);
+}
+
+// Only controls the red "Updated" label, not the "Updated on" date.
+function showUpdatedLabel(post) {
+  return (
+    isPostUpdated(post) &&
+    Date.now() - toTime(post.updated_at) < LABEL_WINDOW_MS
+  );
 }
 
 function formatPostDate(value) {
@@ -449,7 +458,7 @@ function formatPostDate(value) {
 }
 
 function UpdateBadge({ post, className = "" }) {
-  const updated = isPostUpdated(post);
+  const updated = showUpdatedLabel(post);
   const fresh = isPostNew(post);
 
   if (!updated && !fresh) return null;
@@ -1431,7 +1440,7 @@ function PublicLearnHIV({
     label: post.title || "Official post",
     id: getSectionId(post.section_key, post.id),
     number: index + 1,
-    updated: isPostUpdated(post),
+    updated: showUpdatedLabel(post),
     fresh: isPostNew(post),
   }));
 

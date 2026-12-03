@@ -1,5 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Link, useLocation } from "react-router-dom";
+import { UserContext } from "../../UserContext";
 import logoBg from "../../assets/new_logo.png";
 import julsImg from "../../assets/juls.png"; // Juliana Tumulak
 import zanImg from "../../assets/zan.png"; // Zandro Francis Delgado
@@ -93,16 +100,34 @@ const CONTACT_COMPOSE_URL = `https://mail.google.com/mail/?view=cm&fs=1&to=${enc
 
 /*
   PLATFORM LINKS
-  One single list used on EVERY page (Community pages included), so the
-  Platform column is always the same. Pages can no longer override it.
+  One single list used on EVERY page, so the Platform column looks the same.
+  Only the "Community" link changes, so each visitor stays on their own side:
+    - member community  -> /community
+    - public community  -> /public-community
 */
-const PLATFORM_LINKS = [
+const MEMBER_COMMUNITY_PATH = "/community";
+const PUBLIC_COMMUNITY_PATH = "/public-community";
+
+const getPlatformLinks = (communityPath) => [
   { to: "/", label: "Home" },
-  { to: "/public-community", label: "Community" },
+  { to: communityPath, label: "Community" },
   { to: "/play", label: "Play Game" },
   { to: "/learn", label: "Learn HIV" },
   { to: "/clinics", label: "Clinic Directory" },
 ];
+
+/*
+  Which community should the footer open?
+  1. Already on a community page -> stay on that same side.
+  2. Any other page -> logged in: member community, otherwise: public community.
+*/
+const getCommunityPath = (pathname, user) => {
+  const isUnder = (base) => pathname === base || pathname.startsWith(`${base}/`);
+
+  if (isUnder(PUBLIC_COMMUNITY_PATH)) return PUBLIC_COMMUNITY_PATH;
+  if (isUnder(MEMBER_COMMUNITY_PATH)) return MEMBER_COMMUNITY_PATH;
+  return user ? MEMBER_COMMUNITY_PATH : PUBLIC_COMMUNITY_PATH;
+};
 
 /*
   DEVELOPERS (thank-you strip in the footer)
@@ -794,12 +819,18 @@ function DeveloperModal({ onClose }) {
 /* ------------------------------------------------------------------ */
 
 // NOTE: no `platformLinks` prop any more. Any page that still passes one
-// (for example CommunityPageShell) is ignored, so the Platform column is
-// identical everywhere.
+// (for example CommunityPageShell) is ignored. Only the Community link
+// changes, based on the current page and login (see getCommunityPath).
 function PublicFooter() {
   const [openDoc, setOpenDoc] = useState(null);
   const [showTop, setShowTop] = useState(false);
   const location = useLocation();
+
+  // Logged-in user (null for public visitors). Safe even if there is no provider.
+  const user = useContext(UserContext)?.user ?? null;
+  const platformLinks = getPlatformLinks(
+    getCommunityPath(location.pathname, user)
+  );
 
   const closeDoc = useCallback(() => setOpenDoc(null), []);
 
@@ -889,7 +920,7 @@ function PublicFooter() {
                 <FooterReveal delay={120}>
                   <ColumnTitle>Platform</ColumnTitle>
                   <ul className="space-y-2 text-base font-medium text-white">
-                    {PLATFORM_LINKS.map((l) => (
+                    {platformLinks.map((l) => (
                       <li key={`${l.to}-${l.label}`}>
                         <Link
                           to={l.to}

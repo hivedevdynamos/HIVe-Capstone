@@ -1781,6 +1781,9 @@ def clinic_appointment_detail(request, appointment_id):
 # =========================================================
 
 COMMUNITY_MEDIA_BUCKET = "images"
+# A post is hidden once this many different accounts have reported it.
+# Keep this the same as REPORT_LIMIT in the community page (frontend).
+COMMUNITY_REPORT_LIMIT = 2
 MAX_POST_MEDIA   = 4
 MAX_IMAGE_SIZE   = 10 * 1024 * 1024
 MAX_VIDEO_SIZE   = 50 * 1024 * 1024
@@ -1881,6 +1884,8 @@ def community_posts(request):
             .filter(
                 deleted_at__isnull=True,
                 archived_at__isnull=True,
+                # Hidden from the feed, but kept in the database for admins.
+                flagged_count__lt=COMMUNITY_REPORT_LIMIT,
             )
             .prefetch_related("media_items", "reactions")
             .order_by("-created_at")
@@ -3804,6 +3809,7 @@ def community_post_reports(request, post_id):
             "message": "Post reported successfully.",
             "report": CommunityPostReportSerializer(report).data,
             "is_flagged": True,
+            "report_count": post.flagged_count,
         },
         status=status.HTTP_201_CREATED,
     )
